@@ -168,9 +168,7 @@ def detect_prompt_injection(text: str) -> list[str]:
 
 
 def _compute_entry_hash(record_without_hash: dict[str, Any]) -> str:
-    canonical = json.dumps(record_without_hash, sort_keys=True, separators=(",", ":")).encode(
-        "utf-8"
-    )
+    canonical = json.dumps(record_without_hash, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(canonical).hexdigest()
 
 
@@ -219,9 +217,7 @@ class EvidenceLedger:
         verify_anchor_on_open: bool = True,
     ):
         self.ledger_path = (
-            Path(ledger_path)
-            if ledger_path is not None
-            else (config.BASE_DIR / "evidence" / "ledger.jsonl")
+            Path(ledger_path) if ledger_path is not None else (config.BASE_DIR / "evidence" / "ledger.jsonl")
         )
         self.anchor_path = (
             Path(anchor_path) if anchor_path is not None else _default_anchor_for(self.ledger_path)
@@ -237,9 +233,7 @@ class EvidenceLedger:
         try:
             return json.loads(self.anchor_path.read_text(encoding="utf-8"))  # type: ignore[no-any-return]  # json.loads returns Any; anchor schema validated on read
         except (OSError, json.JSONDecodeError) as exc:
-            raise EvidenceIntegrityError(
-                f"EVIDENCE ANCHOR CORRUPT ({self.anchor_path}): {exc}"
-            ) from exc
+            raise EvidenceIntegrityError(f"EVIDENCE ANCHOR CORRUPT ({self.anchor_path}): {exc}") from exc
 
     def _write_anchor(self, count: int, tip_hash: str) -> None:
         config.ensure_private_dir(self.anchor_path.parent)
@@ -614,7 +608,7 @@ class EvidenceLedger:
                 if anchor and int(anchor.get("count") or 0) > 0:
                     return (
                         False,
-                        f"Evidence ledger missing/deleted (anchor expects {anchor['count']} records, tip={str(anchor.get('tip_hash', ''))[:16]}...).",
+                        f"Evidence ledger missing/deleted (anchor expects {anchor['count']} records, tip={str(anchor.get('tip_hash',''))[:16]}...).",
                         0,
                     )
                 return True, "Evidence ledger is empty (0 records).", 0
@@ -631,26 +625,14 @@ class EvidenceLedger:
                     except json.JSONDecodeError as exc:
                         return False, f"Corrupt JSON at line {lineno}: {exc}", count
                     if obj.get("seq") != expected_seq:
-                        return (
-                            False,
-                            f"Sequence gap/reorder at line {lineno}: expected seq={expected_seq}, got {obj.get('seq')}",
-                            count,
-                        )
+                        return False, f"Sequence gap/reorder at line {lineno}: expected seq={expected_seq}, got {obj.get('seq')}", count
                     if obj.get("prev_hash") != expected_prev:
-                        return (
-                            False,
-                            f"Broken hash chain at seq={expected_seq} (prev_hash mismatch)",
-                            count,
-                        )
+                        return False, f"Broken hash chain at seq={expected_seq} (prev_hash mismatch)", count
                     claimed = obj.get("entry_hash")
                     body = {k: v for k, v in obj.items() if k != "entry_hash"}
                     recalc = _compute_entry_hash(body)
                     if claimed != recalc:
-                        return (
-                            False,
-                            f"Tampered record detected at seq={expected_seq} (entry_hash mismatch)",
-                            count,
-                        )
+                        return False, f"Tampered record detected at seq={expected_seq} (entry_hash mismatch)", count
                     expected_prev = recalc
                     expected_seq += 1
                     count += 1
@@ -660,22 +642,10 @@ class EvidenceLedger:
                 anc_cnt = int(anchor.get("count") or 0)
                 anc_tip = str(anchor.get("tip_hash") or GENESIS_HASH)
                 if count < anc_cnt:
-                    return (
-                        False,
-                        f"Evidence ledger truncated: anchor expects {anc_cnt} records, found {count}.",
-                        count,
-                    )
+                    return False, f"Evidence ledger truncated: anchor expects {anc_cnt} records, found {count}.", count
                 if count == anc_cnt and anc_cnt > 0 and expected_prev != anc_tip:
-                    return (
-                        False,
-                        f"Evidence ledger tip mismatch against anchor (expected {anc_tip[:16]}..., got {expected_prev[:16]}...).",
-                        count,
-                    )
-            return (
-                True,
-                f"✅ Evidence chain verified ({count} tamper-evident records, tip={expected_prev[:16]}...).",
-                count,
-            )
+                    return False, f"Evidence ledger tip mismatch against anchor (expected {anc_tip[:16]}..., got {expected_prev[:16]}...).", count
+            return True, f"✅ Evidence chain verified ({count} tamper-evident records, tip={expected_prev[:16]}...).", count
 
     def verify(self) -> tuple[bool, str, int]:
         """Verify the chain and raise on any integrity or anchor failure."""

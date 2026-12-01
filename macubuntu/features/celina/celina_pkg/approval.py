@@ -161,22 +161,9 @@ TOOL_RISK_MAP: dict[str, RiskLevel] = {
 
 # Sensitive window keywords where typing / synthetic input must ALWAYS re-confirm (or be refused)
 _SENSITIVE_WINDOW_HINTS = (
-    "terminal",
-    "konsole",
-    "alacritty",
-    "kitty",
-    "xterm",
-    "tmux",
-    "password",
-    "keyring",
-    "keepass",
-    "bitwarden",
-    "1password",
-    "polkit",
-    "authenticate",
-    "seahorse",
-    "checkout",
-    "payment",
+    "terminal", "konsole", "alacritty", "kitty", "xterm", "tmux",
+    "password", "keyring", "keepass", "bitwarden", "1password", "polkit",
+    "authenticate", "seahorse", "checkout", "payment",
 )
 # Short sensitive tokens matched on word boundaries to avoid false positives like 'databank'/'flashcards'
 _SENSITIVE_WINDOW_WORD_RE = re.compile(r"\b(ssh|gpg|bank|sudo)\b", re.IGNORECASE)
@@ -186,35 +173,30 @@ def _is_sensitive_window(active_window: str) -> bool:
     win_low = (active_window or "").lower()
     if not win_low:
         return False
-    return any(h in win_low for h in _SENSITIVE_WINDOW_HINTS) or bool(
-        _SENSITIVE_WINDOW_WORD_RE.search(win_low)
-    )
-
+    return any(h in win_low for h in _SENSITIVE_WINDOW_HINTS) or bool(_SENSITIVE_WINDOW_WORD_RE.search(win_low))
 
 # Tools that ALWAYS require immediate per-action re-confirmation (cannot be bypassed by skill approval)
-ALWAYS_RECONFIRM_TOOLS: frozenset[str] = frozenset(
-    {
-        "run_shell_command",
-        "code_sandbox",
-        "run_python_sandbox",
-        "transcribe_system_audio",
-        "compose_message",
-        "trigger_iot_webhook",
-        "trash_file",
-        "move_file",
-        "install_community_skill",
-        "approve_quarantined_skill",
-        "mcp_call_tool",
-        "computer_click",
-        "computer_type",
-        "ghostdesk_click",
-        "click_position",
-        "drag_and_drop",
-        "ponytail_evaluate",
-        "skilspector_scan",
-        "artemis_run_task",
-    }
-)
+ALWAYS_RECONFIRM_TOOLS: frozenset[str] = frozenset({
+    "run_shell_command",
+    "code_sandbox",
+    "run_python_sandbox",
+    "transcribe_system_audio",
+    "compose_message",
+    "trigger_iot_webhook",
+    "trash_file",
+    "move_file",
+    "install_community_skill",
+    "approve_quarantined_skill",
+    "mcp_call_tool",
+    "computer_click",
+    "computer_type",
+    "ghostdesk_click",
+    "click_position",
+    "drag_and_drop",
+    "ponytail_evaluate",
+    "skilspector_scan",
+    "artemis_run_task",
+})
 
 
 def _jsonable(value: Any) -> Any:
@@ -249,6 +231,7 @@ def classify_risk(
     """Determines exact effective RiskLevel, escalating for high-risk targets/arguments."""
     base = TOOL_RISK_MAP.get(tool, RiskLevel.SECURITY_SENSITIVE)
     args = arguments or {}
+    win_low = (active_window or "").lower()
 
     if tool in {"type_text", "press_hotkey"} and _is_sensitive_window(active_window):
         return RiskLevel.SECURITY_SENSITIVE
@@ -262,10 +245,7 @@ def classify_risk(
         return RiskLevel.NETWORK_REQUEST
     # Escalate any command-like argument trying to install software or touch security settings
     joined = json.dumps(args, ensure_ascii=False).lower()
-    if any(
-        k in joined
-        for k in ("apt install", "dpkg -i", "pip install", "passwd", "sudoers", "visudo", "payment")
-    ):
+    if any(k in joined for k in ("apt install", "dpkg -i", "pip install", "passwd", "sudoers", "visudo", "payment")):
         return RiskLevel.SECURITY_SENSITIVE
     return base
 
@@ -298,7 +278,7 @@ class ApprovalToken:
     target: str
     arguments_hash: str
     risk: RiskLevel
-    expires_at: float  # wall-clock, display only
+    expires_at: float            # wall-clock, display only
     expires_at_monotonic: float  # monotonic, authoritative expiry check
     single_use: bool = True
     consumed: bool = False
@@ -306,8 +286,7 @@ class ApprovalToken:
 
     def to_record(self) -> dict[str, Any]:
         exp_iso = datetime.datetime.fromtimestamp(
-            self.expires_at,
-            tz=datetime.UTC,
+            self.expires_at, tz=datetime.UTC,
         ).isoformat()
         return {
             "tool": self.tool,
@@ -317,9 +296,7 @@ class ApprovalToken:
             "expires_at": exp_iso,
         }
 
-    def verify_for(
-        self, tool: str, arguments: dict[str, Any] | None, now: float | None = None
-    ) -> tuple[bool, str]:
+    def verify_for(self, tool: str, arguments: dict[str, Any] | None, now: float | None = None) -> tuple[bool, str]:
         # Authoritative expiry uses monotonic clock (immune to NTP/DST/manual jumps)
         ts = time.monotonic() if now is None else now
         if self.single_use and self.consumed:
@@ -342,10 +319,7 @@ class ApprovalToken:
         self.consumed = True
 
     def verify_and_consume_atomic(
-        self,
-        tool: str,
-        arguments: dict[str, Any] | None,
-        now: float | None = None,
+        self, tool: str, arguments: dict[str, Any] | None, now: float | None = None,
     ) -> tuple[bool, str]:
         with self._lock:
             ok, err = self.verify_for(tool, arguments, now=now)
@@ -358,30 +332,10 @@ class ApprovalToken:
 def infer_target(tool: str, arguments: dict[str, Any] | None) -> str:
     args = arguments or {}
     for key in (
-        "path",
-        "src",
-        "dst",
-        "dest",
-        "mount_dir",
-        "video_device",
-        "webhook_url",
-        "url",
-        "server_name",
-        "app_name",
-        "unit_name",
-        "unit",
-        "mime_type",
-        "recipient",
-        "slug",
-        "serial",
-        "title",
-        "goal",
-        "target_text",
-        "command",
-        "script",
-        "selector",
-        "query",
-        "name",
+        "path", "src", "dst", "dest", "mount_dir", "video_device", "webhook_url", "url",
+        "server_name", "app_name", "unit_name", "unit", "mime_type", "recipient",
+        "slug", "serial", "title", "goal", "target_text", "command", "script",
+        "selector", "query", "name",
     ):
         if args.get(key):
             return str(args[key])[:120]
@@ -420,7 +374,7 @@ def request_bound_approval(
     tgt = target or infer_target(tool, arguments)
     arg_hash = compute_arguments_hash(tool, arguments)
     ttl = max(5.0, min(300.0, float(ttl_seconds)))
-    expires_at = time.time() + ttl  # wall-clock, display only
+    expires_at = time.time() + ttl              # wall-clock, display only
     expires_at_monotonic = time.monotonic() + ttl  # monotonic, authoritative
 
     token = ApprovalToken(
@@ -538,3 +492,4 @@ class ApprovalEngine:
             return False
         # This legacy callback cannot supply authenticated broker authority.
         return False
+

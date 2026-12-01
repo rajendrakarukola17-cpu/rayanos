@@ -36,7 +36,6 @@ def set_process_name(name: str) -> None:
         result = libc.prctl(PR_SET_NAME, ctypes.byref(buf), 0, 0, 0)
         if result != 0:
             import errno
-
             err = ctypes.get_errno()
             if err != errno.EPERM:
                 raise OSError(err, f"prctl(PR_SET_NAME={name!r}) failed")
@@ -44,7 +43,6 @@ def set_process_name(name: str) -> None:
         # Fails open — process naming is a nice-to-have for ananicy matching.
         # EPERM is expected if we lack permission; AttributeError if ctypes lacks prctl.
         pass
-
 
 try:
     os.umask(0o077)
@@ -81,9 +79,7 @@ def atomic_write_private_text(target: Path, content: str) -> None:
     Raises OSError on any failure without corrupting the existing target file.
     """
     ensure_private_dir(target.parent)
-    fd, tmp_name = tempfile.mkstemp(
-        prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent)
-    )
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent))
     tmp_path = Path(tmp_name)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
@@ -113,7 +109,6 @@ def _resolve_target_home() -> Path:
     running under sudo.
     """
     import pwd
-
     target_home = os.environ.get("TARGET_HOME", "").strip()
     if target_home:
         return Path(target_home)
@@ -189,7 +184,6 @@ for _f in (ENV_FILE, SCHEMA_FILE, MCP_CONFIG_FILE, IOT_ALLOWLIST_FILE):
         except OSError:
             pass
 
-
 def _load_default_neural_schema() -> dict[str, Any]:
     """Load DEFAULT_NEURAL_SCHEMA from the shipped JSON template (single source of truth).
 
@@ -198,13 +192,7 @@ def _load_default_neural_schema() -> dict[str, Any]:
     """
     import json as _json
 
-    _repo_cfg = (
-        Path(__file__).resolve().parents[3]
-        / "features"
-        / "celina"
-        / "config"
-        / "neural-schema.json"
-    )
+    _repo_cfg = Path(__file__).resolve().parents[3] / "features" / "celina" / "config" / "neural-schema.json"
     if _repo_cfg.is_file():
         try:
             return _json.loads(_repo_cfg.read_text(encoding="utf-8"))  # type: ignore[no-any-return]  # json.loads returns Any; schema validated by caller
@@ -243,9 +231,10 @@ def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any
     return merged
 
 
+
+
 def _parse_schema_ver(ver: Any) -> tuple[int, int]:
     import re as _re
-
     m = _re.match(r"^\s*(\d+)(?:\.(\d+))?", str(ver or "0.0"))
     if not m:
         return (0, 0)
@@ -263,7 +252,6 @@ def _union_list(base_list: Any, user_list: Any) -> list[str]:
                     seen.add(s)
                     out.append(s)
     return out
-
 
 def load_neural_schema(schema_path: Path = SCHEMA_FILE) -> dict[str, Any]:
     if schema_path.exists():
@@ -304,7 +292,6 @@ def load_neural_schema(schema_path: Path = SCHEMA_FILE) -> dict[str, Any]:
                 return merged
         except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
             import sys
-
             print(f"[celina.config] schema load fallback ({schema_path}): {exc}", file=sys.stderr)
     return dict(DEFAULT_NEURAL_SCHEMA)
 
@@ -404,9 +391,7 @@ CACHE_CFG: dict[str, Any] = NEURAL_SCHEMA.get("cache", {})
 AUTOMATION_CFG: dict[str, Any] = NEURAL_SCHEMA.get("automation", {})
 PRIVACY_CFG: dict[str, Any] = NEURAL_SCHEMA.get("privacy", {})
 LANGUAGES: dict[str, dict[str, Any]] = NEURAL_SCHEMA.get("languages", {})
-WEB_COMMS_CFG: dict[str, Any] = NEURAL_SCHEMA.get(
-    "web_comms", {"enabled": False, "allowed_hosts": []}
-)
+WEB_COMMS_CFG: dict[str, Any] = NEURAL_SCHEMA.get("web_comms", {"enabled": False, "allowed_hosts": []})
 LIBREOFFICE_CFG: dict[str, Any] = NEURAL_SCHEMA.get("libreoffice", {"uno_port": 2002})
 AUTONOMY_CFG: dict[str, Any] = NEURAL_SCHEMA.get("autonomy", {"observe_only": True})
 
@@ -439,15 +424,11 @@ def is_autonomy_observe_only() -> bool:
         return env_override.strip().lower() not in {"0", "false", "no", "off"}
     return bool(AUTONOMY_CFG.get("observe_only", True))
 
-
 # Assistant Identity (default: Celina / nickname: Celly; updatable live anytime!)
-ASSISTANT_NAME = (
-    _get_setting(
-        "CELINA_NAME",
-        _get_setting("ASSISTANT_NAME", str(_PERSONA.get("name", "Celina"))),
-    )
-    or "Celina"
-)
+ASSISTANT_NAME = _get_setting(
+    "CELINA_NAME",
+    _get_setting("ASSISTANT_NAME", str(_PERSONA.get("name", "Celina"))),
+) or "Celina"
 ASSISTANT_NICKNAME = _get_setting(
     "CELINA_NICKNAME",
     _get_setting("ASSISTANT_NICKNAME", str(_PERSONA.get("nickname", "Celly"))),
@@ -487,23 +468,19 @@ SMOLLM_MODEL_PATH = _get_setting(
 )
 SMOLLM_NUM_THREADS = _safe_int(
     _get_setting("CELINA_SMOLLM_NUM_THREADS", str(_ROUTING.get("smolllm_num_threads", 2))),
-    2,
-    "CELINA_SMOLLM_NUM_THREADS",
+    2, "CELINA_SMOLLM_NUM_THREADS",
 )
 SMOLLM_NUM_CTX = _safe_int(
     _get_setting("CELINA_SMOLLM_NUM_CTX", str(_ROUTING.get("smolllm_num_ctx", 512))),
-    512,
-    "CELINA_SMOLLM_NUM_CTX",
+    512, "CELINA_SMOLLM_NUM_CTX",
 )
 SMOLLM_MAX_TOKENS = _safe_int(
     _get_setting("CELINA_SMOLLM_MAX_TOKENS", str(_ROUTING.get("smolllm_max_tokens", 128))),
-    128,
-    "CELINA_SMOLLM_MAX_TOKENS",
+    128, "CELINA_SMOLLM_MAX_TOKENS",
 )
 SMOLLM_TEMPERATURE = _safe_float(
     _get_setting("CELINA_SMOLLM_TEMPERATURE", str(_ROUTING.get("smolllm_temperature", 0.3))),
-    0.3,
-    "CELINA_SMOLLM_TEMPERATURE",
+    0.3, "CELINA_SMOLLM_TEMPERATURE",
 )
 
 
@@ -516,11 +493,8 @@ GEAR0_5_BACKEND = _get_setting(
 ).lower()
 # auto → try fasttext first, then smollm, then fall back to smolLM direct generation
 GEAR0_5_MIN_CONFIDENCE = _safe_float(
-    _get_setting(
-        "CELINA_GEAR0_5_MIN_CONFIDENCE", str(_ROUTING.get("gear0_5_min_confidence", 0.75))
-    ),
-    0.75,
-    "CELINA_GEAR0_5_MIN_CONFIDENCE",
+    _get_setting("CELINA_GEAR0_5_MIN_CONFIDENCE", str(_ROUTING.get("gear0_5_min_confidence", 0.75))),
+    0.75, "CELINA_GEAR0_5_MIN_CONFIDENCE",
 )
 GEAR0_5_MODEL_PATH = _get_setting(
     "CELINA_GEAR0_5_MODEL_PATH",
@@ -555,16 +529,8 @@ def get_active_local_inference_route(prefer_npu: bool = True) -> dict[str, Any]:
             "fallback_used": False,
             "service": "ollama.service",
         }
-
-
-OLLAMA_NUM_CTX = _safe_int(
-    _get_setting("CELINA_OLLAMA_NUM_CTX", str(_ROUTING.get("ollama_num_ctx", 4096))),
-    4096,
-    "CELINA_OLLAMA_NUM_CTX",
-)
-OLLAMA_KEEP_ALIVE = _get_setting(
-    "CELINA_OLLAMA_KEEP_ALIVE", str(_ROUTING.get("ollama_keep_alive", "45s"))
-)
+OLLAMA_NUM_CTX = _safe_int(_get_setting("CELINA_OLLAMA_NUM_CTX", str(_ROUTING.get("ollama_num_ctx", 4096))), 4096, "CELINA_OLLAMA_NUM_CTX")
+OLLAMA_KEEP_ALIVE = _get_setting("CELINA_OLLAMA_KEEP_ALIVE", str(_ROUTING.get("ollama_keep_alive", "45s")))
 LITE_MODE = _get_setting("CELINA_LITE_MODE", "0").strip().lower() in {"1", "true", "yes", "on"}
 
 
@@ -576,55 +542,32 @@ def is_lite_mode() -> bool:
     if "CELINA_LITE_MODE" in ENV:
         return str(ENV["CELINA_LITE_MODE"]).strip().lower() in {"1", "true", "yes", "on"}
     return bool(LITE_MODE)
-
-
-OLLAMA_NUM_THREADS = _safe_int(
-    _get_setting("CELINA_OLLAMA_NUM_THREADS", str(_ROUTING.get("ollama_num_threads", 0))),
-    0,
-    "CELINA_OLLAMA_NUM_THREADS",
-)
-CLOUD_MODEL = _get_setting(
-    "CELINA_CLOUD_MODEL", str(_ROUTING.get("cloud_model", "openrouter/free"))
-)
+OLLAMA_NUM_THREADS = _safe_int(_get_setting("CELINA_OLLAMA_NUM_THREADS", str(_ROUTING.get("ollama_num_threads", 0))), 0, "CELINA_OLLAMA_NUM_THREADS")
+CLOUD_MODEL = _get_setting("CELINA_CLOUD_MODEL", str(_ROUTING.get("cloud_model", "openrouter/free")))
 VISION_MODEL = _get_setting("CELINA_VISION_MODEL", str(_ROUTING.get("vision_model", CLOUD_MODEL)))
 
 # Apple Intelligence Edge Lighting
 EDGE_LIGHTING_ENABLED = _get_setting(
-    "CELINA_EDGE_LIGHTING",
-    "1" if EDGE_LIGHTING_CFG.get("enabled", True) else "0",
+    "CELINA_EDGE_LIGHTING", "1" if EDGE_LIGHTING_CFG.get("enabled", True) else "0",
 ).lower() in {"1", "true", "yes", "on"}
-FULLSCREEN_GLOW_ON_TASK = EDGE_LIGHTING_ENABLED and bool(
-    EDGE_LIGHTING_CFG.get("fullscreen_on_task", True)
-)
-ISLAND_GLOW_ON_RESPONSE = EDGE_LIGHTING_ENABLED and bool(
-    EDGE_LIGHTING_CFG.get("island_on_response", True)
-)
+FULLSCREEN_GLOW_ON_TASK = EDGE_LIGHTING_ENABLED and bool(EDGE_LIGHTING_CFG.get("fullscreen_on_task", True))
+ISLAND_GLOW_ON_RESPONSE = EDGE_LIGHTING_ENABLED and bool(EDGE_LIGHTING_CFG.get("island_on_response", True))
 
 # Smart Cache Settings
 CACHE_ENABLED = _get_setting(
-    "CELINA_CACHE_ENABLED",
-    "1" if CACHE_CFG.get("enabled", True) else "0",
+    "CELINA_CACHE_ENABLED", "1" if CACHE_CFG.get("enabled", True) else "0",
 ).lower() in {"1", "true", "yes", "on"}
-CACHE_OFFLOAD_INTERVAL_SEC = _safe_int(
-    CACHE_CFG.get("disk_offload_interval_sec", 600), 600, "cache.disk_offload_interval_sec"
-)
+CACHE_OFFLOAD_INTERVAL_SEC = _safe_int(CACHE_CFG.get("disk_offload_interval_sec", 600), 600, "cache.disk_offload_interval_sec")
 
 # Automation & OCR Settings
-OCR_LANGUAGES = _get_setting(
-    "CELINA_OCR_LANGUAGES", str(AUTOMATION_CFG.get("ocr_languages", "eng+tel+hin"))
-)
+OCR_LANGUAGES = _get_setting("CELINA_OCR_LANGUAGES", str(AUTOMATION_CFG.get("ocr_languages", "eng+tel+hin")))
 YDOTOOL_SOCKET = _get_setting("YDOTOOL_SOCKET", DEFAULT_YDOTOOL_SOCKET)
-MAX_WORKFLOW_STEPS = _safe_int(
-    AUTOMATION_CFG.get("max_workflow_steps", 25), 25, "automation.max_workflow_steps"
-)
-DEFAULT_STEP_DELAY = _safe_float(
-    AUTOMATION_CFG.get("default_step_delay_sec", 0.4), 0.4, "automation.default_step_delay_sec"
-)
+MAX_WORKFLOW_STEPS = _safe_int(AUTOMATION_CFG.get("max_workflow_steps", 25), 25, "automation.max_workflow_steps")
+DEFAULT_STEP_DELAY = _safe_float(AUTOMATION_CFG.get("default_step_delay_sec", 0.4), 0.4, "automation.default_step_delay_sec")
 
 # Privacy Firewall Settings
 STRICT_PRIVACY = _get_setting(
-    "CELINA_STRICT_PRIVACY",
-    "1" if PRIVACY_CFG.get("strict_mode", True) else "0",
+    "CELINA_STRICT_PRIVACY", "1" if PRIVACY_CFG.get("strict_mode", True) else "0",
 ).lower() in {"1", "true", "yes", "on"}
 HARD_BLOCKED_PATHS: set[str] = set(PRIVACY_CFG.get("hard_blocked_paths", []))
 LOCAL_SENSITIVE_TOOLS: set[str] = set(PRIVACY_CFG.get("local_sensitive_tools", []))
@@ -654,11 +597,9 @@ def is_hard_blocked_path(path: Path | str) -> bool:
                 pass
     return False
 
-
 # Multilingual & Voice Settings
 DEFAULT_LANGUAGE = _get_setting(
-    "CELINA_LANGUAGE",
-    str(_PERSONA.get("default_language", "auto")),
+    "CELINA_LANGUAGE", str(_PERSONA.get("default_language", "auto")),
 ).lower()
 SUPPORTED_LANGUAGES: list[str] = list(_PERSONA.get("supported_languages", ["en", "te", "hi"]))
 
@@ -673,102 +614,49 @@ VOICE_MODEL = _get_setting(
 WHISPER_MODEL = _get_setting("CELINA_WHISPER_MODEL", str(_STT.get("whisper_model", "base")))
 WHISPER_IDLE_OFFLOAD_SEC = _safe_float(
     _get_setting("CELINA_WHISPER_IDLE_OFFLOAD", str(_STT.get("whisper_idle_offload_seconds", 180))),
-    180.0,
-    "CELINA_WHISPER_IDLE_OFFLOAD",
+    180.0, "CELINA_WHISPER_IDLE_OFFLOAD",
 )
 WAKE_WORD_ENABLED = _get_setting("CELINA_WAKE_WORD", "0").lower() in {"1", "true", "yes", "on"}
 WAKE_WORD_MODEL = _get_setting("CELINA_WAKE_MODEL", "")
 
 # STT Timing & Voice Pipeline (Silero VAD v5 ONNX, PipeWire Audio Ducking, Optional Kokoro-82M)
-STT_SILENCE_SECONDS = _safe_float(
-    _STT.get("silence_stop_seconds", 1.2), 1.2, "stt.silence_stop_seconds"
-)
-STT_START_TIMEOUT = _safe_float(
-    _STT.get("start_timeout_seconds", 5.0), 5.0, "stt.start_timeout_seconds"
-)
-STT_MAX_DURATION = _safe_float(
-    _STT.get("max_duration_seconds", 15.0), 15.0, "stt.max_duration_seconds"
-)
+STT_SILENCE_SECONDS = _safe_float(_STT.get("silence_stop_seconds", 1.2), 1.2, "stt.silence_stop_seconds")
+STT_START_TIMEOUT = _safe_float(_STT.get("start_timeout_seconds", 5.0), 5.0, "stt.start_timeout_seconds")
+STT_MAX_DURATION = _safe_float(_STT.get("max_duration_seconds", 15.0), 15.0, "stt.max_duration_seconds")
 VAD_ENGINE = _get_setting("CELINA_VAD_ENGINE", str(_STT.get("vad_engine", "auto"))).lower()
 SILERO_VAD_MODEL = _get_setting("CELINA_SILERO_VAD_MODEL", str(VOICES_DIR / "silero_vad.onnx"))
-SILERO_VAD_THRESHOLD = _safe_float(
-    _get_setting("CELINA_SILERO_VAD_THRESHOLD", str(_STT.get("silero_vad_threshold", 0.50))),
-    0.50,
-    "CELINA_SILERO_VAD_THRESHOLD",
-)
+SILERO_VAD_THRESHOLD = _safe_float(_get_setting("CELINA_SILERO_VAD_THRESHOLD", str(_STT.get("silero_vad_threshold", 0.50))), 0.50, "CELINA_SILERO_VAD_THRESHOLD")
 AUDIO_DUCKING_ENABLED = _get_setting(
-    "CELINA_AUDIO_DUCKING",
-    "1" if _STT.get("audio_ducking", True) else "0",
+    "CELINA_AUDIO_DUCKING", "1" if _STT.get("audio_ducking", True) else "0",
 ).lower() in {"1", "true", "yes", "on"}
-AUDIO_DUCK_PCT = max(
-    5,
-    min(
-        90,
-        _safe_int(
-            _get_setting("CELINA_AUDIO_DUCK_PCT", str(_STT.get("duck_volume_pct", 25))),
-            25,
-            "CELINA_AUDIO_DUCK_PCT",
-        ),
-    ),
-)
+AUDIO_DUCK_PCT = max(5, min(90, _safe_int(_get_setting("CELINA_AUDIO_DUCK_PCT", str(_STT.get("duck_volume_pct", 25))), 25, "CELINA_AUDIO_DUCK_PCT")))
 TTS_ENGINE = _get_setting("CELINA_TTS_ENGINE", str(_STT.get("tts_engine", "auto"))).lower()
-KOKORO_VOICE_EN = _get_setting(
-    "CELINA_KOKORO_VOICE_EN", str(_STT.get("kokoro_voice_en", "af_bella"))
-)
-KOKORO_VOICE_HI = _get_setting(
-    "CELINA_KOKORO_VOICE_HI", str(_STT.get("kokoro_voice_hi", "hf_alpha"))
-)
+KOKORO_VOICE_EN = _get_setting("CELINA_KOKORO_VOICE_EN", str(_STT.get("kokoro_voice_en", "af_bella")))
+KOKORO_VOICE_HI = _get_setting("CELINA_KOKORO_VOICE_HI", str(_STT.get("kokoro_voice_hi", "hf_alpha")))
 ACTION_GATE_ENABLED = _get_setting(
-    "CELINA_ACTION_GATE",
-    "1" if CONFIDENCE_POLICY.get("enable_action_gate", True) else "0",
+    "CELINA_ACTION_GATE", "1" if CONFIDENCE_POLICY.get("enable_action_gate", True) else "0",
 ).lower() in {"1", "true", "yes", "on"}
 
 # Hybrid Semantic & Embedding Engine (zero-idle-RAM: Ollama embeddinggemma / Model2Vec + SQLite RRF)
 EMBEDDINGS_CFG: dict[str, Any] = NEURAL_SCHEMA.get("embeddings", {})
-EMBED_ENGINE = _get_setting(
-    "CELINA_EMBED_ENGINE", str(EMBEDDINGS_CFG.get("engine", "auto"))
-).lower()
+EMBED_ENGINE = _get_setting("CELINA_EMBED_ENGINE", str(EMBEDDINGS_CFG.get("engine", "auto"))).lower()
 EMBED_MODEL = _get_setting("CELINA_EMBED_MODEL", str(EMBEDDINGS_CFG.get("model", "embeddinggemma")))
 EMBED_MODEL2VEC_MODEL = _get_setting(
-    "CELINA_EMBED_MODEL2VEC",
-    str(EMBEDDINGS_CFG.get("model2vec_model", "minishlab/potion-multilingual-128M")),
+    "CELINA_EMBED_MODEL2VEC", str(EMBEDDINGS_CFG.get("model2vec_model", "minishlab/potion-multilingual-128M")),
 )
-EMBED_DIM = max(
-    32,
-    _safe_int(
-        _get_setting("CELINA_EMBED_DIM", str(EMBEDDINGS_CFG.get("dim", 256))),
-        256,
-        "CELINA_EMBED_DIM",
-    ),
-)
-EMBED_KEEP_ALIVE = _get_setting(
-    "CELINA_EMBED_KEEP_ALIVE", str(EMBEDDINGS_CFG.get("keep_alive", "30s"))
-)
-EMBED_RRF_K = max(
-    1,
-    _safe_int(
-        _get_setting("CELINA_EMBED_RRF_K", str(EMBEDDINGS_CFG.get("rrf_k", 60))),
-        60,
-        "CELINA_EMBED_RRF_K",
-    ),
-)
+EMBED_DIM = max(32, _safe_int(_get_setting("CELINA_EMBED_DIM", str(EMBEDDINGS_CFG.get("dim", 256))), 256, "CELINA_EMBED_DIM"))
+EMBED_KEEP_ALIVE = _get_setting("CELINA_EMBED_KEEP_ALIVE", str(EMBEDDINGS_CFG.get("keep_alive", "30s")))
+EMBED_RRF_K = max(1, _safe_int(_get_setting("CELINA_EMBED_RRF_K", str(EMBEDDINGS_CFG.get("rrf_k", 60))), 60, "CELINA_EMBED_RRF_K"))
 SEMANTIC_CACHE_ENABLED = _get_setting(
-    "CELINA_SEMANTIC_CACHE",
-    "1" if EMBEDDINGS_CFG.get("semantic_cache_enabled", True) else "0",
+    "CELINA_SEMANTIC_CACHE", "1" if EMBEDDINGS_CFG.get("semantic_cache_enabled", True) else "0",
 ).lower() in {"1", "true", "yes", "on"}
 SEMANTIC_CACHE_THRESHOLD = _safe_float(
-    _get_setting(
-        "CELINA_SEMANTIC_CACHE_THRESHOLD", str(EMBEDDINGS_CFG.get("semantic_cache_threshold", 0.92))
-    ),
-    0.92,
-    "CELINA_SEMANTIC_CACHE_THRESHOLD",
+    _get_setting("CELINA_SEMANTIC_CACHE_THRESHOLD", str(EMBEDDINGS_CFG.get("semantic_cache_threshold", 0.92))),
+    0.92, "CELINA_SEMANTIC_CACHE_THRESHOLD",
 )
 TOOL_ROUTER_SEMANTIC_MIN_SIM = _safe_float(
-    _get_setting(
-        "CELINA_TOOL_SEMANTIC_MIN_SIM", str(EMBEDDINGS_CFG.get("tool_router_min_sim", 0.38))
-    ),
-    0.38,
-    "CELINA_TOOL_SEMANTIC_MIN_SIM",
+    _get_setting("CELINA_TOOL_SEMANTIC_MIN_SIM", str(EMBEDDINGS_CFG.get("tool_router_min_sim", 0.38))),
+    0.38, "CELINA_TOOL_SEMANTIC_MIN_SIM",
 )
 
 # Security Policy from Neural Schema
@@ -780,22 +668,9 @@ PROTECTED_PATHS: set[str] = set(_SECURITY.get("protected_paths", [])) | HARD_BLO
 # Performance & Agent Limits
 MEMORY_HISTORY_LIMIT = 10
 MAX_AGENT_STEPS = _safe_int(_ROUTING.get("max_agent_steps", 5), 5, "routing.max_agent_steps")
-REQUEST_TIMEOUT = _safe_int(
-    _get_setting("CELINA_REQUEST_TIMEOUT", str(_ROUTING.get("request_timeout_sec", 20))),
-    20,
-    "CELINA_REQUEST_TIMEOUT",
-)
-LOCAL_TIMEOUT = _safe_int(
-    _get_setting("CELINA_LOCAL_TIMEOUT", str(_ROUTING.get("local_timeout_sec", 180))),
-    180,
-    "CELINA_LOCAL_TIMEOUT",
-)
-LOCAL_THINK_ENABLED = _get_setting("CELINA_LOCAL_THINK", "1").strip().lower() not in {
-    "0",
-    "false",
-    "no",
-    "off",
-}
+REQUEST_TIMEOUT = _safe_int(_get_setting("CELINA_REQUEST_TIMEOUT", str(_ROUTING.get("request_timeout_sec", 20))), 20, "CELINA_REQUEST_TIMEOUT")
+LOCAL_TIMEOUT = _safe_int(_get_setting("CELINA_LOCAL_TIMEOUT", str(_ROUTING.get("local_timeout_sec", 180))), 180, "CELINA_LOCAL_TIMEOUT")
+LOCAL_THINK_ENABLED = _get_setting("CELINA_LOCAL_THINK", "1").strip().lower() not in {"0", "false", "no", "off"}
 
 
 def get_assistant_name() -> str:
@@ -863,10 +738,7 @@ def set_assistant_identity(
     prev_schema_nick = NEURAL_SCHEMA.get("persona", {}).get("nickname")
     prev_env_name = ENV.get("CELINA_NAME")
     prev_env_nick = ENV.get("CELINA_NICKNAME")
-    prev_os_env = {
-        k: os.environ.get(k)
-        for k in ("CELINA_NAME", "ASSISTANT_NAME", "CELINA_NICKNAME", "ASSISTANT_NICKNAME")
-    }
+    prev_os_env = {k: os.environ.get(k) for k in ("CELINA_NAME", "ASSISTANT_NAME", "CELINA_NICKNAME", "ASSISTANT_NICKNAME")}
 
     def _restore_memory() -> None:
         global ASSISTANT_NAME, ASSISTANT_NICKNAME
@@ -1196,11 +1068,7 @@ def set_env_pairs(
     e_path = env_path or ENV_FILE
     # P0-07: exclusive lock around read-modify-write to prevent lost updates
     with _env_file_lock(e_path):
-        lines = (
-            e_path.read_text(encoding="utf-8", errors="replace").splitlines()
-            if e_path.exists()
-            else []
-        )
+        lines = e_path.read_text(encoding="utf-8", errors="replace").splitlines() if e_path.exists() else []
         seen: set[str] = set()
         out: list[str] = []
         for ln in lines:
@@ -1340,3 +1208,4 @@ def apply_recommended_models(
         applied["ollama"] = model_tag
 
     return applied
+
