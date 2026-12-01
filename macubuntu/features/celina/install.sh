@@ -10,6 +10,7 @@ CELINA_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="${CELINA_DIR}/.."
 CELINA_VENV="${HOME}/.local/share/celina/venv"
 CELINA_BIN="${HOME}/.local/bin"
+# shellcheck disable=SC2034  # documents the source layout; kept for operators
 CELINA_PKG="${CELINA_DIR}/celina_pkg"
 CELINA_APP="${HOME}/.local/share/celina/app"
 
@@ -171,6 +172,7 @@ run ln -sf celina "${CELINA_BIN}/celly" 2>/dev/null || run cp "${CELINA_BIN}/cel
 make_wrapper celina-voice celina_pkg.voice
 make_wrapper celina-spotlight celina_pkg.spotlight_index
 make_wrapper celina-train celina_pkg.everyday_trainer
+make_wrapper celina-proactive celina_pkg.proactive.daemon
 make_wrapper celina-turbo celina_pkg.turbo_mode
 make_wrapper celina-login-save celina_pkg.keychain_login
 
@@ -184,18 +186,39 @@ SYSTEMD_DIR="${HOME}/.config/systemd/user"
 run mkdir -p "${SYSTEMD_DIR}"
 
 log "Installing systemd user units (hardened: NoNewPrivileges, UMask=0077, seccomp)..."
+# Units live at <repo>/system/systemd/, NOT under features/celina/ (they were never
+# there, so every unit used to be reported "missing"). CELINA_UNIT_SRC lets a
+# packaged install (.deb) point at /usr/share/macubuntu/system/systemd instead.
+# NOTE: in this installer REPO_DIR means the *parent of features/*, which is the
+# repo root only in the .deb layout (/usr/share/macubuntu). In a checkout it is
+# features/. Probe in order rather than assuming either.
+UNIT_SRC_DIR="${CELINA_UNIT_SRC:-}"
+if [[ -z "$UNIT_SRC_DIR" ]]; then
+    for _cand in \
+        "${REPO_DIR}/system/systemd" \
+        "${CELINA_DIR}/../../system/systemd" \
+        "${CELINA_DIR}/../system/systemd"; do
+        if [[ -d "$_cand" ]]; then UNIT_SRC_DIR="$_cand"; break; fi
+    done
+fi
 for unit in celina celina-eventd celina-daemon; do
-    src="${CELINA_DIR}/system/systemd/${unit}.service"
+    src="${UNIT_SRC_DIR}/${unit}.service"
     if [[ -f "$src" ]]; then
-        sed -e "s|%h|${HOME}|g" \
-            -e "s|%h/.local/share/celina/venv/bin/python3|${CELINA_VENV}/bin/python|g" \
-            "$src" > "${SYSTEMD_DIR}/${unit}.service"
-        run chmod 644 "${SYSTEMD_DIR}/${unit}.service"
+        # Order matters: the venv-python rule must run BEFORE the blanket %h rule,
+        # otherwise "%h/.local/share/..." is rewritten first and can never match.
+        if [ "$DRY_RUN" = true ]; then
+            log "[dry-run] would render ${unit}.service from ${src}"
+        else
+            sed -e "s|%h/.local/share/celina/venv/bin/python3|${CELINA_VENV}/bin/python|g" \
+                -e "s|%h|${HOME}|g" \
+                "$src" > "${SYSTEMD_DIR}/${unit}.service"
+            run chmod 644 "${SYSTEMD_DIR}/${unit}.service"
+        fi
     else
         if [ "$DRY_RUN" = true ]; then
-            log "[dry-run] would install systemd unit: ${unit}.service (source missing)"
+            log "[dry-run] would install systemd unit: ${unit}.service (source missing under ${UNIT_SRC_DIR})"
         else
-            fail "Missing systemd unit: ${unit}.service"
+            fail "Missing systemd unit: ${unit}.service (looked in ${UNIT_SRC_DIR})"
         fi
     fi
 done

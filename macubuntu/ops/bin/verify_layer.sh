@@ -104,6 +104,15 @@ host_gate "preflight.sh" "$OPS_DIR/bin/preflight.sh"
 if ((FAST == 0)); then
   gate "self-test: stubbed install/rollback/health" "$OPS_DIR/tests/test_ops_layer.sh"
 fi
+
+# Solution-level python gates (need pytest; skipped cleanly when absent).
+if command -v python3 >/dev/null 2>&1 && python3 -c 'import pytest' >/dev/null 2>&1 && [[ -z "${OPS_NO_PYTEST:-}" ]]; then
+  PY_EXE="$(command -v python3)"
+  gate "pytest: unit↔code parity" bash -c 'cd "$1/.." && PYTHONPATH=features/celina "$2" -m pytest -q tests/test_unit_codeparity.py' _ "$OPS_DIR" "$PY_EXE"
+  gate "pytest: embeddings HTTP retry" bash -c 'cd "$1/.." && PYTHONPATH=features/celina "$2" -m pytest -q tests/test_embeddings_http_retry.py' _ "$OPS_DIR" "$PY_EXE"
+else
+  printf '%-46s%s\n' "• pytest suites" "${YLW}SKIP${RST} (pytest not installed)"
+fi
 gate "smoke tests" "$OPS_DIR/tests/smoke_test.sh"
 
 echo

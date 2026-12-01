@@ -8,7 +8,7 @@ StartLimitIntervalSec=60s
 [Service]
 Type=simple
 Environment=PYTHONUNBUFFERED=1
-ExecStart=/bin/sh -c 'exec "${HOME}/.local/bin/celina-proactive"'
+ExecStart=/bin/sh -c 'exec "${HOME}/.local/bin/celina-proactive" --interval 5'
 Restart=on-failure
 RestartSec=3s
 

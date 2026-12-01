@@ -1,6 +1,6 @@
 [Unit]
 Description=Celina Active Web Watching (Tier 1 self-healing watchers)
-Documentation=file:///home/%i/macubuntu/features/celina/celina_pkg/tools/web_watch.py
+Documentation=file:///home/%i/.local/share/celina/app/celina_pkg/tools/web_watch.py
 After=network-online.target macubuntu-hw-probe.service
 Wants=network-online.target
 # Evaluate at each service activation rather than once when the timer starts.
@@ -8,7 +8,10 @@ ConditionACPower=true
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/python3 /home/%i/macubuntu/features/celina/celina_pkg/tools/web_watch.py --run-once
+# Celina venv, not /usr/bin/python3: the watcher imports celina_pkg.net_policy (requests).
+ExecStart=/home/%i/.local/share/celina/venv/bin/python3 -m celina_pkg.tools.web_watch --run-once
+# Resolve celina_pkg from the installed app tree, independent of the repo checkout path.
+Environment=PYTHONPATH=/home/%i/.local/share/celina/app
 # Run as the desktop user so it can read ~/.local/share/celina/web_watch and
 # send desktop notifications via notify-send / busctl.
 User=%i
