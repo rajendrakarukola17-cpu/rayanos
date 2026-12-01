@@ -78,7 +78,27 @@ jobs:
         run: pip install pip-audit
       - name: Run pip-audit
         # Gate on real vulnerabilities; do not mask with `|| true`.
-        run: pip-audit -r requirements.txt -r requirements-optional.txt
+        #
+        # Distinguish "found a CVE" from "could not resolve/install the pinned
+        # set". Both are non-zero exits, but they need very different fixes, and
+        # a bare invocation reports them identically -- which is how an
+        # unresolvable pin can sit in the tree looking like a security finding.
+        run: |
+          set -o pipefail
+          status=0
+          pip-audit -r requirements.txt -r requirements-optional.txt 2>&1 | tee /tmp/audit.log || status=$?
+          if [ "$status" -eq 0 ]; then
+            echo "pip-audit: no known vulnerabilities"
+            exit 0
+          fi
+          if grep -qiE 'Failed to install packages|Could not find a version|No matching distribution|Failed to build|internal pip failure' /tmp/audit.log; then
+            echo "::error title=pip-audit-could-not-resolve::pip-audit could not resolve or install the pinned set, so no vulnerability scan happened. This is a packaging bug, not a CVE."
+            grep -iE 'ERROR|Could not find|No matching distribution|Failed to build' /tmp/audit.log | head -20
+          else
+            echo "::error title=pip-audit-vulnerabilities::pip-audit found known vulnerabilities in the pinned set."
+            grep -E 'GHSA-|CVE-|PYSEC-' /tmp/audit.log | head -20
+          fi
+          exit 1
       - name: Run gitleaks
         uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc # v2
         env:
