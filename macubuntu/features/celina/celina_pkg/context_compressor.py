@@ -485,7 +485,7 @@ def _invoke_headroom(
             return None
         # Hard invariant: never alter system or user message contents
         safe_msgs: list[dict[str, Any]] = []
-        for orig, comp in zip(messages, compressed):
+        for orig, comp in zip(messages, compressed, strict=False):
             if orig.get("role") in {"system", "user"}:
                 safe_msgs.append(orig)
             else:
@@ -608,7 +608,7 @@ def compress_messages_for_llm(
     ccr_ids: list[str] = []
     per_tool_tokens: dict[str, tuple[int, int]] = {}
 
-    for orig, comp in zip(messages, out_messages):
+    for orig, comp in zip(messages, out_messages, strict=False):
         if orig.get("role") != "tool":
             final_messages.append(comp)
             continue

@@ -99,7 +99,7 @@ def _cosine_sim(a: list[float], b: list[float]) -> float:
         va = np.array(a)
         vb = np.array(b)
         return float(np.dot(va, vb) / (np.linalg.norm(va) * np.linalg.norm(vb) + 1e-12))
-    dot = sum(x * y for x, y in zip(a, b))
+    dot = sum(x * y for x, y in zip(a, b, strict=False))
     na = math.sqrt(sum(x * x for x in a))
     nb = math.sqrt(sum(y * y for y in b))
     return dot / (na * nb + 1e-12)

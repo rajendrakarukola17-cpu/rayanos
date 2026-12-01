@@ -190,7 +190,7 @@ def run_watcher(
     once: bool = False,
     max_events: int = 500,
     on_event: Callable[[JournalEvent, str], None] | None = None,
-    db_path: Path = Path.home() / ".local" / "share" / "celina" / "self_heal.db",
+    db_path: Path | None = None,
 ) -> int:
     """Run the journald self-healing watcher.
 
@@ -200,6 +200,8 @@ def run_watcher(
     - `on_event`: optional callback(event, signal) for external observers.
     Returns the number of recovery pills applied.
     """
+    if db_path is None:
+        db_path = Path.home() / ".local" / "share" / "celina" / "self_heal.db"
     db_path.parent.mkdir(parents=True, exist_ok=True)
     state = SelfHealState(db_path=db_path)
     counts = state.event_counts

@@ -168,7 +168,6 @@ def generate_router_preset(
     hw_path = Path(hw_path)
     hw = _read_hardware_json(hw_path)
     ai_tier = str(hw.get("ai_tier", DEFAULT_AI_TIER))
-    ram_mb = int(hw.get("ram_mb", 8192))
     cpu_cores = int(hw.get("cpu_cores", 4))
     npu_available = bool(hw.get("npu_available", False))
     npu_vendor = str(hw.get("npu_vendor", "none"))

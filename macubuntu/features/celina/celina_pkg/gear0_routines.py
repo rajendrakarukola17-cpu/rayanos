@@ -101,7 +101,7 @@ def routine_run(name: str, dry_run: bool = False) -> str:
 
         for i, step in enumerate(steps, 1):
             step_type = step.get("type", "")
-            action = step.get("action", step.get("target", ""))
+            _action = step.get("action", step.get("target", ""))
             try:
                 result = _execute_routine_step(step)
                 results.append(f"  {i}. ✓ {step_type}: {result}")
@@ -226,7 +226,6 @@ def _media_step(action: str, step: dict[str, Any]) -> str:
 
     if action == "open_url":
         url = step.get("url", "")
-        synthetic = f"open {url}"
         return gear0_media.media_open_project(url) if url else "no URL specified"
     return f"media:{action}"
 

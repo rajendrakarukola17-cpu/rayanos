@@ -131,7 +131,7 @@ def register_endpoint(
     try:
         net_policy.validate_public_url(base_url)
     except net_policy.URLPolicyError as exc:
-        raise ValueError(f"endpoint '{name}' blocked by network policy: {exc}")
+        raise ValueError(f"endpoint '{name}' blocked by network policy: {exc}") from exc
 
     endpoint = CloudEndpoint(
         name=name,

@@ -71,7 +71,6 @@ def build_llama_server_args(
         hw = _read_hardware_json()
 
     tier = str(hw.get("tier", "balanced")).lower()
-    ram_mb = int(hw.get("ram_mb", 8192))
     gpu_vendor = str(hw.get("gpu_vendor", "cpu")).lower()
     vram_mb = int(hw.get("vram_mb", 0))
     cpu_cores = int(hw.get("cpu_cores", 4))

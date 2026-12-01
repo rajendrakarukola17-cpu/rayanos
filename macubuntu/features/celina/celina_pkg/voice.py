@@ -1284,9 +1284,9 @@ class WakeWordListener:
         if not config.WAKE_WORD_ENABLED:
             return False
         try:
-            import numpy as np
-            import sounddevice as sd
-            from openwakeword.model import Model as OWWModel
+            import numpy as np  # noqa: F401
+            import sounddevice as sd  # noqa: F401
+            from openwakeword.model import Model as OWWModel  # noqa: F401
         except ImportError:
             return False
 

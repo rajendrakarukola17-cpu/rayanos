@@ -279,7 +279,7 @@ async def queue_celina_task(goal: str, ctx: Any, priority: int = 5) -> dict[str,
 # ---------------------------------------------------------------------------
 
 try:
-    from fastmcp import Context, FastMCP
+    from fastmcp import Context, FastMCP  # noqa: F401
     from fastmcp.server.providers.skills import SkillsDirectoryProvider
 
     HAS_FASTMCP = True

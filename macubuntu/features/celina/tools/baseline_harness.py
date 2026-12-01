@@ -26,8 +26,6 @@ import hashlib
 import importlib
 import json
 import os
-import re
-import sqlite3
 import sys
 import traceback
 from dataclasses import asdict, dataclass, field
@@ -222,7 +220,6 @@ GOLDEN_MASTER_QUERIES: List[tuple[str, str, str, bool]] = [
 
 
 def invoke_handler(module_name: str, handler_name: str, query: str, dry_run: bool) -> HandlerResult:
-    import time
 
     t0 = datetime.now(timezone.utc)
     error: Optional[str] = None
@@ -338,7 +335,7 @@ def extract_tool_contracts() -> List[ToolContract]:
 
         for node in ast.walk(tree):
             if isinstance(node, ast.FunctionDef) and node.name.endswith("_classify"):
-                base = name = node.name[: -len("_classify")]
+                base = _name = node.name[: -len("_classify")]
                 execute_fn = None
                 for n2 in ast.walk(tree):
                     if isinstance(n2, ast.FunctionDef) and n2.name == f"{base}_execute":
@@ -499,7 +496,7 @@ def verify_bugs() -> List[Dict[str, Any]]:
 
 
 def main() -> int:
-    print(f"=== Celina Phase 0 Baseline ===")
+    print("=== Celina Phase 0 Baseline ===")
     print(f"Generated: {datetime.now(timezone.utc).isoformat()}")
     print(f"Python: {sys.version}")
     print(f"CELINA_PKG: {CELINA_PKG}")

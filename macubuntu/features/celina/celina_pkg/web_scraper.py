@@ -132,21 +132,10 @@ def _scrapling_fetch(url: str, selector: str = "") -> tuple[str, str, bool]:
     )
     html_text = resp.text
 
-    # Use Scrapling for HTML parsing/selection only (not for fetching)
-    try:
-        from scrapling import StealthFetcher  # type: ignore[import-not-found]
-    except ImportError:
-        StealthFetcher = None  # type: ignore[assignment]
-
-    if StealthFetcher is not None:
-        # Re-parse the already-fetched HTML through Scrapling's parser
-        # (fetch already done via safe_get for SSRF protection)
-        try:
-            fetcher = StealthFetcher(headless=True)
-            # StealthFetcher.fetch takes a URL; we already have HTML.
-            # Use the raw html_text we fetched via safe_get.
-        except Exception:
-            pass
+    # NOTE: this function previously imported scrapling.StealthFetcher and
+    # constructed it, then never used it — fetching is already done via
+    # safe_get (SSRF protection) and StealthFetcher.fetch() needs a URL, not
+    # HTML. The unused import + construction were removed as dead code.
 
     # Clean to text for token efficiency
     cleaned = _html_to_text(html_text)
@@ -361,7 +350,7 @@ def _crawl4ai_read(url: str) -> tuple[str, str]:
 
     # Crawl4AI markdown extraction on already-fetched HTML (fetch done via safe_get)
     try:
-        from crawl4ai import AsyncWebCrawler  # type: ignore[import-not-found]
+        from crawl4ai import AsyncWebCrawler  # type: ignore[import-not-found]  # noqa: F401
     except ImportError:
         return _html_to_text(html_text), html_text
 

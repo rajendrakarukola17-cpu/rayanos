@@ -307,13 +307,12 @@ class EmbeddingEngine:
             "keep_alive": self.keep_alive,
         }
         sess = self._get_session()
-        last_status = 0
         # Idempotent request -> bounded retry on transient failures only. A 404
         # ("model not pulled") is NOT retried: it is a configuration state.
         for attempt in range(1, _HTTP_ATTEMPTS + 1):
             try:
                 r = sess.post(f"{self.ollama_base}/api/embed", json=payload, timeout=timeout)
-                last_status = r.status_code
+                last_status = r.status_code  # noqa: F841 - retry diagnostics
                 if r.status_code == 200:
                     data = r.json()
                     embs = data.get("embeddings")

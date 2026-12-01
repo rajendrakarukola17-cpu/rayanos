@@ -224,7 +224,7 @@ def select_whisper_model(
     Returns dict with model name, specs, reason, and install command.
     """
     ram = ram_gb if ram_gb is not None else detect_total_ram_gb()
-    disk = detect_free_disk_gb() * 1024  # MB
+    _disk = detect_free_disk_gb() * 1024  # MB
     env_override = os.environ.get("CELINA_WHISPER_MODEL", "").strip().lower()
 
     # User override takes priority (validated)
@@ -393,7 +393,7 @@ def select_ollama_model(
     Returns dict with model tag, specs, reason, install command.
     """
     ram = ram_gb if ram_gb is not None else detect_total_ram_gb()
-    disk = detect_free_disk_gb()
+    _disk = detect_free_disk_gb()
     has_gpu = _has_gpu_param if _has_gpu_param is not None else _detect_module_gpu()
     has_npu = _has_npu_param if _has_npu_param is not None else _detect_module_npu()
     env_override = os.environ.get("CELINA_LOCAL_MODEL", "").strip()

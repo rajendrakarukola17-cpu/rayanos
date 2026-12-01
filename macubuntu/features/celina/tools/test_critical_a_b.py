@@ -14,8 +14,6 @@ Usage:
 """
 from __future__ import annotations
 
-import ast
-import os
 import re
 import sqlite3
 import sys
@@ -63,7 +61,7 @@ def test_a2_case_preservation_macro():
     lower_on_value = bool(re.search(r'\.lower\(\)\s*[),]', source))
     insert_lower = bool(re.search(r"INSERT.*\.lower\(\)|UPDATE.*\.lower\(\)", source, re.IGNORECASE))
     if lower_on_value or insert_lower:
-        record("A2 case_preservation_macro", False, f"Found .lower() on stored value in gear0_macro.py")
+        record("A2 case_preservation_macro", False, "Found .lower() on stored value in gear0_macro.py")
     else:
         record("A2 case_preservation_macro", True, "No .lower() on stored values in gear0_macro.py")
 

@@ -217,10 +217,6 @@ def seed_soul_md(db: memory.MemoryDB, soul_path: Path, *,
     # Collect directive-style lines from voice/style/brevity/behavior sections
     directive_keys: set[str] = set()
     for heading, lines in sections.items():
-        is_directive = any(k in heading for k in (
-            "voice", "style", "brevity", "tone", "behavior", "preference",
-            "directive", "guideline", "instruction",
-        ))
         for line in lines:
             clean = line.strip(" -•*").strip()
             if not clean or clean in directive_keys:
@@ -518,7 +514,6 @@ def seed_corpus(
         "reference_packs": 0,
     }
 
-    vault = privacy.RedactionVault()
     seen_keys: set[str] = set()
 
     def _seed_snippet(label: str, text: str, source_ref: str) -> None:

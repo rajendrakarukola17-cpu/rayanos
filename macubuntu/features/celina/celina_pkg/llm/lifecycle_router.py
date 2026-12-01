@@ -87,7 +87,7 @@ class RedactionSession:
     def redact(self, text: str) -> str:
         out = text
         for label, rx in PII_PATTERNS:
-            def _sub(match: re.Match[str]) -> str:
+            def _sub(match: re.Match[str], label: str = label) -> str:
                 raw = match.group(0)
                 if raw in self.raw_to_token:
                     return self.raw_to_token[raw]

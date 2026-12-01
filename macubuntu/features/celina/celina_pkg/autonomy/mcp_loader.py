@@ -119,7 +119,7 @@ def resolve_cached_uvx_command(
     for file_info in version_files:
         if file_info.get("packagetype") == "bdist_wheel":
             wheel_url = file_info.get("url")
-            file_hash = file_info.get("digests", {}).get("sha256", "")
+            _file_hash = file_info.get("digests", {}).get("sha256", "")
             break
 
     if wheel_url is None:

@@ -182,7 +182,7 @@ class McpGuard:
                 live_tools = json.loads(live_tools_json)
             except json.JSONDecodeError:
                 # Cannot parse live list → treat all pins as drift (fail-closed)
-                for name, pin in self._pins.items():
+                for name, _pin in self._pins.items():
                     drift.append(PinDrift(tool=name, reason="live_tools unparseable"))
                 self._drift_log.extend(drift)
                 return drift

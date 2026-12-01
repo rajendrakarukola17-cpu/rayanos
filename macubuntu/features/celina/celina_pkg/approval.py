@@ -231,7 +231,6 @@ def classify_risk(
     """Determines exact effective RiskLevel, escalating for high-risk targets/arguments."""
     base = TOOL_RISK_MAP.get(tool, RiskLevel.SECURITY_SENSITIVE)
     args = arguments or {}
-    win_low = (active_window or "").lower()
 
     if tool in {"type_text", "press_hotkey"} and _is_sensitive_window(active_window):
         return RiskLevel.SECURITY_SENSITIVE

@@ -7,7 +7,6 @@ production routing path uses it.
 """
 from __future__ import annotations
 
-from typing import Any
 
 from .approval_broker import ApprovalBroker, DispatchOutcome
 from .approval_transport import BrokerUIChannel

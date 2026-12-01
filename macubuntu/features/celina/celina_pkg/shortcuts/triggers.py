@@ -26,13 +26,13 @@ from typing import Any
 log = logging.getLogger("celina.shortcuts.triggers")
 
 try:
-    import dbus  # type: ignore
+    import dbus  # type: ignore  # noqa: F401
     DBUS_AVAILABLE = True
 except ImportError:
     DBUS_AVAILABLE = False
 
 try:
-    from inotify.adapters import Inotify  # type: ignore
+    from inotify.adapters import Inotify  # type: ignore  # noqa: F401
     INOTIFY_AVAILABLE = True
 except ImportError:
     INOTIFY_AVAILABLE = False

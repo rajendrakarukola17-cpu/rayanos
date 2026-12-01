@@ -225,7 +225,6 @@ class KnowledgeGraphPromoter:
         """
         target = Path(db_path) if db_path is not None else config.DB_PATH
         now_iso = datetime.datetime.now(datetime.UTC).isoformat()
-        now_ts = datetime.datetime.now(datetime.UTC).timestamp()
         stale_cutoff = datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=stale_days)
         stale_cutoff_iso = stale_cutoff.isoformat()
         stale_cutoff_ts = stale_cutoff.timestamp()
@@ -336,7 +335,7 @@ class KnowledgeGraphPromoter:
                     ).fetchall()
                     if len(dups) <= 1:
                         continue
-                    survivor = dups[0]
+                    _survivor = dups[0]
                     for dup in dups[1:]:
                         conn.execute(
                             "UPDATE kg_triples SET valid_until = ? WHERE rowid = ?",
