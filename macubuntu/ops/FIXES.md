@@ -45,8 +45,34 @@ decision or a change outside this layer.
 | F-19 | medium | apt | `stages/40:47` installs `scrcpy` whenever `ENABLE_ANDROID_MIRROR` is on, but `99-verify` treats scrcpy as an *Android* mirror while the deploy plan calls the feature `iphone-mirror`. Naming implies iPhone support that scrcpy does not provide (iOS devices are handled by libimobiledevice/ifuse instead). | Keep the registry name `iphone-mirror` (deploy-plan compatibility) but document: scrcpy = Android, ifuse/libimobiledevice = iPhone. | `ops/features.registry.json` (`notes`) | **fixed** (documented) |
 
 | F-25 | high | Missing modules | `celina_pkg/security/` and `celina_pkg/plugins/` have **no `__init__.py`** (namespace packages), yet 5 modules do `from .security import mcp_guard` and `router.py:82` does `from .plugins import …`. Stale `__pycache__/` masks this in a developer checkout; a clean install (and any non-cached run) raises `ModuleNotFoundError`. | Add `celina_pkg/security/__init__.py` and `celina_pkg/plugins/__init__.py` (empty, docstring only). Low risk: every import is of a submodule, never of a re-exported name. | `celina_pkg/security/`, `celina_pkg/plugins/` | **open** — one-line fix, withheld on purpose (below) |
-| F-26 | high | Broken imports | `celina_pkg/llm/lifecycle_router.py` imports `celina_pkg.llm.evidence` and `celina_pkg/tools/visual_intelligence.py` imports `celina_pkg.tools.vision_tools`; **neither module exists** in the tree. These fail at import time (the second is `try/except`-guarded at the call site, the first is not). | Implement the two modules, or delete the imports and their call sites if the features were dropped. Cannot be guessed safely from the call sites alone. | `celina_pkg/llm/lifecycle_router.py`, `celina_pkg/tools/visual_intelligence.py` | **open** |
-| F-27 | medium | CI blind spot | `macubuntu/.github/workflows/ci.yml` runs `compileall` (syntax) and selected module imports, but never imports the whole package, so F-25/F-26 pass CI. | Add a job that imports every module by file path (`importlib.util.spec_from_file_location`) and fails on `ModuleNotFoundError`. | `.github/workflows/ci.yml` | **open** |
+| F-26 | high | Broken imports | `celina_pkg/llm/lifecycle_router.py:380` imports `.evidence` (resolves to `celina_pkg.llm.evidence`) and `celina_pkg/tools/visual_intelligence.py:30` imports `.vision_tools`; **neither module exists** in the tree. **Correction to the original row:** neither import is at module scope — both sit inside a `try:` (the first inside `except Exception: pass`, the second inside `except ImportError`), so neither raises at import time. The real damage is silent: the first makes every cloud-escalation audit receipt a no-op while `cloud_escalation` still executes, and the second disables visual analysis while the tool reports success. | Implement the two modules, or delete the imports and their call sites if the features were dropped. Cannot be guessed safely from the call sites alone. | `celina_pkg/llm/lifecycle_router.py`, `celina_pkg/tools/visual_intelligence.py` | **open** |
+| F-27 | medium | CI blind spot | `macubuntu/.github/workflows/ci.yml` ran `compileall` (syntax) and a handful of selected imports, but never resolved the package's *own* import graph, so F-25/F-26 could not fail CI. | Added `ops/bin/check_imports.py` — **tier 1** resolves every celina-internal import with `ast` against the tree (no third-party deps, needs py3.12 for the six PEP 701 files; never allowlistable, since a missing `celina_pkg.*` is always a repo defect) and **tier 2** (`--runtime`) sweeps real imports, excusing a module only when `ops/import_allowlist.txt` names the exact dependency that is *actually* missing **and** that dependency is genuinely absent. Wired into `verify_layer.sh` and the root `ops-layer` workflow. Landed **red** on purpose: it names F-26's two sites and nothing else, and goes green only when they are fixed. | `ops/bin/check_imports.py`, `ops/import_allowlist.txt`, `ops/bin/verify_layer.sh`, `.github/workflows/ops-layer.yml` | **fixed — landed red** (2 broken internal imports reported) |
+
+### Correction: the F-25 failure mode as originally written was wrong
+
+Empirically checked on a clean copy of the tree with **no `__pycache__`**:
+
+```bash
+PYTHONPATH=<clean> python3 -P -c 'from celina_pkg.security import mcp_guard; print("OK")'
+# OK
+```
+
+`celina_pkg` is a regular package, and PEP 420 namespace sub-packages resolve
+perfectly well inside one: `security/` and `plugins/` import, and so do their
+submodules, straight from a clean checkout. The `Namespace/` path, the
+`__init__.py` conditionals, and the systemd `ExecStart` absolute paths all
+resolve the same. So **F-25 does not reproduce**; the "stale `__pycache__` masks
+it" mechanism in the original row was wrong.
+
+What the clean-copy sweep *does* show (240 modules): 193 import clean, 6 raise
+`SyntaxError` under 3.11 (PEP 701, already known and not a defect), and 41 fail
+for one reason only — a third-party package is not installed here (`requests` 36,
+`yaml` 3, `httpx` 1, `gi` 1). **Zero** failures are celina-internal. Under a
+dependency-complete image every one of them imports.
+
+`__init__.py` is therefore a *hygiene* change, not a correctness fix. The
+`Namespace/` concern in the original row was never tested; there is no
+`Namespace/` directory in this tree.
 
 ### Note on F-25 (why not fixed in this branch)
 

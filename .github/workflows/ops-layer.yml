@@ -36,6 +36,14 @@ jobs:
         # so the behavioural tests do not need a real Ubuntu 26.04 host.
         run: ./ops/bin/verify_layer.sh
 
+      - name: Gate — celina_pkg imports resolve (F-27, static tier)
+        # Every celina-internal import is resolved against the tree with `ast`.
+        # No third-party packages are installed for this step on purpose: the
+        # static tier must not depend on them, and the runtime tier (which
+        # allowlists optional deps) runs in the project-tests job below where
+        # the dep set is real.
+        run: python3 ops/bin/check_imports.py --static
+
       - name: Preflight (informational on a non-target runner)
         run: ./ops/bin/preflight.sh || true
 
