@@ -36,7 +36,7 @@ jobs:
             exit 1
           fi
       - name: Install lint tools
-        run: pip install ruff==0.8.4 bandit==1.8.0
+        run: pip install ruff==0.17.6 bandit==1.8.0
       - name: Ruff check (F, E9, B)
         run: ruff check --select F,E9,B celina_pkg/ tools/
       - name: Ruff format check
