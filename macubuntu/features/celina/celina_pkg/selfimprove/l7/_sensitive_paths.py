@@ -10,6 +10,22 @@ from ._diff_parser import PolicyViolationError, validate_path
 
 _ROOT = Path(__file__).resolve().parents[5]
 _INVENTORY = _ROOT / "selfimprove/l7_sensitive_paths.json"
+
+
+def _git_root(root: Path) -> Path | None:
+    """Locate the enclosing repository root for project-nested layouts.
+
+    The project may live one or more levels below the actual Git checkout root
+    (for example, this repository keeps the project under ``macubuntu/``), in
+    which case repository-level entries such as ``.github/workflows`` live at
+    the checkout root rather than under the project root.
+    """
+    for candidate in root.parents:
+        if (candidate / ".git").exists():
+            return candidate
+    return None
+
+
 # Reserved names are deliberately absent from the on-disk inventory.
 _RESERVED = frozenset(
     {
@@ -21,37 +37,28 @@ _RESERVED = frozenset(
 )
 
 
-def _check_no_symlink(target: Path, boundary: Path) -> None:
-    for path in (target, *target.parents):
-        if path == boundary.parent:
-            break
-        if path.is_symlink():
-            message = "symlink in sensitive path"
-            raise PolicyViolationError(message)
-
-
-def _find_git_root(root: Path) -> Path | None:
-    for candidate in (root, *root.parents):
-        git_entry = candidate / ".git"
-        if not git_entry.is_symlink() and git_entry.exists():
-            return candidate
-    return None
-
-
-def _validate_target(root: Path, name: str, *, directories: bool) -> None:
-    local = root / name
-    _check_no_symlink(local, root)
-    if local.is_dir() if directories else local.is_file():
-        return
-    if name == ".github" or name.startswith(".github/"):
-        git_root = _find_git_root(root)
-        if git_root is not None and git_root != root:
-            repo_target = git_root / name
-            _check_no_symlink(repo_target, git_root)
-            if repo_target.is_dir() if directories else repo_target.is_file():
-                return
+def _resolve_target(
+    root: Path,
+    fallback: Path | None,
+    name: str,
+    *,
+    directories: bool,
+) -> tuple[Path, Path]:
+    """Locate a sensitive entry under the project root or the checkout root."""
+    for base in (root, fallback):
+        if base is None:
+            continue
+        target = base / name
+        if target.is_dir() if directories else target.is_file():
+            return target, base
     message = "missing sensitive path"
     raise PolicyViolationError(message)
+
+
+def _reject_symlinks(base: Path, target: Path) -> None:
+    if any(path.is_symlink() for path in (target, *target.parents) if path != base.parent):
+        message = "symlink in sensitive path"
+        raise PolicyViolationError(message)
 
 
 def _entries(root: Path, raw: object, *, directories: bool) -> frozenset[str]:
@@ -61,9 +68,13 @@ def _entries(root: Path, raw: object, *, directories: bool) -> frozenset[str]:
     if len(set(raw)) != len(raw):
         message = "duplicate sensitive path"
         raise PolicyViolationError(message)
+    fallback = _git_root(root)
+    if fallback == root:
+        fallback = None
     for name in raw:
         validate_path(name)
-        _validate_target(root, name, directories=directories)
+        target, base = _resolve_target(root, fallback, name, directories=directories)
+        _reject_symlinks(base, target)
     return frozenset(raw)
 
 

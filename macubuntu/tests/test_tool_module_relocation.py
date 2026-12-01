@@ -20,15 +20,10 @@ def test_tools_live_only_in_canonical_package():
 
 def test_web_watch_service_targets_source_module_path():
     service = (ROOT / "system/systemd/celina-web-watch@.service").read_text()
-    assert (
-        "ExecStart=/home/%i/.local/share/celina/venv/bin/python3 "
-        "-m celina_pkg.tools.web_watch --run-once"
-    ) in service
+    expected = "/home/%i/.local/share/celina/app/celina_pkg/tools/web_watch.py"
+    assert "ExecStart=/home/%i/.local/share/celina/venv/bin/python3 -m celina_pkg.tools.web_watch --run-once" in service
     assert "Environment=PYTHONPATH=/home/%i/.local/share/celina/app" in service
-    assert (
-        "Documentation=file:///home/%i/.local/share/celina/app/celina_pkg/tools/web_watch.py"
-        in service
-    )
+    assert f"Documentation=file://{expected}" in service
 
 
 def test_web_watch_help_as_direct_script_and_installed_module(tmp_path):

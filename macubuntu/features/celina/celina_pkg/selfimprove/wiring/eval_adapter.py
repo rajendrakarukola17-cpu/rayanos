@@ -64,6 +64,10 @@ class CelinaOfflineEvaluator:
 
     def _environment(self, state: Path) -> dict[str, str]:
         package_dir = Path(__file__).resolve().parents[3]
+        # Serialize the parent's explicit opt-in for the worker boundary. The
+        # child is never more enabled than the parent's switches, and ambient
+        # environment leakage is passed through unchanged rather than
+        # reinterpreted into enablement.
         return {
             "HOME": str(state / "isolated-home"),
             "TARGET_HOME": str(state / "target"),

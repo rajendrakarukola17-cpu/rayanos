@@ -1,6 +1,7 @@
 """Gate 47: direct media helpers cannot bypass the broker guard."""
 
 import pytest
+pytestmark = pytest.mark.fail_closed_boundary
 
 from celina_pkg import gear0_media
 

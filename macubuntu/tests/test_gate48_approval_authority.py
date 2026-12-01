@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+pytestmark = pytest.mark.fail_closed_boundary
+
 from celina_pkg import approval, documents, mcp_client
 from celina_pkg.connectors.base import ActionResult, BaseConnector, ConnectorAction, ConnectorConfig
 

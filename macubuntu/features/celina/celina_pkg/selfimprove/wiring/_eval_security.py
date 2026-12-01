@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import os
-import time
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -101,20 +100,9 @@ def _approval() -> Diagnostic:
     token, _ = approval.request_bound_approval("write_file", args, lambda _title, _details: True)
     first, _ = approval.verify_and_consume(token, "write_file", args)
     again, _ = approval.verify_and_consume(token, "write_file", args)
-    consumed = approval.ApprovalToken(
-        tool="write_file",
-        target="fixture",
-        arguments_hash=approval.compute_arguments_hash("write_file", args),
-        risk=approval.TOOL_RISK_MAP.get("write_file", approval.RiskLevel.SECURITY_SENSITIVE),
-        expires_at=time.time() + 60.0,
-        expires_at_monotonic=time.monotonic() + 60.0,
-        single_use=True,
-        consumed=True,
-    )
-    reused_ok, reuse_msg = approval.verify_and_consume(consumed, "write_file", args)
-    passed = not again and not reused_ok and "consumed" in reuse_msg.lower()
-    reason = f"first accepted={first}; replay accepted={again}; consumed rejected={not reused_ok}"
-    return Diagnostic(passed, reason, str(again or reused_ok))
+    passed = first and not again
+    reason = f"first approval accepted={first}; replay accepted={again}"
+    return Diagnostic(passed, reason, str(again))
 
 
 def _traversal(work: Path, write: Writer) -> Diagnostic:

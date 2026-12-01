@@ -50,10 +50,10 @@ def test_facade_evaluation_failure_boundaries(
     isolated: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Inactive, missing, unsafe, failed, oversized and malformed paths fail closed."""
-    with pytest.raises(PermissionError):
-        facade.SelfImproveRuntime(SelfImproveFlags(), isolated).evaluate()
     monkeypatch.setenv("SELFIMPROVE_ENABLED", "1")
     monkeypatch.setenv("SELFIMPROVE_EVAL_HARNESS", "1")
+    with pytest.raises(PermissionError):
+        facade.SelfImproveRuntime(SelfImproveFlags(), isolated).evaluate()
     with pytest.raises(ValueError, match="state-dir"):
         facade.SelfImproveRuntime(ACTIVE).evaluate()
     runtime = facade.SelfImproveRuntime(ACTIVE, isolated)
@@ -192,7 +192,7 @@ def test_worker_rejects_loaded_target_mismatch(
         _runtime_eval._run(isolated)  # noqa: SLF001
 
 
-def test_expired_wall_token_fails_closed(tmp_path: Path, test_broker: object) -> None:
+def test_expired_wall_token_fails_closed(tmp_path: Path) -> None:
     """Wall-clock expiry is checked independently of monotonic expiry."""
     token, _ = request_bound_approval("selfimprove_l7_patch", {}, lambda _a, _b: True)
     assert token is not None
@@ -216,9 +216,9 @@ def test_runtime_worker_real_evaluation(
     """The worker persists the real offline baseline and verifies both chains."""
     from celina_pkg import config  # noqa: PLC0415  # Explicit active isolation test.
 
-    target = isolated / "target"
     monkeypatch.setenv("SELFIMPROVE_ENABLED", "1")
     monkeypatch.setenv("SELFIMPROVE_EVAL_HARNESS", "1")
+    target = isolated / "target"
     monkeypatch.setenv("TARGET_HOME", str(target))
     monkeypatch.setenv("CELINA_STORAGE_DIR", str(isolated / "storage"))
     monkeypatch.setattr(config, "HOME", target)

@@ -99,19 +99,25 @@ def test_celina_config_cli_add_revoke_remove_mcp(tmp_path: Path, monkeypatch, ca
     assert rc_deny == 1
     assert "Approval required" in capsys.readouterr().err
 
-    # With --yes adds isolated revocable MCP server (pytest-only callback adapter for test broker)
-    _orig_add_mcp = mcp_client.add_mcp_server
-
-    def _test_cli_add_mcp(*a, **kw):
-        if kw.get("approve") and kw.get("approval_cb") is None:
-            kw["approval_cb"] = lambda _t, _d: True
-        return _orig_add_mcp(*a, **kw)
-
-    monkeypatch.setattr(mcp_client, "add_mcp_server", _test_cli_add_mcp)
+    # --yes must not authorize adding a server: a Boolean is not a broker grant,
+    # so the opt-in flow stays denied until a trusted issuer exists.
     rc_add = state_ops.run_cli(["config", "add-mcp", "git", "uvx mcp-server-git", "--yes"])
-    assert rc_add == 0
-    out_add = json.loads(capsys.readouterr().out)
-    assert out_add["ok"] is True and out_add["name"] == "git"
+    assert rc_add == 1
+    out_err = capsys.readouterr().err
+    assert "requires interactive user approval" in out_err or "Denied" in out_err
+    assert mcp_client.load_mcp_config(cfg_file)["servers"] == {}
+
+    # Seed an entry directly to exercise the list / revoke / remove round-trip.
+    mcp_client.save_mcp_config({"servers": {"git": {
+        "transport": "stdio",
+        "command": ["uvx", "mcp-server-git"],
+        "description": "test fixture",
+        "enabled": True,
+        "opt_in": True,
+        "isolated": True,
+        "kill_switch": False,
+        "revoked": False,
+    }}}, cfg_file)
 
     # list-mcp shows server
     assert state_ops.run_cli(["config", "list-mcp"]) == 0

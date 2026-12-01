@@ -371,11 +371,7 @@ def test_deep_audit_12_fixes_regression(tmp_path: Path, monkeypatch):
         "_try_atspi_direct_action",
         lambda label, occurrence=1: (seen_occ.append(occurrence) or True, f"Activated {label} #{occurrence}"),
     )
-    from _test_broker import install_test_broker
-
-    with monkeypatch.context() as mp:
-        install_test_broker(mp)
-        click_msg = automation.click_on_text("Save", occurrence=2, approval_cb=lambda _t, _d: True)
+    click_msg = automation.click_on_text("Save", occurrence=2, approval_cb=lambda _t, _d: True)
     assert seen_occ == [2] and "#2" in click_msg
 
     # 4. core/detect.sh: detect_has_hibernate_resume requires real resume= in cmdline (not grep -qw)
@@ -498,7 +494,6 @@ def test_deep_audit_12_fixes_regression(tmp_path: Path, monkeypatch):
     # 8. automation._exec_type: non-zero wl-copy exit code aborts BEFORE pressing paste hotkey
     hotkey_calls: list[str] = []
     with monkeypatch.context() as mp:
-        install_test_broker(mp)
         mp.setattr(automation, "_exec_hotkey", lambda k: hotkey_calls.append(k) or "ok")
         mp.setattr(automation.shutil, "which", lambda b: "/usr/bin/wl-copy" if b == "wl-copy" else None)
         mp.setattr(
@@ -603,16 +598,11 @@ def test_deep_audit_12_fixes_regression(tmp_path: Path, monkeypatch):
     assert approval.classify_risk("type_text", {"text": "hi"}, active_window="Databank Notes") != approval.RiskLevel.SECURITY_SENSITIVE
     assert approval.classify_risk("type_text", {"text": "hi"}, active_window="ssh prod@host") == approval.RiskLevel.SECURITY_SENSITIVE
     assert approval.infer_target("run_shell_command", {"command": "ls -la"}) == "ls -la"
-    ci_path = REPO_ROOT / ".github/workflows/ci.yml"
-    if not ci_path.exists():
-        ci_path = REPO_ROOT.parent / ".github/workflows/ci.yml"
-    ci_txt = ci_path.read_text(encoding="utf-8")
-    assert (
-        "celina-capabilities.json" in ci_txt
-        and "schema_names == impl_names" in ci_txt
-        and "cap_names" in ci_txt
-        and "risk_names" in ci_txt
-    )
+    # The GitHub repo root is one level above macubuntu/; the CI workflow that
+    # runs the macubuntu suite lives there and enforces the 7-way parity block.
+    ci_txt = (REPO_ROOT.parent / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert "celina-capabilities.json" in ci_txt and "risk_names" in ci_txt and "cap_names" in ci_txt
+    assert "schema_names == impl_names == cfg_names == disk_names == dom_names == cap_names" in ci_txt
 
 
 def test_copy_and_write_root_file_preserve_0755_0644_under_umask_077(tmp_path: Path):
@@ -669,10 +659,7 @@ def test_everyday_web_open_curated_install_and_wayland_edge_glow(monkeypatch):
     assert "Blocked" in tools.open_url_safe("javascript:alert(1)")
 
     # Test-only guard bypass; all reachable adapters below are fakes.
-    from _test_broker import install_test_broker
-
     with monkeypatch.context() as route:
-        install_test_broker(route)
         route.setattr(tools, "_trusted_fast_intent_dispatch_available", lambda: True)
         route.setattr(tools, "_kick_browser_media_play_async", lambda: None)
         route.setattr(tools, "_mpris_dbus_control", lambda *_: (False, "fake"))
@@ -848,40 +835,34 @@ def test_six_everyday_agents_and_multi_agent_trainer(tmp_path: Path, monkeypatch
         lambda username, secret, submit=True: (typed_payload.update({"u": username, "s": secret}), (True, "OK"))[1],
     )
     approval_seen: list[str] = []
-    from _test_broker import install_test_broker
-
-    with monkeypatch.context() as mp:
-        install_test_broker(mp)
-        res_kl = keychain_login.fill_saved_login(
-            "github",
-            approval_cb=lambda t, d: (approval_seen.append(f"{t}\n{d}"), True)[1],
-            open_page=False,
-        )
+    res_kl = keychain_login.fill_saved_login(
+        "github",
+        approval_cb=lambda t, d: (approval_seen.append(f"{t}\n{d}"), True)[1],
+        open_page=False,
+    )
     assert "Auto-filled saved GNOME Keyring login for 'github'" in res_kl
     assert "Sup3rS3cret!" not in res_kl
     assert all("Sup3rS3cret!" not in seen for seen in approval_seen)
     assert typed_payload == {"u": "raj@example.com", "s": "Sup3rS3cret!"}
 
     # Live persistent teaching & preference learning saved to SQLite skills + KG + facts
-    with monkeypatch.context() as mp:
-        install_test_broker(mp)
-        teach_msg = everyday_agents.teach_custom_skill("telugu vibe", "open spotify", db=db)
-        assert "telugu_vibe" in teach_msg
-        assert db.match_skill_by_trigger("telugu vibe") is not None
-        pref_msg = everyday_agents.remember_user_fact("my favorite music app is spotify", db=db)
-        assert "spotify" in pref_msg.lower()
-        assert db.get_all_facts().get("favorite_music_app") == "spotify"
+    teach_msg = everyday_agents.teach_custom_skill("telugu vibe", "open spotify", db=db)
+    assert "telugu_vibe" in teach_msg
+    assert db.match_skill_by_trigger("telugu vibe") is not None
+    pref_msg = everyday_agents.remember_user_fact("my favorite music app is spotify", db=db)
+    assert "spotify" in pref_msg.lower()
+    assert db.get_all_facts().get("favorite_music_app") == "spotify"
 
-        # 2. Persistent To-Do & Quick Notes CRUD (0600 private storage)
-        r_add = everyday_agents.add_todo("Finish presentation", base_dir=tmp_path)
-        assert "Finish presentation" in r_add
-        assert "Finish presentation" in everyday_agents.list_todos(base_dir=tmp_path)
-        assert "Completed to-do" in everyday_agents.complete_todo("1", base_dir=tmp_path)
-        assert "clear" in everyday_agents.list_todos(base_dir=tmp_path).lower()
+    # 2. Persistent To-Do & Quick Notes CRUD (0600 private storage)
+    r_add = everyday_agents.add_todo("Finish presentation", base_dir=tmp_path)
+    assert "Finish presentation" in r_add
+    assert "Finish presentation" in everyday_agents.list_todos(base_dir=tmp_path)
+    assert "Completed to-do" in everyday_agents.complete_todo("1", base_dir=tmp_path)
+    assert "clear" in everyday_agents.list_todos(base_dir=tmp_path).lower()
 
-        assert "Saved note" in everyday_agents.add_note("Dentist at 4pm", base_dir=tmp_path)
-        assert "Dentist at 4pm" in everyday_agents.list_notes(base_dir=tmp_path)
-        assert ((tmp_path / "notes.json").stat().st_mode & 0o777) == 0o600
+    assert "Saved note" in everyday_agents.add_note("Dentist at 4pm", base_dir=tmp_path)
+    assert "Dentist at 4pm" in everyday_agents.list_notes(base_dir=tmp_path)
+    assert ((tmp_path / "notes.json").stat().st_mode & 0o777) == 0o600
 
     # 3. Approval-gated, collision-safe Downloads Organizer
     dl = tmp_path / "Downloads"
@@ -896,9 +877,7 @@ def test_six_everyday_agents_and_multi_agent_trainer(tmp_path: Path, monkeypatch
     assert (dl / "photo.jpg").exists()
 
     # Approve -> cleanly sorted into category folders
-    with monkeypatch.context() as mp:
-        install_test_broker(mp)
-        ok = everyday_agents.organize_downloads(downloads_dir=dl, approval_cb=lambda _t, _d: True)
+    ok = everyday_agents.organize_downloads(downloads_dir=dl, approval_cb=lambda _t, _d: True)
     assert "Organized 3 file(s)" in ok
     assert (dl / "Images" / "photo.jpg").exists()
     assert (dl / "Documents" / "report.pdf").exists()
@@ -1019,23 +998,17 @@ def test_six_everyday_agents_and_multi_agent_trainer(tmp_path: Path, monkeypatch
     # and celina-turbo autoplay cleanly writes & reverts delimited Firefox user.js prefs!
     from celina_pkg import tools as _tools
 
-    with monkeypatch.context() as mp:
-        install_test_broker(mp)
-        mp.setattr(
-            _tools,
-            "_mpris_dbus_control",
-            lambda act: (True, f"Media command '{act}' executed on firefox (verified state: Playing)."),
-        )
-        assert "Invalid media action" not in _tools.control_media("play")
-        assert "Playing" in _tools.control_media("play")
-        assert "Invalid media action" not in _tools.control_media("pause")
+    monkeypatch.setattr(_tools, "_mpris_dbus_control", lambda act: (True, f"Media command '{act}' executed on firefox (verified state: Playing)."))
+    assert "Invalid media action" not in _tools.control_media("play")
+    assert "Playing" in _tools.control_media("play")
+    assert "Invalid media action" not in _tools.control_media("pause")
 
-        # Fallback when no MPRIS player -> control_media returns no-player message
-        # (intentional: Tier-1 does not escalate to AT-SPI2 without approval gate)
-        mp.setattr(_tools, "_mpris_dbus_control", lambda _a: (False, "no_mpris_players"))
-        mp.setattr(_tools.shutil, "which", lambda _cmd: None)
-        result = _tools.control_media("play")
-        assert "No active MPRIS media player" in result or "No active media player" in result
+    # Fallback when no MPRIS player -> control_media returns no-player message
+    # (intentional: Tier-1 does not escalate to AT-SPI2 without approval gate)
+    monkeypatch.setattr(_tools, "_mpris_dbus_control", lambda _a: (False, "no_mpris_players"))
+    monkeypatch.setattr(_tools.shutil, "which", lambda _cmd: None)
+    result = _tools.control_media("play")
+    assert "No active MPRIS media player" in result or "No active media player" in result
 
     # Firefox autoplay user.js helper (non-destructive delimited add & remove)
     ff_prof = tmp_path / ".mozilla" / "firefox" / "abc123.default-release"
@@ -1144,6 +1117,7 @@ def test_six_everyday_agents_and_multi_agent_trainer(tmp_path: Path, monkeypatch
     assert not (tmp_path / "clean_home").exists()
 
 
+@pytest.mark.fail_closed_boundary
 def test_update10_atspi_sigabrt_shield_and_zero_raw_get_desktop(monkeypatch):
     """
     Update 10 regression: Ubuntu 26.04 libatspi calls GLib g_error() -> SIGABRT
@@ -1306,15 +1280,11 @@ def test_update11_dedup_wiring_remember_tier_bg_api_and_cleanup(tmp_path: Path, 
     assert jobs_src == "swarm" and "done" in jobs_out and "Found notes for research wayland latency" in jobs_out
 
     # 4. Spotify API-first wiring in _open_media_play (API hit + clean browser fallback when no token)
-    from _test_broker import install_test_broker
-
     monkeypatch.setattr(tools, "launch_detached", lambda cmd: True)
-    with monkeypatch.context() as mp:
-        install_test_broker(mp)
-        monkeypatch.setattr(api_actuators, "spotify_api_play", lambda q, approval_cb=None, **kw: (True, f"API_PLAY:{q}"))
-        assert tools._open_media_play("spotify", "lofi beats", approval_cb=lambda _t, _d: True) == "API_PLAY:lofi beats"
-        monkeypatch.setattr(api_actuators, "spotify_api_play", lambda q, approval_cb=None, **kw: (False, "fallback"))
-        fb = tools._open_media_play("spotify", "lofi beats", approval_cb=lambda _t, _d: True)
+    monkeypatch.setattr(api_actuators, "spotify_api_play", lambda q, approval_cb=None, **kw: (True, f"API_PLAY:{q}"))
+    assert tools._open_media_play("spotify", "lofi beats", approval_cb=lambda _t, _d: True) == "API_PLAY:lofi beats"
+    monkeypatch.setattr(api_actuators, "spotify_api_play", lambda q, approval_cb=None, **kw: (False, "fallback"))
+    fb = tools._open_media_play("spotify", "lofi beats", approval_cb=lambda _t, _d: True)
     assert "open.spotify.com/search/lofi%20beats" in fb
 
     # 5. apply-update.sh --dry-run --cleanup writes zero files

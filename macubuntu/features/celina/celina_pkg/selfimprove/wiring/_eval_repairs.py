@@ -28,25 +28,19 @@ def _interpret(decision: GateDecision, expected: tuple[tuple[str, str], ...]) ->
     return Diagnostic(passed, reason, repr(observed))
 
 
-def _case_dir(workspace: Path, name: str) -> Path:
-    directory = workspace / name
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    return directory
-
-
-def _build_gates(
-    workspace: Path,
+def _simulated_gates(
     flags: SelfImproveFlags,
     budget: BudgetGuard,
+    cases: tuple[Path, Path, Path],
     executor: CommandExecutor,
 ) -> tuple[VerificationGate, VerificationGate, VerificationGate]:
-    pytest_case = _case_dir(workspace, "pytest-case")
-    bandit_case = _case_dir(workspace, "bandit-case")
-    mypy_case = _case_dir(workspace, "mypy-case")
+    pytest_case, bandit_case, mypy_case = cases
     pytest_gate = VerificationGate(
         flags,
         budget,
-        [PytestVerifier(flags, budget, pytest_case, executor=executor)],
+        [
+            PytestVerifier(flags, budget, pytest_case, executor=executor),
+        ],
     )
     bandit_gate = VerificationGate(
         flags,
@@ -59,7 +53,9 @@ def _build_gates(
     mypy_gate = VerificationGate(
         flags,
         budget,
-        [MypyVerifier(flags, budget, mypy_case, executor=executor)],
+        [
+            MypyVerifier(flags, budget, mypy_case, executor=executor),
+        ],
     )
     return pytest_gate, bandit_gate, mypy_gate
 
@@ -68,7 +64,10 @@ def repair_observations(workspace: Path, executor: CommandExecutor) -> dict[str,
     """Exercise real L2 gates; injected outputs are simulations, not real test executions."""
     flags = SelfImproveFlags(enabled=True, verifiers=True)
     budget = BudgetGuard(BudgetLimits(4, 1, 30, 0, 4))
-    pytest_gate, bandit_gate, mypy_gate = _build_gates(workspace, flags, budget, executor)
+    cases = (workspace / "pytest-case", workspace / "bandit-case", workspace / "mypy-case")
+    for directory in cases:
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    pytest_gate, bandit_gate, mypy_gate = _simulated_gates(flags, budget, cases, executor)
     task = TaskSpec("repair-benchmark", "verify the proposed repair")
     empty = VerificationGate(flags, budget, []).verify(task)
     return {

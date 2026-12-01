@@ -18,7 +18,8 @@
 set -Eeuo pipefail
 umask 022
 
-REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 OUT_DIR="$REPO_DIR/releases"
 DRY_RUN=0
 

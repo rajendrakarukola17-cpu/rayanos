@@ -17,9 +17,7 @@ import hashlib
 import json
 import os
 import platform
-import shutil
 import subprocess
-import sys
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -140,26 +138,6 @@ def _is_sensitive_path(path_str: str) -> bool:
     return _policy.is_protected_path(path_str)
 
 
-def _python_runtime_roots() -> tuple[str, ...]:
-    """Return non-system Python prefix directories (e.g. venv or hostedtoolcache)."""
-    roots: list[str] = []
-    system_prefixes = ("/usr", "/bin", "/lib", "/lib64")
-    for exe in (Path(sys.executable), Path(sys.executable).resolve()):
-        cand = exe.parent.parent if exe.parent.name == "bin" else exe.parent
-        cand_str = str(cand)
-        if (
-            cand_str in ("", "/")
-            or cand_str in system_prefixes
-            or any(cand_str.startswith(p + "/") for p in system_prefixes)
-            or _is_sensitive_path(cand_str)
-            or not cand.exists()
-        ):
-            continue
-        if cand_str not in roots:
-            roots.append(cand_str)
-    return tuple(roots)
-
-
 def profile_for_tool(
     tool_name: str,
     *,
@@ -173,9 +151,24 @@ def profile_for_tool(
     fs_scope = str(cap.get("fs_scope") or "none")
     net_scope = str(cap.get("network_egress") or "none")
 
-    py_roots = _python_runtime_roots()
-    exec_paths = ("/usr", "/bin", "/lib", "/lib64", *py_roots)
-    read_paths: list[str] = ["/usr", "/etc/ssl", "/etc/ld.so.cache", "/proc/self", *py_roots]
+    exec_paths = ["/usr", "/bin", "/lib", "/lib64"]
+    read_paths: list[str] = ["/usr", "/etc/ssl", "/etc/ld.so.cache", "/proc/self"]
+
+    # The sandboxed command may be a Python interpreter installed outside /usr
+    # (e.g. CI's /opt/hostedtoolcache or a venv). Grant read+exec on the running
+    # interpreter's tree so the jailed child can initialize.
+    import sys
+
+    interpreter_roots = {sys.prefix, sys.base_prefix}
+    try:
+        interpreter_roots.add(str(Path(sys.executable).resolve().parent.parent))
+    except OSError:
+        # Never invent a path: an unresolvable executable stays denied.
+        pass
+    for root in sorted(interpreter_roots):
+        if root and root != "/" and not _is_sensitive_path(root):
+            read_paths.append(root)
+            exec_paths.append(root)
     write_paths: list[str] = []
 
     if fs_scope == "celina_state_only":
@@ -217,7 +210,7 @@ def profile_for_tool(
         tool_name=tool_name,
         read_paths=safe_reads,
         write_paths=safe_writes,
-        exec_paths=exec_paths,
+        exec_paths=tuple(dict.fromkeys(exec_paths)),
         tcp_connect_ports=tcp_ports,
     )
 
@@ -396,13 +389,19 @@ def _probe_bwrap_runtime(bw: str, *, unshare_net: bool) -> bool:
     (same key always yields the same ok value), so the lock prevents redundant
     probe subprocesses rather than fixing a data-corruption bug.
     """
-    if not bw or shutil.which(bw) is None:
-        return False
-
     key = (bw, bool(unshare_net))
     with _BWRAP_EXEC_PROBE_CACHE_LOCK:
         if key in _BWRAP_EXEC_PROBE_CACHE:
             return _BWRAP_EXEC_PROBE_CACHE[key]
+
+    import shutil
+
+    # A missing or non-executable binary cannot be probed: fail closed without
+    # touching the filesystem. Honors callers (and tests) patching shutil.which.
+    if shutil.which(bw) is None:
+        with _BWRAP_EXEC_PROBE_CACHE_LOCK:
+            _BWRAP_EXEC_PROBE_CACHE[key] = False
+        return False
 
     probe_cmd = [
         bw,
@@ -467,6 +466,8 @@ def build_kernel_sandbox_cmd(
     If Landlock ABI >= 1, falls back to `landlock_ctypes` driver (kernel Landlock enforcement
     via `run_under_landlock(strict=True)`).
     """
+    import shutil
+
     p_hash = profile.policy_hash
     sh_bin = sharness_bin if sharness_bin is not None else shutil.which("sharness-ai")
     if sh_bin:

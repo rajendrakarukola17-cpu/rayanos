@@ -2,6 +2,7 @@
 import json
 
 import pytest
+pytestmark = pytest.mark.fail_closed_boundary
 
 from celina_pkg.autonomy import mcp_loader
 

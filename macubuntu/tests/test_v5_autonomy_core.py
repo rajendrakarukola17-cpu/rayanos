@@ -165,10 +165,7 @@ def test_autonomy_engine_observe_only_approval_checkpoint_and_evidence_tamper(tm
         assert blk_leaf["last_error"] == "approval_broker_unavailable"
 
         # 3. Test-only logic fixture: local temporary-file handler, not a trusted broker.
-        from _test_broker import install_test_broker
         from celina_pkg.autonomy import engine as engine_module
-
-        install_test_broker(monkeypatch)
         monkeypatch.setattr(engine_module, "_trusted_autonomy_dispatch_available", lambda: True)
         state_events: list[tuple[str, str]] = []
         root_ok = TreePlanner(None, graph).plan("update notes approved", available_tools=["write_file"])
@@ -203,7 +200,7 @@ def test_autonomy_engine_observe_only_approval_checkpoint_and_evidence_tamper(tm
         graph.close()
 
 
-def test_legato_gui_executor_and_retry_exhaustion(tmp_path: Path, monkeypatch, test_broker):
+def test_legato_gui_executor_and_retry_exhaustion(tmp_path: Path, monkeypatch):
     graph = TaskGraph(tmp_path / "tasks.db")
 
     class _FakeLegatoResult:

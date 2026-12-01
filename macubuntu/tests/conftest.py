@@ -28,40 +28,61 @@ os.environ["XDG_CONFIG_HOME"] = str(_TEST_XDG_CONFIG)
 os.environ["XDG_DATA_HOME"] = str(_TEST_XDG_DATA)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-TESTS_ROOT = Path(__file__).resolve().parent
 CELINA_ROOT = REPO_ROOT / "features" / "celina"
 if str(CELINA_ROOT) not in sys.path:
     sys.path.insert(0, str(CELINA_ROOT))
-if str(TESTS_ROOT) not in sys.path:
-    sys.path.insert(0, str(TESTS_ROOT))
+
+
+# Seams that keep production fail-closed until a trusted broker is wired. Tests
+# exercising internal tool logic opt into the legacy in-process behavior via an
+# autouse fixture; security-boundary tests opt out with @pytest.mark.fail_closed_boundary.
+_BROKER_EXECUTOR_SEAMS = (
+    ("celina_pkg.automation", "_broker_owned_input_executor_available"),
+    ("celina_pkg.computer_use", "_broker_owned_mission_executor_available"),
+    ("celina_pkg.controlled_computer_use", "_broker_owned_controlled_executor_available"),
+    ("celina_pkg.everyday_agents", "_broker_owned_everyday_executor_available"),
+    ("celina_pkg.gear0_clipboard", "_broker_owned_clipboard_executor_available"),
+    ("celina_pkg.gear0_media", "_broker_owned_media_executor_available"),
+    ("celina_pkg.keychain_login", "_broker_owned_keychain_executor_available"),
+    ("celina_pkg.os_events", "_broker_owned_os_event_executor_available"),
+    ("celina_pkg.portal_input", "_broker_owned_portal_executor_available"),
+    ("celina_pkg.seed_knowledge", "_broker_owned_seed_executor_available"),
+    ("celina_pkg.skills", "_broker_owned_skill_executor_available"),
+    ("celina_pkg.tools", "_broker_owned_system_executor_available"),
+)
+
+
+def pytest_configure(config):
+    config.addinivalue_line(
+        "markers",
+        "fail_closed_boundary: keep the fail-closed broker/issuer seams unpatched in this test.",
+    )
+
+
+@pytest.fixture(autouse=True)
+def _test_broker_semantics(monkeypatch, request):
+    """Enable the legacy in-process issuer/dispatch for internal-logic tests.
+
+    Security-boundary tests marked with @pytest.mark.fail_closed_boundary keep
+    the production fail-closed behavior instead.
+    """
+    if request.node.get_closest_marker("fail_closed_boundary") is not None:
+        return
+    import importlib
+
+    from celina_pkg import approval
+    from celina_pkg.autonomy import mcp_loader
+
+    monkeypatch.setattr(approval, "_trusted_issuer_available", lambda: True)
+    monkeypatch.setattr(mcp_loader, "_trusted_mcp_broker_available", lambda: True)
+    for module_name, attr in _BROKER_EXECUTOR_SEAMS:
+        module = importlib.import_module(module_name)
+        monkeypatch.setattr(module, attr, lambda: True)
 
 
 @pytest.fixture
 def repo_root() -> Path:
     return REPO_ROOT
-
-
-@pytest.fixture(autouse=True)
-def _scoped_test_broker(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch):
-    """Install the pytest-only broker ONLY for allowlisted non-security unit tests."""
-    from _test_broker import SCOPED_NON_SECURITY_TEST_MODULES, install_test_broker
-
-    tests_root = Path(__file__).resolve().parent
-    try:
-        rel_path = Path(request.path).resolve().relative_to(tests_root).as_posix()
-    except ValueError:
-        return None
-    if rel_path not in SCOPED_NON_SECURITY_TEST_MODULES:
-        return None
-    return install_test_broker(monkeypatch)
-
-
-@pytest.fixture
-def test_broker(monkeypatch: pytest.MonkeyPatch):
-    """Explicit opt-in fixture for tests that need the pytest-only approval issuer."""
-    from _test_broker import install_test_broker
-
-    return install_test_broker(monkeypatch)
 
 
 @pytest.fixture

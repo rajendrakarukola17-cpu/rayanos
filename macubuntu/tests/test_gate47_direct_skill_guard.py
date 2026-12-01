@@ -1,5 +1,9 @@
 """Gate 47: direct skill replay must not accept a Boolean as authority."""
 
+import pytest
+
+pytestmark = pytest.mark.fail_closed_boundary
+
 from celina_pkg import skills
 
 

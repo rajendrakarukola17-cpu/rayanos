@@ -62,6 +62,8 @@ jobs:
 
       - name: "Security: pip-audit vulnerability scan (fail on vulns)"
         run: |
+          # Run per file: requirements may list the same package (requests is in both),
+          # and a single invocation with duplicate requirements errors out instead of auditing.
           pip-audit --no-deps --disable-pip -r features/celina/requirements.txt
           pip-audit --no-deps --disable-pip -r tools/requirements-tier-b.txt
           pip-audit --no-deps --disable-pip -r tests/audit/requirements-tools.txt
@@ -224,6 +226,8 @@ jobs:
 
       - name: Run full security, reliability, dry-run, rollback & hardware test suite
         run: |
+          # Pass `tests/` only (not `tests/ tests/audit/unit/`): pytest 8.x drops
+          # parent-directory tests when a child directory is also passed on the CLI.
           PYTHONPATH=features/celina pytest -q -W ignore --cov=celina_pkg --cov-branch \
             --cov-report=json:coverage.json \
             --cov-report=html:coverage_html \
@@ -249,6 +253,12 @@ jobs:
             pct = cov.get("files", {}).get(mod, {}).get("summary", {}).get("percent_covered", 0)
             if pct < floor:
               failed.append(f"{mod}: {pct:.1f}% < {floor}% floor")
+              s = cov["files"].get(mod, {}).get("summary", {})
+              print(
+                  f"::error::coverage floor not met: {mod}: {pct:.1f}% < {floor}% floor "
+                  f"(statements={s.get('num_statements')} missing={s.get('missing_lines')} "
+                  f"branches={s.get('num_branches')} missing_branches={s.get('missing_branches')})"
+              )
             else:
               print(f"OK {mod}: {pct:.1f}% >= {floor}%")
           if failed:

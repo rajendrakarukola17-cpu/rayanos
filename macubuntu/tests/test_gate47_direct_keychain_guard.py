@@ -1,6 +1,7 @@
 """Unsupported keychain flows deny before secrets or input are accessed."""
 
 import pytest
+pytestmark = pytest.mark.fail_closed_boundary
 
 from celina_pkg import automation, keychain_login
 

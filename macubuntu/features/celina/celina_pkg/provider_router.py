@@ -191,7 +191,15 @@ def _rank(prompt: str, gear: str) -> list[str]:
         low = prompt.lower()
         if any(
             x in low
-            for x in ("pdf", "document", "image", "screenshot", "vision", "long file", "multi-file")
+            for x in (
+                "pdf",
+                "document",
+                "image",
+                "screenshot",
+                "vision",
+                "long file",
+                "multi-file",
+            )
         ):
             raw = [
                 "gemini",
@@ -208,7 +216,14 @@ def _rank(prompt: str, gear: str) -> list[str]:
             ]
         elif gear == "deep" or any(
             x in low
-            for x in ("architecture", "reason", "analyze", "debug", "security audit", "compare")
+            for x in (
+                "architecture",
+                "reason",
+                "analyze",
+                "debug",
+                "security audit",
+                "compare",
+            )
         ):
             raw = [
                 "xai",
@@ -520,7 +535,16 @@ def should_use_ensemble(goal: str) -> bool:
             "explain",
             "summarize",
         ),
-        "math": ("math", "calculate", "solve", "equation", "reason", "logic", "proof", "theorem"),
+        "math": (
+            "math",
+            "calculate",
+            "solve",
+            "equation",
+            "reason",
+            "logic",
+            "proof",
+            "theorem",
+        ),
         "multilingual": (
             "translate",
             "chinese",
@@ -651,7 +675,16 @@ def decompose_task(goal: str, gear: str = "standard") -> list[dict[str, Any]]:
     # Math / reasoning tasks -> xAI (auto-discovered model)
     if any(
         x in low
-        for x in ("math", "calculate", "solve", "equation", "reason", "logic", "proof", "theorem")
+        for x in (
+            "math",
+            "calculate",
+            "solve",
+            "equation",
+            "reason",
+            "logic",
+            "proof",
+            "theorem",
+        )
     ):
         _subtask("xai", "math", f"Math/reasoning: {goal}")
         priority += 1
@@ -737,7 +770,15 @@ def decompose_task(goal: str, gear: str = "standard") -> list[dict[str, Any]]:
     # Long context / large document tasks -> Gemini (auto-discovered model)
     if any(
         x in low
-        for x in ("long", "large", "big document", "whole file", "entire", "all pages", "full text")
+        for x in (
+            "long",
+            "large",
+            "big document",
+            "whole file",
+            "entire",
+            "all pages",
+            "full text",
+        )
     ):
         _subtask("gemini", "long_context", f"Long context: {goal}")
         priority += 1
@@ -854,7 +895,12 @@ def merge_ensemble_results(results: list[dict[str, Any]]) -> str:
 
 def is_ensemble_enabled() -> bool:
     """Check if ensemble mode is enabled via environment variable."""
-    return os.environ.get("CELINA_ENSEMBLE", "0").strip().lower() in ("1", "true", "yes", "on")
+    return os.environ.get("CELINA_ENSEMBLE", "0").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
 
 
 def set_ensemble(enabled: bool) -> None:

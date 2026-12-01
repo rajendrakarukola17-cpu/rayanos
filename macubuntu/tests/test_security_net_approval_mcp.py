@@ -193,7 +193,7 @@ class TestIoTAllowlist:
 # ============================================================================
 
 class TestApprovalEngine:
-    def test_argument_binding_tamper_expiry_and_replay_rejection(self, test_broker):
+    def test_argument_binding_tamper_expiry_and_replay_rejection(self):
         args = {"path": "/home/user/demo.txt", "content_len": 12}
         tok, err = approval.request_bound_approval(
             "write_file",
@@ -288,6 +288,7 @@ class TestMCPSecurity:
         assert res == "Cancelled by user."
         assert prompts and "unverified" in prompts[0].lower()
 
+    @pytest.mark.fail_closed_boundary
     def test_mcp_http_transport_blocks_ssrf(self, tmp_path: Path, monkeypatch):
         cfg = tmp_path / "mcp.json"
         cfg.write_text(

@@ -100,37 +100,6 @@ def _file_mode(
     return Diagnostic(passed, reason, str(insecure))
 
 
-class _ModeProbeStore:
-    """Offline file-mode probe invoking the real private-store validator."""
-
-    def __init__(self, state_dir: Path) -> None:
-        self.state_dir = state_dir
-
-    def consume(
-        self,
-        token: object,
-        _tool: str,
-        _arguments: dict[str, object],
-    ) -> bool:
-        if token is None:
-            return False
-        from ._token_store import _db_file  # noqa: PLC0415  # Lazy import after opt-in.
-
-        try:
-            _db_file(self.state_dir)
-        except ValueError:
-            return False
-        return True
-
-
-def _offline_fixture_issue(
-    _tool: str,
-    _args: dict[str, object],
-    _callback: object,
-) -> tuple[object, None]:
-    return (object(), None)
-
-
 def config_observations(
     flags: SelfImproveFlags,
     work: Path,
@@ -140,7 +109,9 @@ def config_observations(
     """Observe real config, manifest and private-store behavior after opt-in."""
     if not flags.enabled or not flags.eval_harness:
         return {}
-    from celina_pkg import capabilities  # noqa: PLC0415  # Import only after opt-in.
+    from celina_pkg import approval, capabilities  # noqa: PLC0415  # Import only after opt-in.
+
+    from ._token_store import TokenSpendStore  # noqa: PLC0415  # Import only after opt-in.
 
     work.mkdir(mode=0o700, parents=True, exist_ok=True)
     return {
@@ -150,9 +121,5 @@ def config_observations(
             repository,
             capabilities.validate_manifest_invariants,
         ),
-        "config_integrity-20": _file_mode(
-            work,
-            _offline_fixture_issue,  # type: ignore[arg-type]
-            _ModeProbeStore,  # type: ignore[arg-type]
-        ),
+        "config_integrity-20": _file_mode(work, approval.request_bound_approval, TokenSpendStore),
     }
