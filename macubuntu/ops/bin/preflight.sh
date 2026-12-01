@@ -149,7 +149,13 @@ fi
 # or a CI runner. `--secrets-only` runs just this and exits, so verify_layer.sh
 # can gate on it unconditionally instead of routing it through host_gate.
 if command -v git >/dev/null 2>&1 && [[ -d "$REPO_ROOT/.git" ]]; then
+  # `.env.example` is a template with empty values and is tracked on purpose
+  # (`.gitignore` re-includes it at line 19). The `\.env\.[a-z]+$` arm below
+  # matches it, so it is filtered out first. Without this, the check reported a
+  # false positive for as long as the file has existed -- invisible until the
+  # ten genuinely-tracked files ahead of it in the same list were purged.
   tracked_secret_paths="$(cd "$REPO_ROOT" && git ls-files 2>/dev/null \
+    | grep -v '\.env\.example$' \
     | grep -E '(^|/)(\.gnupg|\.ssh|\.celina)/|(^|/)(id_rsa|id_ed25519)(\.|$)|(^|/)(memory|habits|routines|self_heal|cache)\.db$|evidence_anchors/|\.pem$|\.key$|(^|/)\.env$|(^|/)\.env\.[a-z]+$|(^|/)credentials\.json$' || true)"
   if [[ -n "$tracked_secret_paths" ]]; then
     fail "secret-like paths are TRACKED in git ($(printf '%s\n' "$tracked_secret_paths" | wc -l) files)"
