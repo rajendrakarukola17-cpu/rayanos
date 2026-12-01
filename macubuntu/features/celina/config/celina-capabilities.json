@@ -1,0 +1,1374 @@
+{
+  "manifest_version": "1.0",
+  "celina_version": "4.4",
+  "enforcement_model": "OS-level capability manifest enforced via Linux namespaces (bwrap), systemd user sandboxing, Wayland XDG Portals, and Stage 00 7-way parity gate.",
+  "never_exposed_paths": [
+    "/home/$USER/.ssh",
+    "/home/$USER/.gnupg",
+    "/home/$USER/.aws",
+    "/home/$USER/.kube",
+    "/home/$USER/.netrc",
+    "/home/$USER/.git-credentials",
+    "/home/$USER/.config/celina/env",
+    "/home/$USER/.local/share/celina/evidence",
+    "/home/$USER/.config/autostart",
+    "/home/$USER/.config/systemd/user",
+    "/home/$USER/.local/bin",
+    "/home/$USER/.local/share/applications",
+    "/home/$USER/.local/share/keyrings",
+    "/home/$USER/.mozilla",
+    "/home/$USER/.password-store",
+    "/home/$USER/.docker/config.json",
+    "/home/$USER/.config/gh/hosts.yml",
+    "/home/$USER/.celina/models",
+    "/home/$USER/.local/share/celina/models",
+    "/home/$USER/.config/celina/connectors"
+  ],
+  "tools": {
+    "approve_quarantined_skill": {
+      "domain": "skills_memory",
+      "tier": "tier2",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "approval_plus_undo",
+      "credential_access": "none",
+      "auth_operation": "approve_quarantined_skill"
+    },
+    "audit_app_permissions": {
+      "domain": "continuity_audio_privacy",
+      "tier": "tier1",
+      "fs_scope": "home_ro",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "autonomous_gui_task": {
+      "domain": "wayland_gui",
+      "tier": "tier2",
+      "fs_scope": "celina_state_only",
+      "network_egress": "loopback_ollama",
+      "dbus_buses": [
+        "session:atspi",
+        "session:portal_rdp"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "dbus_portal_or_atspi",
+      "credential_access": "none",
+      "auth_operation": "assistant_unlock"
+    },
+    "cache_status": {
+      "domain": "mcp_system",
+      "tier": "tier1",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "clear_cache": {
+      "domain": "mcp_system",
+      "tier": "tier1",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "click_on_text": {
+      "domain": "wayland_gui",
+      "tier": "tier2",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [
+        "session:atspi",
+        "session:portal_rdp"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "dbus_portal_or_atspi",
+      "credential_access": "none",
+      "auth_operation": "assistant_unlock"
+    },
+    "click_position": {
+      "domain": "wayland_gui",
+      "tier": "tier2",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [
+        "session:portal_rdp"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "dbus_portal_or_atspi",
+      "credential_access": "none",
+      "auth_operation": "assistant_unlock"
+    },
+    "close_application": {
+      "domain": "os_hardware",
+      "tier": "tier2",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "systemd_user_scope",
+      "credential_access": "none",
+      "auth_operation": "local_sudo",
+      "_audit_note": "proc_sys_ro removed - /proc is a symlink farm bypassing never_exposed_paths"
+    },
+    "compose_message": {
+      "domain": "web_comms",
+      "tier": "tier2",
+      "fs_scope": "none",
+      "network_egress": "https_public_only",
+      "dbus_buses": [
+        "session:gsconnect"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "dbus_portal_or_atspi",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "control_airplay_mirror": {
+      "domain": "continuity_audio_privacy",
+      "tier": "tier2",
+      "fs_scope": "none",
+      "network_egress": "lan_mdns",
+      "dbus_buses": [
+        "system:systemd"
+      ],
+      "pipewire": {
+        "direction": "playback",
+        "portal_mediated": true,
+        "node_classes": [
+          "Audio/Sink"
+        ],
+        "capture": false
+      },
+      "kernel_boundary": "systemd_user_scope",
+      "credential_access": "none",
+      "auth_operation": "polkit_local"
+    },
+    "control_connectivity": {
+      "domain": "os_hardware",
+      "tier": "tier1",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [
+        {
+          "bus": "system",
+          "service": "org.freedesktop.NetworkManager",
+          "path": "/org/freedesktop/NetworkManager",
+          "interface": "org.freedesktop.NetworkManager",
+          "methods": [
+            "GetDevices",
+            "GetDevicesAndProperties"
+          ]
+        }
+      ],
+      "pipewire": false,
+      "kernel_boundary": "dbus_portal_or_atspi",
+      "credential_access": "secret_material",
+      "auth_operation": "polkit_local"
+    },
+    "control_media": {
+      "domain": "os_hardware",
+      "tier": "tier1",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [
+        "session:mpris"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "dbus_portal_or_atspi",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "convert_document": {
+      "domain": "files_office",
+      "tier": "tier2",
+      "fs_scope": "home_rw_approval_undo",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "approval_plus_undo",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "create_calendar_event": {
+      "domain": "apple_pim_writing",
+      "tier": "tier2",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "approval_plus_undo",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "create_document": {
+      "domain": "files_office",
+      "tier": "tier2",
+      "fs_scope": "home_rw_approval_undo",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "approval_plus_undo",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "diagnose_systemd_service": {
+      "domain": "os_hardware",
+      "tier": "tier1",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [
+        {
+          "bus": "system",
+          "service": "org.freedesktop.systemd1",
+          "path": "/org/freedesktop/systemd1",
+          "interface": "org.freedesktop.systemd1.Manager",
+          "methods": [
+            "GetUnit",
+            "ShowStatus",
+            "GetUnitProperty"
+          ]
+        }
+      ],
+      "pipewire": false,
+      "kernel_boundary": "systemd_user_scope",
+      "credential_access": "none",
+      "auth_operation": "security_policy_change"
+    },
+    "drag_and_drop": {
+      "domain": "wayland_gui",
+      "tier": "tier2",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [
+        "session:portal_rdp"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "dbus_portal_or_atspi",
+      "credential_access": "none",
+      "auth_operation": "assistant_unlock"
+    },
+    "edit_document": {
+      "domain": "files_office",
+      "tier": "tier2",
+      "fs_scope": "home_rw_approval_undo",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "approval_plus_undo",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "edit_file": {
+      "domain": "files_office",
+      "tier": "tier2",
+      "fs_scope": "home_rw_approval_undo",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "approval_plus_undo",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "fetch_url_text": {
+      "domain": "web_comms",
+      "tier": "tier1",
+      "opt_in": true,
+      "fs_scope": "celina_state_only",
+      "network_egress": "https_public_only",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "bwrap_net_allowlist",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "fetch_webpage": {
+      "domain": "web_comms",
+      "tier": "tier1",
+      "opt_in": true,
+      "fs_scope": "none",
+      "network_egress": "https_public_only",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "get_current_time_zone": {
+      "domain": "web_comms",
+      "tier": "tier1",
+      "opt_in": true,
+      "fs_scope": "none",
+      "network_egress": "https_public_only",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "bwrap_net_allowlist",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "get_news_headlines": {
+      "domain": "web_comms",
+      "tier": "tier1",
+      "opt_in": true,
+      "fs_scope": "none",
+      "network_egress": "https_public_only",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "bwrap_net_allowlist",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "get_weather": {
+      "domain": "web_comms",
+      "tier": "tier1",
+      "opt_in": true,
+      "fs_scope": "none",
+      "network_egress": "https_public_only",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "bwrap_net_allowlist",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "libreoffice_edit": {
+      "domain": "files_office",
+      "tier": "tier2",
+      "fs_scope": "home_rw_approval_undo",
+      "network_egress": "none",
+      "dbus_buses": [
+        "session:atspi"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "approval_plus_undo",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "find_text_on_screen": {
+      "domain": "wayland_gui",
+      "tier": "tier1",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [
+        "session:atspi",
+        "session:gnome_shell"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "dbus_portal_or_atspi",
+      "credential_access": "secret_material",
+      "auth_operation": "host_shell_override"
+    },
+    "forget_skill": {
+      "domain": "skills_memory",
+      "tier": "tier1",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "get_clipboard": {
+      "domain": "os_hardware",
+      "tier": "tier1",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [
+        "session:portal_clipboard"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "dbus_portal_or_atspi",
+      "credential_access": "secret_material",
+      "auth_operation": "host_shell_override"
+    },
+    "get_continuity_status": {
+      "domain": "continuity_audio_privacy",
+      "tier": "tier1",
+      "fs_scope": "none",
+      "network_egress": "lan_mdns",
+      "dbus_buses": [],
+      "pipewire": {
+        "direction": "playback",
+        "portal_mediated": true,
+        "node_classes": [
+          "Audio/Sink"
+        ],
+        "capture": false
+      },
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override",
+      "_audit_note": "proc_sys_ro removed - /proc is a symlink farm bypassing never_exposed_paths"
+    },
+    "get_hardware_capabilities": {
+      "domain": "continuity_audio_privacy",
+      "tier": "tier1",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": {
+        "direction": "playback",
+        "portal_mediated": true,
+        "node_classes": [
+          "Audio/Sink"
+        ],
+        "capture": false
+      },
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override",
+      "_audit_note": "proc_sys_ro removed - /proc is a symlink farm bypassing never_exposed_paths"
+    },
+    "get_highlighted_text": {
+      "domain": "os_hardware",
+      "tier": "tier1",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [
+        "session:portal_clipboard"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "dbus_portal_or_atspi",
+      "credential_access": "secret_material",
+      "auth_operation": "host_shell_override"
+    },
+    "get_secret_vault_status": {
+      "domain": "continuity_audio_privacy",
+      "tier": "tier1",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [
+        "session:secrets"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "dbus_portal_or_atspi",
+      "credential_access": "secret_material",
+      "auth_operation": "host_shell_override"
+    },
+    "get_system_stats": {
+      "domain": "os_hardware",
+      "tier": "tier1",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override",
+      "_audit_note": "proc_sys_ro removed - /proc is a symlink farm bypassing never_exposed_paths"
+    },
+    "get_upcoming_events": {
+      "domain": "apple_pim_writing",
+      "tier": "tier1",
+      "fs_scope": "home_ro",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "inspect_ui_elements": {
+      "domain": "wayland_gui",
+      "tier": "tier1",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [
+        "session:atspi"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "dbus_portal_or_atspi",
+      "credential_access": "secret_material",
+      "auth_operation": "host_shell_override"
+    },
+    "install_community_skill": {
+      "domain": "skills_memory",
+      "tier": "tier2",
+      "fs_scope": "celina_state_only",
+      "network_egress": "https_public_only",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "approval_plus_undo",
+      "credential_access": "none",
+      "auth_operation": "install_community_skill"
+    },
+    "launch_android_mirror": {
+      "domain": "continuity_audio_privacy",
+      "tier": "tier2",
+      "fs_scope": "none",
+      "network_egress": "lan_mdns",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "systemd_user_scope",
+      "credential_access": "none",
+      "auth_operation": "local_sudo"
+    },
+    "learn_skill": {
+      "domain": "skills_memory",
+      "tier": "tier1",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "link_knowledge": {
+      "domain": "skills_memory",
+      "tier": "tier1",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "list_quarantined_skills": {
+      "domain": "skills_memory",
+      "tier": "tier1",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "list_running_apps": {
+      "domain": "os_hardware",
+      "tier": "tier1",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override",
+      "_audit_note": "proc_sys_ro removed - /proc is a symlink farm bypassing never_exposed_paths"
+    },
+    "list_skills": {
+      "domain": "skills_memory",
+      "tier": "tier1",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "live_text_ocr": {
+      "domain": "apple_pim_writing",
+      "tier": "tier1",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [
+        "session:gnome_shell",
+        "session:portal_clipboard"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "dbus_portal_or_atspi",
+      "credential_access": "secret_material",
+      "auth_operation": "host_shell_override"
+    },
+    "manage_default_apps": {
+      "domain": "os_hardware",
+      "tier": "tier2",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "approval_plus_undo",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "manage_goal": {
+      "domain": "skills_memory",
+      "tier": "tier1",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "mcp_call_tool": {
+      "domain": "mcp_system",
+      "tier": "tier2",
+      "fs_scope": "celina_state_only",
+      "network_egress": "mcp_declared",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "approval_plus_undo",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "mcp_list_servers": {
+      "domain": "mcp_system",
+      "tier": "tier1",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "mcp_list_tools": {
+      "domain": "mcp_system",
+      "tier": "tier1",
+      "fs_scope": "celina_state_only",
+      "network_egress": "mcp_declared",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "mount_ios_device": {
+      "domain": "continuity_audio_privacy",
+      "tier": "tier2",
+      "fs_scope": "home_ro",
+      "network_egress": "none",
+      "dbus_buses": [
+        {
+          "bus": "system",
+          "service": "org.freedesktop.UDisks2",
+          "path": "/org/freedesktop/UDisks2",
+          "interface": "org.freedesktop.UDisks2.Manager",
+          "methods": [
+            "GetManagedObjects",
+            "LoopSetup"
+          ]
+        }
+      ],
+      "pipewire": false,
+      "kernel_boundary": "systemd_user_scope",
+      "credential_access": "none",
+      "auth_operation": "polkit_local"
+    },
+    "move_file": {
+      "domain": "files_office",
+      "tier": "tier2",
+      "fs_scope": "home_rw_approval_undo",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "approval_plus_undo",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "open_application": {
+      "domain": "os_hardware",
+      "tier": "tier1",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [
+        "session:gnome_shell"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "dbus_portal_or_atspi",
+      "credential_access": "none",
+      "auth_operation": "local_sudo"
+    },
+    "open_document": {
+      "domain": "files_office",
+      "tier": "tier1",
+      "fs_scope": "home_ro",
+      "network_egress": "none",
+      "dbus_buses": [
+        "session:gnome_shell"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "dbus_portal_or_atspi",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "prepare_meeting_context": {
+      "domain": "apple_pim_writing",
+      "tier": "tier1",
+      "fs_scope": "home_ro",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "press_hotkey": {
+      "domain": "wayland_gui",
+      "tier": "tier2",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [
+        "session:portal_rdp"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "dbus_portal_or_atspi",
+      "credential_access": "none",
+      "auth_operation": "assistant_unlock"
+    },
+    "read_document": {
+      "domain": "files_office",
+      "tier": "tier1",
+      "fs_scope": "home_ro",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "read_file": {
+      "domain": "files_office",
+      "tier": "tier1",
+      "fs_scope": "home_ro",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "read_screen": {
+      "domain": "wayland_gui",
+      "tier": "tier1",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [
+        "session:gnome_shell"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "dbus_portal_or_atspi",
+      "credential_access": "secret_material",
+      "auth_operation": "host_shell_override"
+    },
+    "reject_quarantined_skill": {
+      "domain": "skills_memory",
+      "tier": "tier1",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "remember_fact": {
+      "domain": "skills_memory",
+      "tier": "tier1",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "respond_ios_notification": {
+      "domain": "continuity_audio_privacy",
+      "tier": "tier2",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [
+        "system:bluez"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "dbus_portal_or_atspi",
+      "credential_access": "none",
+      "auth_operation": "assistant_unlock"
+    },
+    "route_app_audio": {
+      "domain": "continuity_audio_privacy",
+      "tier": "tier1",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": {
+        "direction": "playback",
+        "portal_mediated": true,
+        "node_classes": [
+          "Audio/Sink"
+        ],
+        "capture": false
+      },
+      "kernel_boundary": "systemd_user_scope",
+      "credential_access": "none",
+      "auth_operation": "local_sudo"
+    },
+    "run_python_sandbox": {
+      "domain": "mcp_system",
+      "tier": "tier2",
+      "fs_scope": "bwrap_workdir",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "bwrap_unshare_all",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "code_sandbox": {
+      "domain": "code_exec",
+      "tier": "tier2",
+      "fs_scope": "bwrap_workdir",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "bwrap_unshare_all",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "ponytail_evaluate": {
+      "domain": "skill_security",
+      "tier": "tier2",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "approval_plus_undo",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "skilspector_scan": {
+      "domain": "skill_security",
+      "tier": "tier2",
+      "fs_scope": "bwrap_workdir",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "bwrap_unshare_all",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "run_shell_command": {
+      "domain": "mcp_system",
+      "tier": "tier2",
+      "fs_scope": "bwrap_workdir",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "bwrap_unshare_all",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "run_skill": {
+      "domain": "skills_memory",
+      "tier": "tier2",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "approval_plus_undo",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "save_last_actions_as_skill": {
+      "domain": "skills_memory",
+      "tier": "tier1",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "save_workspace_snapshot": {
+      "domain": "skills_memory",
+      "tier": "tier1",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "scroll_screen": {
+      "domain": "wayland_gui",
+      "tier": "tier2",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [
+        "session:portal_rdp"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "dbus_portal_or_atspi",
+      "credential_access": "none",
+      "auth_operation": "assistant_unlock"
+    },
+    "search_active_app_menus": {
+      "domain": "apple_pim_writing",
+      "tier": "tier1",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [
+        "session:atspi"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "dbus_portal_or_atspi",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "search_browser_bookmarks": {
+      "domain": "apple_pim_writing",
+      "tier": "tier1",
+      "fs_scope": "home_ro",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "search_contacts": {
+      "domain": "apple_pim_writing",
+      "tier": "tier1",
+      "fs_scope": "home_ro",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "search_files": {
+      "domain": "files_office",
+      "tier": "tier1",
+      "fs_scope": "home_ro",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "search_in_files": {
+      "domain": "files_office",
+      "tier": "tier1",
+      "fs_scope": "home_ro",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "search_memory": {
+      "domain": "skills_memory",
+      "tier": "tier1",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "set_assistant_identity": {
+      "domain": "skills_memory",
+      "tier": "tier1",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "set_brightness": {
+      "domain": "os_hardware",
+      "tier": "tier1",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [
+        "session:gnome_shell"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "dbus_portal_or_atspi",
+      "credential_access": "none",
+      "auth_operation": "local_sudo",
+      "_audit_note": "proc_sys_ro removed - /proc is a symlink farm bypassing never_exposed_paths"
+    },
+    "set_clipboard": {
+      "domain": "os_hardware",
+      "tier": "tier1",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [
+        "session:portal_clipboard"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "dbus_portal_or_atspi",
+      "credential_access": "secret_material",
+      "auth_operation": "host_shell_override"
+    },
+    "set_focus_mode": {
+      "domain": "continuity_audio_privacy",
+      "tier": "tier1",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [
+        "session:gnome_shell"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "dbus_portal_or_atspi",
+      "credential_access": "none",
+      "auth_operation": "local_sudo"
+    },
+    "set_timer": {
+      "domain": "os_hardware",
+      "tier": "tier1",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "set_volume": {
+      "domain": "os_hardware",
+      "tier": "tier1",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": {
+        "direction": "playback",
+        "portal_mediated": true,
+        "node_classes": [
+          "Audio/Sink"
+        ],
+        "capture": false
+      },
+      "kernel_boundary": "systemd_user_scope",
+      "credential_access": "none",
+      "auth_operation": "local_sudo"
+    },
+    "spotlight_query": {
+      "domain": "apple_pim_writing",
+      "tier": "tier1",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "start_ios_continuity_camera": {
+      "domain": "continuity_audio_privacy",
+      "tier": "tier2",
+      "fs_scope": "none",
+      "network_egress": "lan_mdns",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "systemd_user_scope",
+      "credential_access": "none",
+      "auth_operation": "local_sudo"
+    },
+    "start_ipad_sidecar_weylus": {
+      "domain": "continuity_audio_privacy",
+      "tier": "tier2",
+      "fs_scope": "none",
+      "network_egress": "lan_mdns",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "systemd_user_scope",
+      "credential_access": "none",
+      "auth_operation": "local_sudo"
+    },
+    "start_recording": {
+      "domain": "skills_memory",
+      "tier": "tier1",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "stop_recording": {
+      "domain": "skills_memory",
+      "tier": "tier1",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "submit_goal": {
+      "domain": "mcp_system",
+      "tier": "tier2",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [
+        "session:celina_autonomy"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "systemd_user_scope",
+      "credential_access": "none",
+      "auth_operation": "assistant_unlock"
+    },
+    "toggle_app_nap": {
+      "domain": "os_hardware",
+      "tier": "tier1",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [
+        {
+          "bus": "system",
+          "service": "org.freedesktop.systemd1",
+          "path": "/org/freedesktop/systemd1",
+          "interface": "org.freedesktop.systemd1.Manager",
+          "methods": [
+            "SetUnitProperty"
+          ]
+        }
+      ],
+      "pipewire": false,
+      "kernel_boundary": "systemd_user_scope",
+      "credential_access": "none",
+      "auth_operation": "security_policy_change"
+    },
+    "transcribe_system_audio": {
+      "domain": "continuity_audio_privacy",
+      "tier": "tier2",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": {
+        "direction": "playback",
+        "portal_mediated": true,
+        "node_classes": [
+          "Audio/Sink"
+        ],
+        "capture": true
+      },
+      "kernel_boundary": "systemd_user_scope",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "trash_file": {
+      "domain": "files_office",
+      "tier": "tier2",
+      "fs_scope": "home_rw_approval_undo",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "approval_plus_undo",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "trigger_iot_webhook": {
+      "domain": "mcp_system",
+      "tier": "tier2",
+      "fs_scope": "none",
+      "network_egress": "iot_allowlist",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "approval_plus_undo",
+      "credential_access": "none",
+      "auth_operation": "assistant_unlock"
+    },
+    "type_text": {
+      "domain": "wayland_gui",
+      "tier": "tier2",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [
+        "session:portal_rdp"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "dbus_portal_or_atspi",
+      "credential_access": "none",
+      "auth_operation": "assistant_unlock"
+    },
+    "update_skill": {
+      "domain": "skills_memory",
+      "tier": "tier1",
+      "fs_scope": "celina_state_only",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "web_search": {
+      "domain": "web_comms",
+      "tier": "tier1",
+      "fs_scope": "none",
+      "network_egress": "https_public_only",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "write_file": {
+      "domain": "files_office",
+      "tier": "tier2",
+      "fs_scope": "home_rw_approval_undo",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "approval_plus_undo",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "writing_tool_transform": {
+      "domain": "apple_pim_writing",
+      "tier": "tier1",
+      "fs_scope": "none",
+      "network_egress": "loopback_ollama",
+      "dbus_buses": [
+        "session:portal_clipboard"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "dbus_portal_or_atspi",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "computer_click": {
+      "domain": "mcp_perception_actuation",
+      "tier": "tier2",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [
+        "session:portal_remote_desktop"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "bwrap_unshare_all",
+      "credential_access": "none",
+      "mcp_server": "computer-use-linux",
+      "mcp_transport": "stdio",
+      "auth_operation": "host_shell_override"
+    },
+    "computer_type": {
+      "domain": "mcp_perception_actuation",
+      "tier": "tier2",
+      "fs_scope": "none",
+      "network_egress": "none",
+      "dbus_buses": [
+        "session:portal_remote_desktop"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "bwrap_unshare_all",
+      "credential_access": "none",
+      "mcp_server": "computer-use-linux",
+      "mcp_transport": "stdio",
+      "auth_operation": "host_shell_override"
+    },
+    "vision_ocr": {
+      "domain": "mcp_perception_actuation",
+      "tier": "tier2",
+      "fs_scope": "none",
+      "network_egress": "loopback_ollama",
+      "dbus_buses": [
+        "session:portal_screenshot"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "bwrap_net_allowlist",
+      "credential_access": "none",
+      "mcp_server": "shadow-vision",
+      "mcp_transport": "stdio",
+      "auth_operation": "host_shell_override"
+    },
+    "vision_analyze": {
+      "domain": "mcp_perception_actuation",
+      "tier": "tier2",
+      "fs_scope": "none",
+      "network_egress": "loopback_ollama",
+      "dbus_buses": [
+        "session:portal_screenshot"
+      ],
+      "pipewire": false,
+      "kernel_boundary": "bwrap_net_allowlist",
+      "credential_access": "none",
+      "mcp_server": "shadow-vision",
+      "mcp_transport": "stdio",
+      "auth_operation": "host_shell_override"
+    },
+    "ghostdesk_click": {
+      "domain": "mcp_perception_actuation",
+      "tier": "tier2",
+      "fs_scope": "none",
+      "network_egress": "mcp_declared",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "bwrap_net_allowlist",
+      "credential_access": "none",
+      "mcp_server": "ghostdesk",
+      "mcp_transport": "http",
+      "auth_operation": "host_shell_override"
+    },
+    "grep_code": {
+      "domain": "code_exec",
+      "tier": "tier1",
+      "fs_scope": "home_ro",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "list_files": {
+      "domain": "files_office",
+      "tier": "tier1",
+      "fs_scope": "home_ro",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "read_function_signatures": {
+      "domain": "code_exec",
+      "tier": "tier1",
+      "fs_scope": "home_ro",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    },
+    "read_lines": {
+      "domain": "files_office",
+      "tier": "tier1",
+      "fs_scope": "home_ro",
+      "network_egress": "none",
+      "dbus_buses": [],
+      "pipewire": false,
+      "kernel_boundary": "in_process_ro",
+      "credential_access": "none",
+      "auth_operation": "host_shell_override"
+    }
+  },
+  "integrity": {
+    "sha256": "5ebf8fb45183b9a101fa59f4387ff211526e93d6fce328ed248569a30409fc6f",
+    "signed_by": "celina-policy-oracle",
+    "schema_version": "2.0",
+    "default_policy": "deny"
+  }
+}

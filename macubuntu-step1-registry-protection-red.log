@@ -1,0 +1,17 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_________ test_new_checksum_and_reserved_legacy_path_are_l7_sensitive __________
+tests/test_capability_single_source.py:39: in test_new_checksum_and_reserved_legacy_path_are_l7_sensitive
+    assert is_sensitive(path, files, directories)
+E   AssertionError: assert False
+E    +  where False = is_sensitive('system/capabilities/manifest.sha256', frozenset({'.github/CODEOWNERS', '.github/dependabot.yml', '.pre-commit-config.yaml', '.secrets.baseline', 'CODEOWNERS', 'features/celina/celina_pkg/approval.py', ...}), frozenset({'.github/workflows', 'features/celina/celina_pkg/tools'}))
+=============================== warnings summary ===============================
+../../../usr/local/lib/python3.13/site-packages/_pytest/config/__init__.py:1434
+  /usr/local/lib/python3.13/site-packages/_pytest/config/__init__.py:1434: PytestConfigWarning: Unknown config option: asyncio_mode
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_capability_single_source.py::test_new_checksum_and_reserved_legacy_path_are_l7_sensitive
+1 failed, 1 warning in 0.07s

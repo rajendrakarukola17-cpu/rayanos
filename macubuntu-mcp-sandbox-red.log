@@ -1,0 +1,23 @@
+FF.                                                                      [100%]
+=================================== FAILURES ===================================
+____________________ test_requested_sandbox_requires_bwrap _____________________
+tests/test_autonomy_mcp_sandbox_fail_closed.py:11: in test_requested_sandbox_requires_bwrap
+    with pytest.raises(mcp_loader.MCPPolicyError, match="bubblewrap"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE <class 'celina_pkg.autonomy.mcp_loader.MCPPolicyError'>
+____________ test_server_start_never_spawns_raw_when_bwrap_missing _____________
+tests/test_autonomy_mcp_sandbox_fail_closed.py:22: in test_server_start_never_spawns_raw_when_bwrap_missing
+    with pytest.raises(mcp_loader.MCPPolicyError, match="bubblewrap"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE <class 'celina_pkg.autonomy.mcp_loader.MCPPolicyError'>
+=============================== warnings summary ===============================
+../../../usr/local/lib/python3.13/site-packages/_pytest/config/__init__.py:1434
+  /usr/local/lib/python3.13/site-packages/_pytest/config/__init__.py:1434: PytestConfigWarning: Unknown config option: asyncio_mode
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_autonomy_mcp_sandbox_fail_closed.py::test_requested_sandbox_requires_bwrap
+FAILED tests/test_autonomy_mcp_sandbox_fail_closed.py::test_server_start_never_spawns_raw_when_bwrap_missing
+2 failed, 1 passed, 1 warning in 0.25s

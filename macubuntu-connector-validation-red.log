@@ -1,0 +1,24 @@
+FFFF..                                                                   [100%]
+=================================== FAILURES ===================================
+E   Failed: unexpected HTTP opener
+/tmp/macubuntu-connector-red.aW4zum/repo/tests/test_connector_url_validation.py:15: Failed: unexpected HTTP opener
+E   Failed: unexpected HTTP opener
+/tmp/macubuntu-connector-red.aW4zum/repo/tests/test_connector_url_validation.py:15: Failed: unexpected HTTP opener
+E   Failed: unexpected HTTP opener
+/tmp/macubuntu-connector-red.aW4zum/repo/tests/test_connector_url_validation.py:15: Failed: unexpected HTTP opener
+E   Failed: unexpected HTTP opener
+/tmp/macubuntu-connector-red.aW4zum/repo/tests/test_connector_url_validation.py:15: Failed: unexpected HTTP opener
+=============================== warnings summary ===============================
+../../../usr/local/lib/python3.13/site-packages/_pytest/config/__init__.py:1434
+  /usr/local/lib/python3.13/site-packages/_pytest/config/__init__.py:1434: PytestConfigWarning: Unknown config option: asyncio_mode
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_connector_url_validation.py::test_rejects_non_public_or_unsafe_urls_before_open[http://93.184.216.34/]
+FAILED tests/test_connector_url_validation.py::test_rejects_non_public_or_unsafe_urls_before_open[https://127.0.0.1/]
+FAILED tests/test_connector_url_validation.py::test_rejects_non_public_or_unsafe_urls_before_open[https://169.254.169.254/latest/meta-data/]
+FAILED tests/test_connector_url_validation.py::test_rejects_non_public_or_unsafe_urls_before_open[https://user:password@93.184.216.34/]
+4 failed, 2 passed, 1 warning in 0.45s
+EXIT=1 HOME_ENTRIES=0

@@ -1,0 +1,16 @@
+{
+  "name": "Celina Dynamic Island",
+  "description": "Native GNOME Shell Dynamic Island for macubuntu — compositor-native pill with GPU shader glow, frame-locked spring animations, and Celina state streaming over session D-Bus.",
+  "uuid": "celina-island@macubuntu.org",
+  "version": 1,
+  "shell-version": [
+    "46",
+    "47",
+    "48",
+    "49",
+    "50",
+    "51"
+  ],
+  "url": "https://github.com/raj32/macubuntu",
+  "settings-schema": "org.gnome.shell.extensions.celina-island"
+}

@@ -1,0 +1,103 @@
+--- tools.py
++++ tools/__init__.py
+@@ -29,7 +29,7 @@
+ 
+ import defusedxml.ElementTree as ET  # defusedxml: prevents XXE and other XML attacks on untrusted input (audit B314)
+ 
+-from . import (
++from .. import (
+     api_actuators,
+     app_intents,
+     approval,
+@@ -59,7 +59,7 @@
+     state_ops,
+     writing_tools,
+ )
+-from .approval_broker import ApprovalProtocolError, canonical_payload
++from ..approval_broker import ApprovalProtocolError, canonical_payload
+ 
+ log = logging.getLogger("celina.tools")
+ 
+@@ -103,7 +103,7 @@
+ }
+ 
+ # Make sibling celina_hardware package importable in both repo & installed layouts
+-_HW_PARENT = str(Path(__file__).resolve().parent.parent)
++_HW_PARENT = str(Path(__file__).resolve().parent.parent.parent)
+ if _HW_PARENT not in sys.path:
+     sys.path.insert(0, _HW_PARENT)
+ from types import ModuleType
+@@ -2587,7 +2587,7 @@
+     if not ok:
+         return err  # type: ignore[no-any-return]  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
+ 
+-    from . import voice
++    from .. import voice
+ 
+     return voice.transcribe_system_audio(seconds=dur, lang_hint=hint)  # type: ignore[no-any-return]  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
+ 
+@@ -4778,8 +4778,8 @@
+     clean = (goal or "").strip()
+     if not clean:
+         return "Error: goal must not be empty."
+-    from .planner.task_graph import TaskGraph
+-    from .planner.tree_planner import TreePlanner
++    from ..planner.task_graph import TaskGraph
++    from ..planner.tree_planner import TreePlanner
+ 
+     graph = TaskGraph(config.BASE_DIR / "tasks.db")
+     try:
+@@ -4797,7 +4797,7 @@
+     approval_cb: ApprovalCallback | None = None,
+ ) -> str:
+     """Routes the 5 Tier-2 `mcp_perception_actuation` tools through approval + MCPLoader."""
+-    from .autonomy import mcp_loader
++    from ..autonomy import mcp_loader
+ 
+     route = mcp_loader.MCP_TOOL_ROUTING[celina_tool_name]
+     server = route["server"]
+@@ -4861,7 +4861,7 @@
+     is unavailable or signals escalation to a heavy VLM.
+     """
+     try:
+-        from . import config as _config
++        from .. import config as _config
+ 
+         mirage = gear0_5_1_mirage.get_gear051_mirage()
+         tier = getattr(_config, "RAM_TIER", None) or ram_tier
+@@ -4886,7 +4886,7 @@
+         fd, tmp_path = tempfile.mkstemp(prefix="celina_vision_", suffix=".png")
+         os.close(fd)
+         try:
+-            from .automation import capture_screenshot
++            from ..automation import capture_screenshot
+ 
+             err = capture_screenshot(Path(tmp_path))
+             if err:
+@@ -4928,7 +4928,7 @@
+         fd, tmp_path = tempfile.mkstemp(prefix="celina_vision_", suffix=".png")
+         os.close(fd)
+         try:
+-            from .automation import capture_screenshot
++            from ..automation import capture_screenshot
+ 
+             err = capture_screenshot(Path(tmp_path))
+             if err:
+@@ -5097,7 +5097,7 @@
+     def _ensure_loaded(self, schemas: list[dict[str, Any]]) -> list[tuple[str, bytes]]:
+         import base64
+ 
+-        from . import embeddings
++        from .. import embeddings
+ 
+         eng = embeddings.get_engine()
+         fp = self._compute_fingerprint(schemas, eng.model_fingerprint)
+@@ -5160,7 +5160,7 @@
+         top_k: int = 5,
+         min_sim: float | None = None,
+     ) -> list[str]:
+-        from . import embeddings
++        from .. import embeddings
+ 
+         q_vec = embeddings.get_engine().embed_one(prompt, timeout=2.0)
+         if not q_vec:

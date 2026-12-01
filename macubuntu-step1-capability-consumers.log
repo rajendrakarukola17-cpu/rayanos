@@ -1,0 +1,38 @@
+.................FF.........                                             [100%]
+=================================== FAILURES ===================================
+________________ test_real_config_fixtures_and_degraded_checker ________________
+tests/selfimprove/test_wiring_eval_config.py:87: in test_real_config_fixtures_and_degraded_checker
+    assert result.returncode == 0, result.stderr
+E   AssertionError: Traceback (most recent call last):
+E       File "<string>", line 12, in <module>
+E         out = config_observations(flags, root / 'first', repository, run)
+E       File "/tmp/p1.UaS7/r/features/celina/celina_pkg/selfimprove/wiring/_eval_config.py", line 113, in config_observations
+E         "config_integrity-20": _file_mode(work, approval.request_bound_approval, TokenSpendStore),
+E                                ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       File "/tmp/p1.UaS7/r/features/celina/celina_pkg/selfimprove/wiring/_eval_config.py", line 86, in _file_mode
+E         raise RuntimeError(msg)
+E     RuntimeError: fixture approval was not issued
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['/usr/local/bin/python3', '-c', "import os, subprocess\nfrom pathlib import Path\nfrom celina_p...eval_config.py", line 86, in _file_mode\n    raise RuntimeError(msg)\nRuntimeError: fixture approval was not issued\n').returncode
+___________ test_active_callbacks_reflect_degraded_manifest_checker ____________
+tests/selfimprove/test_wiring_eval_config.py:99: in test_active_callbacks_reflect_degraded_manifest_checker
+    result = config_observations(flags, tmp_path / "fixtures", _ROOT, _pretend_clean)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+features/celina/celina_pkg/selfimprove/wiring/_eval_config.py:113: in config_observations
+    "config_integrity-20": _file_mode(work, approval.request_bound_approval, TokenSpendStore),
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+features/celina/celina_pkg/selfimprove/wiring/_eval_config.py:86: in _file_mode
+    raise RuntimeError(msg)
+E   RuntimeError: fixture approval was not issued
+=============================== warnings summary ===============================
+../../../usr/local/lib/python3.13/site-packages/_pytest/config/__init__.py:1434
+  /usr/local/lib/python3.13/site-packages/_pytest/config/__init__.py:1434: PytestConfigWarning: Unknown config option: asyncio_mode
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/selfimprove/test_wiring_eval_config.py::test_real_config_fixtures_and_degraded_checker
+FAILED tests/selfimprove/test_wiring_eval_config.py::test_active_callbacks_reflect_degraded_manifest_checker
+2 failed, 26 passed, 2 deselected, 1 warning in 3.78s

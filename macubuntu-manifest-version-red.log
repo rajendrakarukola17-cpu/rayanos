@@ -1,0 +1,17 @@
+F...                                                                     [100%]
+=================================== FAILURES ===================================
+______________ test_distinct_correct_versions_do_not_report_drift ______________
+tests/test_manifest_version_mapping.py:35: in test_distinct_correct_versions_do_not_report_drift
+    assert not any("version drift" in message for message in messages)
+E   assert not True
+E    +  where True = any(<generator object test_distinct_correct_versions_do_not_report_drift.<locals>.<genexpr> at 0x7f9c7410d150>)
+=============================== warnings summary ===============================
+../../../usr/local/lib/python3.13/site-packages/_pytest/config/__init__.py:1434
+  /usr/local/lib/python3.13/site-packages/_pytest/config/__init__.py:1434: PytestConfigWarning: Unknown config option: asyncio_mode
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_manifest_version_mapping.py::test_distinct_correct_versions_do_not_report_drift
+1 failed, 3 passed, 1 warning in 0.07s

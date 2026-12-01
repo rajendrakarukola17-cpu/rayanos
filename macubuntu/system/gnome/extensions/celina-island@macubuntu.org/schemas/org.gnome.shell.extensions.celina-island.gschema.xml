@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.celina-island" path="/org/gnome/shell/extensions/celina-island/">
+    <key name="panel-position" type="s">
+      <default>'center'</default>
+      <summary>Panel Slot</summary>
+      <description>Horizontal slot in the GNOME top panel: left, center, or right.</description>
+    </key>
+    <key name="pill-scale" type="d">
+      <default>1.0</default>
+      <summary>Pill Scale Factor</summary>
+      <description>Visual scale between 0.8x and 1.4x.</description>
+    </key>
+    <key name="show-privacy-dots" type="b">
+      <default>true</default>
+      <summary>Show Privacy Dots</summary>
+      <description>Display live microphone, camera, and screencast indicator dots.</description>
+    </key>
+    <key name="show-focus-badge" type="b">
+      <default>true</default>
+      <summary>Show Focus Mode Badge</summary>
+      <description>Display active Focus Mode badge inside the island pill.</description>
+    </key>
+    <key name="focus-badge-position" type="s">
+      <default>'right'</default>
+      <summary>Focus Badge Side</summary>
+      <description>Alignment of the Focus badge relative to the island label.</description>
+    </key>
+  </schema>
+</schemalist>
