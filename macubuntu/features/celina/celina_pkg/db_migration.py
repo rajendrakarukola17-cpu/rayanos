@@ -15,6 +15,7 @@ import stat
 import tempfile
 import time
 from pathlib import Path
+from .sqlite_utils import init_production_db
 
 
 def _has_destination_sidecars(destination: Path) -> bool:
@@ -74,7 +75,7 @@ def copy_sqlite_database(source: Path, destination: Path) -> str:
         source_uri = source.absolute().as_uri() + "?mode=ro"
         src = sqlite3.connect(source_uri, uri=True, timeout=5.0)
         try:
-            dst = sqlite3.connect(str(temporary), timeout=5.0)
+            dst = init_production_db(temporary, timeout=5.0)
             try:
                 src.backup(dst, pages=128, progress=progress, sleep=0.05)
                 dst.commit()

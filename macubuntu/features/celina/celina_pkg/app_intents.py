@@ -22,6 +22,7 @@ from typing import Any
 log = logging.getLogger(__name__)
 
 from . import config
+from .sqlite_utils import init_production_db
 
 EVOLUTION_CONTACTS_DB = (
     config.HOME / ".local" / "share" / "evolution" / "addressbook" / "system" / "contacts.db"
@@ -110,7 +111,7 @@ def _snapshot_sqlite_wal_safe(db_path: Path, prefix: str, suffix: str) -> tuple[
     tmp_db = tmp_dir / f"snapshot{suffix}"
     try:
         src_conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=3.0)
-        dst_conn = sqlite3.connect(str(tmp_db))
+        dst_conn = init_production_db(tmp_db)
         try:
             src_conn.backup(dst_conn)
         finally:
@@ -140,7 +141,7 @@ def _load_evolution_contacts(db_path: Path) -> list[ContactRecord]:
         tmp_dir, tmp_db = _snapshot_sqlite_wal_safe(
             db_path, prefix="celina_contacts_", suffix=".db"
         )
-        conn = sqlite3.connect(str(tmp_db), timeout=3.0)
+        conn = init_production_db(tmp_db, timeout=5.0)
         try:
             cur = conn.cursor()
             tables = {
@@ -251,7 +252,7 @@ def _read_firefox_bookmarks(places_sqlite: Path) -> list[BookmarkRecord]:
         tmp_dir, tmp_db = _snapshot_sqlite_wal_safe(
             places_sqlite, prefix="celina_ff_bm_", suffix=".sqlite"
         )
-        conn = sqlite3.connect(str(tmp_db), timeout=3.0)
+        conn = init_production_db(tmp_db, timeout=5.0)
         try:
             rows = conn.execute(
                 """

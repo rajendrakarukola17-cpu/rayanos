@@ -39,6 +39,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk
 # Heavy modules (router, tools, skills, automation, cache, mcp_client, voice, edge_glow)
 # are imported on-demand ONLY when the user interacts with Celina.
 from . import config
+from .sqlite_utils import init_production_db
 
 SOCKET_PATH = config.SOCKET_PATH
 
@@ -279,9 +280,7 @@ def _quick_db_has_unfired_reminders() -> bool:
     if not config.DB_PATH.exists():
         return False
     try:
-        import sqlite3
-
-        with contextlib.closing(sqlite3.connect(str(config.DB_PATH), timeout=2.0)) as conn:
+        with contextlib.closing(init_production_db(config.DB_PATH)) as conn:
             row = conn.execute(
                 "SELECT name FROM sqlite_master WHERE type='table' AND name='reminders'",
             ).fetchone()
