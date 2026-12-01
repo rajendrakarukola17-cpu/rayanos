@@ -51,3 +51,8 @@ build/
 # OS
 .DS_Store
 Thumbs.db
+# --- ops layer: runtime state & logs (never commit markers or install logs) ---
+ops/state/
+ops/logs/
+macubuntu/logs/
+macubuntu/state/
