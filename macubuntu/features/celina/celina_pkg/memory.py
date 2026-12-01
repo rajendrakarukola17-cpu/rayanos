@@ -1530,7 +1530,7 @@ class MemoryDB:
                     l2_tokens += t
 
         # Add source_ref provenance for untrusted items
-        for k, v in facts:
+        for k, _v in facts:
             row = self._conn.execute(
                 "SELECT source_ref FROM facts WHERE key = ?", (k,),
             ).fetchone()
@@ -1553,7 +1553,6 @@ class MemoryDB:
             sections.append(f"=== L2 EPISODES & 2-HOP PROVENANCE ({l2_tokens} tok) ===\n{l2_text}")
 
         assembled = "\n\n".join(sections)
-        total_tokens = _tok(assembled)
 
         if redact_for_cloud:
             try:
@@ -1907,7 +1906,7 @@ def _compute_hybrid_vector(text: str, *, dim: int = _HYBRID_VEC_DIM) -> list[flo
 def _cosine_sim(a: list[float], b: list[float]) -> float:
     if not a or not b or len(a) != len(b):
         return 0.0
-    return float(sum(x * y for x, y in zip(a, b)))
+    return float(sum(x * y for x, y in zip(a, b, strict=False)))
 
 
 def _compute_minhash(text: str) -> list[int]:
@@ -1940,7 +1939,7 @@ def _compute_minhash(text: str) -> list[int]:
 def _minhash_jaccard(sig_a: list[int], sig_b: list[int]) -> float:
     if not sig_a or not sig_b or len(sig_a) != len(sig_b):
         return 0.0
-    matches = sum(1 for a, b in zip(sig_a, sig_b) if a == b)
+    matches = sum(1 for a, b in zip(sig_a, sig_b, strict=False) if a == b)
     return matches / float(len(sig_a))
 
 

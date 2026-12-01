@@ -59,7 +59,7 @@ except ImportError:  # pragma: no cover
     HAS_DOCX = False
 
 try:
-    from openpyxl import Workbook as XlsxWorkbook  # type: ignore
+    from openpyxl import Workbook as XlsxWorkbook  # type: ignore  # noqa: F401
     from openpyxl import load_workbook as load_xlsx  # type: ignore
     HAS_XLSX = True
 except ImportError:  # pragma: no cover
@@ -298,7 +298,7 @@ def _fill_docx(template_path: Path, data: dict[str, Any], output_path: Path) -> 
                                 if placeholder in run.text:
                                     run.text = run.text.replace(placeholder, str(val))
 
-    for key, val in data.items():
+    for _key, val in data.items():
         if isinstance(val, list) and val and isinstance(val[0], dict):
             for table in doc.tables:
                 headers = [c.text.strip() for c in table.rows[0].cells]

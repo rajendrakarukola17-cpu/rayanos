@@ -125,7 +125,6 @@ class ContextSniffer:
 
         # Enforce cooldown — reject sniffs too close together
         if self._last_sniff_time > 0 and (ts - self._last_sniff_time) < SNIFFER_MIN_COOLDOWN_SEC:
-            remaining = SNIFFER_MIN_COOLDOWN_SEC - (ts - self._last_sniff_time)
             return ContextSnapshot(
                 window_title="",
                 app_name="",

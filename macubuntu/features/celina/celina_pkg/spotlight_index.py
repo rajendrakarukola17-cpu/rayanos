@@ -488,7 +488,7 @@ class SpotlightIndex:
                         continue
                     with self._lock, self._conn:
                         self._conn.execute("DELETE FROM doc_chunks WHERE path = ?", (p_str,))
-                        for idx_c, (ch_txt, vec) in enumerate(zip(chunks, vecs)):
+                        for idx_c, (ch_txt, vec) in enumerate(zip(chunks, vecs, strict=False)):
                             ckey = f"{p_str}#{idx_c}"
                             blob = embeddings.pack_vector(vec, target_dim=config.EMBED_DIM)
                             self._conn.execute(
@@ -610,7 +610,7 @@ class SpotlightIndex:
             p_str = str(path)
             with self._lock, self._conn:
                 self._conn.execute("DELETE FROM doc_chunks WHERE path = ?", (p_str,))
-                for idx_c, (ch_txt, vec) in enumerate(zip(chunks, vecs)):
+                for idx_c, (ch_txt, vec) in enumerate(zip(chunks, vecs, strict=False)):
                     ckey = f"{p_str}#{idx_c}"
                     blob = embeddings.pack_vector(vec, target_dim=config.EMBED_DIM)
                     self._conn.execute(

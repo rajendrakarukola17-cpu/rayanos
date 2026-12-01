@@ -27,14 +27,13 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import signal
 import sys
 import time
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 # Direct execution needs the parent containing celina_pkg, in source or app copies.
 PACKAGE_PARENT = Path(__file__).resolve().parents[2]
@@ -243,7 +242,7 @@ def run_once() -> int:
             alerts += 1
             print(f"  CHANGED: {entry.name} ({entry.url})")
             if result.selector_drift:
-                print(f"     selector drift detected — page may have redesigned")
+                print("     selector drift detected — page may have redesigned")
             _notify_island(entry.name, entry.url, result.diff, result.changed)
         else:
             print(f"  no change: {entry.name}")

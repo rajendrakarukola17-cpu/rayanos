@@ -1048,7 +1048,7 @@ def find_phrase_matches(boxes: list[OcrBox], target: str) -> list[dict[str, obje
             for i in range(n - m + 1):
                 window = line_boxes[i : i + m]
                 win_words = [w.text.lower() for w in window]
-                if all(tok in w_txt for tok, w_txt in zip(tokens, win_words)):
+                if all(tok in w_txt for tok, w_txt in zip(tokens, win_words, strict=False)):
                     left = min(w.left for w in window)
                     top = min(w.top for w in window)
                     right = max(w.left + w.width for w in window)

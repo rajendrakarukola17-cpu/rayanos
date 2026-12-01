@@ -37,7 +37,8 @@ from . import (
     config,
     context_compressor,
     everyday_agents,
-    everyday_trainer,
+    # Re-exported for compatibility: tests patch router.everyday_trainer.
+    everyday_trainer,  # noqa: F401
     gear0_5_micro,
     gear0_5_smolLM,
     gear0_audit,
@@ -1966,7 +1967,7 @@ class CelinaRouter:
 
             # Experience Learning Loop: record verified/untainted tool chain for promotion
             all_verified = True
-            for tc in (trace.tools_called if trace is not None else []):
+            for _tc in (trace.tools_called if trace is not None else []):
                 pass  # tools_called only has names; verification status tracked via outcomes
             if self._turn_steps:
                 from .harness import ExperiencePromoter as _EP
@@ -2001,8 +2002,8 @@ class CelinaRouter:
         consent_cb: PrivacyConsentCallback | None,
         task_glow_cb: TaskGlowCallback | None,
     ) -> tuple[str | None, str | None]:
-        t0 = time.monotonic()
 
+        t0 = time.monotonic()
         # ---- Memory v2: /context slash command (Gear 0 reflex) ----
         if clean.strip().lower() == "/context":
             try:
@@ -2633,7 +2634,6 @@ class CelinaRouter:
         channel: str = "text",
         callbacks: _bh_mod.BrainCallbacks | None = None,
     ) -> tuple[str, str]:
-        t0 = time.monotonic()
         clean = text.strip()
         if not clean:
             return "Please enter a prompt.", "system"
@@ -2645,10 +2645,12 @@ class CelinaRouter:
 
         # Phase 2: Explicit Local-First Compute Split (0=Reflex Only, 1=Local Fast, 2=Local Heavy, 3=Opt-In Cloud)
         effective_tier = tier if tier is not None else self._session_tier
-        if effective_tier in {1, 2}:
-            mode = "local"
-        elif effective_tier == 3:
-            mode = "cloud"
+        # NOTE: `mode` is accepted below but never consulted — routing is driven
+        # entirely by effective_tier (see "Determine which tiers to attempt based
+        # on effective_tier and mode" further down, which only reads the former).
+        # A derived local/cloud mode used to be computed here and discarded;
+        # removed rather than left as a misleading no-op. Wire it up properly if
+        # `mode` is ever meant to override the tier split.
 
         # Movie Feature D: Dry-Run Simulation Mode ("simulate: ...", "dry run: ...", or --dry-run)
         effective_dry_run = bool(dry_run)

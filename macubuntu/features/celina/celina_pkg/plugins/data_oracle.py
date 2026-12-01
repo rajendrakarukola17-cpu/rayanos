@@ -173,7 +173,7 @@ def get_table_schema(table_ref: str) -> str:
     if not conn:
         return f"Database not loaded: {db_key}"
     try:
-        safe_table = _validate_identifier(table_name, set())
+        _safe_table = _validate_identifier(table_name, set())
         # Validate against actual schema
         rows = conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
@@ -343,11 +343,11 @@ def execute_sql(sql: str, table_ref: str, params: tuple[Any, ...] = ()) -> str:
                 widths[i] = max(widths[i], len(str(val)))
 
         lines = []
-        header = " | ".join(c.ljust(w) for c, w in zip(col_names, widths))
+        header = " | ".join(c.ljust(w) for c, w in zip(col_names, widths, strict=False))
         lines.append(header)
         lines.append("-" * len(header))
         for row in rows:
-            lines.append(" | ".join(str(v).ljust(w) for v, w in zip(row, widths)))
+            lines.append(" | ".join(str(v).ljust(w) for v, w in zip(row, widths, strict=False)))
 
         return "\n".join(lines)
     except Exception as exc:

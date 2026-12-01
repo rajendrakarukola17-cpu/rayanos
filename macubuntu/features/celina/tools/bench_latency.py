@@ -304,7 +304,9 @@ def main() -> int:
                     classify_fn = getattr(module, attr)
                     break
             if classify_fn:
-                probe = measure(lambda: classify_fn(query), n=N, warmup=WARMUP)
+                probe = measure(
+                    lambda cf=classify_fn, q=query: cf(q), n=N, warmup=WARMUP,
+                )
                 probe_results[name] = probe
                 print(f"  {name:30s} p99={probe['p99_ms']:>7}ms p50={probe['p50_ms']:>6}ms")
             else:

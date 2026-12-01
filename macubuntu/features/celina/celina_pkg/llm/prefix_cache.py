@@ -326,7 +326,7 @@ class ContextCompactor:
 
         selected: list[tuple[int, str]] = []
         total_chars = 0
-        for score, idx, sent in scored:
+        for _score, idx, sent in scored:
             if preserve_prefix and idx == 0:
                 if not any(i == idx for i, _ in selected):
                     selected.append((idx, sent))
@@ -367,7 +367,7 @@ class ContextCompactor:
         if not budget.should_compact:
             return turn_output, 0
 
-        kws = set(keywords) if keywords else self.keywords
+        _kws = set(keywords) if keywords else self.keywords
         current_tokens = max(1, len(turn_output) // 4)
         target_tokens = int(budget.ctx_size * 0.35)
         compacted = self.compact(
