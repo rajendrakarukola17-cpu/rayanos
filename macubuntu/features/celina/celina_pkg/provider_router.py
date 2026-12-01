@@ -172,7 +172,14 @@ def configured(provider: Provider) -> bool:
 
 
 def model_for(provider: Provider) -> str:
-    return os.environ.get(provider.model_env, "").strip() or provider.default_model
+    env_val = os.environ.get(provider.model_env, "").strip()
+    if env_val:
+        return env_val
+    from celina_pkg import config
+    file_val = str(config._get_setting(provider.model_env, "") or "").strip()
+    if file_val:
+        return file_val
+    return provider.default_model
 
 
 def _rank(prompt: str, gear: str) -> list[str]:
@@ -379,9 +386,9 @@ def _extract_model_ids(payload: Any, provider_name: str) -> list[str]:
         if isinstance(item, dict):
             mid = item.get("id") or item.get("name", "")
             if isinstance(mid, str) and mid:
-                # Strip provider prefix (e.g. "models/gemini-2.5-flash" -> "gemini-2.5-flash")
-                if "/" in mid:
-                    mid = mid.split("/")[-1]
+                # Only strip the Gemini "models/" prefix, and only for Gemini.
+                if provider_name == "gemini" and mid.startswith("models/"):
+                    mid = mid[len("models/"):]
                 ids.append(mid)
     return ids
 
