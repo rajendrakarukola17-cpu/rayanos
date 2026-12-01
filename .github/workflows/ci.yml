@@ -63,7 +63,17 @@ jobs:
 
       - name: "Security: pip-audit vulnerability scan (fail on vulns)"
         run: |
-          pip-audit --no-deps --disable-pip -r features/celina/requirements.txt -r tools/requirements-tier-b.txt
+          # pip-audit 2.7.3 aborts with "package requests has duplicate
+          # requirements" when the same pin appears in both files (it is
+          # requests==2.34.2 in each -- identical, but still rejected), so the
+          # scan never ran and the step reported failure with no findings.
+          # merged-reqs.txt is the two files with duplicate pins collapsed to one
+          # line, which is what pip-audit wants. Stop on failure: if the merge
+          # itself breaks, that is a bug in this step, not a CVE.
+          set -euo pipefail
+          awk '!/^[[:space:]]*(#|$)/ { split($0, a, "=="); key=tolower(a[1]); if (seen[key]++) next } { print }' \
+            features/celina/requirements.txt tools/requirements-tier-b.txt > /tmp/merged-reqs.txt
+          pip-audit --no-deps --disable-pip -r /tmp/merged-reqs.txt
           pip-audit --no-deps --disable-pip -r tests/audit/requirements-tools.txt
 
       - name: "Security: detect-secrets scan (fail on new secrets)"
