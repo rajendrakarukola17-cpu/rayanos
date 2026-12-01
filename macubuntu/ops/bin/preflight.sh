@@ -132,7 +132,7 @@ fi
 # --- 7. secrets tracked in git ---------------------------------------------
 if command -v git >/dev/null 2>&1 && [[ -d "$REPO_ROOT/.git" ]]; then
   tracked_secret_paths="$(cd "$REPO_ROOT" && git ls-files 2>/dev/null \
-    | grep -E '(^|/)(\.gnupg|\.ssh)/|(^|/)(id_rsa|id_ed25519)(\.|$)|\.pem$|\.key$|(^|/)\.env$|(^|/)\.env\.[a-z]+$|(^|/)credentials\.json$' || true)"
+    | grep -E '(^|/)(\.gnupg|\.ssh|\.celina)/|(^|/)(id_rsa|id_ed25519)(\.|$)|(^|/)(memory|habits|routines|self_heal|cache)\.db$|evidence_anchors/|\.pem$|\.key$|(^|/)\.env$|(^|/)\.env\.[a-z]+$|(^|/)credentials\.json$' || true)"
   if [[ -n "$tracked_secret_paths" ]]; then
     fail "secret-like paths are TRACKED in git ($(printf '%s\n' "$tracked_secret_paths" | wc -l) files)"
     note "paths only (contents never read):"
@@ -145,6 +145,11 @@ if command -v git >/dev/null 2>&1 && [[ -d "$REPO_ROOT/.git" ]]; then
     ok ".gitignore covers .gnupg/"
   else
     warn ".gitignore does not cover .gnupg/ — a local keyring could be committed"
+  fi
+  if [[ -f "$REPO_ROOT/.gitignore" ]] && grep -qE '^\.celina/?$' "$REPO_ROOT/.gitignore"; then
+    ok ".gitignore covers .celina/ (Celina state DBs)"
+  else
+    warn ".gitignore does not cover .celina/ — local memory DBs could be committed"
   fi
 fi
 

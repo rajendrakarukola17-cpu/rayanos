@@ -1,0 +1,50 @@
+# Repository-root ignore rules.
+#
+# The project's own rules live in macubuntu/.gitignore and apply inside that
+# directory. This file exists because the leaks that matter are at the ROOT:
+# a GPG keyring, Celina's live state and local config were committed here
+# (see macubuntu/ops/AUDIT_SECRETS.md).
+
+# --- keyrings & local user state -------------------------------------------
+.gnupg/
+.ssh/
+.config/
+.celina/
+.sudo_as_admin_successful
+.profile
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+credentials.json
+secrets/
+
+# --- machine-specific build/run artifacts ---------------------------------
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.cache/
+
+# --- macOS / editors ------------------------------------------------------
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# --- ops layer runtime state (markers/logs are machine-specific) ----------
+ops/state/
+ops/logs/
+macubuntu/ops/state/
+macubuntu/ops/logs/
+macubuntu/logs/
+macubuntu/state/
