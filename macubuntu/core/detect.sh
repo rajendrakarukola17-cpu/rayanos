@@ -182,8 +182,12 @@ resolve_ollama_model() {
 # Secure Boot & UEFI MOK helpers (Ubuntu 26.04 ships Secure Boot enabled by default)
 detect_secure_boot_enabled() {
     local efivars_dir="${1:-${MACUBUNTU_EFIVARS_DIR:-/sys/firmware/efi/efivars}}"
-    # Primary: query via mokutil (single invocation, parse once).
-    if command -v mokutil >/dev/null 2>&1; then
+    # Primary: query via mokutil (single invocation, parse once). Only when the
+    # caller is asking about the host's real Secure Boot state — an explicit
+    # efivars dir argument (or MACUBUNTU_EFIVARS_DIR fixture) must be read
+    # directly, since mokutil knows nothing about it and would otherwise leak
+    # the host's answer into fixture-based checks.
+    if [[ -z "$1" && -z "${MACUBUNTU_EFIVARS_DIR:-}" ]] && command -v mokutil >/dev/null 2>&1; then
         local sb_state
         sb_state="$(mokutil --sb-state 2>/dev/null || true)"
         if echo "$sb_state" | grep -qi "SecureBoot enabled"; then

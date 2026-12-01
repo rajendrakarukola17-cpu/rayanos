@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ProcessPoolExecutor
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import pytest
 
@@ -12,14 +12,22 @@ from celina_pkg.approval import request_bound_approval
 from celina_pkg.selfimprove.wiring import _token_store
 from celina_pkg.selfimprove.wiring._token_store import TokenSpendStore
 
-if TYPE_CHECKING:
-    from pathlib import Path
-
 _TOOL = "selfimprove_l7_patch"
 _ARGS: dict[str, object] = {"proposal_id": "patch1", "bundle_hash": "a" * 64}
 
 
 def _independent_spend(path: Path) -> bool:
+    # Do not rely on fork inheriting the test harness's monkeypatched module
+    # state; the worker explicitly injects the same test-only issuer at its
+    # own boundary (this keeps working under spawn, e.g. Python 3.14+).
+    import sys
+
+    celina_root = str(Path(__file__).resolve().parents[2] / "features" / "celina")
+    if celina_root not in sys.path:
+        sys.path.insert(0, celina_root)
+    from celina_pkg import approval
+
+    approval._trusted_issuer_available = lambda: True
     token, _ = request_bound_approval(_TOOL, _ARGS, lambda _title, _details: True)
     return TokenSpendStore(path).consume(token, _TOOL, _ARGS)
 
