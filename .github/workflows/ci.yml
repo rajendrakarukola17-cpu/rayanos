@@ -228,10 +228,27 @@ jobs:
         run: |
           # Pass `tests/` only (not `tests/ tests/audit/unit/`): pytest 8.x drops
           # parent-directory tests when a child directory is also passed on the CLI.
+          set +e
           PYTHONPATH=features/celina pytest -q -W ignore --cov=celina_pkg --cov-branch \
             --cov-report=json:coverage.json \
             --cov-report=html:coverage_html \
+            --junitxml=pytest-results.xml \
             tests/
+          rc=$?
+          set -e
+          if [ "$rc" -ne 0 ] && [ -f pytest-results.xml ]; then
+            python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          root = ET.parse("pytest-results.xml").getroot()
+          for tc in root.iter("testcase"):
+            for tag in ("failure", "error"):
+              el = tc.find(tag)
+              if el is not None:
+                msg = (el.attrib.get("message") or (el.text or "")).splitlines()[0][:240]
+                print(f"::error::{tc.attrib.get('classname')}::{tc.attrib.get('name')}: {msg}")
+          PY
+          fi
+          exit "$rc"
 
       - name: "Verify coverage floors per security-critical module"
         run: |
