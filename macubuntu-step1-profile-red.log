@@ -1,0 +1,72 @@
+FFFF.FFFF..                                                              [100%]
+=================================== FAILURES ===================================
+____ test_single_canonical_8gb_profile_has_both_sections_without_duplicates ____
+tests/test_profile_consolidation.py:20: in test_single_canonical_8gb_profile_has_both_sections_without_duplicates
+    assert not (ROOT / "profiles/default-8gb.env").exists()
+E   AssertionError: assert not True
+E    +  where True = exists()
+E    +    where exists = (PosixPath('/tmp/p1.WBXs/r') / 'profiles/default-8gb.env').exists
+_____ test_installer_profiles_default_to_mitigations_enabled[default-8gb] ______
+tests/test_profile_consolidation.py:36: in test_installer_profiles_default_to_mitigations_enabled
+    assert cpu == "false"
+E   AssertionError: assert 'true' == 'false'
+E     
+E     - false
+E     + true
+______ test_installer_profiles_default_to_mitigations_enabled[macos-only] ______
+tests/test_profile_consolidation.py:36: in test_installer_profiles_default_to_mitigations_enabled
+    assert cpu == "false"
+E   AssertionError: assert 'true' == 'false'
+E     
+E     - false
+E     + true
+______ test_installer_profiles_default_to_mitigations_enabled[power-user] ______
+tests/test_profile_consolidation.py:36: in test_installer_profiles_default_to_mitigations_enabled
+    assert cpu == "false"
+E   AssertionError: assert 'true' == 'false'
+E     
+E     - false
+E     + true
+_____________________ test_fallback_default_is_also_opt_in _____________________
+tests/test_profile_consolidation.py:55: in test_fallback_default_is_also_opt_in
+    assert result.stdout.strip() == "false"
+E   AssertionError: assert 'true' == 'false'
+E     
+E     - false
+E     + true
+__ test_hardware_load_changes_only_hardware_keys_and_overwrites_them[8gb-160] __
+tests/test_profile_consolidation.py:64: in test_hardware_load_changes_only_hardware_keys_and_overwrites_them
+    assert result.returncode == 0, result.stderr
+E   AssertionError: bash: line 1: load_hardware_profile: command not found
+E     
+E   assert 127 == 0
+E    +  where 127 = CompletedProcess(args=['bash', '-c', 'source core/common.sh; export ENABLE_CELINA=false ENABLE_CPU_MITIGATIONS_OFF=fal...ONS_OFF" "$SWAPPINESS"'], returncode=127, stdout='', stderr='bash: line 1: load_hardware_profile: command not found\n').returncode
+_ test_hardware_load_changes_only_hardware_keys_and_overwrites_them[16gb-100] __
+tests/test_profile_consolidation.py:64: in test_hardware_load_changes_only_hardware_keys_and_overwrites_them
+    assert result.returncode == 0, result.stderr
+E   AssertionError: bash: line 1: load_hardware_profile: command not found
+E     
+E   assert 127 == 0
+E    +  where 127 = CompletedProcess(args=['bash', '-c', 'source core/common.sh; export ENABLE_CELINA=false ENABLE_CPU_MITIGATIONS_OFF=fal...ONS_OFF" "$SWAPPINESS"'], returncode=127, stdout='', stderr='bash: line 1: load_hardware_profile: command not found\n').returncode
+________ test_hardware_loader_rejects_shell_expansion_without_execution ________
+tests/test_profile_consolidation.py:74: in test_hardware_loader_rejects_shell_expansion_without_execution
+    assert "unsafe value" in result.stderr
+E   assert 'unsafe value' in 'bash: line 1: load_hardware_profile: command not found\n'
+E    +  where 'bash: line 1: load_hardware_profile: command not found\n' = CompletedProcess(args=['bash', '-c', 'source core/common.sh; load_hardware_profile "/tmp/p1.WBXs/t/pytest-of-user/pyte...er_rejects_s0/bad.env"'], returncode=127, stdout='', stderr='bash: line 1: load_hardware_profile: command not found\n').stderr
+=============================== warnings summary ===============================
+../../../usr/local/lib/python3.13/site-packages/_pytest/config/__init__.py:1434
+  /usr/local/lib/python3.13/site-packages/_pytest/config/__init__.py:1434: PytestConfigWarning: Unknown config option: asyncio_mode
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_profile_consolidation.py::test_single_canonical_8gb_profile_has_both_sections_without_duplicates
+FAILED tests/test_profile_consolidation.py::test_installer_profiles_default_to_mitigations_enabled[default-8gb]
+FAILED tests/test_profile_consolidation.py::test_installer_profiles_default_to_mitigations_enabled[macos-only]
+FAILED tests/test_profile_consolidation.py::test_installer_profiles_default_to_mitigations_enabled[power-user]
+FAILED tests/test_profile_consolidation.py::test_fallback_default_is_also_opt_in
+FAILED tests/test_profile_consolidation.py::test_hardware_load_changes_only_hardware_keys_and_overwrites_them[8gb-160]
+FAILED tests/test_profile_consolidation.py::test_hardware_load_changes_only_hardware_keys_and_overwrites_them[16gb-100]
+FAILED tests/test_profile_consolidation.py::test_hardware_loader_rejects_shell_expansion_without_execution
+8 failed, 3 passed, 1 warning in 0.22s

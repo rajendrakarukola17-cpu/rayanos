@@ -1,0 +1,27 @@
+........FF.                                                              [100%]
+=================================== FAILURES ===================================
+______________ test_orphan_destination_sidecars_block_new_target _______________
+tests/test_db_cutover_cli.py:146: in test_orphan_destination_sidecars_block_new_target
+    assert result.returncode != 0
+E   assert 0 != 0
+E    +  where 0 = CompletedProcess(args=['/usr/local/bin/python3', '-m', 'celina_pkg.db_cutover', '--source-dir', '/tmp/p1.LBMu/t/pytest...est-of-user/pytest-0/test_orphan_destination_sideca0/old/one.db", "status": "copied"}], "mode": "apply"}\n', stderr='').returncode
+____________ test_mid_batch_failure_reports_partial_and_unattempted ____________
+tests/test_db_cutover_cli.py:161: in test_mid_batch_failure_reports_partial_and_unattempted
+    assert statuses == {"a.db": "copied", "b.db": "error", "c.db": "not-attempted"}
+E   AssertionError: assert {'a.db': 'cop....db': 'ready'} == {'a.db': 'cop...ot-attempted'}
+E     
+E     Omitting 2 identical items, use -vv to show
+E     Differing items:
+E     {'c.db': 'ready'} != {'c.db': 'not-attempted'}
+E     Use -v to get more diff
+=============================== warnings summary ===============================
+../../../usr/local/lib/python3.13/site-packages/_pytest/config/__init__.py:1434
+  /usr/local/lib/python3.13/site-packages/_pytest/config/__init__.py:1434: PytestConfigWarning: Unknown config option: asyncio_mode
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_db_cutover_cli.py::test_orphan_destination_sidecars_block_new_target
+FAILED tests/test_db_cutover_cli.py::test_mid_batch_failure_reports_partial_and_unattempted
+2 failed, 9 passed, 1 warning in 0.88s

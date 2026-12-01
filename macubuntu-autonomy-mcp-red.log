@@ -1,0 +1,29 @@
+FFF                                                                      [100%]
+=================================== FAILURES ===================================
+____________ test_direct_call_cannot_dispatch_without_broker[stdio] ____________
+tests/test_autonomy_mcp_fail_closed.py:19: in test_direct_call_cannot_dispatch_without_broker
+    assert not receipt.ok
+E   AssertionError: assert not True
+E    +  where True = MCPCallReceipt(server='fixture', tool='dangerous', remote_tool='dangerous', arguments_hash='607903088b9e1b23', mcp_transport='stdio', ok=True, output='executed', error='').ok
+____________ test_direct_call_cannot_dispatch_without_broker[http] _____________
+tests/test_autonomy_mcp_fail_closed.py:19: in test_direct_call_cannot_dispatch_without_broker
+    assert not receipt.ok
+E   AssertionError: assert not True
+E    +  where True = MCPCallReceipt(server='fixture', tool='dangerous', remote_tool='dangerous', arguments_hash='607903088b9e1b23', mcp_transport='http', ok=True, output='executed', error='').ok
+_______________ test_domain_route_cannot_dispatch_without_broker _______________
+tests/test_autonomy_mcp_fail_closed.py:31: in test_domain_route_cannot_dispatch_without_broker
+    assert not receipt.ok
+E   AssertionError: assert not True
+E    +  where True = MCPCallReceipt(server='computer-use-linux', tool='computer_click', remote_tool='click', arguments_hash='607903088b9e1b23', mcp_transport='stdio', ok=True, output='{}', error='').ok
+=============================== warnings summary ===============================
+../../../usr/local/lib/python3.13/site-packages/_pytest/config/__init__.py:1434
+  /usr/local/lib/python3.13/site-packages/_pytest/config/__init__.py:1434: PytestConfigWarning: Unknown config option: asyncio_mode
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_autonomy_mcp_fail_closed.py::test_direct_call_cannot_dispatch_without_broker[stdio]
+FAILED tests/test_autonomy_mcp_fail_closed.py::test_direct_call_cannot_dispatch_without_broker[http]
+FAILED tests/test_autonomy_mcp_fail_closed.py::test_domain_route_cannot_dispatch_without_broker
+3 failed, 1 warning in 0.30s

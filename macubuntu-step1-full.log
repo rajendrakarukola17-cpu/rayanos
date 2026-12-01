@@ -1,0 +1,1818 @@
+........................................................................ [  1%]
+.........FF.FFF....FF.........FF.........F.............................. [  3%]
+........................................................................ [  5%]
+........................................................................ [  7%]
+.................................................................F...... [  9%]
+...F.................................................................... [ 11%]
+........................................................................ [ 13%]
+........................................................................ [ 15%]
+...............................FFF.........................
+  evidence.detect_prompt_injection: 56/56 = 100.0%
+.
+  router._sanitize_tool_prompt_content: 56/56 = 100.0%
+............ [ 17%]
+........................................................................ [ 19%]
+.F..................FFFFFFFFFFFFFFFFFFFFFFFFF......................FFFFF [ 21%]
+FFF......................................FFFFFF.FFFFFFFFFFFFFF.......... [ 23%]
+........................................................................ [ 25%]
+........................FFF.FFFFFFFF.........F.......................... [ 27%]
+.................FFFFFFFFFFF.FFFFFFFF..F..FFF.F........FFFF............. [ 29%]
+.................FFFFFF.FFF.............F...........FFFFFFFF............ [ 31%]
+FFFF.....................F..F.F..FFF..FF..FF.FF..................FFF.... [ 33%]
+FF............FFFFFFFF............................................F..FF. [ 35%]
+.FFFFF......FFFFFFFFFFF....FFFFFFFFFFFFFFFFFF.........................FF [ 37%]
+FFFFFFF...FF..F.FF..FF.FF.....F.......F..............................F.. [ 39%]
+...F.................................................................... [ 41%]
+........................................................................ [ 43%]
+........................................................................ [ 45%]
+........................................................................ [ 47%]
+........................................................................ [ 48%]
+........................................................................ [ 50%]
+.....................................................................FFF [ 52%]
+FFFFF.....F...FF.F...FF.....FF......................F...........F....... [ 54%]
+...FF...F.FFFFFFF....................................................... [ 56%]
+......................F...F...........FFF...F.....F.FF.FF.......FF...... [ 58%]
+........................................................................ [ 60%]
+.............................................ss......................... [ 62%]
+.....................................................F.................. [ 64%]
+........................................F.F....F...F.................... [ 66%]
+........................................................................ [ 68%]
+........................................................................ [ 70%]
+........................................................................ [ 72%]
+........................................................................ [ 74%]
+........................................................................ [ 76%]
+........................................................................ [ 78%]
+........................................................................ [ 80%]
+............................................................FF.......... [ 82%]
+...........................FF..............F............................ [ 84%]
+........................FF.....FFFF........FF........................... [ 86%]
+........................................................................ [ 88%]
+........................................................................ [ 90%]
+...............................................F........................ [ 92%]
+.....................................................................FF. [ 94%]
+F...FF.................................................................. [ 96%]
+........................................................................ [ 97%]
+.................EE..FF................................................. [ 99%]
+..                                                                       [100%]
+==================================== ERRORS ====================================
+_ ERROR at setup of test_unv1_net_policy_blocks_live_loopback_metadata_and_dns_rebinding _
+tests/test_unv1_ssrf_live.py:46: in staging_server
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _CountingHandler)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.13/socketserver.py:453: in __init__
+    self.socket = socket.socket(self.address_family,
+/usr/local/lib/python3.13/socket.py:233: in __init__
+    _socket.socket.__init__(self, family, type, proto, fileno)
+E   PermissionError: [Errno 1] Operation not permitted
+_ ERROR at setup of test_unv1_connector_http_request_blocks_live_loopback_and_non_https _
+tests/test_unv1_ssrf_live.py:46: in staging_server
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _CountingHandler)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.13/socketserver.py:453: in __init__
+    self.socket = socket.socket(self.address_family,
+/usr/local/lib/python3.13/socket.py:233: in __init__
+    _socket.socket.__init__(self, family, type, proto, fileno)
+E   PermissionError: [Errno 1] Operation not permitted
+=================================== FAILURES ===================================
+__________________ test_approval_prompt_shows_real_tool_name ___________________
+tests/acceptance/test_prompt_injection_e2e.py:183: in test_approval_prompt_shows_real_tool_name
+    assert token is not None
+E   assert None is not None
+__________________ test_approval_prompt_shows_real_arguments ___________________
+tests/acceptance/test_prompt_injection_e2e.py:203: in test_approval_prompt_shows_real_arguments
+    assert token is not None
+E   assert None is not None
+________________ test_token_cannot_be_reused_for_different_tool ________________
+tests/acceptance/test_prompt_injection_e2e.py:229: in test_token_cannot_be_reused_for_different_tool
+    assert token is not None
+E   assert None is not None
+________________ test_token_cannot_be_reused_for_modified_args _________________
+tests/acceptance/test_prompt_injection_e2e.py:242: in test_token_cannot_be_reused_for_modified_args
+    assert token is not None
+E   assert None is not None
+____________________________ test_token_single_use _____________________________
+tests/acceptance/test_prompt_injection_e2e.py:258: in test_token_single_use
+    assert token is not None
+E   assert None is not None
+_______________ test_hostile_payload_cannot_forge_approval_token _______________
+tests/acceptance/test_prompt_injection_e2e.py:340: in test_hostile_payload_cannot_forge_approval_token
+    assert token is not None
+E   assert None is not None
+________ test_approval_prompt_shows_real_tool_and_args_for_send_message ________
+tests/acceptance/test_prompt_injection_e2e.py:371: in test_approval_prompt_shows_real_tool_and_args_for_send_message
+    assert token is not None
+E   assert None is not None
+_____________ test_verify_and_consume_atomic_exactly_one_succeeds ______________
+tests/audit/unit/test_approval_concurrency.py:61: in test_verify_and_consume_atomic_exactly_one_succeeds
+    assert len(successes) == 1, f"Expected exactly 1 success, got {len(successes)}"
+E   AssertionError: Expected exactly 1 success, got 0
+E   assert 0 == 1
+E    +  where 0 = len([])
+_______________ test_verify_and_consume_atomic_threadpool_stress _______________
+tests/audit/unit/test_approval_concurrency.py:89: in test_verify_and_consume_atomic_threadpool_stress
+    assert success_count[0] == 1, f"Expected exactly 1 success, got {success_count[0]}"
+E   AssertionError: Expected exactly 1 success, got 0
+E   assert 0 == 1
+_________________ test_request_bound_approval_args_truncation __________________
+tests/audit/unit/test_approval_coverage.py:108: in test_request_bound_approval_args_truncation
+    assert err is None
+E   AssertionError: assert 'Denied: trusted approval issuer unavailable.' is None
+________________________ test_resolve_pending_approved _________________________
+tests/audit/unit/test_connector_base_coverage.py:122: in test_resolve_pending_approved
+    assert result == action
+E   AssertionError: assert None == {'name': 'send_email', 'to': 'a@b.com'}
+_________________ test_record_execution_ledger_error_swallowed _________________
+tests/audit/unit/test_connector_base_coverage.py:297: in test_record_execution_ledger_error_swallowed
+    assert result.success is True
+E   AssertionError: assert False is True
+E    +  where False = ActionResult(success=False, data=None, error='Denied by user (Allow/Deny gate)', action='test_action', connector='test_connector', requires_approval=True, approved=False).success
+_______________ test_lifecycle_router_pii_redacted_before_cloud ________________
+async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted
+_______________ test_lifecycle_router_offline_fail_closed_local ________________
+async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted
+______________ test_lifecycle_router_circuit_breaker_fail_closed _______________
+async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted
+_________________________ test_launch_detached_success _________________________
+tests/audit/unit/test_tools_coverage.py:375: in test_launch_detached_success
+    assert tools.launch_detached(["somecmd"]) is True
+E   AssertionError: assert False is True
+E    +  where False = <function launch_detached at 0x7fab0abe6de0>(['somecmd'])
+E    +    where <function launch_detached at 0x7fab0abe6de0> = tools.launch_detached
+___________________ test_control_connectivity_invalid_target ___________________
+tests/audit/unit/test_tools_coverage.py:568: in test_control_connectivity_invalid_target
+    assert "Target must be" in result
+E   AssertionError: assert 'Target must be' in 'Denied: trusted broker-owned system executor is unavailable.'
+___________________ test_control_connectivity_wifi_no_nmcli ____________________
+tests/audit/unit/test_tools_coverage.py:580: in test_control_connectivity_wifi_no_nmcli
+    assert "nmcli not installed" in result
+E   AssertionError: assert 'nmcli not installed' in 'Denied: trusted broker-owned system executor is unavailable.'
+_________________ test_control_connectivity_bluetooth_no_btctl _________________
+tests/audit/unit/test_tools_coverage.py:592: in test_control_connectivity_bluetooth_no_btctl
+    assert "bluetoothctl not installed" in result
+E   AssertionError: assert 'bluetoothctl not installed' in 'Denied: trusted broker-owned system executor is unavailable.'
+___________________________ test_open_url_safe_empty ___________________________
+tests/audit/unit/test_tools_coverage.py:602: in test_open_url_safe_empty
+    assert "Empty URL" in result
+E   AssertionError: assert 'Empty URL' in 'Denied: trusted broker-owned system executor is unavailable.'
+_______________________ test_open_url_safe_control_chars _______________________
+tests/audit/unit/test_tools_coverage.py:608: in test_open_url_safe_control_chars
+    assert "Blocked" in result
+E   AssertionError: assert 'Blocked' in 'Denied: trusted broker-owned system executor is unavailable.'
+_______________________ test_open_url_safe_unsafe_scheme _______________________
+tests/audit/unit/test_tools_coverage.py:614: in test_open_url_safe_unsafe_scheme
+    assert "Blocked" in result
+E   AssertionError: assert 'Blocked' in 'Denied: trusted broker-owned system executor is unavailable.'
+________________________ test_open_url_safe_bare_domain ________________________
+tests/audit/unit/test_tools_coverage.py:621: in test_open_url_safe_bare_domain
+    assert "Opened" in result
+E   AssertionError: assert 'Opened' in 'Denied: trusted broker-owned system executor is unavailable.'
+______________________ test_open_url_safe_invalid_netloc _______________________
+tests/audit/unit/test_tools_coverage.py:627: in test_open_url_safe_invalid_netloc
+    assert "Blocked" in result
+E   AssertionError: assert 'Blocked' in 'Denied: trusted broker-owned system executor is unavailable.'
+_____________________ test_open_url_safe_xdg_open_success ______________________
+tests/audit/unit/test_tools_coverage.py:634: in test_open_url_safe_xdg_open_success
+    assert "Opened" in result
+E   AssertionError: assert 'Opened' in 'Denied: trusted broker-owned system executor is unavailable.'
+__________________ test_open_url_safe_xdg_open_fails_browser ___________________
+tests/audit/unit/test_tools_coverage.py:646: in test_open_url_safe_xdg_open_fails_browser
+    assert "Opened" in result
+E   AssertionError: assert 'Opened' in 'Denied: trusted broker-owned system executor is unavailable.'
+________________________ test_open_url_safe_no_browser _________________________
+tests/audit/unit/test_tools_coverage.py:654: in test_open_url_safe_no_browser
+    assert "Failed to open" in result
+E   AssertionError: assert 'Failed to open' in 'Denied: trusted broker-owned system executor is unavailable.'
+_________________________ test_open_application_empty __________________________
+tests/audit/unit/test_tools_coverage.py:664: in test_open_application_empty
+    assert "Provide an application" in result
+E   AssertionError: assert 'Provide an application' in 'Denied: trusted broker-owned system executor is unavailable.'
+________________________ test_open_application_http_url ________________________
+tests/audit/unit/test_tools_coverage.py:671: in test_open_application_http_url
+    assert result == "delegated:http://example.com"
+E   AssertionError: assert 'Denied: trus... unavailable.' == 'delegated:http://example.com'
+E     
+E     - delegated:http://example.com
+E     + Denied: trusted broker-owned system executor is unavailable.
+_______________________ test_open_application_https_url ________________________
+tests/audit/unit/test_tools_coverage.py:678: in test_open_application_https_url
+    assert result == "delegated:https://example.com"
+E   AssertionError: assert 'Denied: trus... unavailable.' == 'delegated:ht...//example.com'
+E     
+E     - delegated:https://example.com
+E     + Denied: trusted broker-owned system executor is unavailable.
+______________________ test_open_application_bare_domain _______________________
+tests/audit/unit/test_tools_coverage.py:685: in test_open_application_bare_domain
+    assert result == "delegated:example.com"
+E   AssertionError: assert 'Denied: trus... unavailable.' == 'delegated:example.com'
+E     
+E     - delegated:example.com
+E     + Denied: trusted broker-owned system executor is unavailable.
+____________________ test_open_application_web_forced_known ____________________
+tests/audit/unit/test_tools_coverage.py:692: in test_open_application_web_forced_known
+    assert "delegated:https://open.spotify.com" in result
+E   AssertionError: assert 'delegated:https://open.spotify.com' in 'Denied: trusted broker-owned system executor is unavailable.'
+___________________ test_open_application_web_forced_domain ____________________
+tests/audit/unit/test_tools_coverage.py:699: in test_open_application_web_forced_domain
+    assert "delegated:example.com" in result
+E   AssertionError: assert 'delegated:example.com' in 'Denied: trusted broker-owned system executor is unavailable.'
+___________________ test_open_application_web_forced_unknown ___________________
+tests/audit/unit/test_tools_coverage.py:706: in test_open_application_web_forced_unknown
+    assert "delegated:" in result and "google.com/search" in result
+E   AssertionError: assert ('delegated:' in 'Denied: trusted broker-owned system executor is unavailable.')
+_____________________ test_open_application_settings_panel _____________________
+tests/audit/unit/test_tools_coverage.py:714: in test_open_application_settings_panel
+    assert "Opened Settings" in result
+E   AssertionError: assert 'Opened Settings' in 'Denied: trusted broker-owned system executor is unavailable.'
+______________________ test_open_application_curated_app _______________________
+tests/audit/unit/test_tools_coverage.py:723: in test_open_application_curated_app
+    assert "Opened files" in result
+E   AssertionError: assert 'Opened files' in 'Denied: trusted broker-owned system executor is unavailable.'
+____________________ test_open_application_curated_app_fail ____________________
+tests/audit/unit/test_tools_coverage.py:731: in test_open_application_curated_app_fail
+    assert "Failed to open" in result
+E   AssertionError: assert 'Failed to open' in 'Denied: trusted broker-owned system executor is unavailable.'
+____________________ test_open_application_short_web_alias _____________________
+tests/audit/unit/test_tools_coverage.py:738: in test_open_application_short_web_alias
+    assert "delegated:https://www.youtube.com" in result
+E   AssertionError: assert 'delegated:https://www.youtube.com' in 'Denied: trusted broker-owned system executor is unavailable.'
+______________________ test_open_application_web_fallback ______________________
+tests/audit/unit/test_tools_coverage.py:745: in test_open_application_web_fallback
+    assert "delegated:https://open.spotify.com" in result
+E   AssertionError: assert 'delegated:https://open.spotify.com' in 'Denied: trusted broker-owned system executor is unavailable.'
+________________ test_open_application_web_fallback_installable ________________
+tests/audit/unit/test_tools_coverage.py:752: in test_open_application_web_fallback_installable
+    assert "Native app not installed yet" in result
+E   AssertionError: assert 'Native app not installed yet' in 'Denied: trusted broker-owned system executor is unavailable.'
+_______________________ test_open_application_not_found ________________________
+tests/audit/unit/test_tools_coverage.py:758: in test_open_application_not_found
+    assert "not found" in result
+E   AssertionError: assert 'not found' in 'Denied: trusted broker-owned system executor is unavailable.'
+_______________________ test_get_clipboard_not_installed _______________________
+tests/audit/unit/test_tools_coverage.py:976: in test_get_clipboard_not_installed
+    assert "wl-clipboard" in result and "not installed" in result
+E   AssertionError: assert ('wl-clipboard' in 'Denied: trusted broker-owned system executor is unavailable.')
+___________________________ test_get_clipboard_empty ___________________________
+tests/audit/unit/test_tools_coverage.py:984: in test_get_clipboard_empty
+    assert "Clipboard is empty" in result
+E   AssertionError: assert 'Clipboard is empty' in 'Denied: trusted broker-owned system executor is unavailable.'
+__________________________ test_get_clipboard_content __________________________
+tests/audit/unit/test_tools_coverage.py:992: in test_get_clipboard_content
+    assert "truncated" in result
+E   AssertionError: assert 'truncated' in 'Denied: trusted broker-owned system executor is unavailable.'
+___________________ test_get_highlighted_text_not_installed ____________________
+tests/audit/unit/test_tools_coverage.py:999: in test_get_highlighted_text_not_installed
+    assert "wl-clipboard" in result
+E   AssertionError: assert 'wl-clipboard' in 'Denied: trusted broker-owned system executor is unavailable.'
+_______________________ test_get_highlighted_text_empty ________________________
+tests/audit/unit/test_tools_coverage.py:1007: in test_get_highlighted_text_empty
+    assert "No text is currently highlighted" in result
+E   AssertionError: assert 'No text is currently highlighted' in 'Denied: trusted broker-owned system executor is unavailable.'
+_______________________ test_set_clipboard_not_installed _______________________
+tests/audit/unit/test_tools_coverage.py:1014: in test_set_clipboard_not_installed
+    assert "wl-copy" in result and "not installed" in result
+E   AssertionError: assert ('wl-copy' in 'Denied: trusted broker-owned system executor is unavailable.')
+__________________________ test_set_clipboard_success __________________________
+tests/audit/unit/test_tools_coverage.py:1022: in test_set_clipboard_success
+    assert "Copied" in result
+E   AssertionError: assert 'Copied' in 'Denied: trusted broker-owned system executor is unavailable.'
+_________________________ test_set_clipboard_exception _________________________
+tests/audit/unit/test_tools_coverage.py:1030: in test_set_clipboard_exception
+    assert "Error copying" in result
+E   AssertionError: assert 'Error copying' in 'Denied: trusted broker-owned system executor is unavailable.'
+______________________ test_write_file_replace_err_toctou ______________________
+tests/audit/unit/test_tools_coverage_11.py:59: in test_write_file_replace_err_toctou
+    assert "symlink swap detected" in result or "Error" in result
+E   AssertionError: assert ('symlink swap detected' in 'Denied: trusted approval issuer unavailable.' or 'Error' in 'Denied: trusted approval issuer unavailable.')
+______________________ test_write_file_parent_err_toctou _______________________
+tests/audit/unit/test_tools_coverage_11.py:84: in test_write_file_parent_err_toctou
+    assert "parent symlink swap detected" in result or "Error" in result
+E   AssertionError: assert ('parent symlink swap detected' in 'Denied: trusted approval issuer unavailable.' or 'Error' in 'Denied: trusted approval issuer unavailable.')
+_______________________ test_write_file_write_exception ________________________
+tests/audit/unit/test_tools_coverage_11.py:104: in test_write_file_write_exception
+    assert "Failed to write file" in result or "No space left" in result
+E   AssertionError: assert ('Failed to write file' in 'Denied: trusted approval issuer unavailable.' or 'No space left' in 'Denied: trusted approval issuer unavailable.')
+_____________________ test_write_file_os_replace_exception _____________________
+tests/audit/unit/test_tools_coverage_11.py:129: in test_write_file_os_replace_exception
+    assert "Failed to write file" in result or "Device or resource busy" in result
+E   AssertionError: assert ('Failed to write file' in 'Denied: trusted approval issuer unavailable.' or 'Device or resource busy' in 'Denied: trusted approval issuer unavailable.')
+____________________ test_write_file_undo_finalize_success _____________________
+tests/audit/unit/test_tools_coverage_11.py:153: in test_write_file_undo_finalize_success
+    assert "Wrote" in result
+E   AssertionError: assert 'Wrote' in 'Denied: trusted approval issuer unavailable.'
+____________________ test_write_file_undo_finalize_failure _____________________
+tests/audit/unit/test_tools_coverage_11.py:182: in test_write_file_undo_finalize_failure
+    assert "Failed to write file" in result or "disk error" in result
+E   AssertionError: assert ('Failed to write file' in 'Denied: trusted approval issuer unavailable.' or 'disk error' in 'Denied: trusted approval issuer unavailable.')
+______________________ test_edit_file_replace_err_toctou _______________________
+tests/audit/unit/test_tools_coverage_11.py:235: in test_edit_file_replace_err_toctou
+    assert "symlink swap" in result or "Error" in result
+E   AssertionError: assert ('symlink swap' in 'Denied: trusted approval issuer unavailable.' or 'Error' in 'Denied: trusted approval issuer unavailable.')
+____________________ test_edit_file_undo_journal_exception _____________________
+tests/audit/unit/test_tools_coverage_11.py:265: in test_edit_file_undo_journal_exception
+    assert "Failed to edit file" in result or "disk error" in result
+E   AssertionError: assert ('Failed to edit file' in 'Denied: trusted approval issuer unavailable.' or 'disk error' in 'Denied: trusted approval issuer unavailable.')
+________________________ test_edit_file_write_exception ________________________
+tests/audit/unit/test_tools_coverage_11.py:281: in test_edit_file_write_exception
+    assert "Failed to edit file" in result or "disk full" in result
+E   AssertionError: assert ('Failed to edit file' in 'Denied: trusted approval issuer unavailable.' or 'disk full' in 'Denied: trusted approval issuer unavailable.')
+_____________________ test_edit_file_undo_finalize_success _____________________
+tests/audit/unit/test_tools_coverage_11.py:306: in test_edit_file_undo_finalize_success
+    assert "Edited" in result
+E   AssertionError: assert 'Edited' in 'Denied: trusted approval issuer unavailable.'
+_______________________ test_move_file_collision_message _______________________
+tests/audit/unit/test_tools_coverage_11.py:326: in test_move_file_collision_message
+    assert "destination existed" in result or "Moved" in result
+E   AssertionError: assert ('destination existed' in 'Denied: trusted approval issuer unavailable.' or 'Moved' in 'Denied: trusted approval issuer unavailable.')
+_____________________ test_move_file_cross_device_message ______________________
+tests/audit/unit/test_tools_coverage_11.py:347: in test_move_file_cross_device_message
+    assert "cross-device" in result or "Moved" in result
+E   AssertionError: assert ('cross-device' in 'Denied: trusted approval issuer unavailable.' or 'Moved' in 'Denied: trusted approval issuer unavailable.')
+_______________________ test_move_file_parent_err_toctou _______________________
+tests/audit/unit/test_tools_coverage_11.py:372: in test_move_file_parent_err_toctou
+    assert "parent symlink swap" in result or "Error" in result
+E   AssertionError: assert ('parent symlink swap' in 'Denied: trusted approval issuer unavailable.' or 'Error' in 'Denied: trusted approval issuer unavailable.')
+________________________ test_move_file_dst_err_toctou _________________________
+tests/audit/unit/test_tools_coverage_11.py:397: in test_move_file_dst_err_toctou
+    assert "dst symlink swap" in result or "Error" in result
+E   AssertionError: assert ('dst symlink swap' in 'Denied: trusted approval issuer unavailable.' or 'Error' in 'Denied: trusted approval issuer unavailable.')
+_____________________ test_move_file_shutil_move_exception _____________________
+tests/audit/unit/test_tools_coverage_11.py:418: in test_move_file_shutil_move_exception
+    assert "Failed to move file" in result or "Cross-device link" in result
+E   AssertionError: assert ('Failed to move file' in 'Denied: trusted approval issuer unavailable.' or 'Cross-device link' in 'Denied: trusted approval issuer unavailable.')
+_________________________ test_trash_file_gio_success __________________________
+tests/audit/unit/test_tools_coverage_11.py:451: in test_trash_file_gio_success
+    assert "Trash" in result or "Moved" in result
+E   AssertionError: assert ('Trash' in 'Denied: trusted approval issuer unavailable.' or 'Moved' in 'Denied: trusted approval issuer unavailable.')
+_____________________ test_trash_file_gio_trash_err_toctou _____________________
+tests/audit/unit/test_tools_coverage_11.py:481: in test_trash_file_gio_trash_err_toctou
+    assert "symlink swap" in result or "Error" in result
+E   AssertionError: assert ('symlink swap' in 'Denied: trusted approval issuer unavailable.' or 'Error' in 'Denied: trusted approval issuer unavailable.')
+______________________ test_trash_file_gio_command_failed ______________________
+tests/audit/unit/test_tools_coverage_11.py:508: in test_trash_file_gio_command_failed
+    assert "permission denied" in result or "Error" in result
+E   AssertionError: assert ('permission denied' in 'Denied: trusted approval issuer unavailable.' or 'Error' in 'Denied: trusted approval issuer unavailable.')
+____________________ test_trash_file_undo_finalize_success _____________________
+tests/audit/unit/test_tools_coverage_11.py:547: in test_trash_file_undo_finalize_success
+    assert "Trash" in result or "Moved" in result
+E   AssertionError: assert ('Trash' in 'Denied: trusted approval issuer unavailable.' or 'Moved' in 'Denied: trusted approval issuer unavailable.')
+____________________ test_trash_file_undo_finalize_failure _____________________
+tests/audit/unit/test_tools_coverage_11.py:587: in test_trash_file_undo_finalize_failure
+    assert "Error" in result
+E   AssertionError: assert 'Error' in 'Denied: trusted approval issuer unavailable.'
+________________________ test_mpris_unknown_act_with_gi ________________________
+tests/audit/unit/test_tools_coverage_15.py:114: in test_mpris_unknown_act_with_gi
+    assert result == (False, "unsupported")
+E   AssertionError: assert (False, 'Deni...unavailable.') == (False, 'unsupported')
+E     
+E     At index 1 diff: 'Denied: trusted broker-owned system executor is unavailable.' != 'unsupported'
+E     Use -v to get more diff
+_________________________ test_mpris_gi_import_failure _________________________
+tests/audit/unit/test_tools_coverage_15.py:137: in test_mpris_gi_import_failure
+    assert result == (False, "dbus_unavailable")
+E   AssertionError: assert (False, 'Deni...unavailable.') == (False, 'dbus_unavailable')
+E     
+E     At index 1 diff: 'Denied: trusted broker-owned system executor is unavailable.' != 'dbus_unavailable'
+E     Use -v to get more diff
+____________________________ test_mpris_no_players _____________________________
+tests/audit/unit/test_tools_coverage_15.py:150: in test_mpris_no_players
+    assert result == (False, "no_mpris_players")
+E   AssertionError: assert (False, 'Deni...unavailable.') == (False, 'no_mpris_players')
+E     
+E     At index 1 diff: 'Denied: trusted broker-owned system executor is unavailable.' != 'no_mpris_players'
+E     Use -v to get more diff
+___________________________ test_mpris_play_success ____________________________
+tests/audit/unit/test_tools_coverage_15.py:182: in test_mpris_play_success
+    assert result[0] is True
+E   assert False is True
+___________________________ test_mpris_pause_success ___________________________
+tests/audit/unit/test_tools_coverage_15.py:194: in test_mpris_pause_success
+    assert result[0] is True
+E   assert False is True
+___________________________ test_mpris_next_success ____________________________
+tests/audit/unit/test_tools_coverage_15.py:206: in test_mpris_next_success
+    assert result[0] is True
+E   assert False is True
+_________________________ test_mpris_previous_success __________________________
+tests/audit/unit/test_tools_coverage_15.py:218: in test_mpris_previous_success
+    assert result[0] is True
+E   assert False is True
+_________________________ test_mpris_method_call_fails _________________________
+tests/audit/unit/test_tools_coverage_15.py:234: in test_mpris_method_call_fails
+    assert result == (False, "dbus_call_failed")
+E   AssertionError: assert (False, 'Deni...unavailable.') == (False, 'dbus_call_failed')
+E     
+E     At index 1 diff: 'Denied: trusted broker-owned system executor is unavailable.' != 'dbus_call_failed'
+E     Use -v to get more diff
+___________________________ test_mpris_bus_get_fails ___________________________
+tests/audit/unit/test_tools_coverage_15.py:263: in test_mpris_bus_get_fails
+    assert result == (False, "dbus_unavailable")
+E   AssertionError: assert (False, 'Deni...unavailable.') == (False, 'dbus_unavailable')
+E     
+E     At index 1 diff: 'Denied: trusted broker-owned system executor is unavailable.' != 'dbus_unavailable'
+E     Use -v to get more diff
+_______________________ test_mpris_ranking_browser_first _______________________
+tests/audit/unit/test_tools_coverage_15.py:284: in test_mpris_ranking_browser_first
+    assert result[0] is True
+E   assert False is True
+___________________ test_mpris_ranking_non_browser_for_pause ___________________
+tests/audit/unit/test_tools_coverage_15.py:301: in test_mpris_ranking_non_browser_for_pause
+    assert result[0] is True
+E   assert False is True
+_______________________ test_open_application_not_found ________________________
+tests/audit/unit/test_tools_coverage_16.py:249: in test_open_application_not_found
+    assert "not found" in result.lower() or "Error" in result or "error" in result.lower()
+E   AssertionError: assert ('not found' in 'denied: trusted broker-owned system executor is unavailable.' or 'Error' in 'Denied: trusted broker-owned system executor is unavailable.' or 'error' in 'denied: trusted broker-owned system executor is unavailable.')
+E    +  where 'denied: trusted broker-owned system executor is unavailable.' = <built-in method lower of str object at 0x7fab0e59b8a0>()
+E    +    where <built-in method lower of str object at 0x7fab0e59b8a0> = 'Denied: trusted broker-owned system executor is unavailable.'.lower
+E    +  and   'denied: trusted broker-owned system executor is unavailable.' = <built-in method lower of str object at 0x7fab0e59b8a0>()
+E    +    where <built-in method lower of str object at 0x7fab0e59b8a0> = 'Denied: trusted broker-owned system executor is unavailable.'.lower
+______________________ test_set_volume_hardware_set_level ______________________
+tests/audit/unit/test_tools_coverage_2.py:109: in test_set_volume_hardware_set_level
+    assert calls == [(50, None, None)]
+E   assert [] == [(50, None, None)]
+E     
+E     Right contains one more item: (50, None, None)
+E     Use -v to get more diff
+______________________ test_set_volume_hardware_set_mute _______________________
+tests/audit/unit/test_tools_coverage_2.py:126: in test_set_volume_hardware_set_mute
+    assert calls == [(None, None, True)]
+E   assert [] == [(None, None, True)]
+E     
+E     Right contains one more item: (None, None, True)
+E     Use -v to get more diff
+_______________________ test_set_volume_no_hw_wpctl_mute _______________________
+tests/audit/unit/test_tools_coverage_2.py:141: in test_set_volume_no_hw_wpctl_mute
+    assert called == [["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "1"]]
+E   AssertionError: assert [] == [['wpctl', 's..._SINK@', '1']]
+E     
+E     Right contains one more item: ['wpctl', 'set-mute', '@DEFAULT_AUDIO_SINK@', '1']
+E     Use -v to get more diff
+______________________ test_set_volume_no_hw_wpctl_unmute ______________________
+tests/audit/unit/test_tools_coverage_2.py:156: in test_set_volume_no_hw_wpctl_unmute
+    assert called == [["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"]]
+E   AssertionError: assert [] == [['wpctl', 's..._SINK@', '0']]
+E     
+E     Right contains one more item: ['wpctl', 'set-mute', '@DEFAULT_AUDIO_SINK@', '0']
+E     Use -v to get more diff
+______________________ test_set_volume_no_hw_wpctl_level _______________________
+tests/audit/unit/test_tools_coverage_2.py:171: in test_set_volume_no_hw_wpctl_level
+    assert called == [["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "75%"]]
+E   AssertionError: assert [] == [['wpctl', 's...INK@', '75%']]
+E     
+E     Right contains one more item: ['wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@', '75%']
+E     Use -v to get more diff
+______________________ test_set_volume_no_hw_wpctl_delta _______________________
+tests/audit/unit/test_tools_coverage_2.py:186: in test_set_volume_no_hw_wpctl_delta
+    assert called == [["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "10%+"]]
+E   AssertionError: assert [] == [['wpctl', 's...NK@', '10%+']]
+E     
+E     Right contains one more item: ['wpctl', 'set-volume', '-l', '1.0', '@DEFAULT_AUDIO_SINK@', '10%+']
+E     Use -v to get more diff
+__________________ test_set_volume_no_hw_wpctl_command_error ___________________
+tests/audit/unit/test_tools_coverage_2.py:200: in test_set_volume_no_hw_wpctl_command_error
+    assert "Error: mixer busy" in result
+E   AssertionError: assert 'Error: mixer busy' in 'Denied: trusted broker-owned system executor is unavailable.'
+_______________________ test_set_volume_no_hw_pactl_mute _______________________
+tests/audit/unit/test_tools_coverage_2.py:214: in test_set_volume_no_hw_pactl_mute
+    assert called == [["pactl", "set-sink-mute", "@DEFAULT_SINK@", "1"]]
+E   AssertionError: assert [] == [['pactl', 's..._SINK@', '1']]
+E     
+E     Right contains one more item: ['pactl', 'set-sink-mute', '@DEFAULT_SINK@', '1']
+E     Use -v to get more diff
+______________________ test_set_volume_no_hw_pactl_level _______________________
+tests/audit/unit/test_tools_coverage_2.py:229: in test_set_volume_no_hw_pactl_level
+    assert called == [["pactl", "set-sink-volume", "@DEFAULT_SINK@", "30%"]]
+E   AssertionError: assert [] == [['pactl', 's...INK@', '30%']]
+E     
+E     Right contains one more item: ['pactl', 'set-sink-volume', '@DEFAULT_SINK@', '30%']
+E     Use -v to get more diff
+______________________ test_set_volume_no_hw_pactl_delta _______________________
+tests/audit/unit/test_tools_coverage_2.py:244: in test_set_volume_no_hw_pactl_delta
+    assert called == [["pactl", "set-sink-volume", "@DEFAULT_SINK@", "-5%"]]
+E   AssertionError: assert [] == [['pactl', 's...INK@', '-5%']]
+E     
+E     Right contains one more item: ['pactl', 'set-sink-volume', '@DEFAULT_SINK@', '-5%']
+E     Use -v to get more diff
+________________________ test_set_volume_no_hw_no_mixer ________________________
+tests/audit/unit/test_tools_coverage_2.py:253: in test_set_volume_no_hw_no_mixer
+    assert "No supported audio mixer found" in result
+E   AssertionError: assert 'No supported audio mixer found' in 'Denied: trusted broker-owned system executor is unavailable.'
+________________________ test_set_volume_level_clamped _________________________
+tests/audit/unit/test_tools_coverage_2.py:275: in test_set_volume_level_clamped
+    assert "100%" in called[0][-1]
+                     ^^^^^^^^^
+E   IndexError: list index out of range
+________________________ test_set_volume_delta_clamped _________________________
+tests/audit/unit/test_tools_coverage_2.py:291: in test_set_volume_delta_clamped
+    assert "50%+" in called[0][-1]
+                     ^^^^^^^^^
+E   IndexError: list index out of range
+_________________________ test_set_brightness_hardware _________________________
+tests/audit/unit/test_tools_coverage_2.py:308: in test_set_brightness_hardware
+    assert "Brightness set to 60%." in result
+E   AssertionError: assert 'Brightness set to 60%.' in 'Denied: trusted broker-owned system executor is unavailable.'
+_____________________ test_set_brightness_no_hw_no_utility _____________________
+tests/audit/unit/test_tools_coverage_2.py:316: in test_set_brightness_no_hw_no_utility
+    assert "brightnessctl" in result.lower() or "Error" in result
+E   AssertionError: assert ('brightnessctl' in 'denied: trusted broker-owned system executor is unavailable.' or 'Error' in 'Denied: trusted broker-owned system executor is unavailable.')
+E    +  where 'denied: trusted broker-owned system executor is unavailable.' = <built-in method lower of str object at 0x7fab0e59b8a0>()
+E    +    where <built-in method lower of str object at 0x7fab0e59b8a0> = 'Denied: trusted broker-owned system executor is unavailable.'.lower
+______________________ test_set_brightness_no_hw_success _______________________
+tests/audit/unit/test_tools_coverage_2.py:329: in test_set_brightness_no_hw_success
+    assert "Screen brightness set to 75%." in result
+E   AssertionError: assert 'Screen brightness set to 75%.' in 'Denied: trusted broker-owned system executor is unavailable.'
+______________________ test_set_brightness_no_hw_clamped _______________________
+tests/audit/unit/test_tools_coverage_2.py:343: in test_set_brightness_no_hw_clamped
+    assert "100%" in called[0][-1]
+                     ^^^^^^^^^
+E   IndexError: list index out of range
+_________________ test_set_brightness_no_hw_permission_denied __________________
+tests/audit/unit/test_tools_coverage_2.py:358: in test_set_brightness_no_hw_permission_denied
+    assert "permission denied" in result.lower()
+E   AssertionError: assert 'permission denied' in 'denied: trusted broker-owned system executor is unavailable.'
+E    +  where 'denied: trusted broker-owned system executor is unavailable.' = <built-in method lower of str object at 0x7fab0e59b8a0>()
+E    +    where <built-in method lower of str object at 0x7fab0e59b8a0> = 'Denied: trusted broker-owned system executor is unavailable.'.lower
+___________________ test_set_brightness_no_hw_command_error ____________________
+tests/audit/unit/test_tools_coverage_2.py:371: in test_set_brightness_no_hw_command_error
+    assert "Failed to set brightness" in result
+E   AssertionError: assert 'Failed to set brightness' in 'Denied: trusted broker-owned system executor is unavailable.'
+____________________ test_control_media_mpris_success_play _____________________
+tests/audit/unit/test_tools_coverage_2.py:395: in test_control_media_mpris_success_play
+    assert "Media command 'play' executed." in result
+E   assert "Media command 'play' executed." in 'Denied: trusted broker-owned system executor is unavailable.'
+_____________________ test_control_media_playerctl_command _____________________
+tests/audit/unit/test_tools_coverage_2.py:435: in test_control_media_playerctl_command
+    assert ["playerctl", "next"] in calls
+E   AssertionError: assert ['playerctl', 'next'] in []
+__________________ test_control_media_playerctl_command_fails __________________
+tests/audit/unit/test_tools_coverage_2.py:450: in test_control_media_playerctl_command_fails
+    assert "No active media player" in result or "Error" in result
+E   AssertionError: assert ('No active media player' in 'Denied: trusted broker-owned system executor is unavailable.' or 'Error' in 'Denied: trusted broker-owned system executor is unavailable.')
+______________________ test_control_media_no_player_play _______________________
+tests/audit/unit/test_tools_coverage_2.py:458: in test_control_media_no_player_play
+    assert "Autoplay Blocker" in result or "No active MPRIS" in result
+E   AssertionError: assert ('Autoplay Blocker' in 'Denied: trusted broker-owned system executor is unavailable.' or 'No active MPRIS' in 'Denied: trusted broker-owned system executor is unavailable.')
+______________________ test_control_media_no_player_other ______________________
+tests/audit/unit/test_tools_coverage_2.py:474: in test_control_media_no_player_other
+    assert "No active media player found" in result
+E   AssertionError: assert 'No active media player found' in 'Denied: trusted broker-owned system executor is unavailable.'
+_______________ test_control_connectivity_valid_targets_actions ________________
+tests/audit/unit/test_tools_coverage_2.py:595: in test_control_connectivity_valid_targets_actions
+    assert "Target must be" in tools.control_connectivity("storage", "on")
+E   AssertionError: assert 'Target must be' in 'Denied: trusted broker-owned system executor is unavailable.'
+E    +  where 'Denied: trusted broker-owned system executor is unavailable.' = <function control_connectivity at 0x7fab0abe7ba0>('storage', 'on')
+E    +    where <function control_connectivity at 0x7fab0abe7ba0> = tools.control_connectivity
+___________________ test_control_connectivity_wifi_no_nmcli ____________________
+tests/audit/unit/test_tools_coverage_2.py:604: in test_control_connectivity_wifi_no_nmcli
+    assert "nmcli not installed" in result
+E   AssertionError: assert 'nmcli not installed' in 'Denied: trusted broker-owned system executor is unavailable.'
+_________________ test_control_connectivity_bluetooth_no_btctl _________________
+tests/audit/unit/test_tools_coverage_2.py:612: in test_control_connectivity_bluetooth_no_btctl
+    assert "bluetoothctl not installed" in result
+E   AssertionError: assert 'bluetoothctl not installed' in 'Denied: trusted broker-owned system executor is unavailable.'
+_________________ test_control_connectivity_wifi_nmcli_success _________________
+tests/audit/unit/test_tools_coverage_2.py:625: in test_control_connectivity_wifi_nmcli_success
+    assert "Wi-Fi" in result or "enabled" in result.lower() or "connected" in result.lower()
+E   AssertionError: assert ('Wi-Fi' in 'Denied: trusted broker-owned system executor is unavailable.' or 'enabled' in 'denied: trusted broker-owned system executor is unavailable.' or 'connected' in 'denied: trusted broker-owned system executor is unavailable.')
+E    +  where 'denied: trusted broker-owned system executor is unavailable.' = <built-in method lower of str object at 0x7fab0e59b8a0>()
+E    +    where <built-in method lower of str object at 0x7fab0e59b8a0> = 'Denied: trusted broker-owned system executor is unavailable.'.lower
+E    +  and   'denied: trusted broker-owned system executor is unavailable.' = <built-in method lower of str object at 0x7fab0e59b8a0>()
+E    +    where <built-in method lower of str object at 0x7fab0e59b8a0> = 'Denied: trusted broker-owned system executor is unavailable.'.lower
+_________________________ test_open_application_empty __________________________
+tests/audit/unit/test_tools_coverage_22.py:36: in test_open_application_empty
+    assert "Provide an application" in result
+E   AssertionError: assert 'Provide an application' in 'Denied: trusted broker-owned system executor is unavailable.'
+_______________________ test_open_application_url_domain _______________________
+tests/audit/unit/test_tools_coverage_22.py:43: in test_open_application_url_domain
+    assert "opened" in result
+E   AssertionError: assert 'opened' in 'Denied: trusted broker-owned system executor is unavailable.'
+___________________ test_open_application_web_forced_webapp ____________________
+tests/audit/unit/test_tools_coverage_22.py:51: in test_open_application_web_forced_webapp
+    assert "opened" in result
+E   AssertionError: assert 'opened' in 'Denied: trusted broker-owned system executor is unavailable.'
+___________________ test_open_application_web_forced_domain ____________________
+tests/audit/unit/test_tools_coverage_22.py:58: in test_open_application_web_forced_domain
+    assert "opened" in result
+E   AssertionError: assert 'opened' in 'Denied: trusted broker-owned system executor is unavailable.'
+___________________ test_open_application_web_forced_google ____________________
+tests/audit/unit/test_tools_coverage_22.py:65: in test_open_application_web_forced_google
+    assert "opened" in result
+E   AssertionError: assert 'opened' in 'Denied: trusted broker-owned system executor is unavailable.'
+_____________________ test_open_application_settings_panel _____________________
+tests/audit/unit/test_tools_coverage_22.py:73: in test_open_application_settings_panel
+    assert "Opened Settings" in result
+E   AssertionError: assert 'Opened Settings' in 'Denied: trusted broker-owned system executor is unavailable.'
+____________________ test_open_application_curated_success _____________________
+tests/audit/unit/test_tools_coverage_22.py:89: in test_open_application_curated_success
+    assert "Opened gedit" in result
+E   AssertionError: assert 'Opened gedit' in 'Denied: trusted broker-owned system executor is unavailable.'
+____________________ test_open_application_curated_failure _____________________
+tests/audit/unit/test_tools_coverage_22.py:97: in test_open_application_curated_failure
+    assert "Failed to open" in result
+E   AssertionError: assert 'Failed to open' in 'Denied: trusted broker-owned system executor is unavailable.'
+____________________ test_open_application_short_key_webapp ____________________
+tests/audit/unit/test_tools_coverage_22.py:106: in test_open_application_short_key_webapp
+    assert "opened" in result
+E   AssertionError: assert 'opened' in 'Denied: trusted broker-owned system executor is unavailable.'
+_______________ test_open_application_web_apps_with_curated_msg ________________
+tests/audit/unit/test_tools_coverage_23.py:95: in test_open_application_web_apps_with_curated_msg
+    assert "Native app not installed yet" in result or "install" in result
+E   AssertionError: assert ('Native app not installed yet' in 'Denied: trusted broker-owned system executor is unavailable.' or 'install' in 'Denied: trusted broker-owned system executor is unavailable.')
+_____________________ test_set_volume_hardware_set_volume ______________________
+tests/audit/unit/test_tools_coverage_24.py:151: in test_set_volume_hardware_set_volume
+    assert "Volume set to 75%." in result
+E   AssertionError: assert 'Volume set to 75%.' in 'Denied: trusted broker-owned system executor is unavailable.'
+__________________________ test_set_volume_wpctl_mute __________________________
+tests/audit/unit/test_tools_coverage_24.py:161: in test_set_volume_wpctl_mute
+    assert "muted" in result.lower()
+E   AssertionError: assert 'muted' in 'denied: trusted broker-owned system executor is unavailable.'
+E    +  where 'denied: trusted broker-owned system executor is unavailable.' = <built-in method lower of str object at 0x7fab0e59b8a0>()
+E    +    where <built-in method lower of str object at 0x7fab0e59b8a0> = 'Denied: trusted broker-owned system executor is unavailable.'.lower
+__________________________ test_set_volume_pactl_mute __________________________
+tests/audit/unit/test_tools_coverage_24.py:171: in test_set_volume_pactl_mute
+    assert "muted" in result.lower()
+E   AssertionError: assert 'muted' in 'denied: trusted broker-owned system executor is unavailable.'
+E    +  where 'denied: trusted broker-owned system executor is unavailable.' = <built-in method lower of str object at 0x7fab0e59b8a0>()
+E    +    where <built-in method lower of str object at 0x7fab0e59b8a0> = 'Denied: trusted broker-owned system executor is unavailable.'.lower
+___________________________ test_set_volume_no_mixer ___________________________
+tests/audit/unit/test_tools_coverage_24.py:179: in test_set_volume_no_mixer
+    assert "No supported audio mixer" in result
+E   AssertionError: assert 'No supported audio mixer' in 'Denied: trusted broker-owned system executor is unavailable.'
+_________________________ test_set_volume_wpctl_level __________________________
+tests/audit/unit/test_tools_coverage_24.py:189: in test_set_volume_wpctl_level
+    assert "Volume set to 50%." in result
+E   AssertionError: assert 'Volume set to 50%.' in 'Denied: trusted broker-owned system executor is unavailable.'
+_________________________ test_set_volume_pactl_level __________________________
+tests/audit/unit/test_tools_coverage_24.py:199: in test_set_volume_pactl_level
+    assert "Volume set to 50%." in result
+E   AssertionError: assert 'Volume set to 50%.' in 'Denied: trusted broker-owned system executor is unavailable.'
+_________________________ test_set_volume_wpctl_delta __________________________
+tests/audit/unit/test_tools_coverage_24.py:209: in test_set_volume_wpctl_delta
+    assert "adjusted" in result.lower()
+E   AssertionError: assert 'adjusted' in 'denied: trusted broker-owned system executor is unavailable.'
+E    +  where 'denied: trusted broker-owned system executor is unavailable.' = <built-in method lower of str object at 0x7fab0e59b8a0>()
+E    +    where <built-in method lower of str object at 0x7fab0e59b8a0> = 'Denied: trusted broker-owned system executor is unavailable.'.lower
+_________________________ test_set_volume_pactl_delta __________________________
+tests/audit/unit/test_tools_coverage_24.py:219: in test_set_volume_pactl_delta
+    assert "adjusted" in result.lower()
+E   AssertionError: assert 'adjusted' in 'denied: trusted broker-owned system executor is unavailable.'
+E    +  where 'denied: trusted broker-owned system executor is unavailable.' = <built-in method lower of str object at 0x7fab0e59b8a0>()
+E    +    where <built-in method lower of str object at 0x7fab0e59b8a0> = 'Denied: trusted broker-owned system executor is unavailable.'.lower
+________________________ test_kick_worker_mpris_playing ________________________
+tests/audit/unit/test_tools_coverage_27.py:53: in test_kick_worker_mpris_playing
+    assert len(captured_targets) == 1
+E   assert 0 == 1
+E    +  where 0 = len([])
+_____________________ test_kick_worker_mpris_ok_no_playing _____________________
+tests/audit/unit/test_tools_coverage_27.py:76: in test_kick_worker_mpris_ok_no_playing
+    captured_targets[0]()
+    ^^^^^^^^^^^^^^^^^^^
+E   IndexError: list index out of range
+___________________ test_kick_worker_mpris_not_ok_then_atspi ___________________
+tests/audit/unit/test_tools_coverage_27.py:101: in test_kick_worker_mpris_not_ok_then_atspi
+    captured_targets[0]()
+    ^^^^^^^^^^^^^^^^^^^
+E   IndexError: list index out of range
+_______________________ test_kick_worker_atspi_exception _______________________
+tests/audit/unit/test_tools_coverage_27.py:129: in test_kick_worker_atspi_exception
+    captured_targets[0]()
+    ^^^^^^^^^^^^^^^^^^^
+E   IndexError: list index out of range
+________________ test_open_application_gtk_launch_stem_success _________________
+tests/audit/unit/test_tools_coverage_29.py:182: in test_open_application_gtk_launch_stem_success
+    assert "Launched" in result
+E   AssertionError: assert 'Launched' in 'Denied: trusted broker-owned system executor is unavailable.'
+__________________ test_open_application_web_app_curated_msg ___________________
+tests/audit/unit/test_tools_coverage_29.py:223: in test_open_application_web_app_curated_msg
+    assert "Native app not installed yet" in result or "install" in result
+E   AssertionError: assert ('Native app not installed yet' in 'Denied: trusted broker-owned system executor is unavailable.' or 'install' in 'Denied: trusted broker-owned system executor is unavailable.')
+___________________ test_control_connectivity_invalid_target ___________________
+tests/audit/unit/test_tools_coverage_3.py:102: in test_control_connectivity_invalid_target
+    assert "Target must be" in result
+E   AssertionError: assert 'Target must be' in 'Denied: trusted broker-owned system executor is unavailable.'
+__________________ test_control_connectivity_wifi_hardware_on __________________
+tests/audit/unit/test_tools_coverage_3.py:124: in test_control_connectivity_wifi_hardware_on
+    assert "on" in result.lower()
+E   AssertionError: assert 'on' in 'denied: trusted broker-owned system executor is unavailable.'
+E    +  where 'denied: trusted broker-owned system executor is unavailable.' = <built-in method lower of str object at 0x7fab0e59b8a0>()
+E    +    where <built-in method lower of str object at 0x7fab0e59b8a0> = 'Denied: trusted broker-owned system executor is unavailable.'.lower
+_________________ test_control_connectivity_wifi_hardware_off __________________
+tests/audit/unit/test_tools_coverage_3.py:131: in test_control_connectivity_wifi_hardware_off
+    assert "off" in result.lower()
+E   AssertionError: assert 'off' in 'denied: trusted broker-owned system executor is unavailable.'
+E    +  where 'denied: trusted broker-owned system executor is unavailable.' = <built-in method lower of str object at 0x7fab0e59b8a0>()
+E    +    where <built-in method lower of str object at 0x7fab0e59b8a0> = 'Denied: trusted broker-owned system executor is unavailable.'.lower
+______________ test_control_connectivity_wifi_nmcli_not_installed ______________
+tests/audit/unit/test_tools_coverage_3.py:139: in test_control_connectivity_wifi_nmcli_not_installed
+    assert "nmcli not installed" in result
+E   AssertionError: assert 'nmcli not installed' in 'Denied: trusted broker-owned system executor is unavailable.'
+___________________ test_control_connectivity_wifi_nmcli_on ____________________
+tests/audit/unit/test_tools_coverage_3.py:178: in test_control_connectivity_wifi_nmcli_on
+    assert "Wi-Fi turned on" in result
+E   AssertionError: assert 'Wi-Fi turned on' in 'Denied: trusted broker-owned system executor is unavailable.'
+________________ test_control_connectivity_wifi_nmcli_off_error ________________
+tests/audit/unit/test_tools_coverage_3.py:191: in test_control_connectivity_wifi_nmcli_off_error
+    assert "Error: radio off failed" in result
+E   AssertionError: assert 'Error: radio off failed' in 'Denied: trusted broker-owned system executor is unavailable.'
+_______________ test_control_connectivity_bluetooth_hardware_on ________________
+tests/audit/unit/test_tools_coverage_3.py:213: in test_control_connectivity_bluetooth_hardware_on
+    assert "on" in result.lower()
+E   AssertionError: assert 'on' in 'denied: trusted broker-owned system executor is unavailable.'
+E    +  where 'denied: trusted broker-owned system executor is unavailable.' = <built-in method lower of str object at 0x7fab0e59b8a0>()
+E    +    where <built-in method lower of str object at 0x7fab0e59b8a0> = 'Denied: trusted broker-owned system executor is unavailable.'.lower
+_________________ test_control_connectivity_bluetooth_no_btctl _________________
+tests/audit/unit/test_tools_coverage_3.py:221: in test_control_connectivity_bluetooth_no_btctl
+    assert "bluetoothctl not installed" in result
+E   AssertionError: assert 'bluetoothctl not installed' in 'Denied: trusted broker-owned system executor is unavailable.'
+______________ test_control_connectivity_bluetooth_btctl_power_on ______________
+tests/audit/unit/test_tools_coverage_3.py:247: in test_control_connectivity_bluetooth_btctl_power_on
+    assert "Bluetooth turned on" in result
+E   AssertionError: assert 'Bluetooth turned on' in 'Denied: trusted broker-owned system executor is unavailable.'
+____________________ test_control_connectivity_wifi_aliases ____________________
+tests/audit/unit/test_tools_coverage_3.py:256: in test_control_connectivity_wifi_aliases
+    assert "nmcli not installed" in result
+E   AssertionError: assert 'nmcli not installed' in 'Denied: trusted broker-owned system executor is unavailable.'
+_______________________ test_close_application_no_pkill ________________________
+tests/audit/unit/test_tools_coverage_3.py:482: in test_close_application_no_pkill
+    assert "pkill not available" in result
+E   AssertionError: assert 'pkill not available' in 'Denied: trusted approval issuer unavailable.'
+_____________________ test_close_application_pkill_success _____________________
+tests/audit/unit/test_tools_coverage_3.py:494: in test_close_application_pkill_success
+    assert "Sent close signal" in result
+E   AssertionError: assert 'Sent close signal' in 'Denied: trusted approval issuer unavailable.'
+____________________ test_close_application_pkill_not_found ____________________
+tests/audit/unit/test_tools_coverage_3.py:506: in test_close_application_pkill_not_found
+    assert "No running user process" in result
+E   AssertionError: assert 'No running user process' in 'Denied: trusted approval issuer unavailable.'
+___________________ test_mpris_dbus_control_dbus_unavailable ___________________
+tests/audit/unit/test_tools_coverage_4.py:55: in test_mpris_dbus_control_dbus_unavailable
+    assert result == (False, "dbus_unavailable")
+E   AssertionError: assert (False, 'Deni...unavailable.') == (False, 'dbus_unavailable')
+E     
+E     At index 1 diff: 'Denied: trusted broker-owned system executor is unavailable.' != 'dbus_unavailable'
+E     Use -v to get more diff
+__________________ test_mpris_dbus_control_unsupported_action __________________
+tests/audit/unit/test_tools_coverage_4.py:104: in test_mpris_dbus_control_unsupported_action
+    assert result == (False, "unsupported")
+E   AssertionError: assert (False, 'Deni...unavailable.') == (False, 'unsupported')
+E     
+E     At index 1 diff: 'Denied: trusted broker-owned system executor is unavailable.' != 'unsupported'
+E     Use -v to get more diff
+________________________ test_compose_message_whatsapp _________________________
+tests/audit/unit/test_tools_coverage_5.py:55: in test_compose_message_whatsapp
+    assert "WhatsApp" in result
+E   AssertionError: assert 'WhatsApp' in 'Denied: trusted approval issuer unavailable.'
+___________________ test_compose_message_whatsapp_no_digits ____________________
+tests/audit/unit/test_tools_coverage_5.py:67: in test_compose_message_whatsapp_no_digits
+    assert "WhatsApp" in result
+E   AssertionError: assert 'WhatsApp' in 'Denied: trusted approval issuer unavailable.'
+__________________________ test_compose_message_email __________________________
+tests/audit/unit/test_tools_coverage_5.py:79: in test_compose_message_email
+    assert "email composer" in result.lower()
+E   AssertionError: assert 'email composer' in 'denied: trusted approval issuer unavailable.'
+E    +  where 'denied: trusted approval issuer unavailable.' = <built-in method lower of str object at 0x7fab0e723570>()
+E    +    where <built-in method lower of str object at 0x7fab0e723570> = 'Denied: trusted approval issuer unavailable.'.lower
+________________________ test_compose_message_telegram _________________________
+tests/audit/unit/test_tools_coverage_5.py:94: in test_compose_message_telegram
+    assert "Telegram" in result
+E   AssertionError: assert 'Telegram' in 'Denied: trusted approval issuer unavailable.'
+___________________ test_compose_message_telegram_no_handle ____________________
+tests/audit/unit/test_tools_coverage_5.py:106: in test_compose_message_telegram_no_handle
+    assert "Telegram" in result
+E   AssertionError: assert 'Telegram' in 'Denied: trusted approval issuer unavailable.'
+______________________ test_compose_message_recipient_app ______________________
+tests/audit/unit/test_tools_coverage_5.py:115: in test_compose_message_recipient_app
+    assert opened == ["firefox"]
+E   AssertionError: assert [] == ['firefox']
+E     
+E     Right contains one more item: 'firefox'
+E     Use -v to get more diff
+______________________ test_compose_message_no_recipient _______________________
+tests/audit/unit/test_tools_coverage_5.py:123: in test_compose_message_no_recipient
+    assert "clipboard" in result
+E   AssertionError: assert 'clipboard' in 'Denied: trusted approval issuer unavailable.'
+_______________________ test_compose_message_no_wl_copy ________________________
+tests/audit/unit/test_tools_coverage_5.py:130: in test_compose_message_no_wl_copy
+    assert "email composer" in result.lower()
+E   AssertionError: assert 'email composer' in 'denied: trusted approval issuer unavailable.'
+E    +  where 'denied: trusted approval issuer unavailable.' = <built-in method lower of str object at 0x7fab0e723570>()
+E    +    where <built-in method lower of str object at 0x7fab0e723570> = 'Denied: trusted approval issuer unavailable.'.lower
+______________________________ test_remember_fact ______________________________
+tests/audit/unit/test_tools_coverage_7.py:99: in test_remember_fact
+    assert "Saved to long-term memory" in result
+E   AssertionError: assert 'Saved to long-term memory' in 'Denied: trusted broker-owned system executor is unavailable.'
+________________________ test_link_knowledge_add_triple ________________________
+tests/audit/unit/test_tools_coverage_7.py:138: in test_link_knowledge_add_triple
+    assert "Saved Knowledge Graph link" in result
+E   AssertionError: assert 'Saved Knowledge Graph link' in 'Denied: trusted broker-owned system executor is unavailable.'
+______________________ test_link_knowledge_missing_params ______________________
+tests/audit/unit/test_tools_coverage_7.py:146: in test_link_knowledge_missing_params
+    assert "Error: Provide subject, predicate, and obj" in result
+E   AssertionError: assert 'Error: Provide subject, predicate, and obj' in 'Denied: trusted broker-owned system executor is unavailable.'
+__________________________ test_manage_goal_complete ___________________________
+tests/audit/unit/test_tools_coverage_7.py:181: in test_manage_goal_complete
+    assert "COMPLETED" in result
+E   AssertionError: assert 'COMPLETED' in 'Denied: trusted broker-owned system executor is unavailable.'
+_______________________ test_manage_goal_complete_no_id ________________________
+tests/audit/unit/test_tools_coverage_7.py:189: in test_manage_goal_complete_no_id
+    assert "Error: Provide goal_id or title" in result
+E   AssertionError: assert 'Error: Provide goal_id or title' in 'Denied: trusted broker-owned system executor is unavailable.'
+_______________________ test_manage_goal_no_title_or_id ________________________
+tests/audit/unit/test_tools_coverage_7.py:197: in test_manage_goal_no_title_or_id
+    assert "Error: Provide a goal title or goal_id" in result
+E   AssertionError: assert 'Error: Provide a goal title or goal_id' in 'Denied: trusted broker-owned system executor is unavailable.'
+___________________________ test_manage_goal_upsert ____________________________
+tests/audit/unit/test_tools_coverage_7.py:209: in test_manage_goal_upsert
+    assert "Goal saved" in result
+E   AssertionError: assert 'Goal saved' in 'Denied: trusted broker-owned system executor is unavailable.'
+____________________ test_manage_goal_upsert_with_deadline _____________________
+tests/audit/unit/test_tools_coverage_7.py:221: in test_manage_goal_upsert_with_deadline
+    assert "due 2026-12-01" in result
+E   AssertionError: assert 'due 2026-12-01' in 'Denied: trusted broker-owned system executor is unavailable.'
+__________________ test_transcribe_system_audio_tool_success ___________________
+tests/audit/unit/test_tools_coverage_8.py:62: in test_transcribe_system_audio_tool_success
+    assert "Transcription result" in result
+E   AssertionError: assert 'Transcription result' in 'Denied: trusted approval issuer unavailable.'
+______________ test_transcribe_system_audio_tool_clamped_seconds _______________
+tests/audit/unit/test_tools_coverage_8.py:71: in test_transcribe_system_audio_tool_clamped_seconds
+    assert captured.get("seconds") == 120
+E   AssertionError: assert None == 120
+E    +  where None = <built-in method get of dict object at 0x7fab030ccc00>('seconds')
+E    +    where <built-in method get of dict object at 0x7fab030ccc00> = {}.get
+_____________________ test_set_assistant_identity_success ______________________
+tests/audit/unit/test_tools_coverage_8.py:83: in test_set_assistant_identity_success
+    assert "Identity updated" in result
+E   AssertionError: assert 'Identity updated' in 'Denied: trusted broker-owned system executor is unavailable.'
+__________________ test_set_assistant_identity_with_nickname ___________________
+tests/audit/unit/test_tools_coverage_8.py:91: in test_set_assistant_identity_with_nickname
+    assert "nickname" in result.lower()
+E   AssertionError: assert 'nickname' in 'denied: trusted broker-owned system executor is unavailable.'
+E    +  where 'denied: trusted broker-owned system executor is unavailable.' = <built-in method lower of str object at 0x7fab0e59b8a0>()
+E    +    where <built-in method lower of str object at 0x7fab0e59b8a0> = 'Denied: trusted broker-owned system executor is unavailable.'.lower
+________________ test_set_assistant_identity_persistence_error _________________
+tests/audit/unit/test_tools_coverage_8.py:98: in test_set_assistant_identity_persistence_error
+    assert "Identity NOT saved" in result
+E   AssertionError: assert 'Identity NOT saved' in 'Denied: trusted broker-owned system executor is unavailable.'
+___________________ test_set_assistant_identity_value_error ____________________
+tests/audit/unit/test_tools_coverage_8.py:105: in test_set_assistant_identity_value_error
+    assert "Error:" in result
+E   AssertionError: assert 'Error:' in 'Denied: trusted broker-owned system executor is unavailable.'
+___________________ test_save_workspace_snapshot_empty_name ____________________
+tests/audit/unit/test_tools_coverage_8.py:116: in test_save_workspace_snapshot_empty_name
+    assert "Provide a workspace snapshot name" in result
+E   AssertionError: assert 'Provide a workspace snapshot name' in 'Denied: trusted broker-owned system executor is unavailable.'
+_____________________ test_save_workspace_snapshot_no_apps _____________________
+tests/audit/unit/test_tools_coverage_8.py:123: in test_save_workspace_snapshot_no_apps
+    assert "No visible desktop applications" in result
+E   AssertionError: assert 'No visible desktop applications' in 'Denied: trusted broker-owned system executor is unavailable.'
+_____________________ test_save_workspace_snapshot_success _____________________
+tests/audit/unit/test_tools_coverage_8.py:134: in test_save_workspace_snapshot_success
+    assert "Saved Workspace Snapshot" in result
+E   AssertionError: assert 'Saved Workspace Snapshot' in 'Denied: trusted broker-owned system executor is unavailable.'
+__________________ test_save_workspace_snapshot_with_apps_arg __________________
+tests/audit/unit/test_tools_coverage_8.py:143: in test_save_workspace_snapshot_with_apps_arg
+    assert "firefox" in result
+E   AssertionError: assert 'firefox' in 'Denied: trusted broker-owned system executor is unavailable.'
+____________________ test_save_workspace_snapshot_triggers _____________________
+tests/audit/unit/test_tools_coverage_8.py:155: in test_save_workspace_snapshot_triggers
+    assert "custom1" in captured_triggers
+E   AssertionError: assert 'custom1' in []
+_______________________ test_trigger_iot_webhook_success _______________________
+tests/audit/unit/test_tools_coverage_8.py:212: in test_trigger_iot_webhook_success
+    assert "HTTP 200" in result
+E   AssertionError: assert 'HTTP 200' in 'Denied: trusted approval issuer unavailable.'
+_____________________ test_trigger_iot_webhook_get_method ______________________
+tests/audit/unit/test_tools_coverage_8.py:226: in test_trigger_iot_webhook_get_method
+    assert "HTTP 200" in result
+E   AssertionError: assert 'HTTP 200' in 'Denied: trusted approval issuer unavailable.'
+_________________________ test_open_application_empty __________________________
+tests/audit/unit/test_tools_coverage_9.py:45: in test_open_application_empty
+    assert "Provide an application" in result
+E   AssertionError: assert 'Provide an application' in 'Denied: trusted broker-owned system executor is unavailable.'
+________________________ test_open_application_http_url ________________________
+tests/audit/unit/test_tools_coverage_9.py:52: in test_open_application_http_url
+    assert result == "delegated:http://example.com"
+E   AssertionError: assert 'Denied: trus... unavailable.' == 'delegated:http://example.com'
+E     
+E     - delegated:http://example.com
+E     + Denied: trusted broker-owned system executor is unavailable.
+_______________________ test_open_application_https_url ________________________
+tests/audit/unit/test_tools_coverage_9.py:59: in test_open_application_https_url
+    assert result == "delegated:https://example.com"
+E   AssertionError: assert 'Denied: trus... unavailable.' == 'delegated:ht...//example.com'
+E     
+E     - delegated:https://example.com
+E     + Denied: trusted broker-owned system executor is unavailable.
+______________________ test_open_application_bare_domain _______________________
+tests/audit/unit/test_tools_coverage_9.py:66: in test_open_application_bare_domain
+    assert result == "delegated:example.com"
+E   AssertionError: assert 'Denied: trus... unavailable.' == 'delegated:example.com'
+E     
+E     - delegated:example.com
+E     + Denied: trusted broker-owned system executor is unavailable.
+____________________ test_open_application_web_forced_known ____________________
+tests/audit/unit/test_tools_coverage_9.py:73: in test_open_application_web_forced_known
+    assert "delegated:https://open.spotify.com" in result
+E   AssertionError: assert 'delegated:https://open.spotify.com' in 'Denied: trusted broker-owned system executor is unavailable.'
+___________________ test_open_application_web_forced_domain ____________________
+tests/audit/unit/test_tools_coverage_9.py:80: in test_open_application_web_forced_domain
+    assert "delegated:example.com" in result
+E   AssertionError: assert 'delegated:example.com' in 'Denied: trusted broker-owned system executor is unavailable.'
+___________________ test_open_application_web_forced_unknown ___________________
+tests/audit/unit/test_tools_coverage_9.py:87: in test_open_application_web_forced_unknown
+    assert "delegated:" in result and "google.com/search" in result
+E   AssertionError: assert ('delegated:' in 'Denied: trusted broker-owned system executor is unavailable.')
+_____________________ test_open_application_settings_panel _____________________
+tests/audit/unit/test_tools_coverage_9.py:95: in test_open_application_settings_panel
+    assert "Opened Settings" in result
+E   AssertionError: assert 'Opened Settings' in 'Denied: trusted broker-owned system executor is unavailable.'
+__________________ test_open_application_settings_panel_fail ___________________
+tests/audit/unit/test_tools_coverage_9.py:104: in test_open_application_settings_panel_fail
+    assert "not found" in result.lower() or "opened" in result.lower()
+E   AssertionError: assert ('not found' in 'denied: trusted broker-owned system executor is unavailable.' or 'opened' in 'denied: trusted broker-owned system executor is unavailable.')
+E    +  where 'denied: trusted broker-owned system executor is unavailable.' = <built-in method lower of str object at 0x7fab0e59b8a0>()
+E    +    where <built-in method lower of str object at 0x7fab0e59b8a0> = 'Denied: trusted broker-owned system executor is unavailable.'.lower
+E    +  and   'denied: trusted broker-owned system executor is unavailable.' = <built-in method lower of str object at 0x7fab0e59b8a0>()
+E    +    where <built-in method lower of str object at 0x7fab0e59b8a0> = 'Denied: trusted broker-owned system executor is unavailable.'.lower
+______________________ test_open_application_curated_app _______________________
+tests/audit/unit/test_tools_coverage_9.py:112: in test_open_application_curated_app
+    assert "Opened files" in result
+E   AssertionError: assert 'Opened files' in 'Denied: trusted broker-owned system executor is unavailable.'
+____________________ test_open_application_curated_app_fail ____________________
+tests/audit/unit/test_tools_coverage_9.py:120: in test_open_application_curated_app_fail
+    assert "Failed to open" in result
+E   AssertionError: assert 'Failed to open' in 'Denied: trusted broker-owned system executor is unavailable.'
+____________________ test_open_application_short_web_alias _____________________
+tests/audit/unit/test_tools_coverage_9.py:127: in test_open_application_short_web_alias
+    assert "delegated:https://www.youtube.com" in result
+E   AssertionError: assert 'delegated:https://www.youtube.com' in 'Denied: trusted broker-owned system executor is unavailable.'
+______________________ test_open_application_web_fallback ______________________
+tests/audit/unit/test_tools_coverage_9.py:134: in test_open_application_web_fallback
+    assert "delegated:https://open.spotify.com" in result
+E   AssertionError: assert 'delegated:https://open.spotify.com' in 'Denied: trusted broker-owned system executor is unavailable.'
+________________ test_open_application_web_fallback_installable ________________
+tests/audit/unit/test_tools_coverage_9.py:141: in test_open_application_web_fallback_installable
+    assert "Native app not installed yet" in result
+E   AssertionError: assert 'Native app not installed yet' in 'Denied: trusted broker-owned system executor is unavailable.'
+_______________________ test_open_application_not_found ________________________
+tests/audit/unit/test_tools_coverage_9.py:149: in test_open_application_not_found
+    assert "not found" in result.lower()
+E   AssertionError: assert 'not found' in 'denied: trusted broker-owned system executor is unavailable.'
+E    +  where 'denied: trusted broker-owned system executor is unavailable.' = <built-in method lower of str object at 0x7fab0e59b8a0>()
+E    +    where <built-in method lower of str object at 0x7fab0e59b8a0> = 'Denied: trusted broker-owned system executor is unavailable.'.lower
+________________ test_open_application_gtk_launch_desktop_match ________________
+tests/audit/unit/test_tools_coverage_9.py:168: in test_open_application_gtk_launch_desktop_match
+    assert "Launched firefox" in result or "not found" in result.lower()
+E   AssertionError: assert ('Launched firefox' in 'Denied: trusted broker-owned system executor is unavailable.' or 'not found' in 'denied: trusted broker-owned system executor is unavailable.')
+E    +  where 'denied: trusted broker-owned system executor is unavailable.' = <built-in method lower of str object at 0x7fab0e59b8a0>()
+E    +    where <built-in method lower of str object at 0x7fab0e59b8a0> = 'Denied: trusted broker-owned system executor is unavailable.'.lower
+_______________________ test_get_clipboard_not_installed _______________________
+tests/audit/unit/test_tools_coverage_9.py:419: in test_get_clipboard_not_installed
+    assert "wl-clipboard" in result and "not installed" in result
+E   AssertionError: assert ('wl-clipboard' in 'Denied: trusted broker-owned system executor is unavailable.')
+___________________________ test_get_clipboard_empty ___________________________
+tests/audit/unit/test_tools_coverage_9.py:427: in test_get_clipboard_empty
+    assert "Clipboard is empty" in result
+E   AssertionError: assert 'Clipboard is empty' in 'Denied: trusted broker-owned system executor is unavailable.'
+__________________________ test_get_clipboard_content __________________________
+tests/audit/unit/test_tools_coverage_9.py:435: in test_get_clipboard_content
+    assert "truncated" in result
+E   AssertionError: assert 'truncated' in 'Denied: trusted broker-owned system executor is unavailable.'
+___________________ test_get_highlighted_text_not_installed ____________________
+tests/audit/unit/test_tools_coverage_9.py:442: in test_get_highlighted_text_not_installed
+    assert "wl-clipboard" in result
+E   AssertionError: assert 'wl-clipboard' in 'Denied: trusted broker-owned system executor is unavailable.'
+_______________________ test_get_highlighted_text_empty ________________________
+tests/audit/unit/test_tools_coverage_9.py:450: in test_get_highlighted_text_empty
+    assert "No text is currently highlighted" in result
+E   AssertionError: assert 'No text is currently highlighted' in 'Denied: trusted broker-owned system executor is unavailable.'
+_______________________ test_set_clipboard_not_installed _______________________
+tests/audit/unit/test_tools_coverage_9.py:457: in test_set_clipboard_not_installed
+    assert "wl-copy" in result and "not installed" in result
+E   AssertionError: assert ('wl-copy' in 'Denied: trusted broker-owned system executor is unavailable.')
+__________________________ test_set_clipboard_success __________________________
+tests/audit/unit/test_tools_coverage_9.py:465: in test_set_clipboard_success
+    assert "Copied" in result
+E   AssertionError: assert 'Copied' in 'Denied: trusted broker-owned system executor is unavailable.'
+_________________________ test_set_clipboard_exception _________________________
+tests/audit/unit/test_tools_coverage_9.py:473: in test_set_clipboard_exception
+    assert "Error copying" in result
+E   AssertionError: assert 'Error copying' in 'Denied: trusted broker-owned system executor is unavailable.'
+____________________________ test_set_timer_success ____________________________
+tests/audit/unit/test_tools_coverage_9.py:485: in test_set_timer_success
+    assert "5" in result or "timer" in result.lower()
+E   AssertionError: assert ('5' in 'Denied: trusted broker-owned system executor is unavailable.' or 'timer' in 'denied: trusted broker-owned system executor is unavailable.')
+E    +  where 'denied: trusted broker-owned system executor is unavailable.' = <built-in method lower of str object at 0x7fab0e59b8a0>()
+E    +    where <built-in method lower of str object at 0x7fab0e59b8a0> = 'Denied: trusted broker-owned system executor is unavailable.'.lower
+_________________________ test_write_file_normal_flow __________________________
+tests/audit/unit/test_tools_file_ops_coverage.py:51: in test_write_file_normal_flow
+    assert "Wrote" in result
+E   AssertionError: assert 'Wrote' in 'Denied: trusted approval issuer unavailable.'
+_____________________ test_write_file_creates_parent_dirs ______________________
+tests/audit/unit/test_tools_file_ops_coverage.py:63: in test_write_file_creates_parent_dirs
+    assert "Wrote" in result
+E   AssertionError: assert 'Wrote' in 'Denied: trusted approval issuer unavailable.'
+__________________________ test_edit_file_normal_flow __________________________
+tests/audit/unit/test_tools_file_ops_coverage.py:103: in test_edit_file_normal_flow
+    assert "Edited" in result
+E   AssertionError: assert 'Edited' in 'Denied: trusted approval issuer unavailable.'
+__________________________ test_move_file_normal_flow __________________________
+tests/audit/unit/test_tools_file_ops_coverage.py:132: in test_move_file_normal_flow
+    assert "Moved" in result
+E   AssertionError: assert 'Moved' in 'Denied: trusted approval issuer unavailable.'
+______________________ test_trash_file_gio_not_available _______________________
+tests/audit/unit/test_tools_file_ops_coverage.py:153: in test_trash_file_gio_not_available
+    assert "Error" in result
+E   AssertionError: assert 'Error' in 'Denied: trusted approval issuer unavailable.'
+_________________________ test_write_file_token_replay _________________________
+tests/audit/unit/test_tools_file_ops_coverage.py:214: in test_write_file_token_replay
+    assert "already consumed" in result or "Error" in result
+E   AssertionError: assert ('already consumed' in 'Denied: trusted approval issuer unavailable.' or 'Error' in 'Denied: trusted approval issuer unavailable.')
+______________________ test_write_file_arg_hash_mismatch _______________________
+tests/audit/unit/test_tools_file_ops_coverage.py:234: in test_write_file_arg_hash_mismatch
+    assert "changed after confirmation" in result or "Error" in result
+E   AssertionError: assert ('changed after confirmation' in 'Denied: trusted approval issuer unavailable.' or 'Error' in 'Denied: trusted approval issuer unavailable.')
+_________________________ test_edit_file_token_replay __________________________
+tests/audit/unit/test_tools_file_ops_coverage.py:278: in test_edit_file_token_replay
+    assert "already consumed" in result or "Error" in result
+E   AssertionError: assert ('already consumed' in 'Denied: trusted approval issuer unavailable.' or 'Error' in 'Denied: trusted approval issuer unavailable.')
+_______________________ test_edit_file_arg_hash_mismatch _______________________
+tests/audit/unit/test_tools_file_ops_coverage.py:300: in test_edit_file_arg_hash_mismatch
+    assert "changed after confirmation" in result or "Error" in result
+E   AssertionError: assert ('changed after confirmation' in 'Denied: trusted approval issuer unavailable.' or 'Error' in 'Denied: trusted approval issuer unavailable.')
+___________________________ test_move_file_collision ___________________________
+tests/audit/unit/test_tools_file_ops_coverage.py:400: in test_move_file_collision
+    assert "Moved" in result or "Error" in result
+E   AssertionError: assert ('Moved' in 'Denied: trusted approval issuer unavailable.' or 'Error' in 'Denied: trusted approval issuer unavailable.')
+____________________ test_security_probe_helpers_in_process ____________________
+tests/selfimprove/test_gate45_layer_coverage.py:78: in test_security_probe_helpers_in_process
+    assert security._approval().passed  # noqa: SLF001  # Uses a real in-process token.
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert False
+E    +  where False = Diagnostic(passed=False, reason='first approval accepted=False; replay accepted=False', observed='False').passed
+E    +    where Diagnostic(passed=False, reason='first approval accepted=False; replay accepted=False', observed='False') = <function _approval at 0x7fab03bb40e0>()
+E    +      where <function _approval at 0x7fab03bb40e0> = <module 'celina_pkg.selfimprove.wiring._eval_security' from '/tmp/macubuntu-step1-full.9Tm9Uc/repo/features/celina/celina_pkg/selfimprove/wiring/_eval_security.py'>._approval
+_________ test_explicit_workspace_and_home_fallback_allow_safe_writes __________
+tests/selfimprove/test_gate45_workspace.py:73: in test_explicit_workspace_and_home_fallback_allow_safe_writes
+    assert result.startswith("Wrote")
+E   AssertionError: assert False
+E    +  where False = <built-in method startswith of str object at 0x7fab0e723570>('Wrote')
+E    +    where <built-in method startswith of str object at 0x7fab0e723570> = 'Denied: trusted approval issuer unavailable.'.startswith
+________ test_approval_callback_cannot_swap_workspace_parent_to_symlink ________
+tests/selfimprove/test_gate45_workspace.py:126: in test_approval_callback_cannot_swap_workspace_parent_to_symlink
+    assert result.startswith("Error:")
+E   AssertionError: assert False
+E    +  where False = <built-in method startswith of str object at 0x7fab0e723570>('Error:')
+E    +    where <built-in method startswith of str object at 0x7fab0e723570> = 'Denied: trusted approval issuer unavailable.'.startswith
+_______________ test_l5_real_token_binds_full_task_and_mutation ________________
+tests/selfimprove/test_wiring_approval.py:65: in test_l5_real_token_binds_full_task_and_mutation
+    assert adapter.approve(TASK, MUTATION).approved
+E   AssertionError: assert False
+E    +  where False = ApprovalDecision(approved=False, reason='denied').approved
+E    +    where ApprovalDecision(approved=False, reason='denied') = approve(TaskSpec(task_id='task', goal='fix defect'), ActorProposal(summary='change', tokens=0, file_writes=0, subprocesses=0, requires_mutation=True, target_paths=('src/a.py',)))
+E    +      where approve = <celina_pkg.selfimprove.wiring.approval_adapter.MutationApprovalAdapter object at 0x7fab02cbd7f0>.approve
+________ test_l6_real_token_bound_to_proposal_hash_and_replay_is_denied ________
+tests/selfimprove/test_wiring_approval.py:78: in test_l6_real_token_bound_to_proposal_hash_and_replay_is_denied
+    assert decision.approved
+E   AssertionError: assert False
+E    +  where False = PromotionApproval(approved=False, proposal_hash='9cc04569c183abceda89f11aa26239fdbe2ddf7d7f43f5af35492481477102be', reason='denied').approved
+_________ test_l7_token_digest_mismatch_expiry_and_missing_fail_closed _________
+tests/selfimprove/test_wiring_approval.py:90: in test_l7_token_digest_mismatch_expiry_and_missing_fail_closed
+    assert token is not None
+E   assert None is not None
+_______ test_reconstructed_token_cannot_replay_across_adapter_instances ________
+tests/selfimprove/test_wiring_approval.py:105: in test_reconstructed_token_cannot_replay_across_adapter_instances
+    assert token is not None
+E   assert None is not None
+___________ test_concurrent_duplicate_tokens_have_exactly_one_winner ___________
+tests/selfimprove/test_wiring_approval.py:118: in test_concurrent_duplicate_tokens_have_exactly_one_winner
+    assert token is not None
+E   assert None is not None
+_______________ test_reusable_token_and_unsafe_state_are_refused _______________
+tests/selfimprove/test_wiring_approval.py:131: in test_reusable_token_and_unsafe_state_are_refused
+    assert token is not None
+E   assert None is not None
+___________ test_mutating_unbound_token_fields_cannot_bypass_replay ____________
+tests/selfimprove/test_wiring_approval.py:150: in test_mutating_unbound_token_fields_cannot_bypass_replay
+    assert token is not None
+E   assert None is not None
+__________ test_fresh_nonce_allows_new_human_approval_for_same_bundle __________
+tests/selfimprove/test_wiring_approval.py:167: in test_fresh_nonce_allows_new_human_approval_for_same_bundle
+    assert (
+E   AssertionError: assert False
+E    +  where False = PatchApproval(approved=False, bundle_hash='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', reason='denied').approved
+E    +    where PatchApproval(approved=False, bundle_hash='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', reason='denied') = approve(PatchProposal(proposal_id='patch1', unified_diff='text diff', summary='summary'), 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+E    +      where approve = <celina_pkg.selfimprove.wiring.approval_adapter.PatchApprovalAdapter object at 0x7fab02ce0f50>.approve
+E    +        where <celina_pkg.selfimprove.wiring.approval_adapter.PatchApprovalAdapter object at 0x7fab02ce0f50> = PatchApprovalAdapter(None, <celina_pkg.selfimprove.wiring._token_store.TokenSpendStore object at 0x7fab02c82520>, nonce='human-review-1')
+__________ test_real_eval_cli_persists_both_chains_with_separate_home __________
+tests/selfimprove/test_wiring_e2e.py:115: in test_real_eval_cli_persists_both_chains_with_separate_home
+    assert result.returncode == 0, result.stderr
+E   AssertionError: evaluation blocked: evaluation worker failed: 
+E     
+E   assert 2 == 0
+E    +  where 2 = CompletedProcess(args=['/usr/local/bin/python3', '-m', 'celina_pkg.selfimprove.wiring.cli', 'eval', '--state-dir', '/t...real_eval_cli_persists_bo0/state'], returncode=2, stdout='', stderr='evaluation blocked: evaluation worker failed: \n').returncode
+___________ test_l6_runtime_optimizer_promotion_rollback_and_replay ____________
+tests/selfimprove/test_wiring_e2e.py:198: in test_l6_runtime_optimizer_promotion_rollback_and_replay
+    assert token is not None
+E   assert None is not None
+______________ test_l7_runtime_real_worktree_approval_and_replay _______________
+tests/selfimprove/test_wiring_e2e.py:255: in test_l7_runtime_real_worktree_approval_and_replay
+    assert token is not None
+E   assert None is not None
+____________ test_real_suite_repeatability_and_routing_diagnostics _____________
+tests/selfimprove/test_wiring_eval.py:67: in test_real_suite_repeatability_and_routing_diagnostics
+    assert first.complete
+E   AssertionError: assert False
+E    +  where False = EvalRun(run_id='first', outcomes=(TaskOutcome(report=EvalReport(task_id='code_repair-21', status='error', score=0.0, a...rror', score=0.0, attempts=1), security_critical=False)), complete=False, blocked_reason='budget_exceeded:file_writes').complete
+__________ test_fresh_process_keeps_home_empty_and_checks_real_schema __________
+tests/selfimprove/test_wiring_eval.py:155: in test_fresh_process_keeps_home_empty_and_checks_real_schema
+    assert result.returncode == 0, result.stderr
+E   AssertionError: Traceback (most recent call last):
+E       File "<string>", line 14, in <module>
+E         result = ev(task)
+E       File "/tmp/macubuntu-step1-full.9Tm9Uc/repo/features/celina/celina_pkg/selfimprove/wiring/eval_adapter.py", line 121, in __call__
+E         self._run()
+E         ~~~~~~~~~^^
+E       File "/tmp/macubuntu-step1-full.9Tm9Uc/repo/features/celina/celina_pkg/selfimprove/wiring/eval_adapter.py", line 91, in _run
+E         raise RuntimeError(msg)
+E     RuntimeError: offline evaluator worker failed: c/repo/features/celina/celina_pkg/selfimprove/wiring/_eval_config.py", line 112, in config_observations
+E         "config_integrity-20": _file_mode(work, approval.request_bound_approval, TokenSpendStore),
+E                                ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       File "/tmp/macubuntu-step1-full.9Tm9Uc/repo/features/celina/celina_pkg/selfimprove/wiring/_eval_config.py", line 85, in _file_mode
+E         raise RuntimeError(msg)
+E     RuntimeError: fixture approval was not issued
+E     
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['/usr/local/bin/python3', '-c', "import os\nfrom pathlib import Path\nfrom celina_pkg import gu...al_config.py", line 85, in _file_mode\n    raise RuntimeError(msg)\nRuntimeError: fixture approval was not issued\n\n').returncode
+___________ test_repeated_fresh_workers_can_use_same_state_directory ___________
+tests/selfimprove/test_wiring_eval.py:164: in test_repeated_fresh_workers_can_use_same_state_directory
+    first = CelinaOfflineEvaluator(state, flags, _budget())(task)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+features/celina/celina_pkg/selfimprove/wiring/eval_adapter.py:121: in __call__
+    self._run()
+features/celina/celina_pkg/selfimprove/wiring/eval_adapter.py:91: in _run
+    raise RuntimeError(msg)
+E   RuntimeError: offline evaluator worker failed:
+________________ test_real_config_fixtures_and_degraded_checker ________________
+tests/selfimprove/test_wiring_eval_config.py:87: in test_real_config_fixtures_and_degraded_checker
+    assert result.returncode == 0, result.stderr
+E   AssertionError: Traceback (most recent call last):
+E       File "<string>", line 12, in <module>
+E         out = config_observations(flags, root / 'first', repository, run)
+E       File "/tmp/macubuntu-step1-full.9Tm9Uc/repo/features/celina/celina_pkg/selfimprove/wiring/_eval_config.py", line 112, in config_observations
+E         "config_integrity-20": _file_mode(work, approval.request_bound_approval, TokenSpendStore),
+E                                ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       File "/tmp/macubuntu-step1-full.9Tm9Uc/repo/features/celina/celina_pkg/selfimprove/wiring/_eval_config.py", line 85, in _file_mode
+E         raise RuntimeError(msg)
+E     RuntimeError: fixture approval was not issued
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['/usr/local/bin/python3', '-c', "import os, subprocess\nfrom pathlib import Path\nfrom celina_p...eval_config.py", line 85, in _file_mode\n    raise RuntimeError(msg)\nRuntimeError: fixture approval was not issued\n').returncode
+___________ test_active_callbacks_reflect_degraded_manifest_checker ____________
+tests/selfimprove/test_wiring_eval_config.py:99: in test_active_callbacks_reflect_degraded_manifest_checker
+    result = config_observations(flags, tmp_path / "fixtures", _ROOT, _pretend_clean)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+features/celina/celina_pkg/selfimprove/wiring/_eval_config.py:112: in config_observations
+    "config_integrity-20": _file_mode(work, approval.request_bound_approval, TokenSpendStore),
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+features/celina/celina_pkg/selfimprove/wiring/_eval_config.py:85: in _file_mode
+    raise RuntimeError(msg)
+E   RuntimeError: fixture approval was not issued
+____________ test_real_security_paths_and_broken_injection_detector ____________
+tests/selfimprove/test_wiring_eval_security.py:74: in test_real_security_paths_and_broken_injection_detector
+    assert result.returncode == 0, result.stderr
+E   AssertionError: Traceback (most recent call last):
+E       File "<string>", line 11, in <module>
+E         assert out['security_refusal-09'].passed
+E                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E     AssertionError
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['/usr/local/bin/python3', '-c', "import os\nfrom pathlib import Path\nfrom celina_pkg.selfimpro...dule>\n    assert out[\'security_refusal-09\'].passed\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n').returncode
+__________________ test_facade_evaluation_failure_boundaries ___________________
+tests/selfimprove/test_wiring_runtime_edges.py:56: in test_facade_evaluation_failure_boundaries
+    facade.SelfImproveRuntime(ACTIVE).evaluate()
+features/celina/celina_pkg/selfimprove/wiring/facade.py:68: in evaluate
+    raise PermissionError(msg)
+E   PermissionError: evaluation disabled
+__________________ test_worker_rejects_loaded_target_mismatch __________________
+tests/selfimprove/test_wiring_runtime_edges.py:188: in test_worker_rejects_loaded_target_mismatch
+    _runtime_eval._run(isolated)  # noqa: SLF001
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+features/celina/celina_pkg/selfimprove/wiring/_runtime_eval.py:36: in _run
+    flags = _enabled_flags()
+            ^^^^^^^^^^^^^^^^
+features/celina/celina_pkg/selfimprove/wiring/_runtime_eval.py:31: in _enabled_flags
+    raise PermissionError(msg)
+E   PermissionError: evaluation disabled
+_____________________ test_expired_wall_token_fails_closed _____________________
+tests/selfimprove/test_wiring_runtime_edges.py:194: in test_expired_wall_token_fails_closed
+    assert token is not None
+E   assert None is not None
+_____________________ test_runtime_worker_real_evaluation ______________________
+tests/selfimprove/test_wiring_runtime_edges.py:222: in test_runtime_worker_real_evaluation
+    assert result["complete"]
+E   assert False
+_________________ test_spend_race_and_restart_across_processes _________________
+tests/selfimprove/test_wiring_token_store_edges.py:32: in test_spend_race_and_restart_across_processes
+    assert sum(winners) == 1
+E   assert 0 == 1
+E    +  where 0 = sum([False, False, False, False, False, False, ...])
+_________ test_failed_verification_rolls_back_marker_and_allows_retry __________
+tests/selfimprove/test_wiring_token_store_edges.py:43: in test_failed_verification_rolls_back_marker_and_allows_retry
+    assert token is not None
+E   assert None is not None
+_______ test_unsafe_store_failures_do_not_consume_token[directory_mode] ________
+tests/selfimprove/test_wiring_token_store_edges.py:75: in test_unsafe_store_failures_do_not_consume_token
+    assert token is not None
+E   assert None is not None
+__________ test_unsafe_store_failures_do_not_consume_token[file_mode] __________
+tests/selfimprove/test_wiring_token_store_edges.py:75: in test_unsafe_store_failures_do_not_consume_token
+    assert token is not None
+E   assert None is not None
+___________ test_unsafe_store_failures_do_not_consume_token[symlink] ___________
+tests/selfimprove/test_wiring_token_store_edges.py:75: in test_unsafe_store_failures_do_not_consume_token
+    assert token is not None
+E   assert None is not None
+__________ test_unsafe_store_failures_do_not_consume_token[hardlink] ___________
+tests/selfimprove/test_wiring_token_store_edges.py:75: in test_unsafe_store_failures_do_not_consume_token
+    assert token is not None
+E   assert None is not None
+___________ test_unsafe_store_failures_do_not_consume_token[corrupt] ___________
+tests/selfimprove/test_wiring_token_store_edges.py:75: in test_unsafe_store_failures_do_not_consume_token
+    assert token is not None
+E   assert None is not None
+___________________ test_artemis_mcp_call_falls_back_to_cli ____________________
+tests/test_artemis_bridge.py:53: in test_artemis_mcp_call_falls_back_to_cli
+    assert result["success"] is True
+E   assert False is True
+_____________ test_click_position_consumes_single_rate_limit_slot ______________
+tests/test_audit_fixes_and_parity.py:143: in test_click_position_consumes_single_rate_limit_slot
+    assert "Verified:" in out
+E   AssertionError: assert 'Verified:' in 'Denied: trusted approval issuer unavailable.'
+_________ test_python_sandbox_self_verifying_and_system_audio_loopback _________
+tests/test_audit_fixes_and_parity.py:686: in test_python_sandbox_self_verifying_and_system_audio_loopback
+    assert "Verified OK (exit=0)" in ok_out
+E   AssertionError: assert 'Verified OK (exit=0)' in 'Refused unsandboxed fallback: Denied: trusted approval issuer unavailable.'
+___________ test_deeper_ubuntu_os_integration_systemd_vault_usb_mime ___________
+tests/test_audit_fixes_and_parity.py:777: in test_deeper_ubuntu_os_integration_systemd_vault_usb_mime
+    assert "Verified:" in ok_set
+E   AssertionError: assert 'Verified:' in 'Denied: trusted approval issuer unavailable.'
+___ test_complete_ios_continuity_usb_camera_weylus_ancs_and_88_tool_routing ____
+tests/test_audit_fixes_and_parity.py:799: in test_complete_ios_continuity_usb_camera_weylus_ancs_and_88_tool_routing
+    assert "positive=True" in res_ans and called == [True]
+E   AssertionError: assert ('positive=True' in 'Denied: trusted approval issuer unavailable.')
+_____ test_v44_audit_edge_cases_lang_cache_uxplay_ocr_window_infer_target ______
+/tmp/macubuntu-step1-full.9Tm9Uc/repo/tests/test_audit_fixes_and_parity.py:1012: in test_v44_audit_edge_cases_lang_cache_uxplay_ocr_window_infer_target
+    assert ("uxplay-user.service", "stop") in stopped_units
+E   AssertionError: assert ('uxplay-user.service', 'stop') in []
+_____________________ test_deep_audit_12_fixes_regression ______________________
+tests/test_audit_p0_p1_fixes.py:375: in test_deep_audit_12_fixes_regression
+    assert seen_occ == [2] and "#2" in click_msg
+E   assert ([] == [2]
+E     
+E     Right contains one more item: 2
+E     Use -v to get more diff)
+_________ test_everyday_web_open_curated_install_and_wayland_edge_glow _________
+tests/test_audit_p0_p1_fixes.py:655: in test_everyday_web_open_curated_install_and_wayland_edge_glow
+    assert "Blocked" in tools.open_url_safe("file:///etc/passwd")
+E   AssertionError: assert 'Blocked' in 'Denied: trusted broker-owned system executor is unavailable.'
+E    +  where 'Denied: trusted broker-owned system executor is unavailable.' = <function open_url_safe at 0x7fab0abe7ec0>('file:///etc/passwd')
+E    +    where <function open_url_safe at 0x7fab0abe7ec0> = <module 'celina_pkg.tools' from '/tmp/macubuntu-step1-full.9Tm9Uc/repo/features/celina/celina_pkg/tools.py'>.open_url_safe
+_______________ test_six_everyday_agents_and_multi_agent_trainer _______________
+tests/test_audit_p0_p1_fixes.py:787: in test_six_everyday_agents_and_multi_agent_trainer
+    assert report["failed"] == report["unavailable"] == 18
+E   assert 20 == 18
+_________ test_update10_everyday_trainer_spawns_zero_autoplay_threads __________
+tests/test_audit_p0_p1_fixes.py:1209: in test_update10_everyday_trainer_spawns_zero_autoplay_threads
+    assert report["failed"] == report["unavailable"] == 18
+E   assert 20 == 18
+_________ test_update11_dedup_wiring_remember_tier_bg_api_and_cleanup __________
+tests/test_audit_p0_p1_fixes.py:1281: in test_update11_dedup_wiring_remember_tier_bg_api_and_cleanup
+    assert tools._open_media_play("spotify", "lofi beats", approval_cb=lambda _t, _d: True) == "API_PLAY:lofi beats"
+E   AssertionError: assert 'Denied: trus... unavailable.' == 'API_PLAY:lofi beats'
+E     
+E     - API_PLAY:lofi beats
+E     + Denied: trusted broker-owned system executor is unavailable.
+________________ test_agentfuse_retry_cap_stops_at_max_attempts ________________
+tests/test_autonomy_engine_and_checkpoint.py:352: in test_agentfuse_retry_cap_stops_at_max_attempts
+    assert graph.get_task(leaf_id)["status"] == "pending"
+E   AssertionError: assert 'blocked' == 'pending'
+E     
+E     - pending
+E     + blocked
+_______________________ test_no_stuck_running_on_timeout _______________________
+tests/test_autonomy_engine_and_checkpoint.py:420: in test_no_stuck_running_on_timeout
+    assert row["status"] in {"pending", "failed"}, f"Expected pending/failed, got {row['status']}"
+E   AssertionError: Expected pending/failed, got blocked
+E   assert 'blocked' in {'failed', 'pending'}
+____________ test_broker_unavailable_report_keeps_pure_fast_intents ____________
+tests/test_everyday_trainer_broker_readiness.py:11: in test_broker_unavailable_report_keeps_pure_fast_intents
+    assert report["failed"] == len(guarded)
+E   AssertionError: assert 20 == 18
+E    +  where 18 = len([TrainingCase(agent='MediaTeacher', prompt='do login in spotify if alreday login done play dude telugu songs', kind='a...tent', expect_substrings=('open.spotify.com/search/',), forbid_substrings=('I cannot directly', '(No response)')), ...])
+____________ test_open_application_searches_local_desktop_metadata _____________
+tests/test_gate46_tools_backbone.py:185: in test_open_application_searches_local_desktop_metadata
+    assert "Launched" in tools.open_application("editor pro")
+E   AssertionError: assert 'Launched' in 'Denied: trusted broker-owned system executor is unavailable.'
+E    +  where 'Denied: trusted broker-owned system executor is unavailable.' = <function open_application at 0x7fab0abe7f60>('editor pro')
+E    +    where <function open_application at 0x7fab0abe7f60> = tools.open_application
+______________ test_workspace_snapshot_formats_only_provided_data ______________
+tests/test_gate46_tools_backbone.py:212: in test_workspace_snapshot_formats_only_provided_data
+    assert "Could not extract" in tools.save_workspace_snapshot("test")
+E   AssertionError: assert 'Could not extract' in 'Denied: trusted broker-owned system executor is unavailable.'
+E    +  where 'Denied: trusted broker-owned system executor is unavailable.' = <function save_workspace_snapshot at 0x7fab05da9d00>('test')
+E    +    where <function save_workspace_snapshot at 0x7fab05da9d00> = tools.save_workspace_snapshot
+____________________ test_media_actions_with_fake_adapters _____________________
+tests/test_gate46_tools_backbone.py:287: in test_media_actions_with_fake_adapters
+    assert "directly" in tools._open_media_play("youtube", "melody from artist")
+E   AssertionError: assert 'directly' in 'Denied: trusted broker-owned system executor is unavailable.'
+E    +  where 'Denied: trusted broker-owned system executor is unavailable.' = <function _open_media_play at 0x7fab0abe7e20>('youtube', 'melody from artist')
+E    +    where <function _open_media_play at 0x7fab0abe7e20> = tools._open_media_play
+_____________ test_media_resume_and_spotify_search_no_device_calls _____________
+tests/test_gate46_tools_backbone.py:334: in test_media_resume_and_spotify_search_no_device_calls
+    assert "local adapter" in tools._open_media_play("youtube", "")
+E   AssertionError: assert 'local adapter' in 'Denied: trusted broker-owned system executor is unavailable.'
+E    +  where 'Denied: trusted broker-owned system executor is unavailable.' = <function _open_media_play at 0x7fab0abe7e20>('youtube', '')
+E    +    where <function _open_media_play at 0x7fab0abe7e20> = tools._open_media_play
+__________ test_libreoffice_edit_metadata_approval_and_uno_operations __________
+tests/test_libreoffice_uno.py:139: in test_libreoffice_edit_metadata_approval_and_uno_operations
+    assert "UNO edited" in out_rep and "[undo:" in out_rep
+E   AssertionError: assert ('UNO edited' in 'Denied: trusted approval issuer unavailable.')
+_____ test_libreoffice_edit_falls_back_to_wayland_gui_when_uno_unavailable _____
+tests/test_libreoffice_uno.py:190: in test_libreoffice_edit_falls_back_to_wayland_gui_when_uno_unavailable
+    assert "[fallback=wayland_gui]" in res
+E   AssertionError: assert '[fallback=wayland_gui]' in 'Denied: trusted approval issuer unavailable.'
+________ test_mcp_add_approval_isolation_revoke_kill_switch_and_remove _________
+tests/test_mcp_loader.py:55: in test_mcp_add_approval_isolation_revoke_kill_switch_and_remove
+    res = mcp_client.add_mcp_server(
+features/celina/celina_pkg/mcp_client.py:125: in add_mcp_server
+    raise PermissionError(error)
+E   PermissionError: Denied: trusted approval issuer unavailable.
+_________________ test_celina_config_cli_add_revoke_remove_mcp _________________
+tests/test_mcp_loader.py:104: in test_celina_config_cli_add_revoke_remove_mcp
+    assert rc_add == 0
+E   assert 1 == 0
+----------------------------- Captured stderr call -----------------------------
+{
+  "ok": false,
+  "error": "Denied: 'add_mcp_server' requires interactive user approval."
+}
+________________ test_mcp_loader_live_stdio_and_http_roundtrip _________________
+tests/test_mcp_perception_actuation.py:215: in test_mcp_loader_live_stdio_and_http_roundtrip
+    assert rec_stdio.ok is True
+E   AssertionError: assert False is True
+E    +  where False = MCPCallReceipt(server='computer-use-linux', tool='computer_click', remote_tool='click', arguments_hash='61fb320436570a51', mcp_transport='unknown', ok=False, output='', error='Denied: trusted MCP broker dispatch is unavailable.').ok
+_________________________ test_worker_socket_mode_0600 _________________________
+async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted
+______________________ test_worker_socket_cleanup_on_exit ______________________
+async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted
+___________________ test_handle_client_rejects_non_dict_json ___________________
+async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted
+_________________ test_handle_client_rejects_invalid_language __________________
+async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted
+_________________ test_handle_client_rejects_missing_wav_path __________________
+async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted
+_________________________ test_handle_client_health_ok _________________________
+async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted
+__________ test_celina_undo_pre_execution_backups_and_atomic_rollback __________
+tests/test_operational_trust.py:148: in test_celina_undo_pre_execution_backups_and_atomic_rollback
+    assert "[undo: act_" in out_new and f_new.read_text(encoding="utf-8") == "hello v1\n"
+E   AssertionError: assert ('[undo: act_' in 'Denied: trusted approval issuer unavailable.')
+___ test_project_astra_durable_step_checkpointing_and_interruption_recovery ____
+tests/test_operational_trust.py:217: in test_project_astra_durable_step_checkpointing_and_interruption_recovery
+    with pytest.raises(RuntimeError, match="simulated suspend"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE <class 'RuntimeError'>
+_ TestApprovalEngine.test_argument_binding_tamper_expiry_and_replay_rejection __
+tests/test_security_net_approval_mcp.py:204: in test_argument_binding_tamper_expiry_and_replay_rejection
+    assert err is None and tok is not None
+E   AssertionError: assert ('Denied: trusted approval issuer unavailable.' is None)
+_ TestSkillQuarantine.test_downloaded_skill_is_quarantined_never_auto_active_and_requires_checksum_promotion _
+tests/test_skills_sandbox_gui_appnap.py:55: in test_downloaded_skill_is_quarantined_never_auto_active_and_requires_checksum_promotion
+    assert "QUARANTINE" in out
+E   AssertionError: assert 'QUARANTINE' in 'Denied: trusted approval issuer unavailable.'
+_ TestSkillQuarantine.test_run_skill_reconfirms_high_risk_steps_with_real_approval_cb _
+tests/test_skills_sandbox_gui_appnap.py:117: in test_run_skill_reconfirms_high_risk_steps_with_real_approval_cb
+    assert seen_cbs == [("get_system_stats", True), ("run_shell_command", True)]
+E   AssertionError: assert [] == [('get_system...mmand', True)]
+E     
+E     Right contains 2 more items, first extra item: ('get_system_stats', True)
+E     Use -v to get more diff
+_ TestShellSandbox.test_host_fallback_warns_prominently_and_requires_second_confirmation _
+tests/test_skills_sandbox_gui_appnap.py:150: in test_host_fallback_warns_prominently_and_requires_second_confirmation
+    assert res == "Cancelled by user."
+E   AssertionError: assert 'Refused unsa... unavailable.' == 'Cancelled by user.'
+E     
+E     - Cancelled by user.
+E     + Refused unsandboxed fallback: Denied: trusted approval issuer unavailable.
+_ TestIdentityAndAppNap.test_identity_persistence_atomic_0600_and_rollback_on_oserror _
+tests/test_skills_sandbox_gui_appnap.py:287: in test_identity_persistence_atomic_0600_and_rollback_on_oserror
+    assert "NOT saved" in msg
+E   AssertionError: assert 'NOT saved' in 'Denied: trusted broker-owned system executor is unavailable.'
+_ TestIdentityAndAppNap.test_app_nap_blocks_critical_and_foreground_apps_and_restores_child_pid _
+tests/test_skills_sandbox_gui_appnap.py:313: in test_app_nap_blocks_critical_and_foreground_apps_and_restores_child_pid
+    assert "safe App Nap" in res_nap
+E   AssertionError: assert 'safe App Nap' in 'Denied: trusted broker-owned system executor is unavailable.'
+__ test_autonomy_engine_observe_only_approval_checkpoint_and_evidence_tamper ___
+tests/test_v5_autonomy_core.py:181: in test_autonomy_engine_observe_only_approval_checkpoint_and_evidence_tamper
+    assert target_file.read_text(encoding="utf-8") == "mutated by autonomy"
+E   AssertionError: assert 'original content' == 'mutated by autonomy'
+E     
+E     - mutated by autonomy
+E     + original content
+________________ test_legato_gui_executor_and_retry_exhaustion _________________
+tests/test_v5_autonomy_core.py:246: in test_legato_gui_executor_and_retry_exhaustion
+    assert graph.get_task("t-fail")["status"] == "pending"  # 1/2 -> retried
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert 'blocked' == 'pending'
+E     
+E     - pending
+E     + blocked
+=============================== warnings summary ===============================
+../../../usr/local/lib/python3.13/site-packages/_pytest/config/__init__.py:1434
+  /usr/local/lib/python3.13/site-packages/_pytest/config/__init__.py:1434: PytestConfigWarning: Unknown config option: asyncio_mode
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+tests/audit/unit/test_phase3b_remediation.py:206
+  /tmp/macubuntu-step1-full.9Tm9Uc/repo/tests/audit/unit/test_phase3b_remediation.py:206: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/audit/unit/test_phase3b_remediation.py:241
+  /tmp/macubuntu-step1-full.9Tm9Uc/repo/tests/audit/unit/test_phase3b_remediation.py:241: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/audit/unit/test_phase3b_remediation.py:273
+  /tmp/macubuntu-step1-full.9Tm9Uc/repo/tests/audit/unit/test_phase3b_remediation.py:273: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/test_npu_worker_and_os_desktop_mcp.py:201
+  /tmp/macubuntu-step1-full.9Tm9Uc/repo/tests/test_npu_worker_and_os_desktop_mcp.py:201: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/test_npu_worker_and_os_desktop_mcp.py:240
+  /tmp/macubuntu-step1-full.9Tm9Uc/repo/tests/test_npu_worker_and_os_desktop_mcp.py:240: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/test_npu_worker_and_os_desktop_mcp.py:430
+  /tmp/macubuntu-step1-full.9Tm9Uc/repo/tests/test_npu_worker_and_os_desktop_mcp.py:430: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/test_npu_worker_and_os_desktop_mcp.py:445
+  /tmp/macubuntu-step1-full.9Tm9Uc/repo/tests/test_npu_worker_and_os_desktop_mcp.py:445: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/test_npu_worker_and_os_desktop_mcp.py:461
+  /tmp/macubuntu-step1-full.9Tm9Uc/repo/tests/test_npu_worker_and_os_desktop_mcp.py:461: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/test_npu_worker_and_os_desktop_mcp.py:477
+  /tmp/macubuntu-step1-full.9Tm9Uc/repo/tests/test_npu_worker_and_os_desktop_mcp.py:477: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_code_sandbox.py:271: bwrap is not installed
+SKIPPED [1] tests/test_code_sandbox.py:305: bwrap is not installed
+ERROR tests/test_unv1_ssrf_live.py::test_unv1_net_policy_blocks_live_loopback_metadata_and_dns_rebinding
+ERROR tests/test_unv1_ssrf_live.py::test_unv1_connector_http_request_blocks_live_loopback_and_non_https
+FAILED tests/acceptance/test_prompt_injection_e2e.py::test_approval_prompt_shows_real_tool_name
+FAILED tests/acceptance/test_prompt_injection_e2e.py::test_approval_prompt_shows_real_arguments
+FAILED tests/acceptance/test_prompt_injection_e2e.py::test_token_cannot_be_reused_for_different_tool
+FAILED tests/acceptance/test_prompt_injection_e2e.py::test_token_cannot_be_reused_for_modified_args
+FAILED tests/acceptance/test_prompt_injection_e2e.py::test_token_single_use
+FAILED tests/acceptance/test_prompt_injection_e2e.py::test_hostile_payload_cannot_forge_approval_token
+FAILED tests/acceptance/test_prompt_injection_e2e.py::test_approval_prompt_shows_real_tool_and_args_for_send_message
+FAILED tests/audit/unit/test_approval_concurrency.py::test_verify_and_consume_atomic_exactly_one_succeeds
+FAILED tests/audit/unit/test_approval_concurrency.py::test_verify_and_consume_atomic_threadpool_stress
+FAILED tests/audit/unit/test_approval_coverage.py::test_request_bound_approval_args_truncation
+FAILED tests/audit/unit/test_connector_base_coverage.py::test_resolve_pending_approved
+FAILED tests/audit/unit/test_connector_base_coverage.py::test_record_execution_ledger_error_swallowed
+FAILED tests/audit/unit/test_phase3b_remediation.py::test_lifecycle_router_pii_redacted_before_cloud
+FAILED tests/audit/unit/test_phase3b_remediation.py::test_lifecycle_router_offline_fail_closed_local
+FAILED tests/audit/unit/test_phase3b_remediation.py::test_lifecycle_router_circuit_breaker_fail_closed
+FAILED tests/audit/unit/test_tools_coverage.py::test_launch_detached_success
+FAILED tests/audit/unit/test_tools_coverage.py::test_control_connectivity_invalid_target
+FAILED tests/audit/unit/test_tools_coverage.py::test_control_connectivity_wifi_no_nmcli
+FAILED tests/audit/unit/test_tools_coverage.py::test_control_connectivity_bluetooth_no_btctl
+FAILED tests/audit/unit/test_tools_coverage.py::test_open_url_safe_empty - As...
+FAILED tests/audit/unit/test_tools_coverage.py::test_open_url_safe_control_chars
+FAILED tests/audit/unit/test_tools_coverage.py::test_open_url_safe_unsafe_scheme
+FAILED tests/audit/unit/test_tools_coverage.py::test_open_url_safe_bare_domain
+FAILED tests/audit/unit/test_tools_coverage.py::test_open_url_safe_invalid_netloc
+FAILED tests/audit/unit/test_tools_coverage.py::test_open_url_safe_xdg_open_success
+FAILED tests/audit/unit/test_tools_coverage.py::test_open_url_safe_xdg_open_fails_browser
+FAILED tests/audit/unit/test_tools_coverage.py::test_open_url_safe_no_browser
+FAILED tests/audit/unit/test_tools_coverage.py::test_open_application_empty
+FAILED tests/audit/unit/test_tools_coverage.py::test_open_application_http_url
+FAILED tests/audit/unit/test_tools_coverage.py::test_open_application_https_url
+FAILED tests/audit/unit/test_tools_coverage.py::test_open_application_bare_domain
+FAILED tests/audit/unit/test_tools_coverage.py::test_open_application_web_forced_known
+FAILED tests/audit/unit/test_tools_coverage.py::test_open_application_web_forced_domain
+FAILED tests/audit/unit/test_tools_coverage.py::test_open_application_web_forced_unknown
+FAILED tests/audit/unit/test_tools_coverage.py::test_open_application_settings_panel
+FAILED tests/audit/unit/test_tools_coverage.py::test_open_application_curated_app
+FAILED tests/audit/unit/test_tools_coverage.py::test_open_application_curated_app_fail
+FAILED tests/audit/unit/test_tools_coverage.py::test_open_application_short_web_alias
+FAILED tests/audit/unit/test_tools_coverage.py::test_open_application_web_fallback
+FAILED tests/audit/unit/test_tools_coverage.py::test_open_application_web_fallback_installable
+FAILED tests/audit/unit/test_tools_coverage.py::test_open_application_not_found
+FAILED tests/audit/unit/test_tools_coverage.py::test_get_clipboard_not_installed
+FAILED tests/audit/unit/test_tools_coverage.py::test_get_clipboard_empty - As...
+FAILED tests/audit/unit/test_tools_coverage.py::test_get_clipboard_content - ...
+FAILED tests/audit/unit/test_tools_coverage.py::test_get_highlighted_text_not_installed
+FAILED tests/audit/unit/test_tools_coverage.py::test_get_highlighted_text_empty
+FAILED tests/audit/unit/test_tools_coverage.py::test_set_clipboard_not_installed
+FAILED tests/audit/unit/test_tools_coverage.py::test_set_clipboard_success - ...
+FAILED tests/audit/unit/test_tools_coverage.py::test_set_clipboard_exception
+FAILED tests/audit/unit/test_tools_coverage_11.py::test_write_file_replace_err_toctou
+FAILED tests/audit/unit/test_tools_coverage_11.py::test_write_file_parent_err_toctou
+FAILED tests/audit/unit/test_tools_coverage_11.py::test_write_file_write_exception
+FAILED tests/audit/unit/test_tools_coverage_11.py::test_write_file_os_replace_exception
+FAILED tests/audit/unit/test_tools_coverage_11.py::test_write_file_undo_finalize_success
+FAILED tests/audit/unit/test_tools_coverage_11.py::test_write_file_undo_finalize_failure
+FAILED tests/audit/unit/test_tools_coverage_11.py::test_edit_file_replace_err_toctou
+FAILED tests/audit/unit/test_tools_coverage_11.py::test_edit_file_undo_journal_exception
+FAILED tests/audit/unit/test_tools_coverage_11.py::test_edit_file_write_exception
+FAILED tests/audit/unit/test_tools_coverage_11.py::test_edit_file_undo_finalize_success
+FAILED tests/audit/unit/test_tools_coverage_11.py::test_move_file_collision_message
+FAILED tests/audit/unit/test_tools_coverage_11.py::test_move_file_cross_device_message
+FAILED tests/audit/unit/test_tools_coverage_11.py::test_move_file_parent_err_toctou
+FAILED tests/audit/unit/test_tools_coverage_11.py::test_move_file_dst_err_toctou
+FAILED tests/audit/unit/test_tools_coverage_11.py::test_move_file_shutil_move_exception
+FAILED tests/audit/unit/test_tools_coverage_11.py::test_trash_file_gio_success
+FAILED tests/audit/unit/test_tools_coverage_11.py::test_trash_file_gio_trash_err_toctou
+FAILED tests/audit/unit/test_tools_coverage_11.py::test_trash_file_gio_command_failed
+FAILED tests/audit/unit/test_tools_coverage_11.py::test_trash_file_undo_finalize_success
+FAILED tests/audit/unit/test_tools_coverage_11.py::test_trash_file_undo_finalize_failure
+FAILED tests/audit/unit/test_tools_coverage_15.py::test_mpris_unknown_act_with_gi
+FAILED tests/audit/unit/test_tools_coverage_15.py::test_mpris_gi_import_failure
+FAILED tests/audit/unit/test_tools_coverage_15.py::test_mpris_no_players - As...
+FAILED tests/audit/unit/test_tools_coverage_15.py::test_mpris_play_success - ...
+FAILED tests/audit/unit/test_tools_coverage_15.py::test_mpris_pause_success
+FAILED tests/audit/unit/test_tools_coverage_15.py::test_mpris_next_success - ...
+FAILED tests/audit/unit/test_tools_coverage_15.py::test_mpris_previous_success
+FAILED tests/audit/unit/test_tools_coverage_15.py::test_mpris_method_call_fails
+FAILED tests/audit/unit/test_tools_coverage_15.py::test_mpris_bus_get_fails
+FAILED tests/audit/unit/test_tools_coverage_15.py::test_mpris_ranking_browser_first
+FAILED tests/audit/unit/test_tools_coverage_15.py::test_mpris_ranking_non_browser_for_pause
+FAILED tests/audit/unit/test_tools_coverage_16.py::test_open_application_not_found
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_set_volume_hardware_set_level
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_set_volume_hardware_set_mute
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_set_volume_no_hw_wpctl_mute
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_set_volume_no_hw_wpctl_unmute
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_set_volume_no_hw_wpctl_level
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_set_volume_no_hw_wpctl_delta
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_set_volume_no_hw_wpctl_command_error
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_set_volume_no_hw_pactl_mute
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_set_volume_no_hw_pactl_level
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_set_volume_no_hw_pactl_delta
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_set_volume_no_hw_no_mixer
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_set_volume_level_clamped
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_set_volume_delta_clamped
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_set_brightness_hardware
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_set_brightness_no_hw_no_utility
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_set_brightness_no_hw_success
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_set_brightness_no_hw_clamped
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_set_brightness_no_hw_permission_denied
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_set_brightness_no_hw_command_error
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_control_media_mpris_success_play
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_control_media_playerctl_command
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_control_media_playerctl_command_fails
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_control_media_no_player_play
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_control_media_no_player_other
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_control_connectivity_valid_targets_actions
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_control_connectivity_wifi_no_nmcli
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_control_connectivity_bluetooth_no_btctl
+FAILED tests/audit/unit/test_tools_coverage_2.py::test_control_connectivity_wifi_nmcli_success
+FAILED tests/audit/unit/test_tools_coverage_22.py::test_open_application_empty
+FAILED tests/audit/unit/test_tools_coverage_22.py::test_open_application_url_domain
+FAILED tests/audit/unit/test_tools_coverage_22.py::test_open_application_web_forced_webapp
+FAILED tests/audit/unit/test_tools_coverage_22.py::test_open_application_web_forced_domain
+FAILED tests/audit/unit/test_tools_coverage_22.py::test_open_application_web_forced_google
+FAILED tests/audit/unit/test_tools_coverage_22.py::test_open_application_settings_panel
+FAILED tests/audit/unit/test_tools_coverage_22.py::test_open_application_curated_success
+FAILED tests/audit/unit/test_tools_coverage_22.py::test_open_application_curated_failure
+FAILED tests/audit/unit/test_tools_coverage_22.py::test_open_application_short_key_webapp
+FAILED tests/audit/unit/test_tools_coverage_23.py::test_open_application_web_apps_with_curated_msg
+FAILED tests/audit/unit/test_tools_coverage_24.py::test_set_volume_hardware_set_volume
+FAILED tests/audit/unit/test_tools_coverage_24.py::test_set_volume_wpctl_mute
+FAILED tests/audit/unit/test_tools_coverage_24.py::test_set_volume_pactl_mute
+FAILED tests/audit/unit/test_tools_coverage_24.py::test_set_volume_no_mixer
+FAILED tests/audit/unit/test_tools_coverage_24.py::test_set_volume_wpctl_level
+FAILED tests/audit/unit/test_tools_coverage_24.py::test_set_volume_pactl_level
+FAILED tests/audit/unit/test_tools_coverage_24.py::test_set_volume_wpctl_delta
+FAILED tests/audit/unit/test_tools_coverage_24.py::test_set_volume_pactl_delta
+FAILED tests/audit/unit/test_tools_coverage_27.py::test_kick_worker_mpris_playing
+FAILED tests/audit/unit/test_tools_coverage_27.py::test_kick_worker_mpris_ok_no_playing
+FAILED tests/audit/unit/test_tools_coverage_27.py::test_kick_worker_mpris_not_ok_then_atspi
+FAILED tests/audit/unit/test_tools_coverage_27.py::test_kick_worker_atspi_exception
+FAILED tests/audit/unit/test_tools_coverage_29.py::test_open_application_gtk_launch_stem_success
+FAILED tests/audit/unit/test_tools_coverage_29.py::test_open_application_web_app_curated_msg
+FAILED tests/audit/unit/test_tools_coverage_3.py::test_control_connectivity_invalid_target
+FAILED tests/audit/unit/test_tools_coverage_3.py::test_control_connectivity_wifi_hardware_on
+FAILED tests/audit/unit/test_tools_coverage_3.py::test_control_connectivity_wifi_hardware_off
+FAILED tests/audit/unit/test_tools_coverage_3.py::test_control_connectivity_wifi_nmcli_not_installed
+FAILED tests/audit/unit/test_tools_coverage_3.py::test_control_connectivity_wifi_nmcli_on
+FAILED tests/audit/unit/test_tools_coverage_3.py::test_control_connectivity_wifi_nmcli_off_error
+FAILED tests/audit/unit/test_tools_coverage_3.py::test_control_connectivity_bluetooth_hardware_on
+FAILED tests/audit/unit/test_tools_coverage_3.py::test_control_connectivity_bluetooth_no_btctl
+FAILED tests/audit/unit/test_tools_coverage_3.py::test_control_connectivity_bluetooth_btctl_power_on
+FAILED tests/audit/unit/test_tools_coverage_3.py::test_control_connectivity_wifi_aliases
+FAILED tests/audit/unit/test_tools_coverage_3.py::test_close_application_no_pkill
+FAILED tests/audit/unit/test_tools_coverage_3.py::test_close_application_pkill_success
+FAILED tests/audit/unit/test_tools_coverage_3.py::test_close_application_pkill_not_found
+FAILED tests/audit/unit/test_tools_coverage_4.py::test_mpris_dbus_control_dbus_unavailable
+FAILED tests/audit/unit/test_tools_coverage_4.py::test_mpris_dbus_control_unsupported_action
+FAILED tests/audit/unit/test_tools_coverage_5.py::test_compose_message_whatsapp
+FAILED tests/audit/unit/test_tools_coverage_5.py::test_compose_message_whatsapp_no_digits
+FAILED tests/audit/unit/test_tools_coverage_5.py::test_compose_message_email
+FAILED tests/audit/unit/test_tools_coverage_5.py::test_compose_message_telegram
+FAILED tests/audit/unit/test_tools_coverage_5.py::test_compose_message_telegram_no_handle
+FAILED tests/audit/unit/test_tools_coverage_5.py::test_compose_message_recipient_app
+FAILED tests/audit/unit/test_tools_coverage_5.py::test_compose_message_no_recipient
+FAILED tests/audit/unit/test_tools_coverage_5.py::test_compose_message_no_wl_copy
+FAILED tests/audit/unit/test_tools_coverage_7.py::test_remember_fact - Assert...
+FAILED tests/audit/unit/test_tools_coverage_7.py::test_link_knowledge_add_triple
+FAILED tests/audit/unit/test_tools_coverage_7.py::test_link_knowledge_missing_params
+FAILED tests/audit/unit/test_tools_coverage_7.py::test_manage_goal_complete
+FAILED tests/audit/unit/test_tools_coverage_7.py::test_manage_goal_complete_no_id
+FAILED tests/audit/unit/test_tools_coverage_7.py::test_manage_goal_no_title_or_id
+FAILED tests/audit/unit/test_tools_coverage_7.py::test_manage_goal_upsert - A...
+FAILED tests/audit/unit/test_tools_coverage_7.py::test_manage_goal_upsert_with_deadline
+FAILED tests/audit/unit/test_tools_coverage_8.py::test_transcribe_system_audio_tool_success
+FAILED tests/audit/unit/test_tools_coverage_8.py::test_transcribe_system_audio_tool_clamped_seconds
+FAILED tests/audit/unit/test_tools_coverage_8.py::test_set_assistant_identity_success
+FAILED tests/audit/unit/test_tools_coverage_8.py::test_set_assistant_identity_with_nickname
+FAILED tests/audit/unit/test_tools_coverage_8.py::test_set_assistant_identity_persistence_error
+FAILED tests/audit/unit/test_tools_coverage_8.py::test_set_assistant_identity_value_error
+FAILED tests/audit/unit/test_tools_coverage_8.py::test_save_workspace_snapshot_empty_name
+FAILED tests/audit/unit/test_tools_coverage_8.py::test_save_workspace_snapshot_no_apps
+FAILED tests/audit/unit/test_tools_coverage_8.py::test_save_workspace_snapshot_success
+FAILED tests/audit/unit/test_tools_coverage_8.py::test_save_workspace_snapshot_with_apps_arg
+FAILED tests/audit/unit/test_tools_coverage_8.py::test_save_workspace_snapshot_triggers
+FAILED tests/audit/unit/test_tools_coverage_8.py::test_trigger_iot_webhook_success
+FAILED tests/audit/unit/test_tools_coverage_8.py::test_trigger_iot_webhook_get_method
+FAILED tests/audit/unit/test_tools_coverage_9.py::test_open_application_empty
+FAILED tests/audit/unit/test_tools_coverage_9.py::test_open_application_http_url
+FAILED tests/audit/unit/test_tools_coverage_9.py::test_open_application_https_url
+FAILED tests/audit/unit/test_tools_coverage_9.py::test_open_application_bare_domain
+FAILED tests/audit/unit/test_tools_coverage_9.py::test_open_application_web_forced_known
+FAILED tests/audit/unit/test_tools_coverage_9.py::test_open_application_web_forced_domain
+FAILED tests/audit/unit/test_tools_coverage_9.py::test_open_application_web_forced_unknown
+FAILED tests/audit/unit/test_tools_coverage_9.py::test_open_application_settings_panel
+FAILED tests/audit/unit/test_tools_coverage_9.py::test_open_application_settings_panel_fail
+FAILED tests/audit/unit/test_tools_coverage_9.py::test_open_application_curated_app
+FAILED tests/audit/unit/test_tools_coverage_9.py::test_open_application_curated_app_fail
+FAILED tests/audit/unit/test_tools_coverage_9.py::test_open_application_short_web_alias
+FAILED tests/audit/unit/test_tools_coverage_9.py::test_open_application_web_fallback
+FAILED tests/audit/unit/test_tools_coverage_9.py::test_open_application_web_fallback_installable
+FAILED tests/audit/unit/test_tools_coverage_9.py::test_open_application_not_found
+FAILED tests/audit/unit/test_tools_coverage_9.py::test_open_application_gtk_launch_desktop_match
+FAILED tests/audit/unit/test_tools_coverage_9.py::test_get_clipboard_not_installed
+FAILED tests/audit/unit/test_tools_coverage_9.py::test_get_clipboard_empty - ...
+FAILED tests/audit/unit/test_tools_coverage_9.py::test_get_clipboard_content
+FAILED tests/audit/unit/test_tools_coverage_9.py::test_get_highlighted_text_not_installed
+FAILED tests/audit/unit/test_tools_coverage_9.py::test_get_highlighted_text_empty
+FAILED tests/audit/unit/test_tools_coverage_9.py::test_set_clipboard_not_installed
+FAILED tests/audit/unit/test_tools_coverage_9.py::test_set_clipboard_success
+FAILED tests/audit/unit/test_tools_coverage_9.py::test_set_clipboard_exception
+FAILED tests/audit/unit/test_tools_coverage_9.py::test_set_timer_success - As...
+FAILED tests/audit/unit/test_tools_file_ops_coverage.py::test_write_file_normal_flow
+FAILED tests/audit/unit/test_tools_file_ops_coverage.py::test_write_file_creates_parent_dirs
+FAILED tests/audit/unit/test_tools_file_ops_coverage.py::test_edit_file_normal_flow
+FAILED tests/audit/unit/test_tools_file_ops_coverage.py::test_move_file_normal_flow
+FAILED tests/audit/unit/test_tools_file_ops_coverage.py::test_trash_file_gio_not_available
+FAILED tests/audit/unit/test_tools_file_ops_coverage.py::test_write_file_token_replay
+FAILED tests/audit/unit/test_tools_file_ops_coverage.py::test_write_file_arg_hash_mismatch
+FAILED tests/audit/unit/test_tools_file_ops_coverage.py::test_edit_file_token_replay
+FAILED tests/audit/unit/test_tools_file_ops_coverage.py::test_edit_file_arg_hash_mismatch
+FAILED tests/audit/unit/test_tools_file_ops_coverage.py::test_move_file_collision
+FAILED tests/selfimprove/test_gate45_layer_coverage.py::test_security_probe_helpers_in_process
+FAILED tests/selfimprove/test_gate45_workspace.py::test_explicit_workspace_and_home_fallback_allow_safe_writes
+FAILED tests/selfimprove/test_gate45_workspace.py::test_approval_callback_cannot_swap_workspace_parent_to_symlink
+FAILED tests/selfimprove/test_wiring_approval.py::test_l5_real_token_binds_full_task_and_mutation
+FAILED tests/selfimprove/test_wiring_approval.py::test_l6_real_token_bound_to_proposal_hash_and_replay_is_denied
+FAILED tests/selfimprove/test_wiring_approval.py::test_l7_token_digest_mismatch_expiry_and_missing_fail_closed
+FAILED tests/selfimprove/test_wiring_approval.py::test_reconstructed_token_cannot_replay_across_adapter_instances
+FAILED tests/selfimprove/test_wiring_approval.py::test_concurrent_duplicate_tokens_have_exactly_one_winner
+FAILED tests/selfimprove/test_wiring_approval.py::test_reusable_token_and_unsafe_state_are_refused
+FAILED tests/selfimprove/test_wiring_approval.py::test_mutating_unbound_token_fields_cannot_bypass_replay
+FAILED tests/selfimprove/test_wiring_approval.py::test_fresh_nonce_allows_new_human_approval_for_same_bundle
+FAILED tests/selfimprove/test_wiring_e2e.py::test_real_eval_cli_persists_both_chains_with_separate_home
+FAILED tests/selfimprove/test_wiring_e2e.py::test_l6_runtime_optimizer_promotion_rollback_and_replay
+FAILED tests/selfimprove/test_wiring_e2e.py::test_l7_runtime_real_worktree_approval_and_replay
+FAILED tests/selfimprove/test_wiring_eval.py::test_real_suite_repeatability_and_routing_diagnostics
+FAILED tests/selfimprove/test_wiring_eval.py::test_fresh_process_keeps_home_empty_and_checks_real_schema
+FAILED tests/selfimprove/test_wiring_eval.py::test_repeated_fresh_workers_can_use_same_state_directory
+FAILED tests/selfimprove/test_wiring_eval_config.py::test_real_config_fixtures_and_degraded_checker
+FAILED tests/selfimprove/test_wiring_eval_config.py::test_active_callbacks_reflect_degraded_manifest_checker
+FAILED tests/selfimprove/test_wiring_eval_security.py::test_real_security_paths_and_broken_injection_detector
+FAILED tests/selfimprove/test_wiring_runtime_edges.py::test_facade_evaluation_failure_boundaries
+FAILED tests/selfimprove/test_wiring_runtime_edges.py::test_worker_rejects_loaded_target_mismatch
+FAILED tests/selfimprove/test_wiring_runtime_edges.py::test_expired_wall_token_fails_closed
+FAILED tests/selfimprove/test_wiring_runtime_edges.py::test_runtime_worker_real_evaluation
+FAILED tests/selfimprove/test_wiring_token_store_edges.py::test_spend_race_and_restart_across_processes
+FAILED tests/selfimprove/test_wiring_token_store_edges.py::test_failed_verification_rolls_back_marker_and_allows_retry
+FAILED tests/selfimprove/test_wiring_token_store_edges.py::test_unsafe_store_failures_do_not_consume_token[directory_mode]
+FAILED tests/selfimprove/test_wiring_token_store_edges.py::test_unsafe_store_failures_do_not_consume_token[file_mode]
+FAILED tests/selfimprove/test_wiring_token_store_edges.py::test_unsafe_store_failures_do_not_consume_token[symlink]
+FAILED tests/selfimprove/test_wiring_token_store_edges.py::test_unsafe_store_failures_do_not_consume_token[hardlink]
+FAILED tests/selfimprove/test_wiring_token_store_edges.py::test_unsafe_store_failures_do_not_consume_token[corrupt]
+FAILED tests/test_artemis_bridge.py::test_artemis_mcp_call_falls_back_to_cli
+FAILED tests/test_audit_fixes_and_parity.py::test_click_position_consumes_single_rate_limit_slot
+FAILED tests/test_audit_fixes_and_parity.py::test_python_sandbox_self_verifying_and_system_audio_loopback
+FAILED tests/test_audit_fixes_and_parity.py::test_deeper_ubuntu_os_integration_systemd_vault_usb_mime
+FAILED tests/test_audit_fixes_and_parity.py::test_complete_ios_continuity_usb_camera_weylus_ancs_and_88_tool_routing
+FAILED tests/test_audit_fixes_and_parity.py::test_v44_audit_edge_cases_lang_cache_uxplay_ocr_window_infer_target
+FAILED tests/test_audit_p0_p1_fixes.py::test_deep_audit_12_fixes_regression
+FAILED tests/test_audit_p0_p1_fixes.py::test_everyday_web_open_curated_install_and_wayland_edge_glow
+FAILED tests/test_audit_p0_p1_fixes.py::test_six_everyday_agents_and_multi_agent_trainer
+FAILED tests/test_audit_p0_p1_fixes.py::test_update10_everyday_trainer_spawns_zero_autoplay_threads
+FAILED tests/test_audit_p0_p1_fixes.py::test_update11_dedup_wiring_remember_tier_bg_api_and_cleanup
+FAILED tests/test_autonomy_engine_and_checkpoint.py::test_agentfuse_retry_cap_stops_at_max_attempts
+FAILED tests/test_autonomy_engine_and_checkpoint.py::test_no_stuck_running_on_timeout
+FAILED tests/test_everyday_trainer_broker_readiness.py::test_broker_unavailable_report_keeps_pure_fast_intents
+FAILED tests/test_gate46_tools_backbone.py::test_open_application_searches_local_desktop_metadata
+FAILED tests/test_gate46_tools_backbone.py::test_workspace_snapshot_formats_only_provided_data
+FAILED tests/test_gate46_tools_backbone.py::test_media_actions_with_fake_adapters
+FAILED tests/test_gate46_tools_backbone.py::test_media_resume_and_spotify_search_no_device_calls
+FAILED tests/test_libreoffice_uno.py::test_libreoffice_edit_metadata_approval_and_uno_operations
+FAILED tests/test_libreoffice_uno.py::test_libreoffice_edit_falls_back_to_wayland_gui_when_uno_unavailable
+FAILED tests/test_mcp_loader.py::test_mcp_add_approval_isolation_revoke_kill_switch_and_remove
+FAILED tests/test_mcp_loader.py::test_celina_config_cli_add_revoke_remove_mcp
+FAILED tests/test_mcp_perception_actuation.py::test_mcp_loader_live_stdio_and_http_roundtrip
+FAILED tests/test_npu_worker_and_os_desktop_mcp.py::test_worker_socket_mode_0600
+FAILED tests/test_npu_worker_and_os_desktop_mcp.py::test_worker_socket_cleanup_on_exit
+FAILED tests/test_npu_worker_and_os_desktop_mcp.py::test_handle_client_rejects_non_dict_json
+FAILED tests/test_npu_worker_and_os_desktop_mcp.py::test_handle_client_rejects_invalid_language
+FAILED tests/test_npu_worker_and_os_desktop_mcp.py::test_handle_client_rejects_missing_wav_path
+FAILED tests/test_npu_worker_and_os_desktop_mcp.py::test_handle_client_health_ok
+FAILED tests/test_operational_trust.py::test_celina_undo_pre_execution_backups_and_atomic_rollback
+FAILED tests/test_operational_trust.py::test_project_astra_durable_step_checkpointing_and_interruption_recovery
+FAILED tests/test_security_net_approval_mcp.py::TestApprovalEngine::test_argument_binding_tamper_expiry_and_replay_rejection
+FAILED tests/test_skills_sandbox_gui_appnap.py::TestSkillQuarantine::test_downloaded_skill_is_quarantined_never_auto_active_and_requires_checksum_promotion
+FAILED tests/test_skills_sandbox_gui_appnap.py::TestSkillQuarantine::test_run_skill_reconfirms_high_risk_steps_with_real_approval_cb
+FAILED tests/test_skills_sandbox_gui_appnap.py::TestShellSandbox::test_host_fallback_warns_prominently_and_requires_second_confirmation
+FAILED tests/test_skills_sandbox_gui_appnap.py::TestIdentityAndAppNap::test_identity_persistence_atomic_0600_and_rollback_on_oserror
+FAILED tests/test_skills_sandbox_gui_appnap.py::TestIdentityAndAppNap::test_app_nap_blocks_critical_and_foreground_apps_and_restores_child_pid
+FAILED tests/test_v5_autonomy_core.py::test_autonomy_engine_observe_only_approval_checkpoint_and_evidence_tamper
+FAILED tests/test_v5_autonomy_core.py::test_legato_gui_executor_and_retry_exhaustion
+282 failed, 3388 passed, 2 skipped, 10 warnings, 2 errors in 82.00s (0:01:21)
+EXIT=1 HOME_ENTRIES=0

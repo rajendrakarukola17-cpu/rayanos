@@ -1,0 +1,18 @@
+F.                                                                       [100%]
+=================================== FAILURES ===================================
+________ test_export_captures_active_ast_graph_including_committed_wal _________
+tests/test_state_export_ast_graph.py:25: in test_export_captures_active_ast_graph_including_committed_wal
+    assert "data/ast_graph.db" in tar.getnames()
+E   AssertionError: assert 'data/ast_graph.db' in ['MANIFEST.json']
+E    +  where ['MANIFEST.json'] = getnames()
+E    +    where getnames = <tarfile.TarFile object at 0x7faf7b7d0b90>.getnames
+=============================== warnings summary ===============================
+../../../usr/local/lib/python3.13/site-packages/_pytest/config/__init__.py:1434
+  /usr/local/lib/python3.13/site-packages/_pytest/config/__init__.py:1434: PytestConfigWarning: Unknown config option: asyncio_mode
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_state_export_ast_graph.py::test_export_captures_active_ast_graph_including_committed_wal
+1 failed, 1 passed, 1 warning in 0.09s
