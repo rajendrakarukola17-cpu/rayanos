@@ -222,7 +222,6 @@ GOLDEN_MASTER_QUERIES: List[tuple[str, str, str, bool]] = [
 
 
 def invoke_handler(module_name: str, handler_name: str, query: str, dry_run: bool) -> HandlerResult:
-
     t0 = datetime.now(timezone.utc)
     error: Optional[str] = None
     result: Optional[str] = None

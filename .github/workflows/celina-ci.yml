@@ -37,6 +37,15 @@ jobs:
           fi
       - name: Install lint tools
         run: pip install ruff==0.17.6 bandit==1.8.0
+      - name: Ruff config must parse before it is trusted
+        # ruff==0.8.4 could not parse pyproject.toml (`UP045` is unknown to it;
+        # 0b985510 fixed the pin), so this step failed with a TOML error while
+        # "Ruff format check" below silently never ran. Assert the config loads
+        # first, so a bad pin reads as a bad pin.
+        run: |
+          ruff --version
+          ruff check --select F celina_pkg/__init__.py
+          echo "OK: pyproject.toml parsed by the pinned ruff"
       - name: Ruff check (F, E9, B)
         run: ruff check --select F,E9,B celina_pkg/ tools/ ../../tools/
       - name: Ruff format check
