@@ -27,6 +27,7 @@ from typing import Any
 from . import approval as _approval
 from . import policy
 from .self_model import (
+    POOR_CALIBRATION_BRIER_THRESHOLD,
     EpistemicPrecheck,
     SelfModel,
     ToolCalibration,

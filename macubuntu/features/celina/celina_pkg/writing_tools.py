@@ -11,6 +11,7 @@ Privacy-first local-by-default desktop intelligence:
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import shutil
 import subprocess

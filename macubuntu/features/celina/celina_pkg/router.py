@@ -1263,6 +1263,7 @@ class CelinaRouter:
         active_tools: list[dict[str, Any]] | None = None,
         stream_cb: StreamCallback | None = None,
         vault: privacy.RedactionVault | None = None,
+        trace: "TurnTrace | None" = None,
     ) -> dict[str, Any]:
         """Call a task-ranked provider with bounded, rate-limit-aware failover.
 

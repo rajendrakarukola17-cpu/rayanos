@@ -15,6 +15,8 @@ Zero import-time side effects: no $HOME writes, no subprocess spawning.
 
 from __future__ import annotations
 
+from typing import Optional
+
 _STYLES = ("celina", "jarvis", "minimal")
 _CHANNELS = ("text", "voice")
 
