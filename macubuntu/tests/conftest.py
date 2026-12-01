@@ -33,6 +33,21 @@ if str(CELINA_ROOT) not in sys.path:
     sys.path.insert(0, str(CELINA_ROOT))
 
 
+def pytest_configure(config: pytest.Config) -> None:
+    """Register this suite's custom markers."""
+    from tests._test_broker import register_markers
+
+    register_markers(config)
+
+
+# Import for its side effects: `trusted_broker` is an autouse fixture that
+# installs the test-only trusted broker/issuer for logic tests. Tests that must
+# observe the production fail-closed path opt out with
+# `@pytest.mark.real_fail_closed`. See tests/_test_broker.py for the safety
+# constraints (it refuses to import outside a pytest run).
+from tests._test_broker import trusted_broker  # noqa: E402,F401
+
+
 @pytest.fixture
 def repo_root() -> Path:
     return REPO_ROOT
@@ -64,7 +79,11 @@ def fake_calendar_issuer(monkeypatch, tmp_path):
     def consume(token, tool, args, **_kwargs):
         expected = issued.pop(token, None)
         actual = (tool, approval.compute_arguments_hash(tool, args))
-        return (True, "") if expected == actual else (False, "Denied: test fixture mismatch or replay.")
+        return (
+            (True, "")
+            if expected == actual
+            else (False, "Denied: test fixture mismatch or replay.")
+        )
 
     monkeypatch.setattr(approval, "request_bound_approval", request)
     monkeypatch.setattr(approval, "verify_and_consume", consume)

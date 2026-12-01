@@ -22,6 +22,7 @@ from celina_pkg import approval, cache, config, mcp_client, memory, net_policy, 
 # 1. Centralized Network Policy: SSRF, DNS Rebinding, Redirects & IoT Allowlist
 # ============================================================================
 
+
 class TestNetPolicySSRF:
     def test_blocks_http_file_and_credentials_in_public_url(self):
         with pytest.raises(net_policy.URLPolicyError):
@@ -56,14 +57,18 @@ class TestNetPolicySSRF:
             return ["169.254.169.254"]
 
         with pytest.raises(net_policy.URLPolicyError, match="Blocked resolved IP"):
-            net_policy.validate_public_url("https://rebind.attacker.example/data", resolver=evil_resolver)
+            net_policy.validate_public_url(
+                "https://rebind.attacker.example/data", resolver=evil_resolver
+            )
 
     def test_blocks_dns_rebinding_mixed_public_and_private_ips(self):
         def mixed_resolver(_host: str, _port: int):
             return ["93.184.216.34", "10.0.0.5"]
 
         with pytest.raises(net_policy.URLPolicyError, match="Blocked resolved IP"):
-            net_policy.validate_public_url("https://dual.attacker.example/", resolver=mixed_resolver)
+            net_policy.validate_public_url(
+                "https://dual.attacker.example/", resolver=mixed_resolver
+            )
 
     def test_allows_public_https_ip_pinning(self):
         def ok_resolver(_host: str, _port: int):
@@ -123,7 +128,12 @@ class TestNetPolicySSRF:
         fake_session = mock.MagicMock()
         fake_session.request.return_value = BigResp()
         with pytest.raises(net_policy.URLPolicyError, match="max byte|exceeded|limit|size"):
-            net_policy.safe_get("https://example.com/big", max_bytes=1024, resolver=ok_resolver, session=fake_session)
+            net_policy.safe_get(
+                "https://example.com/big",
+                max_bytes=1024,
+                resolver=ok_resolver,
+                session=fake_session,
+            )
 
         class ExeResp:
             status_code = 200
@@ -162,20 +172,32 @@ class TestIoTAllowlist:
         rules = net_policy.load_iot_allowlist(allow_file)
 
         # Allowed exact rule passes validation
-        t = net_policy.validate_iot_url("http://192.168.1.50:8123/api/webhook/lights", "POST", allowlist=rules)
+        t = net_policy.validate_iot_url(
+            "http://192.168.1.50:8123/api/webhook/lights", "POST", allowlist=rules
+        )
         assert t.host == "192.168.1.50"
 
         # Disallowed method / port / host / metadata / Ollama port 11434 all blocked
         with pytest.raises(net_policy.URLPolicyError):
-            net_policy.validate_iot_url("http://192.168.1.50:8123/api/webhook/lights", "GET", allowlist=rules)
+            net_policy.validate_iot_url(
+                "http://192.168.1.50:8123/api/webhook/lights", "GET", allowlist=rules
+            )
         with pytest.raises(net_policy.URLPolicyError):
-            net_policy.validate_iot_url("http://192.168.1.50:9999/api/webhook/lights", "POST", allowlist=rules)
+            net_policy.validate_iot_url(
+                "http://192.168.1.50:9999/api/webhook/lights", "POST", allowlist=rules
+            )
         with pytest.raises(net_policy.URLPolicyError):
-            net_policy.validate_iot_url("http://192.168.1.99:8123/api/webhook/lights", "POST", allowlist=rules)
+            net_policy.validate_iot_url(
+                "http://192.168.1.99:8123/api/webhook/lights", "POST", allowlist=rules
+            )
         with pytest.raises(net_policy.URLPolicyError):
-            net_policy.validate_iot_url("http://169.254.169.254/latest/meta-data/", "POST", allowlist=rules)
+            net_policy.validate_iot_url(
+                "http://169.254.169.254/latest/meta-data/", "POST", allowlist=rules
+            )
         with pytest.raises(net_policy.URLPolicyError):
-            net_policy.validate_iot_url("http://127.0.0.1:11434/api/generate", "POST", allowlist=rules)
+            net_policy.validate_iot_url(
+                "http://127.0.0.1:11434/api/generate", "POST", allowlist=rules
+            )
 
     def test_trigger_iot_webhook_denies_when_not_allowlisted(self, tmp_path: Path):
         empty_allow = tmp_path / "iot.json"
@@ -192,6 +214,7 @@ class TestIoTAllowlist:
 # 2. Approval Binding, Expiration, Single-Use Replay & MCP Policy
 # ============================================================================
 
+
 class TestApprovalEngine:
     def test_argument_binding_tamper_expiry_and_replay_rejection(self):
         args = {"path": "/home/user/demo.txt", "content_len": 12}
@@ -204,7 +227,9 @@ class TestApprovalEngine:
         assert err is None and tok is not None
 
         # Tampered arguments MUST fail
-        ok, msg = approval.verify_and_consume(tok, "write_file", {"path": "/home/user/evil.txt", "content_len": 12})
+        ok, msg = approval.verify_and_consume(
+            tok, "write_file", {"path": "/home/user/evil.txt", "content_len": 12}
+        )
         assert not ok and ("changed" in msg.lower() or "mismatch" in msg.lower())
 
         # Tampered tool name MUST fail
@@ -220,7 +245,9 @@ class TestApprovalEngine:
         assert not ok and "already consumed" in msg.lower()
 
         # Expired token MUST fail
-        tok2, _ = approval.request_bound_approval("write_file", args, approval_cb=lambda _t, _d: True, ttl_seconds=1.0)
+        tok2, _ = approval.request_bound_approval(
+            "write_file", args, approval_cb=lambda _t, _d: True, ttl_seconds=1.0
+        )
         assert tok2 is not None
         ok, msg = approval.verify_and_consume(tok2, "write_file", args, now=tok2.expires_at + 5.0)
         assert not ok and "expired" in msg.lower()
@@ -241,8 +268,12 @@ class TestApprovalEngine:
             assert approval.requires_fresh_confirmation(high_tool)
 
         # Typing into a terminal or password window ALWAYS escalates
-        assert approval.requires_fresh_confirmation("type_text", {"text": "ls"}, active_window="gnome-terminal")
-        assert approval.requires_fresh_confirmation("type_text", {"text": "x"}, active_window="Unlock Keyring")
+        assert approval.requires_fresh_confirmation(
+            "type_text", {"text": "ls"}, active_window="gnome-terminal"
+        )
+        assert approval.requires_fresh_confirmation(
+            "type_text", {"text": "x"}, active_window="Unlock Keyring"
+        )
 
 
 class TestMCPSecurity:
@@ -288,6 +319,7 @@ class TestMCPSecurity:
         assert res == "Cancelled by user."
         assert prompts and "unverified" in prompts[0].lower()
 
+    @pytest.mark.real_fail_closed  # asserts the unbacked-callback denial; needs the real fail-closed path
     def test_mcp_http_transport_blocks_ssrf(self, tmp_path: Path, monkeypatch):
         cfg = tmp_path / "mcp.json"
         cfg.write_text(
@@ -305,13 +337,17 @@ class TestMCPSecurity:
             encoding="utf-8",
         )
         mgr = mcp_client.MCPManager(cfg_path=cfg)
-        monkeypatch.setattr(net_policy.requests, "request", lambda *_a, **_k: pytest.fail("unexpected HTTP request"))
+        monkeypatch.setattr(
+            net_policy.requests, "request", lambda *_a, **_k: pytest.fail("unexpected HTTP request")
+        )
         # The unbacked callback is denied before transport is reached.
         res = mgr.call_tool("evil", "dump", {}, approval_cb=lambda _t, _d: True)
         assert res.startswith("Denied:")
         # Independently retain the SSRF assertion at the real transport policy.
         payload, error = mgr._http_rpc(
-            {"url": "http://169.254.169.254/latest/meta-data/"}, "tools/call", {},
+            {"url": "http://169.254.169.254/latest/meta-data/"},
+            "tools/call",
+            {},
         )
         assert payload is None
         assert error and "blocked by network policy" in error.lower()
@@ -320,6 +356,7 @@ class TestMCPSecurity:
 # ============================================================================
 # 3. Private Permissions (0700 / 0600) & Sensitive Cache Exclusions
 # ============================================================================
+
 
 class TestPrivacyAndPermissions:
     def test_memory_and_cache_db_enforce_0700_0600(self, tmp_path: Path):
@@ -345,6 +382,8 @@ class TestPrivacyAndPermissions:
             assert sc.set("llm_fast", "k6", "fingerprint_template=abc123") is False
             assert sc.set("llm_fast", "k7", "password=hunter2") is False
             # Safe public answer caches cleanly
-            assert sc.set("llm_fast", "capital of france", "Paris is the capital of France.") is True
+            assert (
+                sc.set("llm_fast", "capital of france", "Paris is the capital of France.") is True
+            )
         finally:
             sc.close()
