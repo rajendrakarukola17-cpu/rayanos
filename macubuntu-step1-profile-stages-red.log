@@ -1,0 +1,16 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+___________ test_hardware_stages_use_scoped_parser_not_shell_source ____________
+tests/test_profile_consolidation.py:95: in test_hardware_stages_use_scoped_parser_not_shell_source
+    assert fragment in text
+E   assert 'load_hardware_profile "$PROFILE_FILE"' in '#!/usr/bin/env bash\n# ============================================================================\n# Stage 35: Unif.../dev/null; then\n    record_manual "ZRAM activates cleanly after reboot (verify with: zramctl || swapon --show)"\nfi\n'
+=============================== warnings summary ===============================
+../../../usr/local/lib/python3.13/site-packages/_pytest/config/__init__.py:1434
+  /usr/local/lib/python3.13/site-packages/_pytest/config/__init__.py:1434: PytestConfigWarning: Unknown config option: asyncio_mode
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_profile_consolidation.py::test_hardware_stages_use_scoped_parser_not_shell_source
+1 failed, 1 warning in 0.07s

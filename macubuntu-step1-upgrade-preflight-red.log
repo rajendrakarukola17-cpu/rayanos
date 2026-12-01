@@ -1,0 +1,29 @@
+FFF.                                                                     [100%]
+=================================== FAILURES ===================================
+___ test_legacy_dispatcher_conflict_stops_dry_run_before_install_steps[file] ___
+tests/test_celina_package_upgrade_preflight.py:26: in test_legacy_dispatcher_conflict_stops_dry_run_before_install_steps
+    assert result.returncode != 0
+E   assert 0 != 0
+E    +  where 0 = CompletedProcess(args=['bash', '/tmp/p1.JpcW/r/features/celina/install.sh', '--dry-run'], returncode=0, stdout="[celin...rvice celina-eventd.service\n[celina-install] On upgrade: systemctl --user restart celina-eventd.service\n", stderr='').returncode
+_ test_legacy_dispatcher_conflict_stops_dry_run_before_install_steps[dangling-symlink] _
+tests/test_celina_package_upgrade_preflight.py:26: in test_legacy_dispatcher_conflict_stops_dry_run_before_install_steps
+    assert result.returncode != 0
+E   assert 0 != 0
+E    +  where 0 = CompletedProcess(args=['bash', '/tmp/p1.JpcW/r/features/celina/install.sh', '--dry-run'], returncode=0, stdout="[celin...rvice celina-eventd.service\n[celina-install] On upgrade: systemctl --user restart celina-eventd.service\n", stderr='').returncode
+_ test_legacy_dispatcher_conflict_stops_dry_run_before_install_steps[directory] _
+tests/test_celina_package_upgrade_preflight.py:26: in test_legacy_dispatcher_conflict_stops_dry_run_before_install_steps
+    assert result.returncode != 0
+E   assert 0 != 0
+E    +  where 0 = CompletedProcess(args=['bash', '/tmp/p1.JpcW/r/features/celina/install.sh', '--dry-run'], returncode=0, stdout="[celin...rvice celina-eventd.service\n[celina-install] On upgrade: systemctl --user restart celina-eventd.service\n", stderr='').returncode
+=============================== warnings summary ===============================
+../../../usr/local/lib/python3.13/site-packages/_pytest/config/__init__.py:1434
+  /usr/local/lib/python3.13/site-packages/_pytest/config/__init__.py:1434: PytestConfigWarning: Unknown config option: asyncio_mode
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_celina_package_upgrade_preflight.py::test_legacy_dispatcher_conflict_stops_dry_run_before_install_steps[file]
+FAILED tests/test_celina_package_upgrade_preflight.py::test_legacy_dispatcher_conflict_stops_dry_run_before_install_steps[dangling-symlink]
+FAILED tests/test_celina_package_upgrade_preflight.py::test_legacy_dispatcher_conflict_stops_dry_run_before_install_steps[directory]
+3 failed, 1 passed, 1 warning in 0.09s

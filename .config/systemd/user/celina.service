@@ -1,0 +1,14 @@
+[Unit]
+Description=Celina AI Assistant
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/home/user/.local/share/celina/venv/bin/python -m celina_pkg.router
+WorkingDirectory=/home/user/macubuntu/features/celina
+Restart=on-failure
+RestartSec=5
+Environment=CELINA_HOME=/home/user
+
+[Install]
+WantedBy=graphical-session.target

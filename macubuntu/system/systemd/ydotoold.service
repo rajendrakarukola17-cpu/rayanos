@@ -1,0 +1,12 @@
+[Unit]
+Description=Celina Wayland Input Daemon (ydotoold)
+After=graphical-session.target
+
+[Service]
+Environment=YDOTOOL_SOCKET=%t/.ydotool_socket
+ExecStart=/usr/bin/ydotoold --socket-path %t/.ydotool_socket --socket-perm 0660
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
