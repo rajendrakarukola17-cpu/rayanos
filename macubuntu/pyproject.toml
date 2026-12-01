@@ -21,7 +21,21 @@ ignore = [
     "S110",
     # F401: unused imports — may be re-exported
     "F401",
+    # COM812/ISC001: both conflict with `ruff format` — the formatter owns
+    # comma/semicolon placement, so leaving these on makes lint and format
+    # disagree and can reintroduce violations on every format run.
+    "COM812",
+    "ISC001",
 ]
+
+[tool.ruff.lint.pydocstyle]
+# Pick ONE convention explicitly. With select = ["ALL"] the mutually
+# exclusive pairs D203/D211 and D212/D213 are both enabled, which makes ruff
+# print "incompatible ... ignoring X" and silently drop a rule. Choosing a
+# convention resolves the pairs deterministically.
+# "google" is correct for this codebase: measured 1303 D-findings vs 1574 for
+# pep257, and it yields 0 formatter incompatibility warnings.
+convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
 # Security-critical modules: enforce S, B, ASYNC rules strictly
