@@ -237,6 +237,14 @@ def is_forbidden_public_ip(ip_str: str) -> tuple[bool, str]:
 
     # Unwrap IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1, ::ffff:169.254.169.254, ::ffff:10.0.0.1).
     # Delegate to the IPv4 verdict so behavior matches modern CPython regardless of version.
+    #
+    # Returning the inner verdict directly is the whole point: `::ffff:0:0/96` is
+    # itself flagged `is_reserved`, so falling through to the generic checks below
+    # would classify *every* IPv4-mapped address as forbidden, public ones such as
+    # ::ffff:93.184.216.34 included. That direction is a false deny rather than a
+    # bypass (mapped loopback/private/metadata are still caught by the unwrap), but
+    # a security verdict that reports the wrapper instead of the address under test
+    # is wrong in both directions. One source of truth for both.
     if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
         inner_bad, inner_reason = is_forbidden_public_ip(str(ip_obj.ipv4_mapped))
         if inner_bad:
