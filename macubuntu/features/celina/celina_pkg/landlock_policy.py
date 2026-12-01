@@ -498,9 +498,9 @@ def build_kernel_sandbox_cmd(
     # When auto-detecting bwrap at runtime, verify Ubuntu 26.04 AppArmor permits userns
     # and ensure executables inside user venvs (e.g. ~/.local/share/celina/venv) remain readable.
     if bw and bwrap_bin is None and not _probe_bwrap_runtime(bw, unshare_net=want_unshare_net):
-        if strict:
+        if strict and probe_landlock_abi() < 1:
             raise LandlockEnforcementError(
-                f"Strict sandbox requested for '{profile.tool_name}' but bwrap probe failed (unsandboxed run disallowed)."
+                f"Strict sandbox requested for '{profile.tool_name}' but bwrap probe failed and Landlock ABI is unavailable (unsandboxed run disallowed)."
             )
         bw = None
     if bw:
