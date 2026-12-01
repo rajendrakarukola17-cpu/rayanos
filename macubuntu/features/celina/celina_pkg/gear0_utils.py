@@ -14,7 +14,6 @@ Categories:
 from __future__ import annotations
 
 import base64
-import ctypes
 import datetime
 import hashlib
 import json
@@ -24,6 +23,10 @@ import shutil
 import socket
 import uuid
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    import ctypes
 
 # ---------------------------------------------------------------------------
 # Rust FFI (optional) — gear0_utils compute-intensive functions
@@ -70,7 +73,9 @@ def _load_gear0_ffi() -> bool:
 
 def _ffi_call(fn_name: str, input_str: str) -> str | None:
     """Call a Rust FFI function with input_str, return decoded result or None."""
-    if not _GEAR0_FFI_AVAILABLE or _GEAR0_FFI_LIB is None:
+    if not _GEAR0_FFI_AVAILABLE and not _load_gear0_ffi():
+        return None
+    if _GEAR0_FFI_LIB is None:
         return None
     import ctypes  # lazy import — needed for c_void_p/c_char_p
 
@@ -91,8 +96,11 @@ def _ffi_call(fn_name: str, input_str: str) -> str | None:
         return None
 
 
-# Mark FFI as attempted at import time (non-fatal if missing)
-_load_gear0_ffi()
+# NOTE: the FFI library is intentionally NOT probed at import time. Doing so
+# cost ~1.7ms of ctypes plus a filesystem stat on every `import gear0_utils`,
+# including for the many callers that never touch an FFI-backed function.
+# `_ffi_call` now loads on first use; a missing .so simply returns None and the
+# pure-Python implementations take over.
 
 
 try:
