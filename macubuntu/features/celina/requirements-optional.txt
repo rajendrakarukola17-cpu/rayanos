@@ -15,14 +15,31 @@
 #                      not use the Python bindings. Removed rather than
 #                      excluded from the audit, because an unsatisfiable pin
 #                      breaks installs for real users, not just CI.
+#   fasttext==0.9.2 — unsatisfiable on a clean machine. No Linux wheel exists for
+#                      any version (0.9.3 ships a macOS-arm64 wheel only), so it
+#                      must compile from sdist, which needs Python.h. The
+#                      installer never installs python3-dev, so the build fails:
+#                        fatal error: Python.h: No such file or directory
+#                      On 0.9.2 it fails even earlier -- setup.py bootstraps
+#                      pybind11 by shelling out to `pip`, which does not exist
+#                      inside pip's build environment:
+#                        RuntimeError: pybind11 install failed.
+#                      install.sh:120 hard-fails the whole install when optional
+#                      deps fail, and it also blocked pip-audit (which installs
+#                      the set before scanning), so no vulnerability scan ran.
+#                      Both import sites are guarded (gear0_ml_nlu.py:39,
+#                      gear0_5_micro.py:401) and the NLU pipeline degrades
+#                      FastText -> spaCy -> Regex -> unknown, so nothing breaks
+#                      without it. Re-add once a manylinux wheel exists; check
+#                      with `pip install --only-binary=:all: fasttext` first.
 
 # Local embeddings (Model2Vec — lightweight, no PyTorch)
 model2vec==0.10.0
 
-# FastText (used by Gear 0.5 intent classification)
-fasttext==0.9.2
-
 # Audio capture (voice pipeline)
+# Compiles from sdist on Linux: PyPI ships Windows wheels only. That is fine --
+# stages/10-base-deps.sh installs portaudio19-dev, which is what it needs -- but
+# it means `--only-binary=:all:` installs will not work for this file.
 pyaudio==0.2.14
 
 # System monitoring
