@@ -113,17 +113,7 @@ jobs:
 
       - name: "P2 Privilege dropping: run_as_user uses target user, not root"
         run: |
-          set -o pipefail
-          python3 -m pytest tests/test_privilege_dropping.py -v --capture=no \
-            2>&1 | tee /tmp/privdrop.log
-
-      - name: Upload privilege-drop log
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: privdrop-log
-          path: /tmp/privdrop.log
-          if-no-files-found: warn
+          python3 -m pytest tests/test_privilege_dropping.py -v
 
       - name: Bash syntax check (bash -n) on all shell scripts
         run: |
