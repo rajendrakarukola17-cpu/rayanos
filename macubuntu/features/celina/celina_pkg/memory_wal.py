@@ -41,6 +41,7 @@ class AsyncWalStore:
     ) -> None:
         self.db_path = Path(db_path)
         self.busy_timeout_ms = busy_timeout_ms
+        self.max_queue_size = max_queue_size
         self._queue: asyncio.Queue[tuple[str, tuple[Any, ...], asyncio.Future]] | None = None
         self._writer_task: asyncio.Task | None = None
         self._started = False
@@ -62,7 +63,7 @@ class AsyncWalStore:
             await conn.execute("PRAGMA foreign_keys=ON;")
             await conn.commit()
 
-        self._queue = asyncio.Queue(maxsize=max_queue_size)
+        self._queue = asyncio.Queue(maxsize=self.max_queue_size)
         self._started = True
         # Writer task is lazily started on first write to avoid needing a running loop at init
 
