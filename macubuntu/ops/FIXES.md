@@ -240,3 +240,50 @@ Remaining open, by severity:
 
 Seven open, none speculative. The next estimate can be drawn from this table
 rather than from the original descriptions.
+
+## Process note: verifying a "no semantic change" claim (2026-12-02)
+
+`6bce0c7` ("apply ruff format repo-wide") carries the claim *AST-identical for
+241 files*. When two protected files started failing the hash gate, that claim
+was the thing to check — and the first check said **"not identical"**, which was
+wrong. Both answers were wrong, in opposite directions:
+
+| Attempt | What it did | Result |
+| --- | --- | --- |
+| 1 | `git show 6bce0c7^:<path>` from the **repo root** | empty blob -> parses as an empty module -> "not identical" (false alarm) |
+| 2 | same command with the **`macubuntu/` prefix** | real blob -> "identical" (correct) |
+
+The failure mode is worth naming: `git show <rev>:<path>` exits 0 and returns an
+empty string for a path that does not exist at that revision. Nothing errors. An
+empty file is valid Python, so `ast.parse()` succeeds and the comparison quietly
+returns "different" — a verification step that can compare against *nothing* and
+report a confident answer.
+
+Rules that came out of it:
+
+1. **Verify with the tool the gate uses.** The hash gate hashes bytes; the claim
+   was about semantics; `ast.dump()` is the right instrument. Reading `git show`
+   output by eye is not a check.
+2. **Assert the input was real.** Any comparison over a fetched blob must first
+   assert the blob is non-empty. The script that re-blessed the hashes now does
+   this and refuses to continue otherwise.
+3. **Paths in this repo are ambiguous by default.** The tree has both
+   `macubuntu/features/...` and root-level files, and `.github` exists in two
+   places. Always state the prefix.
+4. **Sample ≠ audit.** The first pass re-blessed the two hashes that happened to
+   fail and moved on. Three more of the six were also stale. If a control covers
+   N items, check N.
+
+Related, and the reason this note exists at all: two protected files had drifted
+because a *formatting* commit changed bytes without updating the recorded digest.
+The gate was right to refuse them. A red gate on correct code is not noise to be
+suppressed — it is the control reporting that the record and the tree disagree.
+
+### Also recorded here: a control that was never wired
+
+`macubuntu/CODEOWNERS` was never read by GitHub (wrong location), used
+root-relative-looking paths that were actually relative to `macubuntu/`, and
+named team handles that cannot resolve on a user-owned repository. Its 23 rules
+have never been enforced, including for the CI workflows themselves. Fixed by
+adding `/.github/CODEOWNERS`; **the file alone still enforces nothing** until
+branch protection on `main` enables "Require review from Code Owners".

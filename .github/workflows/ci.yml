@@ -72,6 +72,14 @@ jobs:
         run: |
           detect-secrets scan --force . --baseline .secrets.baseline
 
+      - name: "Security: CODEOWNERS is readable and covers the CI gates"
+        # A CODEOWNERS file silently enforces nothing if it is in the wrong
+        # location, uses non-root-relative patterns, or names team handles on a
+        # user-owned repo. That is exactly what had happened here: the only
+        # CODEOWNERS lived in macubuntu/, which GitHub never reads, so none of
+        # its 23 rules -- including for these workflows -- required a review.
+        run: python3 tools/validate_codeowners.py
+
       - name: "P1 Config integrity: whitespace + JSON Schema validation (fail-closed)"
         run: |
           python3 tools/validate_configs.py
