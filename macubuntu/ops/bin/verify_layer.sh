@@ -114,6 +114,13 @@ gate "registry: unit sources exist" bash -c '
     [[ -f "$p" ]] || { echo "missing unit template: $s"; exit 1; }
   done' _ "$OPS_DIR/features.registry.json"
 
+# Tracked secrets are NOT host-specific: a committed keyring or state DB is a
+# defect on an ubuntu-24.04 runner exactly as much as on a 26.04 host. This is
+# deliberately `gate`, not `host_gate` -- routing it through host_gate is what
+# let 11 tracked files pass CI while the check reported FAIL on any dev box.
+gate "secrets: none tracked in git" \
+  "$OPS_DIR/bin/preflight.sh" --secrets-only
+
 host_gate "python: check_deps.py --required-only" python3 "$OPS_DIR/bin/check_deps.py" --required-only
 host_gate "preflight.sh" "$OPS_DIR/bin/preflight.sh"
 
