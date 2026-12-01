@@ -47,7 +47,7 @@ if apt_has systemd-zram-generator; then
 else
     step "systemd-zram-generator unavailable; configuring zram-tools fallback..."
     apt_install zram-tools || record_fail "zram-tools"
-    local zram_sz; zram_sz="$(_zram_size_mb)"
+    zram_sz="$(_zram_size_mb)"
     if [[ "$DRY_RUN" == "1" ]]; then
         echo "      [dry-run] would write /etc/default/zramswap zram-size=${zram_sz}M"
     else
@@ -558,7 +558,7 @@ if grep -qE '^[^#].*\sswap\s' /etc/fstab 2>/dev/null; then
             fstab_bak="/etc/fstab.macubuntu.bak.$$(date +%s)"
             snapshot_file /etc/fstab
             # P5 Atomic: transform /etc/fstab via temp file + findmnt verify + write_root_file
-            local fstab_tmp; fstab_tmp="$(mktemp "$WORKDIR/fstab.XXXXXX")"
+            fstab_tmp="$(mktemp "$WORKDIR/fstab.XXXXXX")"
             trap 'rm -f "$fstab_tmp" 2>/dev/null' RETURN
             # Comment out all swap lines (retire disk swap in favor of ZRAM)
             awk '$1 !~ /^#/ && $2 ~ /swap/ && $3 ~ /swap/ {print "# " $0; next} { print }' /etc/fstab > "$fstab_tmp"

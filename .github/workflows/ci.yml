@@ -2,9 +2,16 @@ name: macubuntu Security, Reliability & Hardware CI
 
 on:
   push:
-    branches: [master]
+    branches: [main]
   pull_request:
-    branches: [master]
+    branches: [main]
+
+# The project lives in the macubuntu/ subdirectory. Every step below uses
+# paths relative to it (features/celina, version.toml, install.sh), so the
+# whole job runs from there rather than repeating `cd macubuntu` everywhere.
+defaults:
+  run:
+    working-directory: macubuntu
 
 jobs:
   lint-and-security-tests:
