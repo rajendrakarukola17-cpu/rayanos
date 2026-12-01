@@ -46,14 +46,25 @@ this branch), `.config/`, `.celina/`.
 * `ci.yml` runs `detect-secrets scan --baseline .secrets.baseline` on every
   push — the mechanism to catch future leaks exists and is aggressive.
 
-## 4. Recommended remediation (needs maintainer sign-off)
+## 4. Recommended remediation — DONE for the untrack half
 
-Untracking changes what every clone checks out, so it is **not** done
-automatically in this branch:
+**Status: the untrack has landed; only the history purge remains.** This
+section is kept for the reasoning; §5 is the plan to actually run.
+
+Two corrections to what this section originally prescribed:
+
+* The pathspec below listed `.profile` and `.sudo_as_admin_successful`, which
+  are not tracked in this repo, and omitted `.config/celina/models.ini`, which
+  is. The four paths actually used were `.gnupg`, `.celina/storage`,
+  `.config/celina/evidence_anchors` and `.config/celina/models.ini`.
+* It also read `.config` as a single unit; only the anchors and `models.ini`
+  under `.config/celina/` were ever tracked, so `.config/` was too broad and
+  `models.ini` was missed.
 
 ```bash
 cd macubuntu/../            # repository root
-git rm -r --cached .gnupg .config .celina .profile .sudo_as_admin_successful
+git rm -r --cached .gnupg .celina/storage \
+    .config/celina/evidence_anchors .config/celina/models.ini
 git commit -m "chore: stop tracking user state, keyrings and local config"
 ```
 
@@ -66,5 +77,132 @@ Then, because the blobs remain in history:
 3. Add to `.gitignore` (done for `.gnupg/` in this branch):
    `.gnupg/`, `.config/`, `.celina/`, `.sudo_as_admin_successful`.
 
-`ops/bin/preflight.sh` now fails when any of these paths is tracked, so the
-regression cannot silently return.
+`ops/bin/preflight.sh` fails when any of these paths is tracked, and
+`verify_layer.sh` now runs that check as an unconditional gate rather than
+through `host_gate` — so it cannot silently return in CI either, on any host.
+
+---
+
+## 5. Remediation — purge plan (current, verified against this tree)
+
+Steps 1-2 are done (the untrack landed; see FIXES.md F-05). Steps 3-5 are the
+post-merge history purge and should be run as one coordinated operation on
+`main`, not on a branch with an open PR — a rewrite gives every commit a new
+SHA, which makes an in-flight review unreviewable.
+
+Two findings that shape the plan:
+
+* `verify_layer.sh` used to run the secret check through `host_gate`, which
+  SKIPs on anything that is not Ubuntu 26.04+. On an `ubuntu-24.04` runner the
+  tracked files were **skipped, not passed**. The check is now an unconditional
+  `gate`; it routes through `preflight.sh --secrets-only`, which deliberately
+  omits the host-specific sections.
+* `git check-ignore` returns 1 for any *tracked* file regardless of the
+  `.gitignore`, so it cannot be used to test the rules while the files are
+  still indexed. Use `--no-index`.
+
+### 5.1 Scope — the 4 paths, 11 files
+
+```bash
+git ls-files -- .gnupg .celina/storage .config/celina/evidence_anchors \
+                .config/celina/models.ini | sort
+# expect 0 once untracked; 11 before
+```
+
+Four paths. `.config/celina/models.ini` is included on purpose: it was tracked
+but never matched the secret regex, so the check was already "green" on it
+while it was still committed environment state. Omitting it here is the
+failure mode where the working tree looks clean and the blob lives in history
+forever.
+
+### 5.2 Rotation gate — decided, recorded
+
+Already run. Verdict: **public ring only, no rotation.**
+
+```bash
+gpg --homedir .gnupg --list-secret-keys 2>/dev/null | grep -q '^sec' \
+  && echo ">>> LIVE KEY — rotate first" || echo "public material only"
+```
+
+Tracked material was `pubring.kbx` and `trustdb.gpg`. No `private-keys-v1.d/`,
+no `secring.gpg`, no `random_seed` was ever in the index. `grep -rl 'PRIVATE
+KEY' .gnupg/` is a false-positive trap here: `pubring.kbx` is binary and
+contains that string as a structural field name regardless of key type.
+
+If a future audit finds a key **live**, rotation comes before everything else,
+including this rewrite. A `filter-repo` leaves the original objects reachable
+by SHA on GitHub until its own GC runs, and forks retain them indefinitely.
+
+### 5.3 Preconditions
+
+```bash
+git checkout main && git pull --ff-only
+git status --porcelain        # must print nothing — filter-repo aborts otherwise
+gh pr list --base main        # must be empty; a rewrite diverges open PRs
+```
+
+Post a SHA-rewrite notice (pinned issue or Discussions) **before** pushing.
+Every existing clone diverges hard on next pull.
+
+### 5.4 Rewrite
+
+```bash
+pip install git-filter-repo
+git filter-repo --invert-paths \
+  --path .gnupg \
+  --path .celina/storage \
+  --path .config/celina/evidence_anchors \
+  --path .config/celina/models.ini \
+  --force
+```
+
+These four `--path` values must match 5.1 exactly. A mismatch is how you end up
+with anchors purged and the ledger they anchor retained — a broken evidence
+chain, worse than purging neither.
+
+`filter-repo` removes `origin` on completion. Re-add, then fetch so
+`--force-with-lease` has a tracking ref to compare against:
+
+```bash
+git remote add origin https://github.com/rajendrakarukola17-cpu/rayanos.git
+git fetch origin
+git push --force-with-lease origin main
+```
+
+If the lease fails because no tracking ref exists yet, use `--force` once, then
+normal pushes afterward.
+
+### 5.5 Verification
+
+```bash
+# 1. Nothing reachable in history (expect no output)
+git log --all --oneline -- .gnupg .celina/storage \
+    .config/celina/evidence_anchors .config/celina/models.ini
+git rev-list --all --objects \
+  | grep -E '(\.gnupg|\.celina/storage|\.config/celina/(evidence_anchors|models\.ini))/'
+# (both empty = unreachable from any ref in this clone)
+
+# 2. Files intentionally remain on the local disk — "purge" means "from
+#    history", not "delete from the working tree"
+ls -la .gnupg/pubring.kbx .celina/storage/shared/memory.db .config/celina/models.ini
+
+# 3. .gitignore still prevents re-tracking — --no-index evaluates the rules
+#    regardless of whether the path is currently tracked
+git check-ignore --no-index -v .gnupg/pubring.kbx     # expect .gitignore:9:.gnupg/
+git check-ignore --no-index -v .config/celina/models.ini  # expect .gitignore:11:.config/
+```
+
+**The check that actually closes this** is a clone test from the remote, on a
+host where `python3 -V` reports 3.12+ (below that, `verify_layer.sh` SKIPs the
+F-27 import gate and a green is hollow):
+
+```bash
+cd /tmp && rm -rf rayanos-verify
+git clone https://github.com/rajendrakarukola17-cpu/rayanos.git rayanos-verify
+cd rayanos-verify
+python3 -V                                  # must be >= 3.12
+./macubuntu/ops/bin/verify_layer.sh         # all gates pass
+```
+
+Every other check runs against a local tree that was already clean. Only a
+fresh clone proves the leak is closed on the remote.
