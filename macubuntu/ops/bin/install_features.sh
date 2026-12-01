@@ -59,7 +59,7 @@ while (($#)); do
 done
 export DRY_RUN
 
-have jq || die "jq is required (apt-get install -y jq)"
+have jq || { EXIT_CODE=3 die "jq is required (apt-get install -y jq)"; }
 reg_available || die "registry not readable: $OPS_REGISTRY"
 jq -e . "$OPS_REGISTRY" >/dev/null 2>&1 || die "registry is not valid JSON: $OPS_REGISTRY"
 
@@ -92,7 +92,15 @@ if ((STATUS)); then
     if [[ "$mk" == "yes" ]]; then
       v="$(marker_field "$f" '.version')"
       [[ -n "$v" ]] && note="installed $v"
-      [[ "$live" == "no" && "$f" != "iphone-mirror" ]] && note="$note; live check failing"
+      [[ "$live" == "no" ]] && note="${note:+$note; }live check failing"
+    elif [[ "$live" == "no" ]]; then
+      # Explain *why* an unmarked feature is not live: a failed probe and an
+      # uninstalled feature look identical in the LIVE column otherwise.
+      while IFS= read -r b; do
+        [[ -z "$b" ]] && continue
+        have "$b" || { note="needs: $b"; break; }
+      done < <(reg_get "$f" '.external[]?')
+      [[ -z "$note" ]] && note="not enabled (ops/bin/install_features.sh --enable $f)"
     fi
     printf '%-14s %-9s %-9s %s\n' "$f" "$mk" "$live" "$note"
   done < <(reg_all_names)
@@ -105,6 +113,17 @@ if ((STATUS)); then
   exit 0
 fi
 
+# --- validate the request first (misuse = 2, before any environment gate) ---
+if ((CORE_ONLY == 0)) && ((${#FEATURES[@]})); then
+  for f in "${FEATURES[@]}"; do
+    jq -e --arg n "$f" 'has($n)' "$OPS_REGISTRY" >/dev/null 2>&1 || {
+      bad "unknown feature: $f"
+      say "       known: $(reg_all_names | paste -sd' ' -)"
+      exit 2
+    }
+  done
+fi
+
 # --- gate -------------------------------------------------------------------
 if [[ -r /etc/os-release ]]; then
   # shellcheck disable=SC1091
@@ -113,12 +132,12 @@ fi
 if [[ "${OPS_ALLOW_ANY_OS:-0}" != "1" ]]; then
   case "${ID:-}:${VERSION_ID:-}" in
     ubuntu:26.04|ubuntu:26.10|ubuntu:27.*) : ;;
-    *) die "this layer targets Ubuntu 26.04+; found '${PRETTY_NAME:-unknown}'. Set OPS_ALLOW_ANY_OS=1 to override." ;;
+    *) EXIT_CODE=3 die "this layer targets Ubuntu 26.04+; found '${PRETTY_NAME:-unknown}'. Set OPS_ALLOW_ANY_OS=1 to override." ;;
   esac
 fi
 
 if [[ "${EUID:-$(id -u)}" -eq 0 && -n "${SUDO_USER:-}" && "${OPS_ALLOW_ROOT:-0}" != "1" ]]; then
-  die "do NOT run as root — run as your desktop user; sudo is requested per-step"
+  EXIT_CODE=3 die "do NOT run as root — run as your desktop user; sudo is requested per-step"
 fi
 
 if ((SKIP_PREFLIGHT == 0)); then
