@@ -51,7 +51,18 @@ build/
 # OS
 .DS_Store
 Thumbs.db
-# --- ops layer: runtime state & logs (never commit markers or install logs) ---
+
+# --- keyrings & local user state at the repo root -------------------------
+# .gnupg/ holds the GPG keyring; .config/ and .celina/ hold Celina's live
+# state (memory.db, evidence anchors). None of it belongs in git — see
+# ops/AUDIT_SECRETS.md. Untracking what is already committed is a separate,
+# maintainer-approved step (`git rm -r --cached ...`).
+.gnupg/
+.config/
+.celina/
+.sudo_as_admin_successful
+
+# --- ops layer runtime state & logs (markers are machine-specific) --------
 ops/state/
 ops/logs/
 macubuntu/logs/

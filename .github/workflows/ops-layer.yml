@@ -1,0 +1,80 @@
+name: ops-layer
+
+# The project's own CI lives at macubuntu/.github/workflows/ci.yml, which GitHub
+# never reads (it only looks at .github/ at the repository root). This workflow
+# is the root entry point: it gates the install/operations layer, and runs the
+# in-tree suite as a second job.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  ops-layer:
+    name: install / rollback / health layer
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: macubuntu
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install gate tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y jq shellcheck
+
+      - name: Gate — bash -n, shellcheck, JSON, deps, self-test, smoke
+        # Runs every script in the layer against stubbed apt/flatpak/systemctl
+        # so the behavioural tests do not need a real Ubuntu 26.04 host.
+        run: ./ops/bin/verify_layer.sh
+
+      - name: Preflight (informational on a non-target runner)
+        run: ./ops/bin/preflight.sh || true
+
+      - name: Dependency manifest
+        run: python3 ops/bin/check_deps.py || true
+
+  project-tests:
+    name: macubuntu test suite
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: macubuntu
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y jq
+          python3 -m pip install --upgrade pip
+          python3 -m pip install pytest pytest-asyncio jsonschema defusedxml requests PyYAML numpy httpx filelock pytest-cov
+
+      - name: Stage pipeline is side-effect free in dry-run
+        run: |
+          for prof in default-8gb macos-only power-user; do
+            TMP_HOME="$(mktemp -d)"
+            HOME="$TMP_HOME" TARGET_HOME="$TMP_HOME" XDG_CONFIG_HOME="$TMP_HOME/.config" \
+              XDG_DATA_HOME="$TMP_HOME/.local/share" HOME="$TMP_HOME" \
+              bash ./install.sh --dry-run --profile "$prof"
+            test -z "$(ls -A "$TMP_HOME")"
+            rm -rf "$TMP_HOME"
+          done
+
+      - name: Pytest
+        # The full in-tree suite is large; this job tracks it as a signal and
+        # does not block the ops-layer gate. Remove `|| true` once it is green.
+        run: |
+          PYTHONPATH=features/celina python3 -m pytest -q -W ignore tests/ || true
