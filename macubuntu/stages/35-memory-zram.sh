@@ -539,15 +539,15 @@ else
     numa_nodes=1
 fi
 if [[ "$numa_nodes" -gt 1 ]]; then
-    apt_install irqbalance || true
-    systemctl_enable irqbalance || true
+    apt_install irqbalance || record_warn "35-memory-zram: apt_install irqbalance failed"
+    systemctl_enable irqbalance || record_warn "35-memory-zram: systemctl_enable irqbalance failed"
 else
     echo "    ℹ️  irqbalance skipped (single NUMA node detected)"
 fi
 step "Deploying Jetsam-style PSI memory protection (systemd-oomd drop-in)..."
-apt_install systemd-oomd || true
+apt_install systemd-oomd || record_warn "35-memory-zram: apt_install systemd-oomd failed"
 copy_root_file "$REPO_DIR/system/systemd/oomd-macubuntu.conf" /etc/systemd/oomd.conf.d/99-macubuntu.conf
-systemctl_enable systemd-oomd || true
+systemctl_enable systemd-oomd || record_warn "35-memory-zram: systemctl_enable systemd-oomd failed"
 
 if grep -qE '^[^#].*\sswap\s' /etc/fstab 2>/dev/null; then
     if is_true "$REPLACE_DISK_SWAP"; then

@@ -27,8 +27,15 @@ fi
 
 # --- Remove snapd and snap packages ---
 step "Removing snapd and snap packages..."
-run sudo apt-get remove -y --purge snapd snap-store firefox 2>/dev/null || true
-run sudo apt-get autoremove -y 2>/dev/null || true
+snap_purge_ok=1
+if ! run sudo apt-get remove -y --purge snapd snap-store firefox; then
+    record_fail "34-snap-removal: apt-get remove --purge snapd snap-store firefox failed"
+    snap_purge_ok=0
+fi
+if ! run sudo apt-get autoremove -y; then
+    record_fail "34-snap-removal: apt-get autoremove failed"
+    snap_purge_ok=0
+fi
 
 # Block snapd from being reinstalled as a dependency
 step "Blocking snapd reinstall via apt preferences..."
@@ -40,19 +47,23 @@ step "Blocking snapd reinstall via apt preferences..."
 
 # --- Install native Firefox .deb via Mozilla PPA ---
 step "Installing native Firefox (.deb) via Mozilla PPA..."
-if ! command -v firefox >/dev/null 2>&1; then
-    run sudo add-apt-repository -y ppa:mozillateam/ppa 2>/dev/null || true
-    run sudo apt-get update || true
-    apt_install firefox || record_fail "apt: firefox"
+if [[ "$snap_purge_ok" -eq 1 ]]; then
+    if ! command -v firefox >/dev/null 2>&1; then
+        run sudo add-apt-repository -y ppa:mozillateam/ppa || record_fail "34-snap-removal: add-apt-repository ppa:mozillateam/ppa failed"
+        run sudo apt-get update || record_fail "34-snap-removal: apt-get update failed"
+        apt_install firefox || record_fail "apt: firefox"
+    else
+        echo "      ℹ️  Firefox already installed (native .deb or flatpak present)"
+    fi
 else
-    echo "      ℹ️  Firefox already installed (native .deb or flatpak present)"
+    record_fail "34-snap-removal: skipping Firefox PPA install because snap purge failed"
 fi
 
 # --- Offer Flatpak replacements for common Snap apps ---
 step "Suggesting Flatpak replacements for common Snap apps..."
 if command -v flatpak >/dev/null 2>&1; then
     run_as_user flatpak remote-add --user --if-not-exists flathub \
-        https://dl.flathub.org/repo/flathub.flatpakrepo 2>/dev/null || true
+        https://dl.flathub.org/repo/flathub.flatpakrepo || record_warn "34-snap-removal: flatpak flathub remote-add failed"
     echo "      ℹ️  Consider: flatpak install --user flathub org.mozilla.firefox"
     echo "              (or keep native .deb Firefox above)"
 else

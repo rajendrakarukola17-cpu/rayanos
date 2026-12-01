@@ -1,12 +1,17 @@
 {
   "_schema_version": "1",
   "_doc": "Single source of truth for the macubuntu feature/ops layer. Read by ops/bin/install_features.sh, ops/bin/rollback.sh, ops/bin/health_check.sh and ops/bin/verify_layer.sh. Keys starting with '_' are metadata and are never treated as features. Adding a feature = adding one block here; nothing else may hard-code apt/pip/unit lists.",
-
   "core": {
     "description": "Celina AI core: python venv, hash-pinned deps, package tree under ~/.local/share/celina/app",
     "requires": [],
-    "apt": ["python3", "python3-pip", "python3-venv"],
-    "external": ["python3"],
+    "apt": [
+      "python3",
+      "python3-pip",
+      "python3-venv"
+    ],
+    "external": [
+      "python3"
+    ],
     "flatpak": [],
     "pip": [],
     "units": [],
@@ -17,10 +22,11 @@
     "install_check": "test -x \"$HOME/.local/share/celina/venv/bin/celina\"",
     "notes": "pip is intentionally empty: Celina's Python deps are hash-pinned in features/celina/requirements.lock and installed by features/celina/install.sh (P4 D5 zero-unpinned rule). Do not add floating specs here."
   },
-
   "celina-ai": {
     "description": "Celina assistant user services (D-Bus control plane + OS event daemon)",
-    "requires": ["core"],
+    "requires": [
+      "core"
+    ],
     "apt": [],
     "external": [],
     "flatpak": [],
@@ -28,37 +34,59 @@
     "units": [],
     "files": [],
     "post_install": [],
-    "enable_units": ["celina.service", "celina-eventd.service"],
+    "enable_units": [
+      "celina.service",
+      "celina-eventd.service"
+    ],
     "install_check": "systemctl --user is-enabled celina.service >/dev/null 2>&1 || test -f \"$HOME/.config/systemd/user/celina.service\"",
-    "notes": "Units themselves are rendered by features/celina/install.sh (it expands %h and the venv python path). This feature only decides whether they are enabled, so there is exactly one renderer."
+    "notes": "Units themselves are rendered by features/celina/install.sh (it expands %h and the venv python path). This feature only decides whether they are enabled, so there is exactly one renderer.",
+    "enable_flag": "ENABLE_CELINA",
+    "default_enabled": "true"
   },
-
   "airdrop": {
-    "description": "AirDrop equivalent — LocalSend (Flatpak, LAN-only, Apache-2.0)",
-    "requires": ["core"],
-    "apt": ["flatpak"],
-    "external": ["flatpak"],
-    "flatpak": ["org.localsend.localsend_app"],
+    "description": "AirDrop equivalent \u2014 LocalSend (Flatpak, LAN-only, Apache-2.0)",
+    "requires": [
+      "core"
+    ],
+    "apt": [
+      "flatpak"
+    ],
+    "external": [
+      "flatpak"
+    ],
+    "flatpak": [
+      "org.localsend.localsend_app"
+    ],
     "pip": [],
     "units": [],
     "files": [],
     "post_install": [],
     "install_check": "flatpak info --user org.localsend.localsend_app >/dev/null 2>&1",
-    "notes": "LocalSend ships as a GUI Flatpak, not a CLI binary — there is no `localsend` command to probe, so external[] only requires flatpak. The GUI reads/announces on UDP 53317 on the LAN; it does not traverse the internet."
+    "notes": "LocalSend ships as a GUI Flatpak, not a CLI binary \u2014 there is no `localsend` command to probe, so external[] only requires flatpak. The GUI reads/announces on UDP 53317 on the LAN; it does not traverse the internet."
   },
-
   "airplay": {
-    "description": "AirPlay receiver — UxPlay (video) + Shairport-Sync (audio)",
-    "requires": ["core"],
-    "apt": ["shairport-sync", "uxplay", "avahi-daemon"],
-    "external": ["shairport-sync", "uxplay"],
+    "description": "AirPlay receiver \u2014 UxPlay (video) + Shairport-Sync (audio)",
+    "requires": [
+      "core"
+    ],
+    "apt": [
+      "shairport-sync",
+      "uxplay",
+      "avahi-daemon"
+    ],
+    "external": [
+      "shairport-sync",
+      "uxplay"
+    ],
     "flatpak": [],
     "pip": [],
     "units": [
       {
         "name": "shairport-sync-user.service",
         "source": "macubuntu/system/systemd/shairport-sync-user.service",
-        "args": ["AUDIO_BACKEND=?audio-backend"],
+        "args": [
+          "AUDIO_BACKEND=?audio-backend"
+        ],
         "enable": true
       },
       {
@@ -71,12 +99,15 @@
     "files": [],
     "post_install": [],
     "install_check": "command -v shairport-sync >/dev/null && command -v uxplay >/dev/null",
-    "notes": "shairport-sync is enabled continuously (audio receiver). uxplay is installed but NOT enabled: it takes over the display and the repo starts it on demand. UxPlay is not in Ubuntu's archive on every release; when apt cannot supply it the feature fails closed and points at system/download-locks.sha256 (pinned v1.73.7 source build)."
+    "notes": "shairport-sync is enabled continuously (audio receiver). uxplay is installed but NOT enabled: it takes over the display and the repo starts it on demand. UxPlay is not in Ubuntu's archive on every release; when apt cannot supply it the feature fails closed and points at system/download-locks.sha256 (pinned v1.73.7 source build).",
+    "enable_flag": "ENABLE_AIRPLAY_VIDEO",
+    "default_enabled": "false"
   },
-
   "iphone-mirror": {
-    "description": "iPhone/Android mirroring — scrcpy + libimobiledevice + ifuse + v4l2loopback",
-    "requires": ["core"],
+    "description": "iPhone/Android mirroring \u2014 scrcpy + libimobiledevice + ifuse + v4l2loopback",
+    "requires": [
+      "core"
+    ],
     "apt": [
       "scrcpy",
       "adb",
@@ -86,15 +117,21 @@
       "v4l2loopback-dkms",
       "v4l2loopback-utils"
     ],
-    "external": ["scrcpy", "idevice_id", "ifuse"],
+    "external": [
+      "scrcpy",
+      "idevice_id",
+      "ifuse"
+    ],
     "flatpak": [],
     "pip": [],
     "units": [],
     "files": [],
     "post_install": [
-      "sudo modprobe v4l2loopback video_nr=10 card_label='iPhone Continuity Camera' exclusive_caps=1 max_buffers=2 2>/dev/null || echo '  WARN v4l2loopback not loaded (Secure Boot MOK?) — run tools/enroll-mok.sh, or /dev/video10 appears after reboot' >&2"
+      "sudo modprobe v4l2loopback video_nr=10 card_label='iPhone Continuity Camera' exclusive_caps=1 max_buffers=2 2>/dev/null || echo '  WARN v4l2loopback not loaded (Secure Boot MOK?) \u2014 run tools/enroll-mok.sh, or /dev/video10 appears after reboot' >&2"
     ],
     "install_check": "command -v scrcpy >/dev/null && ls /dev/video10 >/dev/null 2>&1",
-    "notes": "modprobe is best-effort on purpose: with Secure Boot enabled the unsigned DKMS module is rejected until MOK is enrolled (see COMPATIBILITY.md). /etc/modules-load.d + /etc/modprobe.d drop-ins from Stage 40 make it load at boot once MOK is enrolled. The kernel module is a reboot-class change: health_check reports it as a WARN, not a FAIL."
+    "notes": "modprobe is best-effort on purpose: with Secure Boot enabled the unsigned DKMS module is rejected until MOK is enrolled (see COMPATIBILITY.md). /etc/modules-load.d + /etc/modprobe.d drop-ins from Stage 40 make it load at boot once MOK is enrolled. The kernel module is a reboot-class change: health_check reports it as a WARN, not a FAIL.",
+    "enable_flag": "ENABLE_ANDROID_MIRROR",
+    "default_enabled": "false"
   }
 }
