@@ -250,9 +250,9 @@ jobs:
           floors = {
             "features/celina/celina_pkg/approval.py": 75,   # 3.12-measured 78.8 (3.11: 97.1)
             "features/celina/celina_pkg/evidence.py": 70,   # 3.12-measured 74.6 (3.11: 91.4)
-            "features/celina/celina_pkg/config.py": 80,     # 3.12-measured 93.3
-            "features/celina/celina_pkg/connectors/base.py": 80,  # 3.12-measured 87.5
-            "features/celina/celina_pkg/net_policy.py": 80, # 3.12-measured 93.1
+            "features/celina/celina_pkg/config.py": 80,     # >=80 on 3.12 (3.11: 93.3)
+            "features/celina/celina_pkg/connectors/base.py": 80,  # >=80 on 3.12 (3.11: 87.5)
+            "features/celina/celina_pkg/net_policy.py": 80, # >=80 on 3.12 (3.11: 93.1)
             "features/celina/celina_pkg/tools/__init__.py": 75,   # 3.12-measured 77.6 (3.11: 89.5)
             "features/celina/celina_pkg/cli_bridge.py": 70, # 3.12-measured 75.3 (3.11: 84.3)
           }
