@@ -24,8 +24,12 @@ pyaudio==0.2.14
 # System monitoring
 psutil==6.0.0
 
-# JSON Schema validation (Gear 0.5 intent validation requires this)
-jsonschema==4.26.0
+# JSON Schema validation (Gear 0.5 intent validation requires this).
+# Pinned in requirements.txt (4.25.1) — NOT duplicated here. pip-audit fails
+# the whole scan when the same package appears in two files it resolves
+# together ("package jsonschema has duplicate requirements"), and two pins for
+# one package are unsatisfiable for `pip install -r core -r optional`.
+# gear0_5_micro.py uses Draft202012Validator, which is stable across both.
 
 # HTTP client (used by macubuntu Center backend.py)
 httpx==0.27.0
