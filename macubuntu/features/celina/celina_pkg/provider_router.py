@@ -176,6 +176,7 @@ def model_for(provider: Provider) -> str:
     if env_val:
         return env_val
     from celina_pkg import config
+
     file_val = str(config._get_setting(provider.model_env, "") or "").strip()
     if file_val:
         return file_val
@@ -388,7 +389,7 @@ def _extract_model_ids(payload: Any, provider_name: str) -> list[str]:
             if isinstance(mid, str) and mid:
                 # Only strip the Gemini "models/" prefix, and only for Gemini.
                 if provider_name == "gemini" and mid.startswith("models/"):
-                    mid = mid[len("models/"):]
+                    mid = mid[len("models/") :]
                 ids.append(mid)
     return ids
 

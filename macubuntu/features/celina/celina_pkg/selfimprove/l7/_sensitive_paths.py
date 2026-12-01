@@ -24,6 +24,8 @@ def _git_root(root: Path) -> Path | None:
         if (candidate / ".git").exists():
             return candidate
     return None
+
+
 # Reserved names are deliberately absent from the on-disk inventory.
 _RESERVED = frozenset(
     {

@@ -1,4 +1,5 @@
 """Provider-specific transport helpers: bounded retry, payload adaptation, and stream delta separation."""
+
 import random
 import time
 from typing import Any, Callable, Optional
@@ -31,7 +32,7 @@ def request_with_retry(
             return resp
         if not is_retryable_status(status) or attempt == max_attempts - 1:
             return resp
-        base = min(max_backoff_s, 0.2 * (2 ** attempt))
+        base = min(max_backoff_s, 0.2 * (2**attempt))
         jitter = random.uniform(0.0, min(0.3, max_backoff_s - base))
         sleep_fn(min(max_backoff_s, base + jitter))
     if last_exc is not None:

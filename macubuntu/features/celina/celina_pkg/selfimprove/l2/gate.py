@@ -51,7 +51,8 @@ class VerificationGate:
 
     @staticmethod
     def _budget_blocked(
-        results: list[VerifierResult], exc: BudgetExceeded,
+        results: list[VerifierResult],
+        exc: BudgetExceeded,
     ) -> GateDecision:
         results.append(VerifierResult("budget", "error", 0.0, exc.dimension))
         return GateDecision(
