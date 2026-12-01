@@ -82,6 +82,22 @@ gate "python: files compile" bash -c 'rc=0; for f in "$@"; do python3 -m py_comp
 
 gate "JSON: ${#JSON_FILES[@]} files valid" bash -c 'rc=0; for f in "$@"; do jq -e . "$f" >/dev/null || { echo "invalid: $f"; rc=1; }; done; exit $rc' _ "${JSON_FILES[@]}"
 
+# F-27: import integrity. Static tier only — no third-party packages needed,
+# so this is honest on a bare runner. It needs 3.12 to parse PEP 701 f-strings;
+# where 3.12 is absent it reports SKIP rather than pretending to pass.
+if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 12) else 1)' 2>/dev/null; then
+  PY312="$(command -v python3)"
+else
+  PY312="$(command -v python3.12 2>/dev/null || true)"
+fi
+if [[ -n "$PY312" ]]; then
+  gate "imports: celina_pkg internal resolution (F-27)" \
+    "$PY312" "$OPS_DIR/bin/check_imports.py" --static
+else
+  printf '%-46s%s\n' "• imports: celina_pkg internal resolution (F-27)" \
+    "${YLW}SKIP${RST} (needs python >= 3.12)"
+fi
+
 gate "registry: requires[] all resolve" bash -c '
   set -e
   reg="$1"
