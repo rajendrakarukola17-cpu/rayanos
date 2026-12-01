@@ -9,6 +9,12 @@
 #   ./ops/bin/preflight.sh            # warn on optional gaps, fail on blockers
 #   ./ops/bin/preflight.sh --strict   # warnings become failures (deploy gate A)
 #   ./ops/bin/preflight.sh --brief    # one line per failure/warning group
+#   ./ops/bin/preflight.sh --secrets-only
+#                                     # ONLY the tracked-secret check, and it is
+#                                     # not host-gated: a leaked keyring is a
+#                                     # defect on any machine, unlike the OS
+#                                     # floor. Used by verify_layer.sh so CI
+#                                     # cannot SKIP past it on a 24.04 runner.
 #
 # Exit: 0 ok · 1 blockers found · 2 strict-mode warnings only
 #
@@ -24,10 +30,12 @@ set -uo pipefail
 
 STRICT=0
 BRIEF=0
+SECRETS_ONLY=0
 for arg in "$@"; do
   case "$arg" in
     --strict) STRICT=1 ;;
     --brief)  BRIEF=1 ;;
+    --secrets-only) SECRETS_ONLY=1; BRIEF=1 ;;
     -h|--help) sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown flag: $arg" >&2; exit 2 ;;
   esac
@@ -47,6 +55,10 @@ note() { ((BRIEF)) || printf '%s\n' "${DIM}  $*${RST}"; }
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 
+# Sections 1-6 are host-specific: they ask "can THIS machine run the deploy
+# plan". They are skipped under --secrets-only, whose whole purpose is to be
+# meaningful on a runner that is not and will never be a deployment target.
+if ((SECRETS_ONLY == 0)); then
 # --- 1. OS ------------------------------------------------------------------
 if [[ -r /etc/os-release ]]; then
   # shellcheck disable=SC1091
@@ -129,7 +141,13 @@ if command -v jq >/dev/null 2>&1 && [[ -f "$REPO_ROOT/macubuntu/ops/features.reg
   fi
 fi
 
+fi
+
 # --- 7. secrets tracked in git ---------------------------------------------
+# This section is the one part of preflight that is NOT host-specific: a
+# tracked keyring or state DB is a defect whether the machine is Ubuntu 26.04
+# or a CI runner. `--secrets-only` runs just this and exits, so verify_layer.sh
+# can gate on it unconditionally instead of routing it through host_gate.
 if command -v git >/dev/null 2>&1 && [[ -d "$REPO_ROOT/.git" ]]; then
   tracked_secret_paths="$(cd "$REPO_ROOT" && git ls-files 2>/dev/null \
     | grep -E '(^|/)(\.gnupg|\.ssh|\.celina)/|(^|/)(id_rsa|id_ed25519)(\.|$)|(^|/)(memory|habits|routines|self_heal|cache)\.db$|evidence_anchors/|\.pem$|\.key$|(^|/)\.env$|(^|/)\.env\.[a-z]+$|(^|/)credentials\.json$' || true)"
@@ -151,6 +169,16 @@ if command -v git >/dev/null 2>&1 && [[ -d "$REPO_ROOT/.git" ]]; then
   else
     warn ".gitignore does not cover .celina/ — local memory DBs could be committed"
   fi
+fi
+
+if ((SECRETS_ONLY)); then
+  echo
+  if ((FAIL)); then
+    echo "${RED}preflight --secrets-only: ${FAIL} failure(s)${RST}"
+    exit 1
+  fi
+  echo "${GRN}preflight --secrets-only: no tracked secrets${RST}"
+  exit 0
 fi
 
 # --- 8. installer state -----------------------------------------------------
