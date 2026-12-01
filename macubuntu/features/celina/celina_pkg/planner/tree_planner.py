@@ -130,7 +130,9 @@ class TreePlanner:
             order_index=0,
         )
         budget = {"remaining": max(1, self.cfg.max_total_nodes - 1)}
-        self._expand(root_id, clean_goal, available_tools, depth=0, budget=budget, priority=priority)
+        self._expand(
+            root_id, clean_goal, available_tools, depth=0, budget=budget, priority=priority
+        )
 
         # P0-3: check if the root's first child is a control node that should
         # have been the root itself (LLM returned a root loop/branch/retry).
@@ -190,7 +192,11 @@ class TreePlanner:
             parent = self.graph.get_task(parent_id)
             is_root = parent is not None and parent.get("parent_id") is None
             llm_ckind = str(node.get("control_kind") or "sequence").lower()
-            if is_root and llm_ckind in {"branch", "loop", "retry"} and llm_ckind in VALID_CONTROL_KINDS:
+            if (
+                is_root
+                and llm_ckind in {"branch", "loop", "retry"}
+                and llm_ckind in VALID_CONTROL_KINDS
+            ):
                 cf = ControlFlowNode.from_raw(llm_ckind, node.get("control_config"))
                 self.graph.update_control_config(parent_id, cf.kind, cf.config)
 
@@ -245,7 +251,13 @@ class TreePlanner:
                             control_config=child_item.get("control_config"),
                         )
                 else:
-                    self._insert_leaf(parent_id, str(child_item).strip(), order_index=idx, budget=budget, priority=priority)
+                    self._insert_leaf(
+                        parent_id,
+                        str(child_item).strip(),
+                        order_index=idx,
+                        budget=budget,
+                        priority=priority,
+                    )
         else:
             leaf_goal = str(node.get("goal") or goal).strip()
             self._insert_leaf(parent_id, leaf_goal, order_index=0, budget=budget, priority=priority)
@@ -272,12 +284,19 @@ class TreePlanner:
                 if not cgoal:
                     continue
                 sub = item.get("children")
-                if item.get("node_type") == "control" and isinstance(sub, list) and sub and depth + 1 < self.cfg.max_depth:
+                if (
+                    item.get("node_type") == "control"
+                    and isinstance(sub, list)
+                    and sub
+                    and depth + 1 < self.cfg.max_depth
+                ):
                     # P1: require budget >= 2 so a childless control node
                     # is never created when budget hits 0.
                     if budget["remaining"] < 2:
                         break
-                    cf = ControlFlowNode.from_raw(item.get("control_kind"), item.get("control_config"))
+                    cf = ControlFlowNode.from_raw(
+                        item.get("control_kind"), item.get("control_config")
+                    )
                     cid = str(uuid.uuid4())
                     self.graph.insert_task(
                         task_id=cid,
@@ -290,7 +309,9 @@ class TreePlanner:
                         order_index=idx,
                     )
                     budget["remaining"] -= 1
-                    self._persist_subtree(cid, sub, depth=depth + 1, budget=budget, priority=priority)
+                    self._persist_subtree(
+                        cid, sub, depth=depth + 1, budget=budget, priority=priority
+                    )
                 else:
                     self._insert_leaf(
                         parent_id,
@@ -301,7 +322,9 @@ class TreePlanner:
                         control_config=item.get("control_config"),
                     )
             else:
-                self._insert_leaf(parent_id, str(item).strip(), order_index=idx, budget=budget, priority=priority)
+                self._insert_leaf(
+                    parent_id, str(item).strip(), order_index=idx, budget=budget, priority=priority
+                )
 
     def _insert_leaf(
         self,

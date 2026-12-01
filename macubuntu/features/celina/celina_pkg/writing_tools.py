@@ -36,9 +36,21 @@ WRITING_MODES: dict[str, str] = {
 }
 
 _DEICTIC_HINTS = (
-    "this page", "this window", "this app", "this email", "this message",
-    "this document", "this code", "this text", "summarize this", "proofread this",
-    "rewrite this", "explain this", "reply to this", "what is this", "what's this",
+    "this page",
+    "this window",
+    "this app",
+    "this email",
+    "this message",
+    "this document",
+    "this code",
+    "this text",
+    "summarize this",
+    "proofread this",
+    "rewrite this",
+    "explain this",
+    "reply to this",
+    "what is this",
+    "what's this",
 )
 
 
@@ -51,7 +63,8 @@ def read_wayland_selection() -> str:
     """
     if shutil.which("wl-paste"):
         res = command_runner.run_command(
-            ["wl-paste", "--primary", "--no-newline"], timeout=2.0,
+            ["wl-paste", "--primary", "--no-newline"],
+            timeout=2.0,
         )
         if res.ok and res.stdout.strip():
             return res.stdout.strip()
@@ -69,7 +82,9 @@ def write_wayland_clipboard(text: str) -> bool:
             return False
     if shutil.which("xclip"):
         try:
-            proc = subprocess.run(["xclip", "-selection", "clipboard"], input=text, text=True, timeout=3, check=False)
+            proc = subprocess.run(
+                ["xclip", "-selection", "clipboard"], input=text, text=True, timeout=3, check=False
+            )
             return proc.returncode == 0
         except Exception:
             return False
@@ -180,7 +195,9 @@ def writing_tool_transform(
         else:
             injected_ok = inject_text_via_ydotool(result)
             if injected_ok:
-                injected_note = "\n\n⌨️  Injected transformed text directly into the active field (ydotool)."
+                injected_note = (
+                    "\n\n⌨️  Injected transformed text directly into the active field (ydotool)."
+                )
             else:
                 injected_note = "\n\n⚠️  ydotool injection unavailable (install ydotool + enable ENABLE_WAYLAND_TEXT_INJECTION)."
 
@@ -244,13 +261,17 @@ def live_text_ocr_region(
 def _capture_region_png(out_path: Path) -> bool:
     """Captures a user-selected screen region using GNOME/Wayland native area capture tools."""
     if shutil.which("gnome-screenshot"):
-        res = command_runner.run_command(["gnome-screenshot", "-a", "-f", str(out_path)], timeout=30.0)
+        res = command_runner.run_command(
+            ["gnome-screenshot", "-a", "-f", str(out_path)], timeout=30.0
+        )
         if res.ok and out_path.exists() and out_path.stat().st_size > 0:
             return True
     if shutil.which("grim") and shutil.which("slurp"):
         sel = command_runner.run_command(["slurp"], timeout=30.0)
         if sel.ok and sel.stdout.strip():
-            g = command_runner.run_command(["grim", "-g", sel.stdout.strip(), str(out_path)], timeout=10.0)
+            g = command_runner.run_command(
+                ["grim", "-g", sel.stdout.strip(), str(out_path)], timeout=10.0
+            )
             return g.ok and out_path.exists() and out_path.stat().st_size > 0
     return False
 
@@ -272,7 +293,10 @@ def get_lightweight_active_context(user_prompt: str = "") -> str:
     if automation.is_focused_password_field():
         return ""
     # Also suppress known password-manager window titles as a defense-in-depth hint.
-    if any(kw in f"{app} {title}".lower() for kw in ("keepass", "bitwarden", "1password", "password", "passwd")):
+    if any(
+        kw in f"{app} {title}".lower()
+        for kw in ("keepass", "bitwarden", "1password", "password", "passwd")
+    ):
         return ""
     if not app and not title:
         return ""

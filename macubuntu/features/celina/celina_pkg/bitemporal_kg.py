@@ -33,9 +33,19 @@ def _validate_iso(value: str) -> str:
 class BiTemporalKG:
     """Bi-temporal knowledge graph with stakeholder profiles and open commitments."""
 
-    def __init__(self, *, db_path: str | None = None, source_trust: str = DEFAULT_SOURCE_TRUST) -> None:
-        self.db_path = Path(db_path) if db_path else (Path.home() / ".local" / "share" / "celina" / "celina.db")
-        self.source_trust = source_trust if source_trust in {"trusted_user", "trusted_local", "untrusted_web"} else DEFAULT_SOURCE_TRUST
+    def __init__(
+        self, *, db_path: str | None = None, source_trust: str = DEFAULT_SOURCE_TRUST
+    ) -> None:
+        self.db_path = (
+            Path(db_path)
+            if db_path
+            else (Path.home() / ".local" / "share" / "celina" / "celina.db")
+        )
+        self.source_trust = (
+            source_trust
+            if source_trust in {"trusted_user", "trusted_local", "untrusted_web"}
+            else DEFAULT_SOURCE_TRUST
+        )
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_schema()
 
@@ -87,9 +97,13 @@ class BiTemporalKG:
                 CREATE INDEX IF NOT EXISTS idx_stakeholder_id ON stakeholder_profiles(stakeholder_id);
                 CREATE INDEX IF NOT EXISTS idx_commitments_stakeholder ON open_commitments(stakeholder_id);
             """)
-            self._migrate_column(conn, "kg_facts", "source_trust", "TEXT NOT NULL DEFAULT 'untrusted_web'")
+            self._migrate_column(
+                conn, "kg_facts", "source_trust", "TEXT NOT NULL DEFAULT 'untrusted_web'"
+            )
             self._migrate_column(conn, "kg_facts", "superseded_by", "INTEGER")
-            self._migrate_column(conn, "stakeholder_profiles", "trust_level", "TEXT NOT NULL DEFAULT 'untrusted_web'")
+            self._migrate_column(
+                conn, "stakeholder_profiles", "trust_level", "TEXT NOT NULL DEFAULT 'untrusted_web'"
+            )
             self._migrate_column(conn, "open_commitments", "status", "TEXT NOT NULL DEFAULT 'open'")
             conn.commit()
         finally:
@@ -101,14 +115,22 @@ class BiTemporalKG:
         if column not in cols:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
 
-    def add_fact(self, *, subject: str, predicate: str, object_: str,
-                 valid_from: str | None = None, valid_until: str | None = None,
-                 ingested_at: str | None = None, source_trust: str | None = None) -> int:
+    def add_fact(
+        self,
+        *,
+        subject: str,
+        predicate: str,
+        object_: str,
+        valid_from: str | None = None,
+        valid_until: str | None = None,
+        ingested_at: str | None = None,
+        source_trust: str | None = None,
+    ) -> int:
         now = _now_iso()
         vf = _validate_iso(valid_from or now)
         vu = _validate_iso(valid_until or "9999-12-31T23:59:59Z")
         ia = _validate_iso(ingested_at or now)
-        st = (source_trust or self.source_trust)
+        st = source_trust or self.source_trust
         if st not in {"trusted_user", "trusted_local", "untrusted_web"}:
             st = DEFAULT_SOURCE_TRUST
         conn = self._connect()
@@ -123,8 +145,15 @@ class BiTemporalKG:
         finally:
             conn.close()
 
-    def close_fact(self, *, subject: str, predicate: str, object_: str,
-                   valid_until: str | None = None, superseded_by: int | None = None) -> int:
+    def close_fact(
+        self,
+        *,
+        subject: str,
+        predicate: str,
+        object_: str,
+        valid_until: str | None = None,
+        superseded_by: int | None = None,
+    ) -> int:
         vu = _validate_iso(valid_until or _now_iso())
         conn = self._connect()
         try:
@@ -138,22 +167,34 @@ class BiTemporalKG:
         finally:
             conn.close()
 
-    def recall(self, *, subject: str | None = None, predicate: str | None = None,
-               object_: str | None = None, as_of: str | None = None,
-               source_trust_filter: str | None = None, limit: int = 100) -> list:
+    def recall(
+        self,
+        *,
+        subject: str | None = None,
+        predicate: str | None = None,
+        object_: str | None = None,
+        as_of: str | None = None,
+        source_trust_filter: str | None = None,
+        limit: int = 100,
+    ) -> list:
         now = _now_iso()
         at = _validate_iso(as_of or now)
         conditions: list = []
         params: list = []
         if subject is not None:
-            conditions.append("subject = ?"); params.append(subject)
+            conditions.append("subject = ?")
+            params.append(subject)
         if predicate is not None:
-            conditions.append("predicate = ?"); params.append(predicate)
+            conditions.append("predicate = ?")
+            params.append(predicate)
         if object_ is not None:
-            conditions.append("object = ?"); params.append(object_)
-        conditions.append("valid_from <= ? AND valid_until > ?"); params.extend([at, at])
+            conditions.append("object = ?")
+            params.append(object_)
+        conditions.append("valid_from <= ? AND valid_until > ?")
+        params.extend([at, at])
         if source_trust_filter is not None:
-            conditions.append("source_trust = ?"); params.append(source_trust_filter)
+            conditions.append("source_trust = ?")
+            params.append(source_trust_filter)
         sql = "SELECT subject, predicate, object, valid_from, valid_until, ingested_at, source_trust FROM kg_facts"
         if conditions:
             sql += " WHERE " + " AND ".join(conditions)
@@ -164,16 +205,36 @@ class BiTemporalKG:
             rows = conn.execute(sql, params).fetchall()
         finally:
             conn.close()
-        return [{"subject": r[0], "predicate": r[1], "object": r[2], "valid_from": r[3],
-                 "valid_until": r[4], "ingested_at": r[5], "source_trust": r[6]} for r in rows]
+        return [
+            {
+                "subject": r[0],
+                "predicate": r[1],
+                "object": r[2],
+                "valid_from": r[3],
+                "valid_until": r[4],
+                "ingested_at": r[5],
+                "source_trust": r[6],
+            }
+            for r in rows
+        ]
 
-    def upsert_stakeholder(self, *, stakeholder_id: str, role: str = "",
-                           trust_level: str = DEFAULT_SOURCE_TRUST,
-                           valid_from: str | None = None, ingested_at: str | None = None) -> int:
+    def upsert_stakeholder(
+        self,
+        *,
+        stakeholder_id: str,
+        role: str = "",
+        trust_level: str = DEFAULT_SOURCE_TRUST,
+        valid_from: str | None = None,
+        ingested_at: str | None = None,
+    ) -> int:
         now = _now_iso()
         vf = _validate_iso(valid_from or now)
         ia = _validate_iso(ingested_at or now)
-        tl = trust_level if trust_level in {"trusted_user", "trusted_local", "untrusted_web"} else DEFAULT_SOURCE_TRUST
+        tl = (
+            trust_level
+            if trust_level in {"trusted_user", "trusted_local", "untrusted_web"}
+            else DEFAULT_SOURCE_TRUST
+        )
         conn = self._connect()
         try:
             conn.execute(
@@ -205,12 +266,25 @@ class BiTemporalKG:
             conn.close()
         if row is None:
             return None
-        return {"stakeholder_id": stakeholder_id, "role": row[0], "trust_level": row[1],
-                "valid_from": row[2], "valid_until": row[3]}
+        return {
+            "stakeholder_id": stakeholder_id,
+            "role": row[0],
+            "trust_level": row[1],
+            "valid_from": row[2],
+            "valid_until": row[3],
+        }
 
-    def add_commitment(self, *, commitment_id: str, stakeholder_id: str, description: str,
-                       due_date: str | None = None, status: str = "open",
-                       valid_from: str | None = None, ingested_at: str | None = None) -> int:
+    def add_commitment(
+        self,
+        *,
+        commitment_id: str,
+        stakeholder_id: str,
+        description: str,
+        due_date: str | None = None,
+        status: str = "open",
+        valid_from: str | None = None,
+        ingested_at: str | None = None,
+    ) -> int:
         now = _now_iso()
         vf = _validate_iso(valid_from or now)
         ia = _validate_iso(ingested_at or now)
@@ -232,28 +306,48 @@ class BiTemporalKG:
         finally:
             conn.close()
 
-    def list_commitments(self, *, stakeholder_id: str | None = None,
-                         status: str | None = None, as_of: str | None = None,
-                         limit: int = 100) -> list:
+    def list_commitments(
+        self,
+        *,
+        stakeholder_id: str | None = None,
+        status: str | None = None,
+        as_of: str | None = None,
+        limit: int = 100,
+    ) -> list:
         now = _now_iso()
         at = _validate_iso(as_of or now)
         conditions = ["valid_from <= ? AND valid_until > ?"]
         params = [at, at]
         if stakeholder_id is not None:
-            conditions.append("stakeholder_id = ?"); params.append(stakeholder_id)
+            conditions.append("stakeholder_id = ?")
+            params.append(stakeholder_id)
         if status is not None:
-            conditions.append("status = ?"); params.append(status)
-        sql = ("SELECT commitment_id, stakeholder_id, description, due_date, status, "  # nosec B608 — all values use parameterized ? placeholders; conditions use hardcoded column names
-               "valid_from, valid_until FROM open_commitments WHERE " + " AND ".join(conditions)
-               + " ORDER BY ingested_at DESC LIMIT ?")
+            conditions.append("status = ?")
+            params.append(status)
+        sql = (
+            "SELECT commitment_id, stakeholder_id, description, due_date, status, "  # nosec B608 — all values use parameterized ? placeholders; conditions use hardcoded column names
+            "valid_from, valid_until FROM open_commitments WHERE "
+            + " AND ".join(conditions)
+            + " ORDER BY ingested_at DESC LIMIT ?"
+        )
         params.append(limit)
         conn = self._connect()
         try:
             rows = conn.execute(sql, params).fetchall()
         finally:
             conn.close()
-        return [{"commitment_id": r[0], "stakeholder_id": r[1], "description": r[2],
-                 "due_date": r[3], "status": r[4], "valid_from": r[5], "valid_until": r[6]} for r in rows]
+        return [
+            {
+                "commitment_id": r[0],
+                "stakeholder_id": r[1],
+                "description": r[2],
+                "due_date": r[3],
+                "status": r[4],
+                "valid_from": r[5],
+                "valid_until": r[6],
+            }
+            for r in rows
+        ]
 
     def close_commitment(self, *, commitment_id: str, status: str = "done") -> int:
         st = status if status in {"done", "cancelled"} else "done"

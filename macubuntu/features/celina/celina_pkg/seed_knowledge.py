@@ -28,23 +28,27 @@ from . import memory, privacy
 # Task 1 — Canonical Starter Ontology
 # ---------------------------------------------------------------------------
 
-STARTER_NODE_TYPES: frozenset[str] = frozenset({
-    "Person",
-    "Project",
-    "Task",
-    "Device",
-    "Preference",
-    "Location",
-    "Event",
-})
+STARTER_NODE_TYPES: frozenset[str] = frozenset(
+    {
+        "Person",
+        "Project",
+        "Task",
+        "Device",
+        "Preference",
+        "Location",
+        "Event",
+    }
+)
 
-STARTER_PREDICATES: frozenset[str] = frozenset({
-    "WORKS_ON",
-    "PREFERS",
-    "DEADLINE_FOR",
-    "LOCATED_IN",
-    "DEPENDS_ON",
-})
+STARTER_PREDICATES: frozenset[str] = frozenset(
+    {
+        "WORKS_ON",
+        "PREFERS",
+        "DEADLINE_FOR",
+        "LOCATED_IN",
+        "DEPENDS_ON",
+    }
+)
 
 # Controlled alias map: common natural-language variants -> canonical predicate.
 # Unknown predicates are kept verbatim but tagged with care (source_trust
@@ -90,7 +94,9 @@ _SECRET_CONTENT_PATTERNS: list[re.Pattern] = [
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
     re.compile(r"\bAIza[0-9A-Za-z_-]{30,}\b"),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
-    re.compile(r"(?i)\b(?:password|passwd|secret[_-]?key|api[_-]?key|access[_-]?token)\s*[:=]\s*['\"]?[^\s'\",;]{6,}['\"]?"),
+    re.compile(
+        r"(?i)\b(?:password|passwd|secret[_-]?key|api[_-]?key|access[_-]?token)\s*[:=]\s*['\"]?[^\s'\",;]{6,}['\"]?"
+    ),
 ]
 
 
@@ -133,8 +139,13 @@ def _is_sensitive_path(file_path: Path) -> bool:
     # Also match bare sensitive filenames (e.g. id_rsa, .env) without trailing separator
     name = file_path.name
     sensitive_names = {
-        "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa",
-        ".env", ".netrc", ".git-credentials",
+        "id_rsa",
+        "id_ed25519",
+        "id_ecdsa",
+        "id_dsa",
+        ".env",
+        ".netrc",
+        ".git-credentials",
     }
     if name in sensitive_names:
         return True
@@ -162,6 +173,7 @@ def _strip_content_secrets(text: str) -> tuple[str, list[str]]:
 # ---------------------------------------------------------------------------
 # Task 2 — Seed Pack 1: Identity & Persona (SOUL.md & USER.md)
 # ---------------------------------------------------------------------------
+
 
 def _parse_markdown_sections(text: str) -> dict[str, list[str]]:
     """Parse a Markdown file into {heading: [lines]} sections.
@@ -199,8 +211,9 @@ def _require_seed_executor() -> None:
         raise PermissionError("Denied: trusted broker-owned seeding is unavailable.")
 
 
-def seed_soul_md(db: memory.MemoryDB, soul_path: Path, *,
-                 source_ref: str = "SOUL.md") -> dict[str, int]:
+def seed_soul_md(
+    db: memory.MemoryDB, soul_path: Path, *, source_ref: str = "SOUL.md"
+) -> dict[str, int]:
     """Parse SOUL.md and persist voice/style/brevity directives as preferences.
 
     Returns {"preferences": N, "errors": 0}.
@@ -239,8 +252,9 @@ def seed_soul_md(db: memory.MemoryDB, soul_path: Path, *,
     return {"preferences": prefs, "errors": errors}
 
 
-def seed_user_md(db: memory.MemoryDB, user_path: Path, *,
-                 source_ref: str = "USER.md") -> dict[str, int]:
+def seed_user_md(
+    db: memory.MemoryDB, user_path: Path, *, source_ref: str = "USER.md"
+) -> dict[str, int]:
     """Parse USER.md and persist profile facts, hardware/location/schedule,
     and hard boundaries.
 
@@ -271,10 +285,20 @@ def seed_user_md(db: memory.MemoryDB, user_path: Path, *,
                 continue
 
             # Boundary / hard constraint lines
-            is_boundary = any(k in clean.lower() for k in (
-                "never", "must not", "do not", "do-not", "boundary", "hard limit",
-                "without asking", "prohibited", "forbidden",
-            ))
+            is_boundary = any(
+                k in clean.lower()
+                for k in (
+                    "never",
+                    "must not",
+                    "do not",
+                    "do-not",
+                    "boundary",
+                    "hard limit",
+                    "without asking",
+                    "prohibited",
+                    "forbidden",
+                )
+            )
 
             if is_boundary:
                 key = f"user_boundary:{hashlib.sha256(clean.encode()).hexdigest()[:12]}"
@@ -360,12 +384,21 @@ def _extract_triple_from_line(line: str) -> tuple[str, str, str] | None:
 # Task 3 — Seed Pack 2 & 4: Personal Corpus & Optional Offline Reference Packs
 # ---------------------------------------------------------------------------
 
-_SUPPORTED_TEXT_EXTENSIONS: frozenset[str] = frozenset({
-    ".md", ".markdown", ".txt", ".rst",
-})
-_SUPPORTED_REF_EXTENSIONS: frozenset[str] = frozenset({
-    ".json", ".vcf", ".csv",
-})
+_SUPPORTED_TEXT_EXTENSIONS: frozenset[str] = frozenset(
+    {
+        ".md",
+        ".markdown",
+        ".txt",
+        ".rst",
+    }
+)
+_SUPPORTED_REF_EXTENSIONS: frozenset[str] = frozenset(
+    {
+        ".json",
+        ".vcf",
+        ".csv",
+    }
+)
 
 
 def _should_skip_file(file_path: Path) -> bool:
@@ -406,7 +439,15 @@ def _parse_json_ref(file_path: Path) -> list[tuple[str, str, str]]:
         if isinstance(obj, dict):
             # Skip if this looks like a credential object
             keys = {str(k).lower() for k in obj.keys()}
-            if keys & {"password", "passwd", "secret", "secret_key", "api_key", "access_token", "token"}:
+            if keys & {
+                "password",
+                "passwd",
+                "secret",
+                "secret_key",
+                "api_key",
+                "access_token",
+                "token",
+            }:
                 return
             name = obj.get("name") or obj.get("title") or obj.get("id") or path
             role = obj.get("role") or obj.get("org") or obj.get("organization") or ""
@@ -464,13 +505,25 @@ def _parse_csv_ref(file_path: Path) -> list[tuple[str, str, str]]:
             reader = csv.DictReader(fh)
             for row in reader:
                 # Skip rows with credential fields
-                if any(k and any(s in k.lower() for s in (
-                    "password", "secret", "key", "token",
-                )) for k in row.keys()):
+                if any(
+                    k
+                    and any(
+                        s in k.lower()
+                        for s in (
+                            "password",
+                            "secret",
+                            "key",
+                            "token",
+                        )
+                    )
+                    for k in row.keys()
+                ):
                     continue
                 name = (row.get("name") or row.get("Name") or row.get("title") or "").strip()
                 role = (row.get("role") or row.get("Role") or row.get("org") or "").strip()
-                topic = (row.get("topic") or row.get("Topic") or row.get("description") or "").strip()
+                topic = (
+                    row.get("topic") or row.get("Topic") or row.get("description") or ""
+                ).strip()
                 if name:
                     triples.append((name, role, topic))
     except (OSError, csv.Error):
@@ -658,6 +711,7 @@ def seed_corpus(
 # Task 4 — Bundle orchestrator
 # ---------------------------------------------------------------------------
 
+
 def run_seed_bundle(
     seed_dir: Path,
     *,
@@ -682,8 +736,12 @@ def run_seed_bundle(
         "soul": {"preferences": 0, "errors": 0},
         "user": {"facts": 0, "triples": 0, "errors": 0},
         "corpus": {
-            "files_scanned": 0, "facts_seeded": 0, "triples_seeded": 0,
-            "skipped_sensitive": 0, "errors": 0, "skipped_binary": 0,
+            "files_scanned": 0,
+            "facts_seeded": 0,
+            "triples_seeded": 0,
+            "skipped_sensitive": 0,
+            "errors": 0,
+            "skipped_binary": 0,
             "reference_packs": 0,
         },
         "dry_run": dry_run,
@@ -738,12 +796,16 @@ def run_seed_bundle(
         result["corpus"]["skipped_binary"] += ref_summary.get("skipped_binary", 0)
 
     result["total_writes"] = (
-        result["soul"].get("preferences", 0)
-        + result["user"].get("facts", 0)
-        + result["user"].get("triples", 0)
-        + result["corpus"].get("facts_seeded", 0)
-        + result["corpus"].get("triples_seeded", 0)
-    ) if not dry_run else 0
+        (
+            result["soul"].get("preferences", 0)
+            + result["user"].get("facts", 0)
+            + result["user"].get("triples", 0)
+            + result["corpus"].get("facts_seeded", 0)
+            + result["corpus"].get("triples_seeded", 0)
+        )
+        if not dry_run
+        else 0
+    )
 
     result["errors"] = (
         result["soul"].get("errors", 0)

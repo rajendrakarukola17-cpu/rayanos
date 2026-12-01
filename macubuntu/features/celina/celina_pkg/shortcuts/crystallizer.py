@@ -45,7 +45,9 @@ def find_crystallizable_habits(
         if len(traces) < min_repeats:
             continue
         sample_calls = traces[-1]["tool_calls"]
-        phrases = sorted({str(t.get("user_query", "")).strip() for t in traces if t.get("user_query")})
+        phrases = sorted(
+            {str(t.get("user_query", "")).strip() for t in traces if t.get("user_query")}
+        )
         steps = [
             {
                 "id": "step_" + str(i + 1),
@@ -178,7 +180,12 @@ def crystallize(
                     "phrases": spec.phrases,
                     "triggers": spec.triggers,
                     "inputs": [
-                        {"name": i.name, "kind": i.kind, "required": i.required, "default": i.default}
+                        {
+                            "name": i.name,
+                            "kind": i.kind,
+                            "required": i.required,
+                            "default": i.default,
+                        }
                         for i in spec.inputs
                     ],
                     "steps": [

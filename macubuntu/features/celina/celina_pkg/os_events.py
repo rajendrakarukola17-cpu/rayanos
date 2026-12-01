@@ -175,20 +175,30 @@ class FocusModeManager:
         warnings: list[str] = []
 
         if self._which("gsettings"):
-            r1 = self._run([
-                "gsettings", "set", "org.gnome.desktop.notifications",
-                "show-banners", "true" if prof.show_banners else "false",
-            ])
+            r1 = self._run(
+                [
+                    "gsettings",
+                    "set",
+                    "org.gnome.desktop.notifications",
+                    "show-banners",
+                    "true" if prof.show_banners else "false",
+                ]
+            )
             if r1.ok:
                 applied.append(f"DND={'OFF' if prof.show_banners else 'ON'}")
             else:
                 warnings.append(f"notifications: {r1.stderr}")
 
             if prof.night_light is not None:
-                r2 = self._run([
-                    "gsettings", "set", "org.gnome.settings-daemon.plugins.color",
-                    "night-light-enabled", "true" if prof.night_light else "false",
-                ])
+                r2 = self._run(
+                    [
+                        "gsettings",
+                        "set",
+                        "org.gnome.settings-daemon.plugins.color",
+                        "night-light-enabled",
+                        "true" if prof.night_light else "false",
+                    ]
+                )
                 if r2.ok:
                     applied.append(f"NightLight={'ON' if prof.night_light else 'OFF'}")
                 else:
@@ -218,13 +228,45 @@ class FocusModeManager:
 
 
 # --- Automatic cgroup v2 App Nap Policy (macOS App Nap equivalent) ---
-_AUTO_NAP_NEVER_TOUCH: frozenset[str] = frozenset({
-    "systemd", "gnome-shell", "gnome-session", "mutter", "xwayland", "dbus-daemon", "dbus-broker",
-    "pipewire", "wireplumber", "polkitd", "celina", "celly", "python3", "bash", "zsh", "sh",
-    "gnome-terminal", "gnome-terminal-server", "ptyxis", "kgx", "kitty", "alacritty", "konsole",
-    "keepassxc", "bitwarden", "1password", "seahorse", "gpg-agent", "ssh-agent",
-    "syncthing", "localsend", "shairport-sync", "uxplay", "deskflow", "lan-mouse",
-})
+_AUTO_NAP_NEVER_TOUCH: frozenset[str] = frozenset(
+    {
+        "systemd",
+        "gnome-shell",
+        "gnome-session",
+        "mutter",
+        "xwayland",
+        "dbus-daemon",
+        "dbus-broker",
+        "pipewire",
+        "wireplumber",
+        "polkitd",
+        "celina",
+        "celly",
+        "python3",
+        "bash",
+        "zsh",
+        "sh",
+        "gnome-terminal",
+        "gnome-terminal-server",
+        "ptyxis",
+        "kgx",
+        "kitty",
+        "alacritty",
+        "konsole",
+        "keepassxc",
+        "bitwarden",
+        "1password",
+        "seahorse",
+        "gpg-agent",
+        "ssh-agent",
+        "syncthing",
+        "localsend",
+        "shairport-sync",
+        "uxplay",
+        "deskflow",
+        "lan-mouse",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -254,12 +296,17 @@ class AutoAppNapPolicy:
         low = (app_name or "").strip().lower()
         if not low:
             return AppNapDecision(False, "Empty application name.")
-        if low in _AUTO_NAP_NEVER_TOUCH or any(tok in low for tok in ("celina", "gnome-shell", "terminal", "keepass", "bitwarden", "polkit")):
+        if low in _AUTO_NAP_NEVER_TOUCH or any(
+            tok in low
+            for tok in ("celina", "gnome-shell", "terminal", "keepass", "bitwarden", "polkit")
+        ):
             return AppNapDecision(False, f"Protected process '{app_name}' is never auto-napped.")
         if low == (active_app or "").strip().lower():
             return AppNapDecision(False, f"'{app_name}' is the focused foreground app.")
         if any(low in a.lower() or a.lower() in low for a in active_audio_apps if a):
-            return AppNapDecision(False, f"'{app_name}' holds an active PipeWire audio/media assertion.")
+            return AppNapDecision(
+                False, f"'{app_name}' holds an active PipeWire audio/media assertion."
+            )
         if has_active_assertion:
             return AppNapDecision(False, f"'{app_name}' holds an active background task assertion.")
         if occluded_seconds < self.idle_threshold_sec:
@@ -267,7 +314,9 @@ class AutoAppNapPolicy:
                 False,
                 f"Occluded {int(occluded_seconds)}s < threshold {int(self.idle_threshold_sec)}s.",
             )
-        return AppNapDecision(True, f"Eligible for safe cgroup v2 App Nap (idle {int(occluded_seconds)}s).")
+        return AppNapDecision(
+            True, f"Eligible for safe cgroup v2 App Nap (idle {int(occluded_seconds)}s)."
+        )
 
 
 class CgroupFreezer:
@@ -338,7 +387,9 @@ class DynamicThemeScheduler:
         if target == self._last_scheme:
             return target
         if self._which("gsettings"):
-            res = self._run(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", f"'{target}'"])
+            res = self._run(
+                ["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", f"'{target}'"]
+            )
             if res.ok:
                 self._last_scheme = target
         else:
@@ -447,12 +498,20 @@ class OSEventMonitor:
         self.enable_dynamic_appearance = (
             enable_dynamic_appearance
             if enable_dynamic_appearance is not None
-            else (os.environ.get("CELINA_DYNAMIC_APPEARANCE", config.ENV.get("CELINA_DYNAMIC_APPEARANCE", "0")) in {"1", "true", "yes"})
+            else (
+                os.environ.get(
+                    "CELINA_DYNAMIC_APPEARANCE", config.ENV.get("CELINA_DYNAMIC_APPEARANCE", "0")
+                )
+                in {"1", "true", "yes"}
+            )
         )
         self.enable_auto_app_nap = (
             enable_auto_app_nap
             if enable_auto_app_nap is not None
-            else (os.environ.get("CELINA_AUTO_APP_NAP", config.ENV.get("CELINA_AUTO_APP_NAP", "0")) in {"1", "true", "yes"})
+            else (
+                os.environ.get("CELINA_AUTO_APP_NAP", config.ENV.get("CELINA_AUTO_APP_NAP", "0"))
+                in {"1", "true", "yes"}
+            )
         )
         self._last_spotlight_refresh: float = 0.0
         self._lock = threading.Lock()
@@ -461,9 +520,15 @@ class OSEventMonitor:
         self._slow_poll_ttl_sec: float = 60.0
         self._last_slow_poll_ts: float = 0.0
         self._cached_failed_svcs: list[str] = []
-        self._cached_vault_info: dict[str, Any] = {"available": False, "collections": [], "any_locked": None}
+        self._cached_vault_info: dict[str, Any] = {
+            "available": False,
+            "collections": [],
+            "any_locked": None,
+        }
 
-    def record_usb_alert(self, label: str, size_bytes: int, mount_point: str = "") -> dict[str, Any]:
+    def record_usb_alert(
+        self, label: str, size_bytes: int, mount_point: str = ""
+    ) -> dict[str, Any]:
         alert = format_usb_drive_alert(label=label, size_bytes=size_bytes, mount_point=mount_point)
         with self._lock:
             self._latest_usb_alert = alert
@@ -479,7 +544,9 @@ class OSEventMonitor:
             else:
                 self._dbus_failed_units.discard(clean)
 
-    def maybe_refresh_spotlight(self, *, interval_sec: float = 900.0, now: float | None = None) -> int:
+    def maybe_refresh_spotlight(
+        self, *, interval_sec: float = 900.0, now: float | None = None
+    ) -> int:
         ts = now if now is not None else time.time()
         if ts - self._last_spotlight_refresh < interval_sec:
             return 0
@@ -523,7 +590,9 @@ class OSEventMonitor:
                 self._latest_usb_alert = None
                 usb_alert = None
         now_mono = time.monotonic()
-        if (self._last_slow_poll_ts == 0.0) or ((now_mono - self._last_slow_poll_ts) >= self._slow_poll_ttl_sec):
+        if (self._last_slow_poll_ts == 0.0) or (
+            (now_mono - self._last_slow_poll_ts) >= self._slow_poll_ttl_sec
+        ):
             self._cached_failed_svcs = get_failed_user_services()
             self._cached_vault_info = inspect_secret_service_lock_state()
             self._last_slow_poll_ts = now_mono
@@ -539,7 +608,12 @@ class OSEventMonitor:
             "failed_services": failed_svcs,
             "usb_alert": usb_alert,
             "secret_vault_locked": vault_info.get("any_locked"),
-            "privacy": {"mic_active": False, "camera_active": False, "screen_share_active": False, "active_apps": []},
+            "privacy": {
+                "mic_active": False,
+                "camera_active": False,
+                "screen_share_active": False,
+                "active_apps": [],
+            },
             "battery": {"on_battery": False, "percent": None},
         }
         active_audio_apps: set[str] = set()
@@ -583,6 +657,7 @@ class OSEventMonitor:
 #   3. UDisks2 Smart External Drive / USB Guard (`org.freedesktop.UDisks2`)
 #   4. MIME & Default Handler Inspector (`gio mime` / `xdg-mime`)
 # ============================================================================
+
 
 def get_failed_user_services(
     runner: RunnerFn | None = None,
@@ -647,7 +722,11 @@ def diagnose_systemd_service(
     hint = ""
     if "segfault" in combined_low or "core dumped" in combined_low or "sigsegv" in combined_low:
         hint = "CRITICAL: Segmentation fault / crash detected."
-    elif "out of memory" in combined_low or "oom-kill" in combined_low or ("killed" in combined_low and "signal=kill" in combined_low):
+    elif (
+        "out of memory" in combined_low
+        or "oom-kill" in combined_low
+        or ("killed" in combined_low and "signal=kill" in combined_low)
+    ):
         hint = "MEMORY LIMIT: Service was terminated by OOM killer."
     elif "address already in use" in combined_low or "bind failed" in combined_low:
         hint = "PORT CONFLICT: Another process is already bound to this port/socket."
@@ -697,15 +776,28 @@ def inspect_secret_service_lock_state(
     STRICTLY for collection labels and Locked booleans — NEVER reads any password or secret!
     """
     if not which("gdbus"):
-        return {"available": False, "collections": [], "any_locked": None, "detail": "gdbus not available"}
+        return {
+            "available": False,
+            "collections": [],
+            "any_locked": None,
+            "detail": "gdbus not available",
+        }
     run_fn = runner or (lambda cmd: command_runner.run_command(cmd, timeout=2.5))
-    res = run_fn([
-        "gdbus", "call", "--session",
-        "--dest", "org.freedesktop.secrets",
-        "--object-path", "/org/freedesktop/secrets",
-        "--method", "org.freedesktop.DBus.Properties.Get",
-        "org.freedesktop.Secret.Service", "Collections",
-    ])
+    res = run_fn(
+        [
+            "gdbus",
+            "call",
+            "--session",
+            "--dest",
+            "org.freedesktop.secrets",
+            "--object-path",
+            "/org/freedesktop/secrets",
+            "--method",
+            "org.freedesktop.DBus.Properties.Get",
+            "org.freedesktop.Secret.Service",
+            "Collections",
+        ]
+    )
     if not res.ok:
         return {
             "available": False,
@@ -716,20 +808,36 @@ def inspect_secret_service_lock_state(
     paths = re.findall(r"/org/freedesktop/secrets/collection/[A-Za-z0-9_]+", res.stdout or "")
     collections: list[dict[str, Any]] = []
     for cpath in paths[:8]:
-        r_lock = run_fn([
-            "gdbus", "call", "--session",
-            "--dest", "org.freedesktop.secrets",
-            "--object-path", cpath,
-            "--method", "org.freedesktop.DBus.Properties.Get",
-            "org.freedesktop.Secret.Collection", "Locked",
-        ])
-        r_lbl = run_fn([
-            "gdbus", "call", "--session",
-            "--dest", "org.freedesktop.secrets",
-            "--object-path", cpath,
-            "--method", "org.freedesktop.DBus.Properties.Get",
-            "org.freedesktop.Secret.Collection", "Label",
-        ])
+        r_lock = run_fn(
+            [
+                "gdbus",
+                "call",
+                "--session",
+                "--dest",
+                "org.freedesktop.secrets",
+                "--object-path",
+                cpath,
+                "--method",
+                "org.freedesktop.DBus.Properties.Get",
+                "org.freedesktop.Secret.Collection",
+                "Locked",
+            ]
+        )
+        r_lbl = run_fn(
+            [
+                "gdbus",
+                "call",
+                "--session",
+                "--dest",
+                "org.freedesktop.secrets",
+                "--object-path",
+                cpath,
+                "--method",
+                "org.freedesktop.DBus.Properties.Get",
+                "org.freedesktop.Secret.Collection",
+                "Label",
+            ]
+        )
         locked = "true" in (r_lock.stdout or "").lower()
         m_lbl = re.search(r"'([^']+)'", r_lbl.stdout or "")
         lbl = m_lbl.group(1) if m_lbl else cpath.rsplit("/", 1)[-1]
@@ -753,7 +861,9 @@ def get_secret_vault_status(
         return f"🔐 Secret Vault: {info['detail']}"
     cols = info["collections"]
     if not cols:
-        return "🔐 Secret Vault: Connected to org.freedesktop.secrets (no collections registered yet)."
+        return (
+            "🔐 Secret Vault: Connected to org.freedesktop.secrets (no collections registered yet)."
+        )
 
     lines = ["🔐 Freedesktop Secret Vault Status (GNOME Keyring / KeePassXC — zero secrets read):"]
     locked_paths: list[str] = []
@@ -766,19 +876,30 @@ def get_secret_vault_status(
     if unlock and locked_paths and which("gdbus"):
         run_fn = runner or (lambda cmd: command_runner.run_command(cmd, timeout=5.0))
         arr = "[" + ", ".join(f"objectpath '{p}'" for p in locked_paths) + "]"
-        u_res = run_fn([
-            "gdbus", "call", "--session",
-            "--dest", "org.freedesktop.secrets",
-            "--object-path", "/org/freedesktop/secrets",
-            "--method", "org.freedesktop.Secret.Service.Unlock",
-            arr,
-        ])
+        u_res = run_fn(
+            [
+                "gdbus",
+                "call",
+                "--session",
+                "--dest",
+                "org.freedesktop.secrets",
+                "--object-path",
+                "/org/freedesktop/secrets",
+                "--method",
+                "org.freedesktop.Secret.Service.Unlock",
+                arr,
+            ]
+        )
         if u_res.ok:
-            lines.append("Triggered native OS vault unlock prompt (approve with Touch ID / passphrase).")
+            lines.append(
+                "Triggered native OS vault unlock prompt (approve with Touch ID / passphrase)."
+            )
         else:
             lines.append(f"Could not trigger unlock prompt: {u_res.stderr or u_res.output}")
     elif locked_paths:
-        lines.append("Tip: Say 'unlock my secret vault' to trigger the native GNOME Keyring / KeePassXC unlock dialog.")
+        lines.append(
+            "Tip: Say 'unlock my secret vault' to trigger the native GNOME Keyring / KeePassXC unlock dialog."
+        )
     return "\n".join(lines)
 
 
@@ -936,8 +1057,12 @@ def get_os_parity_health(
     checks: dict[str, bool] = {
         "zram_compressed_mem": (etc / "systemd" / "zram-generator.conf").is_file(),
         "oomd_jetsam_guard": (etc / "systemd" / "oomd.conf.d" / "99-macubuntu.conf").is_file(),
-        "io_scheduler_udev": (etc / "udev" / "rules.d" / "60-macubuntu-io-scheduler.rules").is_file(),
-        "mdns_zero_conflict": (etc / "systemd" / "resolved.conf.d" / "99-macubuntu-mdns.conf").is_file(),
+        "io_scheduler_udev": (
+            etc / "udev" / "rules.d" / "60-macubuntu-io-scheduler.rules"
+        ).is_file(),
+        "mdns_zero_conflict": (
+            etc / "systemd" / "resolved.conf.d" / "99-macubuntu-mdns.conf"
+        ).is_file(),
         "persistent_continuity_cam": (
             (etc / "modprobe.d" / "99-macubuntu-v4l2loopback.conf").is_file()
             and (etc / "modules-load.d" / "99-macubuntu-v4l2loopback.conf").is_file()
@@ -949,13 +1074,18 @@ def get_os_parity_health(
         "pipewire_low_jitter": (
             home / ".config" / "pipewire" / "pipewire.conf.d" / "99-macubuntu-audio.conf"
         ).is_file(),
-        "safe_sleep_policy": (etc / "systemd" / "sleep.conf.d" / "99-macubuntu-safesleep.conf").is_file(),
-        "native_wayland_env": (home / ".config" / "environment.d" / "90-macubuntu-smooth.conf").is_file(),
+        "safe_sleep_policy": (
+            etc / "systemd" / "sleep.conf.d" / "99-macubuntu-safesleep.conf"
+        ).is_file(),
+        "native_wayland_env": (
+            home / ".config" / "environment.d" / "90-macubuntu-smooth.conf"
+        ).is_file(),
         "silent_boot_opt_in": (etc / "default" / "grub.d" / "99-macubuntu-boot.cfg").is_file(),
     }
     active = [k for k, v in checks.items() if v]
     missing_core = [
-        k for k, v in checks.items()
+        k
+        for k, v in checks.items()
         if not v and k not in {"silent_boot_opt_in", "continuity_cam_device_ready"}
     ]
     return {
@@ -965,7 +1095,11 @@ def get_os_parity_health(
         "missing_core": missing_core,
         "summary": (
             f"macubuntu OS parity: {len(active)}/{len(checks)} layers active"
-            + (f" (missing: {', '.join(missing_core[:4])})" if missing_core else " (all core OS layers active)")
+            + (
+                f" (missing: {', '.join(missing_core[:4])})"
+                if missing_core
+                else " (all core OS layers active)"
+            )
         ),
     }
 
@@ -982,7 +1116,12 @@ def set_focus_mode(mode: str = "status") -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Celina OS Event Bus Daemon")
     parser.add_argument("--daemon", action="store_true", help="Run low-overhead event polling loop")
-    parser.add_argument("--interval", type=float, default=15.0, help="Polling interval in seconds (default 15s for low CPU)")
+    parser.add_argument(
+        "--interval",
+        type=float,
+        default=15.0,
+        help="Polling interval in seconds (default 15s for low CPU)",
+    )
     args = parser.parse_args()
     mon = OSEventMonitor()
     if not args.daemon:

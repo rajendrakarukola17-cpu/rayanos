@@ -91,16 +91,18 @@ def load_watchlist() -> list[WatchEntry]:
     entries: list[WatchEntry] = []
     if isinstance(raw, list):
         for item in raw:
-            entries.append(WatchEntry(
-                url=str(item.get("url", "")),
-                name=str(item.get("name", item.get("url", ""))),
-                last_sha256=str(item.get("last_sha256", "")),
-                last_text=str(item.get("last_text", "")),
-                selector=str(item.get("selector", "")),
-                interval_min=int(item.get("interval_min", 60)),
-                enabled=bool(item.get("enabled", True)),
-                source_trust=str(item.get("source_trust", mcp_guard.DEFAULT_SOURCE_TRUST)),
-            ))
+            entries.append(
+                WatchEntry(
+                    url=str(item.get("url", "")),
+                    name=str(item.get("name", item.get("url", ""))),
+                    last_sha256=str(item.get("last_sha256", "")),
+                    last_text=str(item.get("last_text", "")),
+                    selector=str(item.get("selector", "")),
+                    interval_min=int(item.get("interval_min", 60)),
+                    enabled=bool(item.get("enabled", True)),
+                    source_trust=str(item.get("source_trust", mcp_guard.DEFAULT_SOURCE_TRUST)),
+                )
+            )
     return entries
 
 
@@ -124,6 +126,7 @@ def save_watchlist(entries: list[WatchEntry]) -> None:
 def add_watch(url: str, name: str, interval_min: int = 60) -> None:
     # Fail-closed: validate URL via net_policy before adding
     from celina_pkg import net_policy
+
     try:
         net_policy.validate_public_url(url)
     except net_policy.URLPolicyError as exc:
@@ -146,8 +149,10 @@ def list_watches() -> None:
         return
     for e in entries:
         status = "enabled" if e.enabled else "disabled"
-        print(f"  [{status}] {e.name} ({e.url}) every {e.interval_min}min "
-              f"sha={e.last_sha256[:12] if e.last_sha256 else 'none'}")
+        print(
+            f"  [{status}] {e.name} ({e.url}) every {e.interval_min}min "
+            f"sha={e.last_sha256[:12] if e.last_sha256 else 'none'}"
+        )
 
 
 def _notify_island(name: str, url: str, diff: str, changed: bool) -> None:
@@ -162,6 +167,7 @@ def _notify_island(name: str, url: str, diff: str, changed: bool) -> None:
     # Try notify-send (desktop notification)
     try:
         import subprocess
+
         subprocess.run(
             ["notify-send", "-u", "normal", "-a", "Celina", title, body],
             timeout=5,
@@ -174,10 +180,20 @@ def _notify_island(name: str, url: str, diff: str, changed: bool) -> None:
     # Try D-Bus signal to celina-island (best effort)
     try:
         import subprocess
+
         subprocess.run(
-            ["busctl", "--user", "call", "org.macubuntu.Celina",
-             "/org/macubuntu/Celina", "org.macubuntu.Celina", "WebWatchAlert",
-             "ss", name, body],
+            [
+                "busctl",
+                "--user",
+                "call",
+                "org.macubuntu.Celina",
+                "/org/macubuntu/Celina",
+                "org.macubuntu.Celina",
+                "WebWatchAlert",
+                "ss",
+                name,
+                body,
+            ],
             timeout=5,
             capture_output=True,
         )
@@ -211,9 +227,7 @@ def run_once() -> int:
             last_sha256=entry.last_sha256,
             last_text=entry.last_text,
         )
-        result: ScrapeResult = tier1_watch(
-            entry.url, selector=entry.selector, previous=previous
-        )
+        result: ScrapeResult = tier1_watch(entry.url, selector=entry.selector, previous=previous)
 
         # Update check timestamp regardless of outcome
         if not DRY_RUN:
@@ -284,7 +298,9 @@ def main() -> int:
     parser.add_argument("--daemon", action="store_true", help="loop per interval")
     parser.add_argument("--add", metavar="URL", help="add URL to watchlist (requires --name)")
     parser.add_argument("--name", metavar="NAME", help="display name for --add")
-    parser.add_argument("--interval", type=int, default=60, help="check interval in minutes (--add)")
+    parser.add_argument(
+        "--interval", type=int, default=60, help="check interval in minutes (--add)"
+    )
     parser.add_argument("--list", action="store_true", help="show watchlist")
     parser.add_argument("--dry-run", action="store_true", help="preview, zero mutations")
     args = parser.parse_args()

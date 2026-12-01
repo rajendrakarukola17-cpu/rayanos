@@ -130,7 +130,9 @@ class SkillSpectorTool:
                     "skill_path": skill_path,
                     "risk_score": report.get("risk_assessment", {}).get("score", 0),
                     "severity": report.get("risk_assessment", {}).get("severity", "UNKNOWN"),
-                    "recommendation": report.get("risk_assessment", {}).get("recommendation", "UNKNOWN"),
+                    "recommendation": report.get("risk_assessment", {}).get(
+                        "recommendation", "UNKNOWN"
+                    ),
                     "issues": report.get("issues", []),
                     "raw": report,
                     "exit_code": result.returncode,

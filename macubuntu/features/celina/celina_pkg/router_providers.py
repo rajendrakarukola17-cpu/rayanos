@@ -28,6 +28,7 @@ from .router_receipts import (
 # HTTP session pooling
 # ---------------------------------------------------------------------------
 
+
 def _build_pooled_session() -> requests.Session:
     """Creates a persistent HTTP/1.1 keep-alive Session to eliminate repeat TCP/TLS handshakes."""
     sess = requests.Session()
@@ -40,6 +41,7 @@ def _build_pooled_session() -> requests.Session:
 # ---------------------------------------------------------------------------
 # Ollama tuning
 # ---------------------------------------------------------------------------
+
 
 def _recommended_ollama_threads(cpu_count: int | None = None) -> int:
     """Computes physical-core-friendly inference thread count to avoid SMT/hyperthread contention."""
@@ -71,7 +73,9 @@ def _effective_ollama_keep_alive(available_ram_mb: int | None = None) -> Any:
     """Dynamically tightens Ollama keep_alive under real RAM pressure."""
     if config.is_lite_mode():
         return 0
-    avail = int(available_ram_mb if available_ram_mb is not None else config.detect_available_ram_mb())
+    avail = int(
+        available_ram_mb if available_ram_mb is not None else config.detect_available_ram_mb()
+    )
     if avail < 1200:
         return 0
     if avail < 2200:
@@ -83,6 +87,7 @@ def _effective_ollama_keep_alive(available_ram_mb: int | None = None) -> Any:
 # Provider availability
 # ---------------------------------------------------------------------------
 
+
 def _has_cloud_key() -> bool:
     return any(row["configured"] for row in provider_router.status())
 
@@ -90,6 +95,7 @@ def _has_cloud_key() -> bool:
 # ---------------------------------------------------------------------------
 # Tool arg parsing
 # ---------------------------------------------------------------------------
+
 
 def _parse_tool_args(raw: Any) -> dict[str, Any]:
     if isinstance(raw, dict):
@@ -107,20 +113,22 @@ def _parse_tool_args(raw: Any) -> dict[str, Any]:
 # Tool error detection (delegates to router_receipts constants)
 # ---------------------------------------------------------------------------
 
+
 def _is_tool_error(output: str) -> bool:
     low = (output or "").strip().lower()
     if not low:
         return True
     if low.startswith("cancelled by user"):
         return False
-    return any(
-        low.startswith(m) or f"\n{m}" in low for m in _TOOL_ERROR_MARKERS
-    ) or ("not found" in low[:120] and len(low) < 240)
+    return any(low.startswith(m) or f"\n{m}" in low for m in _TOOL_ERROR_MARKERS) or (
+        "not found" in low[:120] and len(low) < 240
+    )
 
 
 # ---------------------------------------------------------------------------
 # Self-correction hint (delegates to router_receipts)
 # ---------------------------------------------------------------------------
+
 
 def _build_self_correction_hint(fn_name: str, output: str, dup_failures: int) -> str:
     return _receipts_build_self_correction_hint(fn_name, output, dup_failures)

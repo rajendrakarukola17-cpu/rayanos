@@ -202,7 +202,9 @@ class AgentSRE:
                 self._consecutive_failures += 1
                 if self._consecutive_failures >= self.policy.max_consecutive_failures:
                     self._kill_switch = True
-                    self._kill_reason = f"cascading_failure:{self._consecutive_failures}_consecutive_errors"
+                    self._kill_reason = (
+                        f"cascading_failure:{self._consecutive_failures}_consecutive_errors"
+                    )
                     violations.append(f"Auto-tripped kill switch: {self._kill_reason}")
 
             return {
@@ -210,7 +212,9 @@ class AgentSRE:
                 "success": bool(success),
                 "slo_violations": violations,
                 "kill_switch": self._kill_switch,
-                "error_budget_remaining": max(0, self.policy.max_errors_in_window - self._window_errors()),
+                "error_budget_remaining": max(
+                    0, self.policy.max_errors_in_window - self._window_errors()
+                ),
                 "session_cost_usd": round(self._session_cost_usd, 6),
             }
 
@@ -223,7 +227,9 @@ class AgentSRE:
                 "kill_reason": self._kill_reason,
                 "total_recorded": total,
                 "success_rate": round(ok_cnt / total, 4) if total else 1.0,
-                "error_budget_remaining": max(0, self.policy.max_errors_in_window - self._window_errors()),
+                "error_budget_remaining": max(
+                    0, self.policy.max_errors_in_window - self._window_errors()
+                ),
                 "session_cost_usd": round(self._session_cost_usd, 6),
                 "slo_violations": list(self._slo_violations[-10:]),
             }
@@ -282,7 +288,11 @@ class AgentFuse:
 
     @staticmethod
     def _tokens(text: str) -> set[str]:
-        return {t for t in re.findall(r"[a-z0-9]{3,}", (text or "").lower()) if t not in {"the", "and", "for", "with"}}
+        return {
+            t
+            for t in re.findall(r"[a-z0-9]{3,}", (text or "").lower())
+            if t not in {"the", "and", "for", "with"}
+        }
 
     def _escalate(self, mode: str, tool_name: str, goal: str) -> AgentFuseDecision:
         idx = min(self._trip_count, len(self._LADDER) - 1)
@@ -323,7 +333,9 @@ class AgentFuse:
             args_hash = str(telemetry_event.get("arguments_hash") or "")
             error_code = str(telemetry_event.get("error_code") or "").strip().lower()
             cost_usd = max(0.0, float(telemetry_event.get("cost_usd") or 0.0))
-            action_summary = str(telemetry_event.get("action_summary") or f"{tool_name} {args_hash}")
+            action_summary = str(
+                telemetry_event.get("action_summary") or f"{tool_name} {args_hash}"
+            )
 
             self._total_spend_usd += cost_usd
             if self._total_spend_usd > self.max_spend_usd:
@@ -357,7 +369,12 @@ class AgentFuse:
             # 3. Goal drift detection (consecutive actions sharing zero domain tokens with root goal)
             g_toks = self._tokens(goal)
             a_toks = self._tokens(action_summary)
-            if g_toks and a_toks and len(g_toks & a_toks) == 0 and telemetry_event.get("check_drift", False):
+            if (
+                g_toks
+                and a_toks
+                and len(g_toks & a_toks) == 0
+                and telemetry_event.get("check_drift", False)
+            ):
                 self._drift_streak += 1
                 if self._drift_streak >= self.max_drift_streak:
                     return self._escalate("goal_drift", tool_name, goal)
@@ -406,7 +423,9 @@ class EditableStateMachineRun:
         self.spent_usd = 0.0
         self.snapshots: list[dict[str, Any]] = []
         self.repo_dir = Path(repo_dir) if repo_dir is not None else None
-        self.state_dir = Path(state_dir) if state_dir is not None else (config.BASE_DIR / "checkpoints" / "runs")
+        self.state_dir = (
+            Path(state_dir) if state_dir is not None else (config.BASE_DIR / "checkpoints" / "runs")
+        )
         self.state_path = self.state_dir / f"{self.run_id}.json"
 
     def _capture_git_head(self) -> str:
@@ -436,7 +455,9 @@ class EditableStateMachineRun:
             "steps": self.steps,
             "snapshots": self.snapshots,
         }
-        self.state_path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        self.state_path.write_text(
+            json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
         return self.state_path
 
     @classmethod
@@ -475,7 +496,9 @@ class EditableStateMachineRun:
 
     def advance_step(self, *, step_cost_usd: float = 0.0, output: str = "") -> dict[str, Any]:
         if self.status == "paused":
-            raise AgentSREError(f"Run '{self.run_id}' is paused for review; call replay_from() to resume.")
+            raise AgentSREError(
+                f"Run '{self.run_id}' is paused for review; call replay_from() to resume."
+            )
         if self.spent_usd + max(0.0, float(step_cost_usd)) > self.budget_usd:
             self.status = "budget_exhausted"
             self.save()
@@ -492,7 +515,9 @@ class EditableStateMachineRun:
         self.spent_usd += max(0.0, float(step_cost_usd))
         snap = {
             "step_index": self.cursor,
-            "step_hash": hashlib.sha256(json.dumps(step, sort_keys=True).encode("utf-8")).hexdigest()[:16],
+            "step_hash": hashlib.sha256(
+                json.dumps(step, sort_keys=True).encode("utf-8")
+            ).hexdigest()[:16],
             "git_head": self._capture_git_head(),
             "cost_usd": round(float(step_cost_usd), 6),
             "output_preview": str(output)[:200],
@@ -540,7 +565,9 @@ class TaskResult:
             obj = value
         elif isinstance(value, dict):
             if "task_id" not in value or "status" not in value:
-                raise ValueError(f"TaskResult missing required fields 'task_id'/'status': {list(value.keys())}")
+                raise ValueError(
+                    f"TaskResult missing required fields 'task_id'/'status': {list(value.keys())}"
+                )
             obj = cls(
                 task_id=str(value["task_id"]),
                 status=str(value["status"]),

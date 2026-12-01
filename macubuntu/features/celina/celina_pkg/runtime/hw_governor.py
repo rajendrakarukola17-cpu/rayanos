@@ -70,9 +70,14 @@ class HardwareGovernor:
         except Exception:
             # Safe fallback if hardware.json is missing/unreadable
             return HardwareProfile(
-                tier="balanced", ram_mb=8192, cpu_cores=4, avx2=False,
-                has_battery=False, disk_transport="unknown",
-                gpu_vendor="cpu", vram_mb=0,
+                tier="balanced",
+                ram_mb=8192,
+                cpu_cores=4,
+                avx2=False,
+                has_battery=False,
+                disk_transport="unknown",
+                gpu_vendor="cpu",
+                vram_mb=0,
             )
 
     # -- Live telemetry readers ------------------------------------------
@@ -157,12 +162,15 @@ class HardwareGovernor:
             old_mode = self.mode
             self.mode = new_mode
             if evidence_log and hasattr(evidence_log, "record"):
-                await evidence_log.record("hw_mode_change", {
-                    "mode": new_mode,
-                    "previous_mode": old_mode,
-                    "psi": self.read_mem_psi_avg10(),
-                    "battery": self.on_battery(),
-                })
+                await evidence_log.record(
+                    "hw_mode_change",
+                    {
+                        "mode": new_mode,
+                        "previous_mode": old_mode,
+                        "psi": self.read_mem_psi_avg10(),
+                        "battery": self.on_battery(),
+                    },
+                )
             # Notify listeners
             for listener in self._mode_change_listeners:
                 try:
@@ -180,7 +188,8 @@ class HardwareGovernor:
         try:
             subprocess.run(
                 ["scxctl", "switch", "--sched", sched, "--mode", mode_name],
-                capture_output=True, timeout=5,
+                capture_output=True,
+                timeout=5,
             )
         except Exception:
             pass  # scxctl may not be available
@@ -227,6 +236,8 @@ class HardwareGovernor:
         self._mode_change_listeners.append(listener)
 
     def __repr__(self) -> str:
-        return (f"HardwareGovernor(tier={self.hw.tier}, mode={self.mode}, "
-                f"ram={self.hw.ram_mb}MB, gpu={self.hw.gpu_vendor}, "
-                f"vram={self.hw.vram_mb}MB, battery={self.hw.has_battery})")
+        return (
+            f"HardwareGovernor(tier={self.hw.tier}, mode={self.mode}, "
+            f"ram={self.hw.ram_mb}MB, gpu={self.hw.gpu_vendor}, "
+            f"vram={self.hw.vram_mb}MB, battery={self.hw.has_battery})"
+        )

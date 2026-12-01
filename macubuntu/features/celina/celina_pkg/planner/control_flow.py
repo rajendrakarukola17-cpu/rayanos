@@ -69,7 +69,9 @@ class ControlFlowNode:
             cfg["attempt"] = _safe_int(cfg.get("attempt", 0), default=0, lo=0, hi=max_att)
         return cls(kind=clean_kind, config=cfg)  # type: ignore[arg-type]
 
-    def evaluate_children(self, children: list[dict[str, Any]], *, state: dict[str, Any] | None = None) -> dict[str, Any]:
+    def evaluate_children(
+        self, children: list[dict[str, Any]], *, state: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         """Compute the next control-flow transition given ordered children rows.
 
         Returns:
@@ -96,9 +98,19 @@ class ControlFlowNode:
             for ch in children:
                 st = ch["status"]
                 if st in TERMINAL_FAIL_STATES:
-                    return {"control_status": "failed", "runnable_child_ids": [], "reset_child_ids": [], "updated_config": cfg}
+                    return {
+                        "control_status": "failed",
+                        "runnable_child_ids": [],
+                        "reset_child_ids": [],
+                        "updated_config": cfg,
+                    }
                 if st == "running":
-                    return {"control_status": "running", "runnable_child_ids": [], "reset_child_ids": [], "updated_config": cfg}
+                    return {
+                        "control_status": "running",
+                        "runnable_child_ids": [],
+                        "reset_child_ids": [],
+                        "updated_config": cfg,
+                    }
                 if st == "pending":
                     return {
                         "control_status": "running",
@@ -106,7 +118,12 @@ class ControlFlowNode:
                         "reset_child_ids": [],
                         "updated_config": cfg,
                     }
-            return {"control_status": "done", "runnable_child_ids": [], "reset_child_ids": [], "updated_config": cfg}
+            return {
+                "control_status": "done",
+                "runnable_child_ids": [],
+                "reset_child_ids": [],
+                "updated_config": cfg,
+            }
 
         if self.kind == "branch":
             # Sticky branch selection: once chosen_child_id is set, never re-evaluate.
@@ -156,9 +173,19 @@ class ControlFlowNode:
 
             st = chosen["status"]
             if st in TERMINAL_OK_STATES:
-                return {"control_status": "done", "runnable_child_ids": [], "reset_child_ids": [], "updated_config": cfg}
+                return {
+                    "control_status": "done",
+                    "runnable_child_ids": [],
+                    "reset_child_ids": [],
+                    "updated_config": cfg,
+                }
             if st in TERMINAL_FAIL_STATES:
-                return {"control_status": "failed", "runnable_child_ids": [], "reset_child_ids": [], "updated_config": cfg}
+                return {
+                    "control_status": "failed",
+                    "runnable_child_ids": [],
+                    "reset_child_ids": [],
+                    "updated_config": cfg,
+                }
             return {
                 "control_status": "running",
                 "runnable_child_ids": [chosen["id"]] if st == "pending" else [],
@@ -175,18 +202,38 @@ class ControlFlowNode:
                 stop_key = cfg.get("until_key")
                 stop_met = bool(stop_key and state.get(stop_key) == cfg.get("until_value", True))
                 if stop_met:
-                    return {"control_status": "done", "runnable_child_ids": [], "reset_child_ids": [], "updated_config": cfg}
+                    return {
+                        "control_status": "done",
+                        "runnable_child_ids": [],
+                        "reset_child_ids": [],
+                        "updated_config": cfg,
+                    }
 
             for ch in children:
                 st = ch["status"]
                 if st in TERMINAL_FAIL_STATES:
-                    return {"control_status": "failed", "runnable_child_ids": [], "reset_child_ids": [], "updated_config": cfg}
+                    return {
+                        "control_status": "failed",
+                        "runnable_child_ids": [],
+                        "reset_child_ids": [],
+                        "updated_config": cfg,
+                    }
                 if st == "running":
-                    return {"control_status": "running", "runnable_child_ids": [], "reset_child_ids": [], "updated_config": cfg}
+                    return {
+                        "control_status": "running",
+                        "runnable_child_ids": [],
+                        "reset_child_ids": [],
+                        "updated_config": cfg,
+                    }
                 if st == "pending":
                     # Guard: don't dispatch if we've already hit max_iter.
                     if cur_iter >= max_iter:
-                        return {"control_status": "done", "runnable_child_ids": [], "reset_child_ids": [], "updated_config": cfg}
+                        return {
+                            "control_status": "done",
+                            "runnable_child_ids": [],
+                            "reset_child_ids": [],
+                            "updated_config": cfg,
+                        }
                     return {
                         "control_status": "running",
                         "runnable_child_ids": [ch["id"]],
@@ -200,7 +247,12 @@ class ControlFlowNode:
             stop_key = cfg.get("until_key")
             stop_met = bool(stop_key and state.get(stop_key) == cfg.get("until_value", True))
             if stop_met or cur_iter >= max_iter:
-                return {"control_status": "done", "runnable_child_ids": [], "reset_child_ids": [], "updated_config": cfg}
+                return {
+                    "control_status": "done",
+                    "runnable_child_ids": [],
+                    "reset_child_ids": [],
+                    "updated_config": cfg,
+                }
             return {
                 "control_status": "running",
                 "runnable_child_ids": [],
@@ -230,7 +282,12 @@ class ControlFlowNode:
             # st == "done" or "observed" — keep checking next child
 
         if any_running:
-            return {"control_status": "running", "runnable_child_ids": [], "reset_child_ids": [], "updated_config": cfg}
+            return {
+                "control_status": "running",
+                "runnable_child_ids": [],
+                "reset_child_ids": [],
+                "updated_config": cfg,
+            }
         if first_pending is not None:
             return {
                 "control_status": "running",
@@ -239,7 +296,12 @@ class ControlFlowNode:
                 "updated_config": cfg,
             }
         if all_terminal_ok:
-            return {"control_status": "done", "runnable_child_ids": [], "reset_child_ids": [], "updated_config": cfg}
+            return {
+                "control_status": "done",
+                "runnable_child_ids": [],
+                "reset_child_ids": [],
+                "updated_config": cfg,
+            }
 
         # Target failed/blocked — increment attempt, reset children if within max_att.
         if cur_att < max_att:
@@ -251,4 +313,9 @@ class ControlFlowNode:
                 "reset_child_ids": [ch["id"] for ch in children],
                 "updated_config": cfg,
             }
-        return {"control_status": "failed", "runnable_child_ids": [], "reset_child_ids": [], "updated_config": cfg}
+        return {
+            "control_status": "failed",
+            "runnable_child_ids": [],
+            "reset_child_ids": [],
+            "updated_config": cfg,
+        }

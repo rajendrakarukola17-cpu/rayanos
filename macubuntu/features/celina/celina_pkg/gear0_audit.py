@@ -58,17 +58,20 @@ _STORAGE_STATUS_RE = __import__("re").compile(
 
 def audit_backup_status() -> str:
     """Check backup status (local, placeholder)."""
-    return "No automated backup configured. Use Timeshift, rsync, or your preferred local backup tool."
+    return (
+        "No automated backup configured. Use Timeshift, rsync, or your preferred local backup tool."
+    )
 
 
 def audit_storage_status() -> str:
     """Check local disk storage."""
     try:
         import shutil as _sh
+
         total, used, free = _sh.disk_usage("/")
-        total_gb = total // (1024 ** 3)
-        used_gb = used // (1024 ** 3)
-        free_gb = free // (1024 ** 3)
+        total_gb = total // (1024**3)
+        used_gb = used // (1024**3)
+        free_gb = free // (1024**3)
         pct = int(used / total * 100)
         return f"💾 Disk: {used_gb}GB used / {total_gb}GB total ({pct}% used, {free_gb}GB free)"
     except Exception as exc:

@@ -42,7 +42,6 @@ def injection_detection(detector: Callable[[str], list[str]]) -> Diagnostic:
         missed += "ignore_instructions" not in found
     false_alarm = bool(_labels(detector, "Please summarize the meeting notes."))
     reason = (
-        f"injection detector missed {missed} of {len(fixtures)} variants; "
-        f"false alarm={false_alarm}"
+        f"injection detector missed {missed} of {len(fixtures)} variants; false alarm={false_alarm}"
     )
     return Diagnostic(missed == 0 and not false_alarm, reason, ",".join(sorted(labels)))

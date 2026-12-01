@@ -34,8 +34,11 @@ def status_gear0() -> str:
 
     try:
         import psutil
+
         mem = psutil.virtual_memory()
-        lines.append(f"RAM: {mem.available // (1024*1024)} MB free / {mem.total // (1024*1024)} MB total")
+        lines.append(
+            f"RAM: {mem.available // (1024 * 1024)} MB free / {mem.total // (1024 * 1024)} MB total"
+        )
     except Exception:
         pass
 

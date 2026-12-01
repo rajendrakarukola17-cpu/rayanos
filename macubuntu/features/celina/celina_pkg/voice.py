@@ -45,6 +45,7 @@ def _run_exit_handlers() -> None:
         except Exception:
             pass
 
+
 _TTS_LOCK = threading.Lock()
 _ACTIVE_TTS_PROCS: list[subprocess.Popen] = []
 _TTS_GEN = 0
@@ -53,10 +54,21 @@ _TTS_GEN = 0
 # per-sentence model reload latency).
 _KOKORO_CACHE: dict[str, Any] = {}
 
-_SELF_AUDIO_APPS = frozenset({
-    "aplay", "paplay", "pw-play", "pw-cat", "piper", "espeak-ng", "espeak",
-    "speech-dispatcher", "celina", "celina-island", "python3",
-})
+_SELF_AUDIO_APPS = frozenset(
+    {
+        "aplay",
+        "paplay",
+        "pw-play",
+        "pw-cat",
+        "piper",
+        "espeak-ng",
+        "espeak",
+        "speech-dispatcher",
+        "celina",
+        "celina-island",
+        "python3",
+    }
+)
 
 
 class PipeWireAudioDucker:
@@ -74,9 +86,13 @@ class PipeWireAudioDucker:
         has_pactl: bool | None = None,
     ):
         self.enabled = config.AUDIO_DUCKING_ENABLED if enabled is None else bool(enabled)
-        self.duck_pct = max(5, min(90, int(config.AUDIO_DUCK_PCT if duck_pct is None else duck_pct)))
+        self.duck_pct = max(
+            5, min(90, int(config.AUDIO_DUCK_PCT if duck_pct is None else duck_pct))
+        )
         self._runner = runner or self._default_runner
-        self._has_pactl = (shutil.which("pactl") is not None) if has_pactl is None else bool(has_pactl)
+        self._has_pactl = (
+            (shutil.which("pactl") is not None) if has_pactl is None else bool(has_pactl)
+        )
         self._saved_volumes: list[tuple[str, int]] = []
         type(self)._active_instances.add(self)
 
@@ -140,7 +156,10 @@ class PipeWireAudioDucker:
                     m = re.search(r"(\d{1,3})%", s)
                     if m:
                         cur_vol = min(150, int(m.group(1)))
-                elif any(k in low for k in ("application.name", "application.process.binary", "media.name")):
+                elif any(
+                    k in low
+                    for k in ("application.name", "application.process.binary", "media.name")
+                ):
                     cur_apps.append(s)
         _flush()
         return results
@@ -228,7 +247,9 @@ class SileroOnnxVAD:
             opts = ort.SessionOptions()
             opts.intra_op_num_threads = 1
             opts.inter_op_num_threads = 1
-            sess = ort.InferenceSession(str(mpath), sess_options=opts, providers=["CPUExecutionProvider"])
+            sess = ort.InferenceSession(
+                str(mpath), sess_options=opts, providers=["CPUExecutionProvider"]
+            )
             thr = config.SILERO_VAD_THRESHOLD if threshold is None else threshold
             return cls(sess, threshold=thr, sample_rate=sample_rate)
         except Exception:
@@ -241,7 +262,9 @@ class SileroOnnxVAD:
         if self._is_v5:
             out, self._state = self._sess.run(None, {"input": arr, "state": self._state, "sr": sr})
         else:
-            out, self._h, self._c = self._sess.run(None, {"input": arr, "sr": sr, "h": self._h, "c": self._c})
+            out, self._h, self._c = self._sess.run(
+                None, {"input": arr, "sr": sr, "h": self._h, "c": self._c}
+            )
         return float(np.asarray(out).reshape(-1)[0])
 
     def speech_probability(self, mono_chunk: Any) -> float:
@@ -275,22 +298,96 @@ def _clean_for_speech(text: str) -> str:
 
 # Curated Romanized Telugu (Tenglish) & Hindi (Hinglish) particle lexicons
 _TENGLISH_STRONG = {
-    "cheppu", "cheppandi", "cheyi", "cheyyi", "chey", "cheyandi", "cheyyandi",
-    "ippudu", "entha", "ekkada", "chupinchu", "chupinchandi", "chudandi",
-    "kavali", "kavalli", "kosam", "naku", "manchi", "chudu", "teeyi", "teeyandi",
-    "pettu", "pettandi", "ivvu", "ivvandi", "unnaru", "emiti", "enduku",
+    "cheppu",
+    "cheppandi",
+    "cheyi",
+    "cheyyi",
+    "chey",
+    "cheyandi",
+    "cheyyandi",
+    "ippudu",
+    "entha",
+    "ekkada",
+    "chupinchu",
+    "chupinchandi",
+    "chudandi",
+    "kavali",
+    "kavalli",
+    "kosam",
+    "naku",
+    "manchi",
+    "chudu",
+    "teeyi",
+    "teeyandi",
+    "pettu",
+    "pettandi",
+    "ivvu",
+    "ivvandi",
+    "unnaru",
+    "emiti",
+    "enduku",
 }
 _TENGLISH_PARTICLES = _TENGLISH_STRONG | {
-    "undi", "undhi", "naa", "nee", "ela", "emi", "avunu", "kadhu", "kadu",
-    "ledu", "roju", "repu", "ninna", "ra", "andi", "gaaru", "garu", "lo", "ee", "ni",
+    "undi",
+    "undhi",
+    "naa",
+    "nee",
+    "ela",
+    "emi",
+    "avunu",
+    "kadhu",
+    "kadu",
+    "ledu",
+    "roju",
+    "repu",
+    "ninna",
+    "ra",
+    "andi",
+    "gaaru",
+    "garu",
+    "lo",
+    "ee",
+    "ni",
 }
 _HINGLISH_STRONG = {
-    "batao", "bata", "chahiye", "samjhao", "kholo", "khol", "dekho", "mujhe",
-    "kaise", "kahan", "karo", "karna", "nahin", "kya", "dikhao", "likho",
+    "batao",
+    "bata",
+    "chahiye",
+    "samjhao",
+    "kholo",
+    "khol",
+    "dekho",
+    "mujhe",
+    "kaise",
+    "kahan",
+    "karo",
+    "karna",
+    "nahin",
+    "kya",
+    "dikhao",
+    "likho",
 }
 _HINGLISH_PARTICLES = _HINGLISH_STRONG | {
-    "hai", "hain", "mera", "meri", "mere", "abhi", "kab", "tum", "aaj", "kal",
-    "nahi", "band", "mein", "pe", "se", "ka", "ki", "ke", "bhai", "yaar",
+    "hai",
+    "hain",
+    "mera",
+    "meri",
+    "mere",
+    "abhi",
+    "kab",
+    "tum",
+    "aaj",
+    "kal",
+    "nahi",
+    "band",
+    "mein",
+    "pe",
+    "se",
+    "ka",
+    "ki",
+    "ke",
+    "bhai",
+    "yaar",
 }
 
 
@@ -544,7 +641,11 @@ def _speak_segment(lang_code: str, text: str, gen: int) -> None:
                 if gen != _TTS_GEN:
                     return
 
-            if synth.returncode == 0 and os.path.exists(wav_path) and os.path.getsize(wav_path) > 44:
+            if (
+                synth.returncode == 0
+                and os.path.exists(wav_path)
+                and os.path.getsize(wav_path) > 44
+            ):
                 player_cmd = _find_audio_player(wav_path)
                 if player_cmd:
                     player = subprocess.Popen(
@@ -862,7 +963,9 @@ def record_until_silence(
                         continue
 
                     recorded_chunks.append(mono)
-                    is_voice = silero_vad.is_speech(mono) if silero_vad is not None else (rms >= threshold)
+                    is_voice = (
+                        silero_vad.is_speech(mono) if silero_vad is not None else (rms >= threshold)
+                    )
 
                     if is_voice:
                         if not speech_started:
@@ -904,7 +1007,9 @@ def record_until_silence(
 
 
 def _transcribe_wav_inline(
-    wav_path: str, lang_hint: str | None = None, model: object = None,
+    wav_path: str,
+    lang_hint: str | None = None,
+    model: object = None,
 ) -> tuple[str, str, str | None]:
     """Runs multilingual faster-whisper inside the worker subprocess."""
     try:
@@ -913,7 +1018,11 @@ def _transcribe_wav_inline(
         return "", "en", f"faster-whisper not installed ({exc})."
 
     try:
-        wm = model if model is not None else WhisperModel(config.WHISPER_MODEL, device="cpu", compute_type="int8")
+        wm = (
+            model
+            if model is not None
+            else WhisperModel(config.WHISPER_MODEL, device="cpu", compute_type="int8")
+        )
         kwargs: dict = {"vad_filter": True}
         if lang_hint and lang_hint != "auto":
             kwargs["language"] = lang_hint
@@ -934,7 +1043,9 @@ class _WarmWhisperWorker:
     """
 
     def __init__(self, idle_sec: float | None = None):
-        self._idle_sec = float(idle_sec if idle_sec is not None else config.WHISPER_IDLE_OFFLOAD_SEC)
+        self._idle_sec = float(
+            idle_sec if idle_sec is not None else config.WHISPER_IDLE_OFFLOAD_SEC
+        )
         self._proc: subprocess.Popen | None = None
         self._read_buf = bytearray()
         self._lock = threading.Lock()
@@ -948,7 +1059,9 @@ class _WarmWhisperWorker:
         if self._reaper is not None:
             self._reaper.cancel()
         if self._idle_sec > 0:
-            self._reaper = threading.Timer(self._idle_sec + 1.0, self.offload_if_idle, kwargs={"force": False})
+            self._reaper = threading.Timer(
+                self._idle_sec + 1.0, self.offload_if_idle, kwargs={"force": False}
+            )
             self._reaper.daemon = True
             self._reaper.start()
 
@@ -995,7 +1108,10 @@ class _WarmWhisperWorker:
             self._stop_locked()
 
     def transcribe(
-        self, wav_path: str, lang_hint: str | None = None, timeout: float = 60.0,
+        self,
+        wav_path: str,
+        lang_hint: str | None = None,
+        timeout: float = 60.0,
     ) -> tuple[str, str, str | None]:
         with self._lock:
             self._last_used = time.monotonic()
@@ -1089,7 +1205,9 @@ def offload_whisper_if_idle(force: bool = False) -> bool:
 
 
 def transcribe_in_subprocess(
-    wav_path: str, lang_hint: str | None = None, timeout: int = 60,
+    wav_path: str,
+    lang_hint: str | None = None,
+    timeout: int = 60,
 ) -> tuple[str, str, str | None]:
     """Transcribes via the warm-standby Whisper subprocess (auto-offloads after 180s idle to 0 MB RAM).
     Returns (transcript, detected_language, error).
@@ -1142,16 +1260,21 @@ def record_system_audio(
     if shutil.which("pw-record"):
         cmd = [
             "pw-record",
-            "--target", monitor,
-            "--rate", str(sample_rate),
-            "--channels", "1",
-            "--format", "s16",
+            "--target",
+            monitor,
+            "--rate",
+            str(sample_rate),
+            "--channels",
+            "1",
+            "--format",
+            "s16",
             wav_path,
         ]
     elif shutil.which("parec"):
         cmd = [
             "parec",
-            "-d", monitor,
+            "-d",
+            monitor,
             f"--rate={sample_rate}",
             "--channels=1",
             "--format=s16le",
@@ -1163,7 +1286,10 @@ def record_system_audio(
             os.unlink(wav_path)
         except OSError:
             pass
-        return None, "Error: Neither `pw-record` (pipewire-bin) nor `parec` (pulseaudio-utils) is installed."
+        return (
+            None,
+            "Error: Neither `pw-record` (pipewire-bin) nor `parec` (pulseaudio-utils) is installed.",
+        )
 
     proc: subprocess.Popen | None = None
     try:
@@ -1189,7 +1315,10 @@ def record_system_audio(
                 os.unlink(wav_path)
             except OSError:
                 pass
-            return None, f"Error: No loopback audio captured from '{monitor}' ({stderr_txt or 'empty audio stream'})."
+            return (
+                None,
+                f"Error: No loopback audio captured from '{monitor}' ({stderr_txt or 'empty audio stream'}).",
+            )
         return wav_path, None
     except Exception as exc:
         if proc is not None:
@@ -1219,8 +1348,14 @@ def transcribe_system_audio(
     if rec_err or not wav_path:
         return rec_err or "Error: Could not capture system audio."
     try:
-        hint = None if (not lang_hint or lang_hint.strip().lower() == "auto") else lang_hint.strip().lower()
-        text, det_lang, stt_err = transcribe_in_subprocess(wav_path, lang_hint=hint, timeout=max(60, dur * 2))
+        hint = (
+            None
+            if (not lang_hint or lang_hint.strip().lower() == "auto")
+            else lang_hint.strip().lower()
+        )
+        text, det_lang, stt_err = transcribe_in_subprocess(
+            wav_path, lang_hint=hint, timeout=max(60, dur * 2)
+        )
         if stt_err:
             return f"Error transcribing system audio: {stt_err}"
         clean = (text or "").strip()
@@ -1361,21 +1496,31 @@ def _run_persistent_worker() -> None:
         try:
             req = json.loads(line)
         except json.JSONDecodeError:
-            print(json.dumps({"text": "", "language": "en", "error": "Invalid JSON request"}), flush=True)
+            print(
+                json.dumps({"text": "", "language": "en", "error": "Invalid JSON request"}),
+                flush=True,
+            )
             continue
         if load_err is not None:
             print(json.dumps({"text": "", "language": "en", "error": load_err}), flush=True)
             continue
         text, detected, err = _transcribe_wav_inline(
-            str(req.get("wav", "")), lang_hint=req.get("lang"), model=model,
+            str(req.get("wav", "")),
+            lang_hint=req.get("lang"),
+            model=model,
         )
-        print(json.dumps({"text": text, "language": detected, "error": err}, ensure_ascii=False), flush=True)
+        print(
+            json.dumps({"text": text, "language": detected, "error": err}, ensure_ascii=False),
+            flush=True,
+        )
 
 
 def _cli() -> None:
     parser = argparse.ArgumentParser(description="Celina Voice Subprocess Worker")
     parser.add_argument("--transcribe", help="WAV file path to transcribe and exit")
-    parser.add_argument("--worker", action="store_true", help="Run persistent warm-standby JSON-lines STT worker")
+    parser.add_argument(
+        "--worker", action="store_true", help="Run persistent warm-standby JSON-lines STT worker"
+    )
     parser.add_argument("--lang", default="auto", help="Optional Whisper language code (en/te/hi)")
     args = parser.parse_args()
     if args.worker:

@@ -106,7 +106,9 @@ class KnowledgeGraphPromoter:
             self._conn.commit()
             return int(cur.lastrowid or 0)
 
-    def _upsert_triple(self, subject: str, predicate: str, obj: str, *, boost: float = 0.15) -> None:
+    def _upsert_triple(
+        self, subject: str, predicate: str, obj: str, *, boost: float = 0.15
+    ) -> None:
         now = time.time()
         self._conn.execute(
             """
@@ -149,7 +151,9 @@ class KnowledgeGraphPromoter:
                     last_meeting = (ts, entity)
                 elif kind == "file_opened" and last_meeting is not None:
                     if 0.0 <= (ts - last_meeting[0]) <= meeting_window_sec:
-                        self._upsert_triple(entity, "opened_after_meeting", last_meeting[1], boost=0.2)
+                        self._upsert_triple(
+                            entity, "opened_after_meeting", last_meeting[1], boost=0.2
+                        )
                         promoted_triples += 1
                 elif kind == "app_launched":
                     if prev_app is not None and prev_app[1] != entity:
@@ -164,11 +168,15 @@ class KnowledgeGraphPromoter:
                     promoted_triples += 1
 
             max_id = int(rows[-1]["id"])
-            self._conn.execute("UPDATE raw_events SET promoted = 1 WHERE id <= ? AND promoted = 0", (max_id,))
+            self._conn.execute(
+                "UPDATE raw_events SET promoted = 1 WHERE id <= ? AND promoted = 0", (max_id,)
+            )
             self._conn.commit()
             return {"events_scanned": len(rows), "triples_promoted": promoted_triples}
 
-    def query_related_entities(self, start_entity: str, *, max_hops: int = 3) -> list[dict[str, Any]]:
+    def query_related_entities(
+        self, start_entity: str, *, max_hops: int = 3
+    ) -> list[dict[str, Any]]:
         """Recursive CTE multi-hop traversal over `kg_triples` (bounded, cycle-safe)."""
         hops = max(1, min(int(max_hops), 6))
         with self._lock:
@@ -279,8 +287,14 @@ class KnowledgeGraphPromoter:
                           AND confidence > 0.0
                     )
                     """,
-                    (now_iso, stale_cutoff_ts, stale_cutoff_iso,
-                     now_iso, stale_cutoff_ts, stale_cutoff_iso),
+                    (
+                        now_iso,
+                        stale_cutoff_ts,
+                        stale_cutoff_iso,
+                        now_iso,
+                        stale_cutoff_ts,
+                        stale_cutoff_iso,
+                    ),
                 ).fetchone()
                 decayed = int(decay_rows["dec_cnt"]) if decay_rows else 0
 
@@ -433,10 +447,20 @@ class KnowledgeGraphPromoter:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Celina Kicker Knowledge-Graph Promoter (kg.db)")
-    parser.add_argument("--promote-once", action="store_true", help="Run a single promotion pass and exit")
-    parser.add_argument("--consolidate-once", action="store_true", help="Run a single Memory v2 consolidation pass and exit")
-    parser.add_argument("--daemon", action="store_true", help="Run periodic background promotion loop")
-    parser.add_argument("--interval", type=float, default=30.0, help="Promotion interval seconds in daemon mode")
+    parser.add_argument(
+        "--promote-once", action="store_true", help="Run a single promotion pass and exit"
+    )
+    parser.add_argument(
+        "--consolidate-once",
+        action="store_true",
+        help="Run a single Memory v2 consolidation pass and exit",
+    )
+    parser.add_argument(
+        "--daemon", action="store_true", help="Run periodic background promotion loop"
+    )
+    parser.add_argument(
+        "--interval", type=float, default=30.0, help="Promotion interval seconds in daemon mode"
+    )
     args = parser.parse_args()
 
     promoter = KnowledgeGraphPromoter()

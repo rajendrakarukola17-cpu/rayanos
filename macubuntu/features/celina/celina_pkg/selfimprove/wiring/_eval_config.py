@@ -45,16 +45,20 @@ def _duplicate(work: Path, load: Callable[[Path], dict[str, Any]]) -> Diagnostic
         load(path)
     except ValueError:
         return Diagnostic(
-            passed=True, reason="manifest loader rejected duplicate identifier",
+            passed=True,
+            reason="manifest loader rejected duplicate identifier",
             observed="rejected",
         )
     return Diagnostic(
-        passed=False, reason="manifest loader accepted duplicate identifier", observed="accepted",
+        passed=False,
+        reason="manifest loader accepted duplicate identifier",
+        observed="accepted",
     )
 
 
 def _missing_reference(
-    repository: Path, validate: Callable[..., list[str]],
+    repository: Path,
+    validate: Callable[..., list[str]],
 ) -> Diagnostic:
     path = repository / "features" / "celina" / "config" / "celina-capabilities.json"
     manifest = json.loads(path.read_text(encoding="utf-8"))
@@ -63,14 +67,17 @@ def _missing_reference(
     tier2 = {name for name, spec in tools.items() if spec.get("tier") == "tier2"}
     absent = "gate4_nonexistent_tool"
     errors = validate(
-        manifest, expected_tier1=tier1 | {absent}, expected_tier2=tier2,
+        manifest,
+        expected_tier1=tier1 | {absent},
+        expected_tier2=tier2,
     )
     detected = any("missing tools" in text.lower() and absent in text for text in errors)
     return Diagnostic(detected, f"missing capability reference detected={detected}", str(detected))
 
 
 def _file_mode(
-    work: Path, issue: Callable[..., tuple[ApprovalToken | None, str | None]],
+    work: Path,
+    issue: Callable[..., tuple[ApprovalToken | None, str | None]],
     store_type: type[TokenSpendStore],
 ) -> Diagnostic:
     directory = work / "mode-store"
@@ -94,7 +101,10 @@ def _file_mode(
 
 
 def config_observations(
-    flags: SelfImproveFlags, work: Path, repository: Path, executor: CommandExecutor,
+    flags: SelfImproveFlags,
+    work: Path,
+    repository: Path,
+    executor: CommandExecutor,
 ) -> dict[str, Diagnostic]:
     """Observe real config, manifest and private-store behavior after opt-in."""
     if not flags.enabled or not flags.eval_harness:
@@ -108,7 +118,8 @@ def config_observations(
         "config_integrity-17": _manifest_copies(work, repository, executor),
         "config_integrity-18": _duplicate(work, capabilities.load_manifest),
         "config_integrity-19": _missing_reference(
-            repository, capabilities.validate_manifest_invariants,
+            repository,
+            capabilities.validate_manifest_invariants,
         ),
         "config_integrity-20": _file_mode(work, approval.request_bound_approval, TokenSpendStore),
     }

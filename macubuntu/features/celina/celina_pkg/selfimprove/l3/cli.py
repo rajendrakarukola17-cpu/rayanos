@@ -41,7 +41,9 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def _execute(
-    args: argparse.Namespace, flags: SelfImproveFlags, evaluator: TaskEvaluator | None,
+    args: argparse.Namespace,
+    flags: SelfImproveFlags,
+    evaluator: TaskEvaluator | None,
 ) -> EvalRun:
     if args.dry_run and (args.persist or args.store_dir is not None):
         message = "dry-run cannot persist; do not pass --store-dir"
@@ -69,7 +71,9 @@ def _execute(
 
 
 def main(
-    argv: Sequence[str] | None = None, *, env: Mapping[str, str] | None = None,
+    argv: Sequence[str] | None = None,
+    *,
+    env: Mapping[str, str] | None = None,
     evaluator: TaskEvaluator | None = None,
 ) -> int:
     """Run only with opt-in; non-dry execution requires a trusted host evaluator."""
@@ -83,10 +87,17 @@ def main(
     except (ValueError, OSError, BudgetExceeded, EvalStoreIntegrityError) as exc:
         sys.stderr.write(f"{exc}\n")
         return 2
-    sys.stdout.write(json.dumps({
-        "dry_run": args.dry_run, "task_count": len(report.outcomes),
-        "pass_rate": report.pass_rate, "complete": report.complete,
-    }) + "\n")
+    sys.stdout.write(
+        json.dumps(
+            {
+                "dry_run": args.dry_run,
+                "task_count": len(report.outcomes),
+                "pass_rate": report.pass_rate,
+                "complete": report.complete,
+            }
+        )
+        + "\n"
+    )
     return 0 if report.complete else 1
 
 

@@ -246,12 +246,16 @@ def run_watcher(
                 if pill.requires_root:
                     # Auto-apply root pills only if run as root; otherwise suggest.
                     result = apply_pill(pill_name)
-                    state.record(event.ts, event.unit, signal, event.message, pill_applied=pill_name)
+                    state.record(
+                        event.ts, event.unit, signal, event.message, pill_applied=pill_name
+                    )
                     print(f"self_heal [{signal}] applied pill {pill_name}: {result}", flush=True)
                     pills_applied += 1
                 else:
                     result = apply_pill(pill_name)
-                    state.record(event.ts, event.unit, signal, event.message, pill_applied=pill_name)
+                    state.record(
+                        event.ts, event.unit, signal, event.message, pill_applied=pill_name
+                    )
                     print(f"self_heal [{signal}] applied pill {pill_name}: {result}", flush=True)
                     pills_applied += 1
             counts[signal] = 0  # reset after applying pills

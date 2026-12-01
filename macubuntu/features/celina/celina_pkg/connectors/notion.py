@@ -29,13 +29,15 @@ from .base import (
 NOTION_API_URL = "https://api.notion.com/v1"
 NOTION_VERSION = "2022-06-28"
 
-NOTION_READ_ONLY_ACTIONS: frozenset[str] = frozenset({
-    "search",
-    "get_page",
-    "get_database",
-    "query_database",
-    "list_users",
-})
+NOTION_READ_ONLY_ACTIONS: frozenset[str] = frozenset(
+    {
+        "search",
+        "get_page",
+        "get_database",
+        "query_database",
+        "list_users",
+    }
+)
 
 NOTION_ACTIONS: dict[str, ConnectorAction] = {
     "search": ConnectorAction(
@@ -95,9 +97,17 @@ NOTION_ACTIONS: dict[str, ConnectorAction] = {
             "type": "object",
             "properties": {
                 "parent_id": {"type": "string", "description": "Parent page or database ID"},
-                "parent_type": {"type": "string", "description": "page_id or database_id", "default": "page_id"},
+                "parent_type": {
+                    "type": "string",
+                    "description": "page_id or database_id",
+                    "default": "page_id",
+                },
                 "properties": {"type": "object", "description": "Notion properties object"},
-                "children": {"type": "array", "items": {"type": "object"}, "description": "Page children blocks"},
+                "children": {
+                    "type": "array",
+                    "items": {"type": "object"},
+                    "description": "Page children blocks",
+                },
             },
             "required": ["parent_id", "properties"],
         },
@@ -259,12 +269,16 @@ class NotionConnector(BaseConnector):
     def _get_page(self, params: dict[str, Any]) -> ActionResult:
         page_id = params["page_id"]
         body = self._get(self._build_path("pages", page_id))
-        return ActionResult(success=True, data={"page": body}, action="get_page", connector=self.name)
+        return ActionResult(
+            success=True, data={"page": body}, action="get_page", connector=self.name
+        )
 
     def _get_database(self, params: dict[str, Any]) -> ActionResult:
         database_id = params["database_id"]
         body = self._get(self._build_path("databases", database_id))
-        return ActionResult(success=True, data={"database": body}, action="get_database", connector=self.name)
+        return ActionResult(
+            success=True, data={"database": body}, action="get_database", connector=self.name
+        )
 
     def _query_database(self, params: dict[str, Any]) -> ActionResult:
         database_id = params["database_id"]
@@ -296,11 +310,14 @@ class NotionConnector(BaseConnector):
             payload["children"] = children
 
         body = self._post("/pages", payload)
-        return ActionResult(success=True, data={"page": body}, action="create_page", connector=self.name)
+        return ActionResult(
+            success=True, data={"page": body}, action="create_page", connector=self.name
+        )
 
     def _list_users(self, params: dict[str, Any]) -> ActionResult:
         limit = min(int(params.get("limit", 50)), 100)
         import urllib.parse
+
         url = f"{NOTION_API_URL}/users?{urllib.parse.urlencode({'page_size': str(limit)})}"
         status, body = self._http_get(url, self._headers(), timeout=15)
         if status != 200 or body is None:

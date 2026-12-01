@@ -194,7 +194,9 @@ def handle_tools_call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
                     "type": "text",
                     "text": json.dumps(
                         {
-                            "image_path": str(output_path) if result.returncode == 0 and output_path.is_file() else None,
+                            "image_path": str(output_path)
+                            if result.returncode == 0 and output_path.is_file()
+                            else None,
                             "stdout": result.stdout,
                             "stderr": result.stderr,
                             "returncode": result.returncode,

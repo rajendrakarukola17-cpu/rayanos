@@ -31,7 +31,9 @@ from collections.abc import Callable
 from typing import Any
 
 _XML_TOOL_CALL_RE = re.compile(r"<tool_call>\s*(\{[\s\S]*?\})\s*</tool_call>", re.IGNORECASE)
-_FENCED_TOOL_RE = re.compile(r"```(?:json)?\s*(\{[\s\S]*?\"name\"\s*:[\s\S]*?\})\s*```", re.IGNORECASE)
+_FENCED_TOOL_RE = re.compile(
+    r"```(?:json)?\s*(\{[\s\S]*?\"name\"\s*:[\s\S]*?\})\s*```", re.IGNORECASE
+)
 _VICTORY_CLAIM_RE = re.compile(
     r"\b(?:done|completed|finished|successfully\s+(?:saved|updated|deleted|moved|created|sent|executed|installed)|i\s+have\s+(?:saved|updated|deleted|moved|created|sent|run))\b",
     re.IGNORECASE,
@@ -56,10 +58,12 @@ _TOOL_FAIL_PREFIXES = (
 class BrainCallbacks:
     """Unified real-time callback contract for CLI, voice speaker, and D-Bus."""
 
-    on_route: Callable[[str, str], None] | None = None              # (gear, reason)
+    on_route: Callable[[str, str], None] | None = None  # (gear, reason)
     on_tool_start: Callable[[str, dict[str, Any]], None] | None = None
     on_tool_end: Callable[[str, bool, str, int], None] | None = None  # (tool, ok, preview, ms)
-    on_token_chunk: Callable[[str], None] | None = None             # cumulative/delta text -> SentenceStreamSpeaker
+    on_token_chunk: Callable[[str], None] | None = (
+        None  # cumulative/delta text -> SentenceStreamSpeaker
+    )
     on_turn_done: Callable[[dict[str, Any]], None] | None = None
 
     def emit(self, hook_name: str, *args: Any) -> None:
@@ -183,8 +187,17 @@ def call_with_backoff(
         msg = f"{type(exc).__name__} {exc}".lower()
         return any(
             tok in msg
-            for tok in ("timeout", "timed out", "429", "502", "503", "504",
-                         "connection", "temporarily unavailable", "unreachable")
+            for tok in (
+                "timeout",
+                "timed out",
+                "429",
+                "502",
+                "503",
+                "504",
+                "connection",
+                "temporarily unavailable",
+                "unreachable",
+            )
         )
 
     check = is_retryable or _default_retryable
@@ -196,7 +209,7 @@ def call_with_backoff(
             last_exc = exc
             if attempt + 1 >= attempts or not check(exc):
                 raise
-            delay = min(max_delay_sec, base_delay_sec * (2 ** attempt)) + random.uniform(0.0, 0.25)
+            delay = min(max_delay_sec, base_delay_sec * (2**attempt)) + random.uniform(0.0, 0.25)
             sleep_fn(delay)
     assert last_exc is not None
     raise last_exc
@@ -231,7 +244,8 @@ def compact_conversation_history(
 
     """
     keep_recent, max_chars = _HISTORY_LIMITS_BY_TIER.get(
-        ram_tier, _HISTORY_LIMITS_BY_TIER["16gb"],
+        ram_tier,
+        _HISTORY_LIMITS_BY_TIER["16gb"],
     )
     total_chars = sum(len(str(m.get("content") or "")) for m in history)
     if len(history) <= keep_recent or total_chars <= max_chars:

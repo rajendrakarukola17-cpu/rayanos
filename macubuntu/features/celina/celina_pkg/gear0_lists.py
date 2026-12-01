@@ -131,6 +131,7 @@ def list_clear(list_name: str) -> str:
 # Master dispatch
 # ---------------------------------------------------------------------------
 
+
 def gear0_lists_classify(query: str) -> str | None:
     """Classify query into a list handler name, or None."""
     low = query.strip().lower()

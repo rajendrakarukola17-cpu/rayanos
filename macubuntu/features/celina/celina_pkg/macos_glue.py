@@ -39,22 +39,24 @@ FINDER_TAG_COLORS: tuple[str, ...] = (
     "Gray",
 )
 
-TERMINAL_APP_CLASSES: frozenset[str] = frozenset({
-    "org.gnome.terminal",
-    "org.gnome.console",
-    "org.gnome.ptyxis",
-    "kitty",
-    "alacritty",
-    "org.wezfurlong.wezterm",
-    "wezterm",
-    "foot",
-    "org.kde.konsole",
-    "konsole",
-    "tilix",
-    "terminator",
-    "xterm",
-    "ghostty",
-})
+TERMINAL_APP_CLASSES: frozenset[str] = frozenset(
+    {
+        "org.gnome.terminal",
+        "org.gnome.console",
+        "org.gnome.ptyxis",
+        "kitty",
+        "alacritty",
+        "org.wezfurlong.wezterm",
+        "wezterm",
+        "foot",
+        "org.kde.konsole",
+        "konsole",
+        "tilix",
+        "terminator",
+        "xterm",
+        "ghostty",
+    }
+)
 
 
 # ---------------------------------------------------------------------------
@@ -69,7 +71,9 @@ class FocusProfile:
 
 
 DEFAULT_FOCUS_PROFILES: dict[str, FocusProfile] = {
-    "off": FocusProfile(name="off", show_banners=True, allowed_apps=(), allow_critical_urgency=True),
+    "off": FocusProfile(
+        name="off", show_banners=True, allowed_apps=(), allow_critical_urgency=True
+    ),
     "work": FocusProfile(
         name="work",
         show_banners=False,
@@ -135,7 +139,9 @@ class FocusModeController:
                     self._runner(cmd)
                     applied = True
                 else:
-                    res = subprocess.run(cmd, capture_output=True, text=True, timeout=5, shell=False)
+                    res = subprocess.run(
+                        cmd, capture_output=True, text=True, timeout=5, shell=False
+                    )
                     applied = res.returncode == 0
             except Exception:
                 applied = False
@@ -204,7 +210,9 @@ class WorkspaceMemoryManager:
 
     def _save(self) -> None:
         self.state_path.parent.mkdir(parents=True, exist_ok=True)
-        self.state_path.write_text(json.dumps(self._map, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        self.state_path.write_text(
+            json.dumps(self._map, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
 
     def assign_app(self, app_class: str, workspace_index: int) -> dict[str, Any]:
         app = (app_class or "").strip().lower()
@@ -256,7 +264,9 @@ class FinderTagStore:
     XATTR_KEY = "user.xdg.tags"
 
     def __init__(self, db_path: Path | None = None, *, prefer_xattr: bool = True):
-        self.db_path = Path(db_path) if db_path is not None else (config.BASE_DIR / "finder_tags.db")
+        self.db_path = (
+            Path(db_path) if db_path is not None else (config.BASE_DIR / "finder_tags.db")
+        )
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.prefer_xattr = bool(prefer_xattr)
         self._lock = threading.RLock()
@@ -326,7 +336,9 @@ class FinderTagStore:
             except OSError:
                 pass
         with self._lock:
-            rows = self._conn.execute("SELECT tag FROM file_tags WHERE file_path = ?", (p,)).fetchall()
+            rows = self._conn.execute(
+                "SELECT tag FROM file_tags WHERE file_path = ?", (p,)
+            ).fetchall()
             tags.update(str(r["tag"]) for r in rows)
         return sorted(tags)
 
@@ -351,7 +363,9 @@ class FinderTagStore:
         p = self._canonical_path(path)
         now = time.time()
         with self._lock:
-            self._conn.execute("INSERT INTO file_open_events (file_path, opened_at) VALUES (?, ?)", (p, now))
+            self._conn.execute(
+                "INSERT INTO file_open_events (file_path, opened_at) VALUES (?, ?)", (p, now)
+            )
             self._conn.commit()
             cnt = int(
                 self._conn.execute(
@@ -363,7 +377,11 @@ class FinderTagStore:
         suggestion = None
         if cnt >= max(2, int(suggest_threshold)) and not cur_tags:
             ext = Path(p).suffix.lower()
-            quick_act = "Convert to PDF" if ext in {".docx", ".odt", ".pptx", ".md"} else "Pin with Blue Tag"
+            quick_act = (
+                "Convert to PDF"
+                if ext in {".docx", ".odt", ".pptx", ".md"}
+                else "Pin with Blue Tag"
+            )
             suggestion = {
                 "file_path": p,
                 "open_count": cnt,
@@ -543,16 +561,22 @@ class BackupHealthMonitor:
             matched = [
                 t
                 for t in timers
-                if any(kw in str(t.get("unit") or t.get("activates") or "").lower() for kw in keywords)
+                if any(
+                    kw in str(t.get("unit") or t.get("activates") or "").lower() for kw in keywords
+                )
             ]
             if not matched:
-                overdue.append({"family": family, "reason": "timer_missing", "hours_since_last": None})
+                overdue.append(
+                    {"family": family, "reason": "timer_missing", "hours_since_last": None}
+                )
                 continue
             # Pick the most recent run within this backup family
             last_epochs = [float(t.get("last_epoch") or 0.0) for t in matched]
             latest = max(last_epochs) if last_epochs else 0.0
             if latest <= 0.0:
-                overdue.append({"family": family, "reason": "never_fired", "hours_since_last": None})
+                overdue.append(
+                    {"family": family, "reason": "never_fired", "hours_since_last": None}
+                )
                 continue
             age_sec = max(0.0, now - latest)
             if age_sec > self.stale_threshold_sec:

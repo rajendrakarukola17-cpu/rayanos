@@ -17,6 +17,7 @@ from typing import Any
 
 try:
     import aiosqlite
+
     HAS_AIOSQLITE = True
 except ImportError:
     HAS_AIOSQLITE = False
@@ -118,7 +119,9 @@ class AsyncWalStore:
                 rows = await cur.fetchall()
         return [dict(row) for row in rows]
 
-    async def execute_read_one(self, sql: str, params: tuple[Any, ...] = ()) -> dict[str, Any] | None:
+    async def execute_read_one(
+        self, sql: str, params: tuple[Any, ...] = ()
+    ) -> dict[str, Any] | None:
         """Execute a read query returning at most one row."""
         rows = await self.execute_read(sql, params)
         return rows[0] if rows else None

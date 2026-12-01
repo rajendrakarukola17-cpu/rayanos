@@ -97,9 +97,14 @@ class BudgetSnapshot:
     def __post_init__(self) -> None:
         """Validate contract values after construction."""
         for name in (
-            "iterations", "tokens", "file_writes", "subprocesses",
-            "remaining_iterations", "remaining_tokens",
-            "remaining_file_writes", "remaining_subprocesses",
+            "iterations",
+            "tokens",
+            "file_writes",
+            "subprocesses",
+            "remaining_iterations",
+            "remaining_tokens",
+            "remaining_file_writes",
+            "remaining_subprocesses",
         ):
             _count(getattr(self, name), name)
         _seconds(self.wall_seconds, "wall_seconds")

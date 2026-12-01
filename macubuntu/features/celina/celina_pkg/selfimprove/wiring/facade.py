@@ -68,18 +68,25 @@ class SelfImproveRuntime:
             raise PermissionError(msg)
         state = self._state()
         env = {
-            "HOME": str(state / "runtime-home"), "TARGET_HOME": str(state / "runtime-target"),
+            "HOME": str(state / "runtime-home"),
+            "TARGET_HOME": str(state / "runtime-target"),
             "CELINA_STORAGE_DIR": str(state / "runtime-storage"),
             "SELFIMPROVE_STATE_DIR": str(state),
-            "PATH": os.environ.get("PATH", ""), "PYTHONDONTWRITEBYTECODE": "1", "DRY_RUN": "1",
+            "PATH": os.environ.get("PATH", ""),
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "DRY_RUN": "1",
             "PYTHONPATH": str(Path(__file__).resolve().parents[3]),
             "SELFIMPROVE_ENABLED": os.environ.get("SELFIMPROVE_ENABLED", "0"),
             "SELFIMPROVE_EVAL_HARNESS": os.environ.get("SELFIMPROVE_EVAL_HARNESS", "0"),
         }
         result = subprocess.run(  # Fixed interpreter and trusted runtime module.
-            [sys.executable, "-m", "celina_pkg.selfimprove.wiring._runtime_eval"], env=env,
-            cwd=Path(__file__).resolve().parents[5], timeout=120, check=False,
-            text=True, capture_output=True,
+            [sys.executable, "-m", "celina_pkg.selfimprove.wiring._runtime_eval"],
+            env=env,
+            cwd=Path(__file__).resolve().parents[5],
+            timeout=120,
+            check=False,
+            text=True,
+            capture_output=True,
         )
         if result.returncode != 0 or len(result.stdout) > _MAX_OUTPUT:
             msg = f"evaluation worker failed: {result.stderr[-500:]}"
@@ -99,15 +106,21 @@ class SelfImproveRuntime:
     @staticmethod
     def _within(path: Path, state: Path) -> None:
         if (
-            not isinstance(path, Path) or not path.is_absolute() or ".." in path.parts
-            or path == state or not path.is_relative_to(state)
+            not isinstance(path, Path)
+            or not path.is_absolute()
+            or ".." in path.parts
+            or path == state
+            or not path.is_relative_to(state)
             or any(part.is_symlink() for part in (path, *path.parents))
         ):
             msg = "collaborator state must be inside the explicit state directory"
             raise ValueError(msg)
 
     def optimize(
-        self, optimizer: OfflineOptimizer, artifact_id: str, tasks: Sequence[EvalTask],
+        self,
+        optimizer: OfflineOptimizer,
+        artifact_id: str,
+        tasks: Sequence[EvalTask],
     ) -> OptimizationResult:
         """Run the host-configured optimizer against state confined to this runtime."""
         state = self._require("optimize")
@@ -143,7 +156,11 @@ class SelfImproveRuntime:
         return promoter.promote(proposal)
 
     def rollback(
-        self, promoter: ArtifactPromoter, artifact_id: str, *, reason: str,
+        self,
+        promoter: ArtifactPromoter,
+        artifact_id: str,
+        *,
+        reason: str,
         target_version: int | None = None,
     ) -> PromotionOutcome:
         """Roll back an active artifact; do not reissue or reset an approval."""
@@ -152,7 +169,10 @@ class SelfImproveRuntime:
         return promoter.rollback(artifact_id, reason=reason, target_version=target_version)
 
     def patch(
-        self, patcher: SafeSelfPatcher, proposal: PatchProposal, task: TaskSpec,
+        self,
+        patcher: SafeSelfPatcher,
+        proposal: PatchProposal,
+        task: TaskSpec,
     ) -> PatchOutcome:
         """Apply L7 policy and L2 review, using a durable bundle-bound approval."""
         state = self._require("patch")

@@ -15,6 +15,7 @@ these three is UNVERIFIED.
 Usage:
   python3 tools/bench_latency.py [--n 2000] [--warmup 200] [--out results.json]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -37,7 +38,7 @@ from celina_pkg import router  # noqa: E402
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
-N = 2000          # p99 needs >=1000; 2000 default
+N = 2000  # p99 needs >=1000; 2000 default
 WARMUP = 200
 CELINA_PKG = CELINA_ROOT / "celina_pkg"
 
@@ -46,39 +47,39 @@ CELINA_PKG = CELINA_ROOT / "celina_pkg"
 # Query sets — one per handler, plus a guaranteed miss
 # ---------------------------------------------------------------------------
 GEAR0_QUERIES = {
-    "gear0_utils":        "what is 2 + 2",
-    "gear0_intent":       "set a timer for 5 minutes",
-    "gear0_graph":        "save alias mom as contact",
-    "gear0_contacts":     "look up contact mom",
-    "gear0_calendar":     "what is my next meeting",
-    "gear0_network":      "is my internet up",
-    "gear0_hardware":     "what is my cpu temp",
-    "gear0_ledger":       "spent $12 on lunch",
-    "gear0_macro":        "expand addr",
-    "gear0_lists":        "add milk to shopping list",
-    "gear0_routines":     "good morning",
-    "gear0_media":        "play music",
-    "gear0_focus":        "start focus mode",
-    "gear0_clipboard":    "show clipboard history",
-    "gear0_audit":        "show audit log",
-    "gear0_dual":         "which backend",
-    "gear0_status":       "gear 0 status",
-    "gear0_iot":          "turn on living room lights",
-    "gear0_context":      "mute notifications when im in a meeting",
-    "gear0_5_micro":      "set timer for 10 minutes",
-    "gear0_voice":        "wake word",
-    "gear0_memory":       "store memory test fact",
-    "gear0_ml_nlu":       "classify intent",
-    "gear0_brain":        "log habit exercise",
-    "gear0_slots":        "fill timer slots",
+    "gear0_utils": "what is 2 + 2",
+    "gear0_intent": "set a timer for 5 minutes",
+    "gear0_graph": "save alias mom as contact",
+    "gear0_contacts": "look up contact mom",
+    "gear0_calendar": "what is my next meeting",
+    "gear0_network": "is my internet up",
+    "gear0_hardware": "what is my cpu temp",
+    "gear0_ledger": "spent $12 on lunch",
+    "gear0_macro": "expand addr",
+    "gear0_lists": "add milk to shopping list",
+    "gear0_routines": "good morning",
+    "gear0_media": "play music",
+    "gear0_focus": "start focus mode",
+    "gear0_clipboard": "show clipboard history",
+    "gear0_audit": "show audit log",
+    "gear0_dual": "which backend",
+    "gear0_status": "gear 0 status",
+    "gear0_iot": "turn on living room lights",
+    "gear0_context": "mute notifications when im in a meeting",
+    "gear0_5_micro": "set timer for 10 minutes",
+    "gear0_voice": "wake word",
+    "gear0_memory": "store memory test fact",
+    "gear0_ml_nlu": "classify intent",
+    "gear0_brain": "log habit exercise",
+    "gear0_slots": "fill timer slots",
 }
 
 PLUGIN_QUERIES = {
-    "plugin1_sniffer":    "what is my active window",
-    "plugin2_habit":      "habit pattern",
-    "plugin3_data_oracle":"sum of amount where category food",
-    "plugin4_os_shim":    "system info",
-    "plugin5_self_heal":  "reliability",
+    "plugin1_sniffer": "what is my active window",
+    "plugin2_habit": "habit pattern",
+    "plugin3_data_oracle": "sum of amount where category food",
+    "plugin4_os_shim": "system info",
+    "plugin5_self_heal": "reliability",
 }
 
 MISS_QUERY = "xyzzy plugh nothing matches this forty two nonsense"
@@ -305,7 +306,9 @@ def main() -> int:
                     break
             if classify_fn:
                 probe = measure(
-                    lambda cf=classify_fn, q=query: cf(q), n=N, warmup=WARMUP,
+                    lambda cf=classify_fn, q=query: cf(q),
+                    n=N,
+                    warmup=WARMUP,
                 )
                 probe_results[name] = probe
                 print(f"  {name:30s} p99={probe['p99_ms']:>7}ms p50={probe['p50_ms']:>6}ms")
@@ -319,11 +322,14 @@ def main() -> int:
     miss_key = "dispatch_miss"
     miss_p99 = results["cases"][miss_key]["warm_ms"]["p99_ms"]
     print(f"\n=== FULL-MISS traversal p99 (warm): {miss_p99} ms ===")
-    print(f"=== FULL-MISS traversal p99 (cold): {results['cases'][miss_key]['cold_ms']['p99_ms']} ms ===")
+    print(
+        f"=== FULL-MISS traversal p99 (cold): {results['cases'][miss_key]['cold_ms']['p99_ms']} ms ==="
+    )
 
     # ---- RSS delta ----
     try:
         import psutil
+
         proc = psutil.Process(os.getpid())
         rss_mb = proc.memory_info().rss / (1024 * 1024)
         results["rss_mb"] = round(rss_mb, 2)

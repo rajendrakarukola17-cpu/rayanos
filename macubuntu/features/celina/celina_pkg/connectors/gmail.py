@@ -28,12 +28,14 @@ from .base import (
 
 GMAIL_API_URL = "https://gmail.googleapis.com/gmail/v1"
 
-GMAIL_READ_ONLY_ACTIONS: frozenset[str] = frozenset({
-    "list_messages",
-    "get_message",
-    "list_labels",
-    "get_profile",
-})
+GMAIL_READ_ONLY_ACTIONS: frozenset[str] = frozenset(
+    {
+        "list_messages",
+        "get_message",
+        "list_labels",
+        "get_profile",
+    }
+)
 
 GMAIL_ACTIONS: dict[str, ConnectorAction] = {
     "list_messages": ConnectorAction(
@@ -42,8 +44,15 @@ GMAIL_ACTIONS: dict[str, ConnectorAction] = {
         parameters={
             "type": "object",
             "properties": {
-                "query": {"type": "string", "description": "Gmail search query (e.g. 'is:unread from:boss')"},
-                "max_results": {"type": "integer", "description": "Max results (1-500)", "default": 50},
+                "query": {
+                    "type": "string",
+                    "description": "Gmail search query (e.g. 'is:unread from:boss')",
+                },
+                "max_results": {
+                    "type": "integer",
+                    "description": "Max results (1-500)",
+                    "default": 50,
+                },
             },
         },
         risk_level=RiskLevel.READ_ONLY,
@@ -201,6 +210,7 @@ class GmailConnector(BaseConnector):
 
     def _get(self, path: str, params: dict[str, str] | None = None) -> dict[str, Any]:
         import urllib.parse
+
         url = f"{GMAIL_API_URL}{path}"
         if params:
             qs = urllib.parse.urlencode(params)
@@ -232,7 +242,9 @@ class GmailConnector(BaseConnector):
     def _get_message(self, params: dict[str, Any]) -> ActionResult:
         message_id = params["message_id"]
         body = self._get(self._build_path("users", "me", "messages", message_id))
-        return ActionResult(success=True, data={"message": body}, action="get_message", connector=self.name)
+        return ActionResult(
+            success=True, data={"message": body}, action="get_message", connector=self.name
+        )
 
     def _list_labels(self, params: dict[str, Any]) -> ActionResult:
         body = self._get("/users/me/labels")
@@ -246,7 +258,9 @@ class GmailConnector(BaseConnector):
 
     def _get_profile(self, params: dict[str, Any]) -> ActionResult:
         body = self._get("/users/me/profile")
-        return ActionResult(success=True, data={"profile": body}, action="get_profile", connector=self.name)
+        return ActionResult(
+            success=True, data={"profile": body}, action="get_profile", connector=self.name
+        )
 
     def _send_message(self, params: dict[str, Any]) -> ActionResult:
         import base64
@@ -283,12 +297,7 @@ class GmailConnector(BaseConnector):
         to = re.sub(r"[\r\n\u2028\u2029\x0b\x0c]+", "", to)
         subject = re.sub(r"[\r\n\u2028\u2029\x0b\x0c]+", "", subject)
         # Build RFC 2822 message and base64url encode it
-        raw_msg = (
-            f"To: {to}\r\n"
-            f"Subject: {subject}\r\n"
-            f"\r\n"
-            f"{body_text}"
-        )
+        raw_msg = f"To: {to}\r\nSubject: {subject}\r\n\r\n{body_text}"
         raw_bytes = raw_msg.encode("utf-8")
         raw_b64 = base64.urlsafe_b64encode(raw_bytes).decode("utf-8").rstrip("=")
 

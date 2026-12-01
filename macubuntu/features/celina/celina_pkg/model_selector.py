@@ -122,8 +122,8 @@ def binary_available(name: str) -> bool:
 # Unified 3-Tier RAM classifier (matches core/detect.sh detect_hw_tier())
 # ---------------------------------------------------------------------------
 
-CONSTRAINED_RAM_MB = 10240   # <= 10 GB / 8 GB class
-BALANCED_RAM_MB = 22528      # 10-22 GB / 16 GB class
+CONSTRAINED_RAM_MB = 10240  # <= 10 GB / 8 GB class
+BALANCED_RAM_MB = 22528  # 10-22 GB / 16 GB class
 
 
 def get_ram_tier(ram_mb: int | None = None) -> str:
@@ -150,10 +150,10 @@ def get_ram_tier(ram_mb: int | None = None) -> str:
 
 
 class WhisperModel(str, Enum):
-    TINY = "tiny"        # ~39 MB, fastest, lowest accuracy (~8-10x realtime on CPU)
-    BASE = "base"        # ~74 MB, good balance (default)
-    SMALL = "small"      # ~244 MB, better accuracy
-    MEDIUM = "medium"    # ~769 MB, high accuracy
+    TINY = "tiny"  # ~39 MB, fastest, lowest accuracy (~8-10x realtime on CPU)
+    BASE = "base"  # ~74 MB, good balance (default)
+    SMALL = "small"  # ~244 MB, better accuracy
+    MEDIUM = "medium"  # ~769 MB, high accuracy
     LARGE_V3 = "large-v3"  # ~1550 MB, best accuracy, slowest
 
 
@@ -162,7 +162,7 @@ WHISPER_SPECS: dict[str, dict[str, Any]] = {
         "size_mb": 39,
         "ram_mb": 150,
         "disk_mb": 60,
-        "relative_speed": 10.0,   # ~10x realtime on CPU
+        "relative_speed": 10.0,  # ~10x realtime on CPU
         "accuracy": "low",
         "languages": "en + major",
         "best_for": "8 GB RAM, wake-word + short commands, maximum speed",
@@ -249,7 +249,9 @@ def select_whisper_model(
         candidates = ["tiny", "base", "small", "medium", "large-v3"]
 
     # Language need — EN/TE/HI multilingual benefits from 'small' minimum
-    needs_multilingual = bool(prefer_language and prefer_language.lower() in {"te", "hi", "te+hi", "multilingual"})
+    needs_multilingual = bool(
+        prefer_language and prefer_language.lower() in {"te", "hi", "te+hi", "multilingual"}
+    )
     if needs_multilingual and "tiny" in candidates:
         candidates.remove("tiny")
     if needs_multilingual and "base" in candidates:
@@ -262,7 +264,9 @@ def select_whisper_model(
     chosen = None
     for cand in candidates:
         spec = WHISPER_SPECS[cand]
-        if spec["ram_mb"] <= available_mb and (max_disk_mb is None or spec["disk_mb"] <= max_disk_mb):
+        if spec["ram_mb"] <= available_mb and (
+            max_disk_mb is None or spec["disk_mb"] <= max_disk_mb
+        ):
             chosen = cand
             break  # First fit in priority order (candidates already sorted by accuracy)
 
@@ -307,65 +311,115 @@ class OllamaModelSpec:
 
 OLLAMA_CATALOG: dict[str, OllamaModelSpec] = {
     "qwen3:1.7b": OllamaModelSpec(
-        tag="qwen3:1.7b", arch="Dense", total_params="1.7B", active_params="1.7B",
-        size_gb=1.4, min_ram_gb=6, recommended_ram_gb=8,
+        tag="qwen3:1.7b",
+        arch="Dense",
+        total_params="1.7B",
+        active_params="1.7B",
+        size_gb=1.4,
+        min_ram_gb=6,
+        recommended_ram_gb=8,
         note="Zero-lag default for 8 GB RAM (~1.8 GB live RAM)",
         best_for="8 GB RAM, everyday tool-calling, fast reflex",
     ),
     "granite3.1-moe:1b": OllamaModelSpec(
-        tag="granite3.1-moe:1b", arch="Sparse MoE", total_params="1B", active_params="0.4B",
-        size_gb=1.4, min_ram_gb=6, recommended_ram_gb=8,
+        tag="granite3.1-moe:1b",
+        arch="Sparse MoE",
+        total_params="1B",
+        active_params="0.4B",
+        size_gb=1.4,
+        min_ram_gb=6,
+        recommended_ram_gb=8,
         note="Featherweight Sparse MoE (only 400M params fire/token)",
         best_for="6-8 GB RAM, lowest CPU & RAM, basic tasks",
     ),
     "granite3.1-moe:3b": OllamaModelSpec(
-        tag="granite3.1-moe:3b", arch="Sparse MoE", total_params="3B", active_params="0.8B",
-        size_gb=2.0, min_ram_gb=8, recommended_ram_gb=12,
+        tag="granite3.1-moe:3b",
+        arch="Sparse MoE",
+        total_params="3B",
+        active_params="0.8B",
+        size_gb=2.0,
+        min_ram_gb=8,
+        recommended_ram_gb=12,
         note="Fast Sparse MoE (800M params fire/token; ~2.4 GB live RAM)",
         best_for="8-12 GB RAM, reliable tool-calling",
     ),
     "qwen2.5:3b": OllamaModelSpec(
-        tag="qwen2.5:3b", arch="Dense", total_params="3B", active_params="3B",
-        size_gb=1.9, min_ram_gb=8, recommended_ram_gb=12,
+        tag="qwen2.5:3b",
+        arch="Dense",
+        total_params="3B",
+        active_params="3B",
+        size_gb=1.9,
+        min_ram_gb=8,
+        recommended_ram_gb=12,
         note="Smarter 3B dense (~2.2 GB live RAM; fast & reliable offline)",
         best_for="8-12 GB RAM, everyday reasoning",
     ),
     "qwen3:4b": OllamaModelSpec(
-        tag="qwen3:4b", arch="Dense", total_params="4B", active_params="4B",
-        size_gb=2.5, min_ram_gb=11, recommended_ram_gb=16,
+        tag="qwen3:4b",
+        arch="Dense",
+        total_params="4B",
+        active_params="4B",
+        size_gb=2.5,
+        min_ram_gb=11,
+        recommended_ram_gb=16,
         note="Stronger 4B dense (~3.4 GB live RAM)",
         best_for="12-16 GB RAM, stronger reasoning, coding",
     ),
     "qwen3.5:4b": OllamaModelSpec(
-        tag="qwen3.5:4b", arch="Dense Vision", total_params="4B", active_params="4B",
-        size_gb=3.5, min_ram_gb=8, recommended_ram_gb=12,
+        tag="qwen3.5:4b",
+        arch="Dense Vision",
+        total_params="4B",
+        active_params="4B",
+        size_gb=3.5,
+        min_ram_gb=8,
+        recommended_ram_gb=12,
         note="Multimodal text + image vision on 8 GB RAM",
         best_for="8-16 GB RAM, vision tasks (images, screenshots)",
         vision=True,
     ),
     "qwen3.5:9b": OllamaModelSpec(
-        tag="qwen3.5:9b", arch="Dense Vision", total_params="9B", active_params="9B",
-        size_gb=6.6, min_ram_gb=14, recommended_ram_gb=20,
+        tag="qwen3.5:9b",
+        arch="Dense Vision",
+        total_params="9B",
+        active_params="9B",
+        size_gb=6.6,
+        min_ram_gb=14,
+        recommended_ram_gb=20,
         note="Strong 16 GB RAM daily driver (text + vision)",
         best_for="16-24 GB RAM, complex reasoning + vision",
         vision=True,
     ),
     "qwen3:30b-a3b": OllamaModelSpec(
-        tag="qwen3:30b-a3b", arch="Sparse MoE", total_params="30.5B", active_params="3.3B",
-        size_gb=19.0, min_ram_gb=24, recommended_ram_gb=32,
+        tag="qwen3:30b-a3b",
+        arch="Sparse MoE",
+        total_params="30.5B",
+        active_params="3.3B",
+        size_gb=19.0,
+        min_ram_gb=24,
+        recommended_ram_gb=32,
         note="30B MoE at 3.3B CPU speed (NVMe mmap if less RAM)",
         best_for="24-32 GB RAM, heavy reasoning, coding, analysis",
     ),
     "gemma4:26b": OllamaModelSpec(
-        tag="gemma4:26b", arch="Sparse MoE Vision", total_params="25.2B", active_params="3.8B",
-        size_gb=17.0, min_ram_gb=22, recommended_ram_gb=32,
+        tag="gemma4:26b",
+        arch="Sparse MoE Vision",
+        total_params="25.2B",
+        active_params="3.8B",
+        size_gb=17.0,
+        min_ram_gb=22,
+        recommended_ram_gb=32,
         note="8 of 128 experts fire/token (3.8B speed, 26B brains + vision)",
         best_for="24-32 GB RAM, vision + reasoning",
         vision=True,
     ),
     "qwen3.5:35b-a3b": OllamaModelSpec(
-        tag="qwen3.5:35b-a3b", arch="Sparse MoE Vision", total_params="34.7B", active_params="3B",
-        size_gb=22.0, min_ram_gb=28, recommended_ram_gb=40,
+        tag="qwen3.5:35b-a3b",
+        arch="Sparse MoE Vision",
+        total_params="34.7B",
+        active_params="3B",
+        size_gb=22.0,
+        min_ram_gb=28,
+        recommended_ram_gb=40,
         note="35B multimodal MoE firing ~3B/token",
         best_for="32+ GB RAM, maximum local capability",
         vision=True,
@@ -533,7 +587,11 @@ def select_edge0_model(
     """
     ram = ram_gb if ram_gb is not None else detect_total_ram_gb()
     disk = disk_gb if disk_gb is not None else detect_free_disk_gb()
-    has_binary = edge0_binary_available if edge0_binary_available is not None else binary_available("edge0-infer")
+    has_binary = (
+        edge0_binary_available
+        if edge0_binary_available is not None
+        else binary_available("edge0-infer")
+    )
 
     env_override = os.environ.get("CELINA_EDGE0_MODEL", "").strip().lower()
     if env_override and env_override in EDGE0_SPECS:
@@ -630,9 +688,9 @@ def tier_keep_alive(tier: str | None = None, ram_mb: int | None = None) -> str:
 
 
 class RoutingStrategy(str, Enum):
-    FAILOVER = "failover"      # Single provider, next on failure
-    PARALLEL = "parallel"      # All providers run simultaneously, best result wins
-    HYBRID = "hybrid"          # Primary + parallel backup for critical tasks
+    FAILOVER = "failover"  # Single provider, next on failure
+    PARALLEL = "parallel"  # All providers run simultaneously, best result wins
+    HYBRID = "hybrid"  # Primary + parallel backup for critical tasks
 
 
 # Provider groups by task domain for parallel ensemble routing
@@ -664,8 +722,28 @@ def classify_task_complexity(goal: str) -> dict[str, Any]:
     # Domain detection
     domains = []
     domain_keywords = {
-        "code": ["code", "program", "script", "python", "javascript", "debug", "function", "api", "git", "compile"],
-        "math": ["calculate", "math", "equation", "solve", "derivative", "integral", "statistics", "probability"],
+        "code": [
+            "code",
+            "program",
+            "script",
+            "python",
+            "javascript",
+            "debug",
+            "function",
+            "api",
+            "git",
+            "compile",
+        ],
+        "math": [
+            "calculate",
+            "math",
+            "equation",
+            "solve",
+            "derivative",
+            "integral",
+            "statistics",
+            "probability",
+        ],
         "creative": ["write", "story", "poem", "creative", "essay", "compose", "lyrics", "script"],
         "search": ["search", "web", "browse", "lookup", "find", "research", "news", "price"],
         "multilingual": ["translate", "telugu", "hindi", "español", "français", "language"],
@@ -676,10 +754,18 @@ def classify_task_complexity(goal: str) -> dict[str, Any]:
             domains.append(domain)
 
     # Complexity classification
-    if word_count >= 60 or len(domains) >= 3 or any(kw in low for kw in ["plan", "architect", "design system", "migrate", "refactor"]):
+    if (
+        word_count >= 60
+        or len(domains) >= 3
+        or any(kw in low for kw in ["plan", "architect", "design system", "migrate", "refactor"])
+    ):
         complexity = "heavy"
         strategy = RoutingStrategy.PARALLEL
-    elif word_count >= 25 or len(domains) >= 2 or any(kw in low for kw in ["analyze", "compare", "review", "explain", "debug"]):
+    elif (
+        word_count >= 25
+        or len(domains) >= 2
+        or any(kw in low for kw in ["analyze", "compare", "review", "explain", "debug"])
+    ):
         complexity = "complex"
         strategy = RoutingStrategy.HYBRID
     elif word_count >= 10 or len(domains) >= 1:
@@ -804,7 +890,9 @@ def decide_cloud_routing(
         strategy = RoutingStrategy.HYBRID
 
     provider_selection = select_providers_for_task(
-        classification["domains"], strategy, configured_providers,
+        classification["domains"],
+        strategy,
+        configured_providers,
     )
 
     return {
@@ -814,7 +902,9 @@ def decide_cloud_routing(
         "routing": provider_selection,
         "execution_plan": {
             "step1": f"Try primary: {provider_selection['primary']}",
-            "step2": f"Parallel: {provider_selection['parallel']}" if provider_selection["parallel"] else "None",
+            "step2": f"Parallel: {provider_selection['parallel']}"
+            if provider_selection["parallel"]
+            else "None",
             "step3": f"Failover: {provider_selection['fallback']}",
             "local_merge": "Reassemble results locally via Celina router",
         },
@@ -864,8 +954,11 @@ def make_full_model_decision(
 
     whisper = select_whisper_model(ram_gb=ram, prefer_language=prefer_language)
     ollama = select_ollama_model(
-        ram_gb=ram, _has_gpu_param=gpu, _has_npu_param=npu,
-        prefer_vision=prefer_vision, prefer_heavy=prefer_heavy,
+        ram_gb=ram,
+        _has_gpu_param=gpu,
+        _has_npu_param=npu,
+        prefer_vision=prefer_vision,
+        prefer_heavy=prefer_heavy,
     )
     edge0 = select_edge0_model(ram_gb=ram, disk_gb=disk)
 
@@ -883,7 +976,10 @@ def make_full_model_decision(
     }
 
     cloud = decide_cloud_routing(
-        goal or "", configured_providers or [], ram_gb=ram, prefer_parallel=prefer_parallel,
+        goal or "",
+        configured_providers or [],
+        ram_gb=ram,
+        prefer_parallel=prefer_parallel,
     )
 
     resources = {

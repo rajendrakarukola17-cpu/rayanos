@@ -9,6 +9,7 @@ Update 18 additions:
 - Automatic ensemble decision: Celina analyses task complexity and decides
   whether to run parallel multi-provider ensemble or single-provider failover.
 """
+
 from __future__ import annotations
 
 import os
@@ -33,17 +34,83 @@ class Provider:
 
 
 PROVIDERS: tuple[Provider, ...] = (
-    Provider("groq", "https://api.groq.com/openai/v1/chat/completions", "GROQ_API_KEY", "CELINA_GROQ_MODEL", "llama-3.3-70b-versatile"),
-    Provider("gemini", "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", "GEMINI_API_KEY", "CELINA_GEMINI_MODEL", "gemini-2.5-flash"),
-    Provider("nvidia", "https://integrate.api.nvidia.com/v1/chat/completions", "NVIDIA_API_KEY", "CELINA_NVIDIA_MODEL", "meta/llama-3.3-70b-instruct"),
-    Provider("mistral", "https://api.mistral.ai/v1/chat/completions", "MISTRAL_API_KEY", "CELINA_MISTRAL_MODEL", "mistral-small-latest"),
-    Provider("cerebras", "https://api.cerebras.ai/v1/chat/completions", "CEREBRAS_API_KEY", "CELINA_CEREBRAS_MODEL", "llama-3.3-70b"),
-    Provider("openrouter", "https://openrouter.ai/api/v1/chat/completions", "OPENROUTER_API_KEY", "CELINA_OPENROUTER_MODEL", "openrouter/free"),
-    Provider("xai", "https://api.x.ai/v1/chat/completions", "XAI_API_KEY", "CELINA_XAI_MODEL", "grok-3-mini"),
-    Provider("glm", "https://open.bigmodel.cn/api/paas/v4/chat/completions", "ZHIPUAI_API_KEY", "CELINA_GLM_MODEL", "glm-4"),
-    Provider("deepseek", "https://api.deepseek.com/v1/chat/completions", "DEEPSEEK_API_KEY", "CELINA_DEEPSEEK_MODEL", "deepseek-chat"),
-    Provider("together", "https://api.together.xyz/v1/chat/completions", "TOGETHER_API_KEY", "CELINA_TOGETHER_MODEL", "meta-llama/Llama-3.1-8b-Instruct-Turbo"),
-    Provider("perplexity", "https://api.perplexity.ai/chat/completions", "PERPLEXITY_API_KEY", "CELINA_PERPLEXITY_MODEL", "sonar-small"),
+    Provider(
+        "groq",
+        "https://api.groq.com/openai/v1/chat/completions",
+        "GROQ_API_KEY",
+        "CELINA_GROQ_MODEL",
+        "llama-3.3-70b-versatile",
+    ),
+    Provider(
+        "gemini",
+        "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        "GEMINI_API_KEY",
+        "CELINA_GEMINI_MODEL",
+        "gemini-2.5-flash",
+    ),
+    Provider(
+        "nvidia",
+        "https://integrate.api.nvidia.com/v1/chat/completions",
+        "NVIDIA_API_KEY",
+        "CELINA_NVIDIA_MODEL",
+        "meta/llama-3.3-70b-instruct",
+    ),
+    Provider(
+        "mistral",
+        "https://api.mistral.ai/v1/chat/completions",
+        "MISTRAL_API_KEY",
+        "CELINA_MISTRAL_MODEL",
+        "mistral-small-latest",
+    ),
+    Provider(
+        "cerebras",
+        "https://api.cerebras.ai/v1/chat/completions",
+        "CEREBRAS_API_KEY",
+        "CELINA_CEREBRAS_MODEL",
+        "llama-3.3-70b",
+    ),
+    Provider(
+        "openrouter",
+        "https://openrouter.ai/api/v1/chat/completions",
+        "OPENROUTER_API_KEY",
+        "CELINA_OPENROUTER_MODEL",
+        "openrouter/free",
+    ),
+    Provider(
+        "xai",
+        "https://api.x.ai/v1/chat/completions",
+        "XAI_API_KEY",
+        "CELINA_XAI_MODEL",
+        "grok-3-mini",
+    ),
+    Provider(
+        "glm",
+        "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+        "ZHIPUAI_API_KEY",
+        "CELINA_GLM_MODEL",
+        "glm-4",
+    ),
+    Provider(
+        "deepseek",
+        "https://api.deepseek.com/v1/chat/completions",
+        "DEEPSEEK_API_KEY",
+        "CELINA_DEEPSEEK_MODEL",
+        "deepseek-chat",
+    ),
+    Provider(
+        "together",
+        "https://api.together.xyz/v1/chat/completions",
+        "TOGETHER_API_KEY",
+        "CELINA_TOGETHER_MODEL",
+        "meta-llama/Llama-3.1-8b-Instruct-Turbo",
+    ),
+    Provider(
+        "perplexity",
+        "https://api.perplexity.ai/chat/completions",
+        "PERPLEXITY_API_KEY",
+        "CELINA_PERPLEXITY_MODEL",
+        "sonar-small",
+    ),
 )
 
 # ---------------------------------------------------------------------------
@@ -95,6 +162,7 @@ _LAST_FAILURE: dict[str, str] = {}
 
 def _key(provider: Provider) -> str:
     from . import config
+
     return str(getattr(config, provider.key_attr, "") or "").strip()
 
 
@@ -113,21 +181,117 @@ def _rank(prompt: str, gear: str) -> list[str]:
         raw = [p.strip().lower() for p in override.split(",") if p.strip()]
     else:
         low = prompt.lower()
-        if any(x in low for x in ("pdf", "document", "image", "screenshot", "vision", "long file", "multi-file")):
-            raw = ["gemini", "glm", "nvidia", "groq", "mistral", "cerebras", "openrouter", "xai", "deepseek", "together", "perplexity"]
-        elif gear == "deep" or any(x in low for x in ("architecture", "reason", "analyze", "debug", "security audit", "compare")):
-            raw = ["xai", "nvidia", "gemini", "groq", "mistral", "cerebras", "deepseek", "openrouter", "glm", "together", "perplexity"]
+        if any(
+            x in low
+            for x in ("pdf", "document", "image", "screenshot", "vision", "long file", "multi-file")
+        ):
+            raw = [
+                "gemini",
+                "glm",
+                "nvidia",
+                "groq",
+                "mistral",
+                "cerebras",
+                "openrouter",
+                "xai",
+                "deepseek",
+                "together",
+                "perplexity",
+            ]
+        elif gear == "deep" or any(
+            x in low
+            for x in ("architecture", "reason", "analyze", "debug", "security audit", "compare")
+        ):
+            raw = [
+                "xai",
+                "nvidia",
+                "gemini",
+                "groq",
+                "mistral",
+                "cerebras",
+                "deepseek",
+                "openrouter",
+                "glm",
+                "together",
+                "perplexity",
+            ]
         elif any(x in low for x in ("code", "python", "script", "json", "function")):
-            raw = ["deepseek", "mistral", "nvidia", "gemini", "groq", "cerebras", "together", "openrouter", "xai", "glm", "perplexity"]
+            raw = [
+                "deepseek",
+                "mistral",
+                "nvidia",
+                "gemini",
+                "groq",
+                "cerebras",
+                "together",
+                "openrouter",
+                "xai",
+                "glm",
+                "perplexity",
+            ]
         elif any(x in low for x in ("search", "current", "latest", "news", "weather")):
-            raw = ["perplexity", "openrouter", "gemini", "groq", "cerebras", "mistral", "nvidia", "xai", "deepseek", "together", "glm"]
-        elif any(x in low for x in ("translate", "chinese", "hindi", "spanish", "french", "german", "japanese", "korean", "arabic", "telugu")):
-            raw = ["glm", "gemini", "groq", "nvidia", "mistral", "cerebras", "openrouter", "xai", "deepseek", "together", "perplexity"]
+            raw = [
+                "perplexity",
+                "openrouter",
+                "gemini",
+                "groq",
+                "cerebras",
+                "mistral",
+                "nvidia",
+                "xai",
+                "deepseek",
+                "together",
+                "glm",
+            ]
+        elif any(
+            x in low
+            for x in (
+                "translate",
+                "chinese",
+                "hindi",
+                "spanish",
+                "french",
+                "german",
+                "japanese",
+                "korean",
+                "arabic",
+                "telugu",
+            )
+        ):
+            raw = [
+                "glm",
+                "gemini",
+                "groq",
+                "nvidia",
+                "mistral",
+                "cerebras",
+                "openrouter",
+                "xai",
+                "deepseek",
+                "together",
+                "perplexity",
+            ]
         else:
-            raw = ["groq", "cerebras", "gemini", "mistral", "nvidia", "openrouter", "xai", "glm", "deepseek", "together", "perplexity"]
+            raw = [
+                "groq",
+                "cerebras",
+                "gemini",
+                "mistral",
+                "nvidia",
+                "openrouter",
+                "xai",
+                "glm",
+                "deepseek",
+                "together",
+                "perplexity",
+            ]
     # With no explicit order, only configured cloud credentials are attempted.
     seen: set[str] = set()
-    ordered = [name for name in raw if name in {p.name for p in PROVIDERS} and not (name in seen or seen.add(name))]
+    ordered = [
+        name
+        for name in raw
+        if name in {p.name for p in PROVIDERS} and not (name in seen or seen.add(name))
+    ]
     return ordered
 
 
@@ -175,9 +339,15 @@ def status() -> list[dict[str, Any]]:
     for p in PROVIDERS:
         key_ok = configured(p)
         until = cooldowns.get(p.name, 0.0)
-        rows.append({"name": p.name, "configured": key_ok, "model": model_for(p),
-                     "cooldown_seconds": max(0, int(until - now)),
-                     "last_error": failures.get(p.name, "")})
+        rows.append(
+            {
+                "name": p.name,
+                "configured": key_ok,
+                "model": model_for(p),
+                "cooldown_seconds": max(0, int(until - now)),
+                "last_error": failures.get(p.name, ""),
+            }
+        )
     return rows
 
 
@@ -190,6 +360,7 @@ def reset_state_for_tests() -> None:
 # ---------------------------------------------------------------------------
 # Automatic model discovery (Update 18)
 # ---------------------------------------------------------------------------
+
 
 def _discovery_endpoint(provider: Provider) -> str | None:
     """Return the /models discovery endpoint for a provider, or None."""
@@ -289,6 +460,7 @@ def refresh_all_discovered_models() -> None:
 # Automatic ensemble vs single-provider decision (Update 18)
 # ---------------------------------------------------------------------------
 
+
 def should_use_ensemble(goal: str) -> bool:
     """Automatically decide whether a task warrants ensemble (parallel multi-provider)
     routing vs single-provider failover.
@@ -303,12 +475,68 @@ def should_use_ensemble(goal: str) -> bool:
     word_count = len(goal.split())
 
     domain_keywords = {
-        "code": ("code", "script", "python", "json", "function", "program", "debug", "spreadsheet", "excel", "pandas"),
-        "search": ("search", "find", "current", "latest", "news", "weather", "price", "stock", "who is", "what is", "when", "where"),
-        "creative": ("write", "story", "poem", "essay", "article", "blog", "narrative", "explain", "summarize"),
+        "code": (
+            "code",
+            "script",
+            "python",
+            "json",
+            "function",
+            "program",
+            "debug",
+            "spreadsheet",
+            "excel",
+            "pandas",
+        ),
+        "search": (
+            "search",
+            "find",
+            "current",
+            "latest",
+            "news",
+            "weather",
+            "price",
+            "stock",
+            "who is",
+            "what is",
+            "when",
+            "where",
+        ),
+        "creative": (
+            "write",
+            "story",
+            "poem",
+            "essay",
+            "article",
+            "blog",
+            "narrative",
+            "explain",
+            "summarize",
+        ),
         "math": ("math", "calculate", "solve", "equation", "reason", "logic", "proof", "theorem"),
-        "multilingual": ("translate", "chinese", "hindi", "spanish", "french", "german", "japanese", "korean", "arabic", "telugu"),
-        "vision": ("image", "picture", "photo", "screenshot", "pdf", "document", "scan", "ocr", "view", "see"),
+        "multilingual": (
+            "translate",
+            "chinese",
+            "hindi",
+            "spanish",
+            "french",
+            "german",
+            "japanese",
+            "korean",
+            "arabic",
+            "telugu",
+        ),
+        "vision": (
+            "image",
+            "picture",
+            "photo",
+            "screenshot",
+            "pdf",
+            "document",
+            "scan",
+            "ocr",
+            "view",
+            "see",
+        ),
     }
 
     domains_detected = 0
@@ -324,7 +552,15 @@ def should_use_ensemble(goal: str) -> bool:
 
     conjunction_count = sum(
         1
-        for c in (" and ", " then ", " also ", " plus ", " as well as ", " while ", " at the same time ")
+        for c in (
+            " and ",
+            " then ",
+            " also ",
+            " plus ",
+            " as well as ",
+            " while ",
+            " at the same time ",
+        )
         if c in low
     )
     if conjunction_count >= 2:
@@ -376,56 +612,138 @@ def decompose_task(goal: str, gear: str = "standard") -> list[dict[str, Any]]:
     def _subtask(provider_name: str, category: str, text: str) -> None:
         p = _provider_by_name(provider_name)
         model = select_best_model(p, category) if p else provider_name
-        subtasks.append({
-            "subtask": text,
-            "provider": provider_name,
-            "model": model,
-            "priority": priority,
-        })
+        subtasks.append(
+            {
+                "subtask": text,
+                "provider": provider_name,
+                "model": model,
+                "priority": priority,
+            }
+        )
 
     # Code / scripting tasks -> DeepSeek (auto-discovered model)
-    if any(x in low for x in ("code", "script", "python", "json", "function", "program", "debug", "spreadsheet", "excel", "pandas")):
+    if any(
+        x in low
+        for x in (
+            "code",
+            "script",
+            "python",
+            "json",
+            "function",
+            "program",
+            "debug",
+            "spreadsheet",
+            "excel",
+            "pandas",
+        )
+    ):
         _subtask("deepseek", "code", f"Code task: {goal}")
         priority += 1
 
     # Math / reasoning tasks -> xAI (auto-discovered model)
-    if any(x in low for x in ("math", "calculate", "solve", "equation", "reason", "logic", "proof", "theorem")):
+    if any(
+        x in low
+        for x in ("math", "calculate", "solve", "equation", "reason", "logic", "proof", "theorem")
+    ):
         _subtask("xai", "math", f"Math/reasoning: {goal}")
         priority += 1
 
     # Creative / narrative / writing tasks -> Gemini (auto-discovered model)
-    if any(x in low for x in ("write", "story", "poem", "essay", "article", "blog", "narrative", "explain", "summarize")):
+    if any(
+        x in low
+        for x in (
+            "write",
+            "story",
+            "poem",
+            "essay",
+            "article",
+            "blog",
+            "narrative",
+            "explain",
+            "summarize",
+        )
+    ):
         _subtask("gemini", "creative", f"Creative writing: {goal}")
         priority += 1
 
     # Search / current info / web tasks -> Perplexity (auto-discovered model)
-    if any(x in low for x in ("search", "find", "current", "latest", "news", "weather", "stock", "price", "who is", "what is", "when", "where")):
+    if any(
+        x in low
+        for x in (
+            "search",
+            "find",
+            "current",
+            "latest",
+            "news",
+            "weather",
+            "stock",
+            "price",
+            "who is",
+            "what is",
+            "when",
+            "where",
+        )
+    ):
         _subtask("perplexity", "search", f"Web research: {goal}")
         priority += 1
 
     # Vision / image / document tasks -> Gemini (auto-discovered model)
-    if any(x in low for x in ("image", "picture", "photo", "screenshot", "pdf", "document", "scan", "ocr", "view", "see")):
+    if any(
+        x in low
+        for x in (
+            "image",
+            "picture",
+            "photo",
+            "screenshot",
+            "pdf",
+            "document",
+            "scan",
+            "ocr",
+            "view",
+            "see",
+        )
+    ):
         _subtask("gemini", "vision", f"Vision/document: {goal}")
         priority += 1
 
     # Multilingual / translation tasks -> GLM (auto-discovered model)
-    if any(x in low for x in ("translate", "chinese", "hindi", "spanish", "french", "german", "japanese", "korean", "arabic", "telugu", "hindi")):
+    if any(
+        x in low
+        for x in (
+            "translate",
+            "chinese",
+            "hindi",
+            "spanish",
+            "french",
+            "german",
+            "japanese",
+            "korean",
+            "arabic",
+            "telugu",
+            "hindi",
+        )
+    ):
         _subtask("glm", "multilingual", f"Multilingual: {goal}")
         priority += 1
 
     # Long context / large document tasks -> Gemini (auto-discovered model)
-    if any(x in low for x in ("long", "large", "big document", "whole file", "entire", "all pages", "full text")):
+    if any(
+        x in low
+        for x in ("long", "large", "big document", "whole file", "entire", "all pages", "full text")
+    ):
         _subtask("gemini", "long_context", f"Long context: {goal}")
         priority += 1
 
     # If no specific keywords matched, use general routing (single subtask)
     if not subtasks:
-        subtasks.append({
-            "subtask": goal,
-            "provider": "groq",
-            "model": select_best_model(_provider_by_name("groq"), "general"),
-            "priority": 1,
-        })
+        subtasks.append(
+            {
+                "subtask": goal,
+                "provider": "groq",
+                "model": select_best_model(_provider_by_name("groq"), "general"),
+                "priority": 1,
+            }
+        )
 
     return subtasks
 
@@ -438,7 +756,9 @@ def model_for_by_name(name: str) -> str:
     return ""
 
 
-def ensemble_candidates(prompt: str, gear: str = "standard") -> list[tuple[Provider, str, str, str]]:
+def ensemble_candidates(
+    prompt: str, gear: str = "standard"
+) -> list[tuple[Provider, str, str, str]]:
     """Return provider candidates for ensemble (parallel) execution.
 
     Returns list of (Provider, api_key, model, subtask_description) tuples,
@@ -515,7 +835,9 @@ def merge_ensemble_results(results: list[dict[str, Any]]) -> str:
             continue
         seen_content.add(content_key)
 
-        header = f"## {provider}" + (f" ({subtask})" if subtask and subtask != response[:50] else "")
+        header = f"## {provider}" + (
+            f" ({subtask})" if subtask and subtask != response[:50] else ""
+        )
         parts.append(f"{header}\n{response}")
 
     merged = "\n\n---\n\n".join(parts)

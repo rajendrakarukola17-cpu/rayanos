@@ -152,18 +152,20 @@ def get_event_bus() -> EventBus:
 # thermal event → throttle, etc.) must NEVER be able to reach a
 # Tier-2 tool.  This is the new invariant from the P0 audit.
 # ------------------------------------------------------------------
-_REFLEX_SAFE_ACTIONS: frozenset[str] = frozenset({
-    # Gear-0 reflex actions — all reversible, low blast radius
-    "unload_model",
-    "throttle_cpu",
-    "throttle_gpu",
-    "clear_compression_state",
-    "clear_sensory_buffer",
-    "pause_autonomy",
-    "resume_autonomy",
-    "emit_psi_alert",
-    "emit_thermal_alert",
-})
+_REFLEX_SAFE_ACTIONS: frozenset[str] = frozenset(
+    {
+        # Gear-0 reflex actions — all reversible, low blast radius
+        "unload_model",
+        "throttle_cpu",
+        "throttle_gpu",
+        "clear_compression_state",
+        "clear_sensory_buffer",
+        "pause_autonomy",
+        "resume_autonomy",
+        "emit_psi_alert",
+        "emit_thermal_alert",
+    }
+)
 
 
 class ReflexGuard:

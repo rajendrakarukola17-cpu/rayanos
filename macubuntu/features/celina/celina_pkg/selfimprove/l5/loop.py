@@ -31,10 +31,15 @@ if TYPE_CHECKING:
     from celina_pkg.selfimprove.ledger_bridge import LedgerBridge
 
 
-
 __all__ = (
-    "ActorContext", "ActorProposal", "ActorProtocol", "ApprovalDecision",
-    "ApprovalGateProtocol", "LoopConfig", "LoopOutcome", "RefinementLoop",
+    "ActorContext",
+    "ActorProposal",
+    "ActorProtocol",
+    "ApprovalDecision",
+    "ApprovalGateProtocol",
+    "LoopConfig",
+    "LoopOutcome",
+    "RefinementLoop",
 )
 
 

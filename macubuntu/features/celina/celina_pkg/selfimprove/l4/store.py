@@ -184,7 +184,11 @@ class FailureFixStore:
     """MemoryStoreProtocol adapter plus redacted failure/fix episode operations."""
 
     def __init__(
-        self, db_path: Path, flags: SelfImproveFlags, *, bridge: _Bridge | None = None,
+        self,
+        db_path: Path,
+        flags: SelfImproveFlags,
+        *,
+        bridge: _Bridge | None = None,
     ) -> None:
         """Bind explicit configuration without touching the filesystem."""
         self.db_path = db_path

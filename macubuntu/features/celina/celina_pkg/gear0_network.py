@@ -41,6 +41,7 @@ def network_dns() -> str:
     """Read DNS servers from /etc/resolv.conf."""
     try:
         import pathlib
+
         resolv = pathlib.Path("/etc/resolv.conf")
         if resolv.exists():
             content = resolv.read_text()
@@ -61,6 +62,7 @@ def network_dns() -> str:
 # ---------------------------------------------------------------------------
 # Master dispatch
 # ---------------------------------------------------------------------------
+
 
 def gear0_network_classify(query: str) -> str | None:
     """Classify query into a network handler name, or None."""

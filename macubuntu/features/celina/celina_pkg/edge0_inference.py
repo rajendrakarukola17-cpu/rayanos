@@ -135,7 +135,10 @@ class Edge0Inference:
         Returns (success, message).
         """
         if not self.is_available:
-            return False, "edge0-infer binary not found. Install from https://github.com/Mimo-Inverse/Edge0"
+            return (
+                False,
+                "edge0-infer binary not found. Install from https://github.com/Mimo-Inverse/Edge0",
+            )
 
         if self.is_running:
             return True, "Edge0 inference server already running."
@@ -160,7 +163,10 @@ class Edge0Inference:
 
             self._started = True
             self._memory_measured_gb = self._measure_active_memory()
-            return True, f"Edge0 server started (target: {self.config.active_ram_target_gb}GB active RAM)"
+            return (
+                True,
+                f"Edge0 server started (target: {self.config.active_ram_target_gb}GB active RAM)",
+            )
 
         except Exception as exc:
             log.exception("Failed to start Edge0 server")
@@ -262,7 +268,9 @@ class Edge0Inference:
             "measured_gb": self._memory_measured_gb,
             "within_target": (
                 self._memory_measured_gb is not None
-                and TARGET_ACTIVE_RAM_MIN <= self._memory_measured_gb * 1024**3 <= TARGET_ACTIVE_RAM_MAX
+                and TARGET_ACTIVE_RAM_MIN
+                <= self._memory_measured_gb * 1024**3
+                <= TARGET_ACTIVE_RAM_MAX
             ),
             "standard_35b_gb": STANDARD_EDGE0_35B_RAM / (1024**3),
             "optimization_techniques": [

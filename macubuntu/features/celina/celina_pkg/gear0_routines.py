@@ -36,7 +36,11 @@ BUILTIN_ROUTINES: dict[str, list[dict[str, Any]]] = {
     ],
     "focus_mode": [
         {"type": "hardware", "action": "dnd", "enabled": True},
-        {"type": "network", "action": "block_domains", "domains": ["twitter.com", "reddit.com", "youtube.com"]},
+        {
+            "type": "network",
+            "action": "block_domains",
+            "domains": ["twitter.com", "reddit.com", "youtube.com"],
+        },
         {"type": "timer", "duration": 1500, "label": "Pomodoro"},
     ],
     "end_focus": [
@@ -85,7 +89,9 @@ def routine_run(name: str, dry_run: bool = False) -> str:
     """Execute a routine by name — runs all steps sequentially."""
     try:
         conn = _get_conn()
-        row = conn.execute("SELECT steps FROM routines WHERE name = ?", (name.lower().strip(),)).fetchone()
+        row = conn.execute(
+            "SELECT steps FROM routines WHERE name = ?", (name.lower().strip(),)
+        ).fetchone()
         conn.close()
         if not row:
             return f"Routine '{name}' not found. Available: {', '.join(BUILTIN_ROUTINES.keys())}"
@@ -96,7 +102,9 @@ def routine_run(name: str, dry_run: bool = False) -> str:
         if dry_run:
             lines = [f"🧪 Dry-Run [Gear 0-Routine]: Would run '{name}' routine:"]
             for i, step in enumerate(steps, 1):
-                lines.append(f"   {i}. {step.get('type', '?')}: {step.get('action', step.get('target', '?'))}")
+                lines.append(
+                    f"   {i}. {step.get('type', '?')}: {step.get('action', step.get('target', '?'))}"
+                )
             return "\n".join(lines)
 
         for i, step in enumerate(steps, 1):
@@ -162,6 +170,7 @@ def _query_step(target: str) -> str:
         return _query_weather()
     if target == "battery":
         from . import gear0_audit
+
         return gear0_audit.audit_battery()
     return f"query:{target}"
 
@@ -172,14 +181,20 @@ def _query_calendar() -> str:
         # Try calcurse
         if shutil.which("calcurse"):
             result = subprocess.run(
-                ["calcurse", "-n"], capture_output=True, text=True, timeout=5,
+                ["calcurse", "-n"],
+                capture_output=True,
+                text=True,
+                timeout=5,
             )
             if result.stdout.strip():
                 return result.stdout.strip()[:200]
         # Try khal
         if shutil.which("khal"):
             result = subprocess.run(
-                ["khal", "list", "now", "today"], capture_output=True, text=True, timeout=5,
+                ["khal", "list", "now", "today"],
+                capture_output=True,
+                text=True,
+                timeout=5,
             )
             if result.stdout.strip():
                 return result.stdout.strip()[:200]
@@ -291,6 +306,7 @@ def routine_add(name: str, steps: list[dict[str, Any]]) -> str:
 # ---------------------------------------------------------------------------
 # Master dispatch
 # ---------------------------------------------------------------------------
+
 
 def gear0_routines_classify(query: str) -> str | None:
     """Classify query into a routine name, or None."""

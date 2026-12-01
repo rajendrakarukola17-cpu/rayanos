@@ -63,12 +63,15 @@ def iot_command(device: str, action: str, value: Any = None) -> str:
                 payload = json.dumps({"action": action, "value": value})
                 subprocess.run(
                     ["mosquitto_pub", "-t", topic, "-m", payload],
-                    capture_output=True, text=True, timeout=5,
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
                 )
                 return f"✓ MQTT command sent to {device}: {action}"
             return f"MQTT unavailable (mosquitto_pub not found) for {device}."
         if protocol == "http":
             import urllib.request
+
             url = f"http://{endpoint}/{action}"
             if value is not None:
                 url += f"?value={value}"
@@ -93,6 +96,7 @@ def iot_thermostat_set(temp: int) -> str:
 # ---------------------------------------------------------------------------
 # Master dispatch
 # ---------------------------------------------------------------------------
+
 
 def gear0_iot_classify(query: str) -> str | None:
     """Classify query into an IoT handler name, or None."""

@@ -34,7 +34,9 @@ class CompiledPrompt:
     layer_names: tuple[str, ...]
 
 
-def transpile_prompt(layers: Iterable[PromptLayer], *, max_chars: int | None = None) -> CompiledPrompt:
+def transpile_prompt(
+    layers: Iterable[PromptLayer], *, max_chars: int | None = None
+) -> CompiledPrompt:
     """Deterministically compile static layers first, volatile layers last.
 
     All non-volatile layers are placed before all volatile layers, preserving

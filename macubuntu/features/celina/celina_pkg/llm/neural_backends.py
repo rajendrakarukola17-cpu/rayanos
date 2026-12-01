@@ -86,10 +86,14 @@ def select_neural_backend(
         threads = max(2, cores // 2 if on_battery else cores - 1)
         cmd = [
             "bitnet-server",
-            "-m", str(bitnet_model),
-            "--host", sock,
-            "-t", str(threads),
-            "-c", "4096",
+            "-m",
+            str(bitnet_model),
+            "--host",
+            sock,
+            "-t",
+            str(threads),
+            "-c",
+            "4096",
         ]
         return NeuralLaunchPlan(
             backend="bitnet_cpu",
@@ -112,20 +116,34 @@ def select_neural_backend(
         ctx = "32768" if ai_tier == "32gb" else "16384"
         cmd = [
             "llama-server",
-            "-m", str(lfm_target),
-            "-md", str(lfm_draft),
-            "--spec-type", "draft-dspark",
-            "--spec-draft-n-max", "10",
-            "--spec-draft-n-min", "0",
-            "--host", sock,
-            "-ngl", "auto",
-            "-ngld", "auto",
-            "-fa", "on",
-            "-fit", "on",
-            "-c", ctx,
-            "--cache-type-k", kv_type,
-            "--cache-type-v", kv_type,
-            "-t", str(max(2, cores - 2)),
+            "-m",
+            str(lfm_target),
+            "-md",
+            str(lfm_draft),
+            "--spec-type",
+            "draft-dspark",
+            "--spec-draft-n-max",
+            "10",
+            "--spec-draft-n-min",
+            "0",
+            "--host",
+            sock,
+            "-ngl",
+            "auto",
+            "-ngld",
+            "auto",
+            "-fa",
+            "on",
+            "-fit",
+            "on",
+            "-c",
+            ctx,
+            "--cache-type-k",
+            kv_type,
+            "--cache-type-v",
+            kv_type,
+            "-t",
+            str(max(2, cores - 2)),
         ]
         return NeuralLaunchPlan(
             backend="llama_dspark",
@@ -145,15 +163,24 @@ def select_neural_backend(
     )
     cmd = [
         "llama-server",
-        "-m", str(fallback_model),
-        "--host", sock,
-        "-ngl", "auto",
-        "-fa", "on",
-        "-fit", "on",
-        "-c", "8192" if ai_tier == "8gb" else "16384",
-        "--cache-type-k", "q8_0",
-        "--cache-type-v", "q8_0",
-        "-t", str(max(2, cores - 2)),
+        "-m",
+        str(fallback_model),
+        "--host",
+        sock,
+        "-ngl",
+        "auto",
+        "-fa",
+        "on",
+        "-fit",
+        "on",
+        "-c",
+        "8192" if ai_tier == "8gb" else "16384",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
+        "-t",
+        str(max(2, cores - 2)),
     ]
     return NeuralLaunchPlan(
         backend="llama_standard",
@@ -166,6 +193,5 @@ def select_neural_backend(
 def launch_plan_summary(plan: NeuralLaunchPlan) -> str:
     """Human-readable one-line summary of a NeuralLaunchPlan."""
     return (
-        f"[{plan.backend}] {plan.reason} | socket={plan.socket_path} | "
-        f"cmd={' '.join(plan.command)}"
+        f"[{plan.backend}] {plan.reason} | socket={plan.socket_path} | cmd={' '.join(plan.command)}"
     )

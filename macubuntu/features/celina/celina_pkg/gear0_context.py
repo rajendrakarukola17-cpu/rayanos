@@ -110,6 +110,7 @@ def context_check_location_home() -> bool:
 # Command handlers
 # ---------------------------------------------------------------------------
 
+
 def handle_mute_when_busy(enable: bool, dry_run: bool = False) -> str:
     """Handle 'mute notifications when I'm in a meeting'."""
     condition = {"kind": "calendar_busy", "enabled": enable}
@@ -143,6 +144,7 @@ def handle_remind_when_home(message: str, dry_run: bool = False) -> str:
 # ---------------------------------------------------------------------------
 # Master dispatch
 # ---------------------------------------------------------------------------
+
 
 def gear0_context_classify(query: str) -> str | None:
     """Classify query into a context handler name, or None."""

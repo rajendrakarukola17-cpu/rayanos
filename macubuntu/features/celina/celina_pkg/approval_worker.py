@@ -6,6 +6,7 @@ This module is not wired into production. Same-UID checks or random handles
 alone do not establish peer identity; never accept caller-selected sockets as
 trusted deployment channels.
 """
+
 from __future__ import annotations
 
 import json
@@ -18,7 +19,13 @@ from typing import Any
 
 from .approval_broker import ApprovalBroker, ApprovalProtocolError, _snapshot
 from .approval_coordinator import ApprovalCoordinator
-from .approval_transport import BrokerUIChannel, _hex64, _require_timeout, read_message, send_message
+from .approval_transport import (
+    BrokerUIChannel,
+    _hex64,
+    _require_timeout,
+    read_message,
+    send_message,
+)
 
 
 class WorkerApprovalServer:
@@ -33,12 +40,21 @@ class WorkerApprovalServer:
     connection alive after the original peer exits.
     """
 
-    def __init__(self, broker: ApprovalBroker, worker_sock: socket.socket,
-                 ui_sock: socket.socket, *, principal: str) -> None:
+    def __init__(
+        self,
+        broker: ApprovalBroker,
+        worker_sock: socket.socket,
+        ui_sock: socket.socket,
+        *,
+        principal: str,
+    ) -> None:
         if type(broker) is not ApprovalBroker:
             raise ValueError("trusted broker required")
         _require_timeout(worker_sock)
-        if worker_sock.family != socket.AF_UNIX or worker_sock.getsockopt(socket.SOL_SOCKET, socket.SO_TYPE) != socket.SOCK_STREAM:
+        if (
+            worker_sock.family != socket.AF_UNIX
+            or worker_sock.getsockopt(socket.SOL_SOCKET, socket.SO_TYPE) != socket.SOCK_STREAM
+        ):
             raise ApprovalProtocolError("worker channel must be a connected Unix stream")
         try:
             worker_sock.getpeername()
@@ -94,7 +110,9 @@ class WorkerApprovalServer:
         # results do not imply the adapter or its external effect failed.
         try:
             value = _snapshot(outcome.value)
-            encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+            encoded = json.dumps(
+                value, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+            ).encode("ascii")
             if len(encoded) > 30000:
                 raise ApprovalProtocolError("result too large")
         except (ApprovalProtocolError, TypeError, ValueError, UnicodeError):
@@ -111,15 +129,21 @@ class WorkerApprovalServer:
             with ThreadPoolExecutor(max_workers=1, thread_name_prefix="celina-approval") as pool:
                 while not self._closed:
                     message = read_message(self._worker)
-                    if (set(message) != {"kind", "request_id", "tool", "arguments"}
-                            or message["kind"] != "execute" or not _hex64(message["request_id"])
-                            or type(message["tool"]) is not str or type(message["arguments"]) is not dict
-                            or message["request_id"] in self._seen or len(self._seen) >= 128):
+                    if (
+                        set(message) != {"kind", "request_id", "tool", "arguments"}
+                        or message["kind"] != "execute"
+                        or not _hex64(message["request_id"])
+                        or type(message["tool"]) is not str
+                        or type(message["arguments"]) is not dict
+                        or message["request_id"] in self._seen
+                        or len(self._seen) >= 128
+                    ):
                         break
                     request_id = message["request_id"]
                     self._seen.add(request_id)
-                    future = pool.submit(self._coordinator.review_and_execute,
-                                         message["tool"], message["arguments"])
+                    future = pool.submit(
+                        self._coordinator.review_and_execute, message["tool"], message["arguments"]
+                    )
                     while not future.done():
                         if not self._worker_live():
                             self.close()
@@ -132,7 +156,11 @@ class WorkerApprovalServer:
                     except Exception:
                         # Validation and adapter exceptions can have the same
                         # type. The adapter may have caused effects already.
-                        response = {"kind": "result", "request_id": request_id, "status": "outcome_unknown"}
+                        response = {
+                            "kind": "result",
+                            "request_id": request_id,
+                            "status": "outcome_unknown",
+                        }
                     send_message(self._worker, response)
         except (ApprovalProtocolError, OSError, ValueError):
             pass

@@ -16,18 +16,27 @@ _MARKER = "[REDACTED]"
 _KEY_BEGIN = re.compile(r"-----BEGIN (?:[A-Z0-9]{1,32} )?PRIVATE KEY-----")
 _KEY_END = re.compile(r"-----END (?:[A-Z0-9]{1,32} )?PRIVATE KEY-----")
 _PATTERNS = (
-    ("assignment", re.compile(
-        r"(?i)(?<![A-Za-z0-9_])(?:password|passwd|api[_-]?key|access[_-]?token|token)"
-        r"[ \t]{0,8}[=:][ \t]{0,8}(?:\"[^\"\n]*\"?|'[^'\n]*'?|[^\s,;]+)",
-    )),
-    ("token", re.compile(
-        r"(?i)(?<![A-Za-z0-9_])(?:sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9_]{8,}"
-        r"|github_pat_[A-Za-z0-9_]{8,}|AKIA[A-Z0-9]{16}|Bearer[ \t]+[A-Za-z0-9._~+/-]{8,})",
-    )),
-    ("email", re.compile(
-        r"(?i)(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]{1,64}@"
-        r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}\.){1,8}[A-Za-z]{2,63}",
-    )),
+    (
+        "assignment",
+        re.compile(
+            r"(?i)(?<![A-Za-z0-9_])(?:password|passwd|api[_-]?key|access[_-]?token|token)"
+            r"[ \t]{0,8}[=:][ \t]{0,8}(?:\"[^\"\n]*\"?|'[^'\n]*'?|[^\s,;]+)",
+        ),
+    ),
+    (
+        "token",
+        re.compile(
+            r"(?i)(?<![A-Za-z0-9_])(?:sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9_]{8,}"
+            r"|github_pat_[A-Za-z0-9_]{8,}|AKIA[A-Z0-9]{16}|Bearer[ \t]+[A-Za-z0-9._~+/-]{8,})",
+        ),
+    ),
+    (
+        "email",
+        re.compile(
+            r"(?i)(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]{1,64}@"
+            r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}\.){1,8}[A-Za-z]{2,63}",
+        ),
+    ),
     ("home_path", re.compile(r"(?<![A-Za-z0-9_])/(?:home|Users)/[^\s/\"']+(?:/[^\s\"']*)?")),
     ("phone", re.compile(r"(?<![\w])\+?\d[\d ()-]{7,24}\d(?![\w])")),
 )
@@ -50,7 +59,7 @@ def _redact_keys(text: str) -> tuple[str, int]:
     offset = 0
     count = 0
     while (begin := _KEY_BEGIN.search(text, offset)) is not None:
-        parts.extend((text[offset:begin.start()], _MARKER))
+        parts.extend((text[offset : begin.start()], _MARKER))
         end = _KEY_END.search(text, begin.end())
         offset = len(text) if end is None else end.end()
         count += 1

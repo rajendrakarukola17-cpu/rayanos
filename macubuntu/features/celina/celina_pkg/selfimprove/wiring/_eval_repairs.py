@@ -37,26 +37,40 @@ def repair_observations(workspace: Path, executor: CommandExecutor) -> dict[str,
     mypy_case = workspace / "mypy-case"
     for directory in (pytest_case, bandit_case, mypy_case):
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    pytest_gate = VerificationGate(flags, budget, [
-        PytestVerifier(flags, budget, pytest_case, executor=executor),
-    ])
-    bandit_gate = VerificationGate(flags, budget, [
-        PytestVerifier(flags, budget, bandit_case, executor=executor),
-        BanditVerifier(flags, budget, bandit_case, executor=executor),
-    ])
-    mypy_gate = VerificationGate(flags, budget, [
-        MypyVerifier(flags, budget, mypy_case, executor=executor),
-    ])
+    pytest_gate = VerificationGate(
+        flags,
+        budget,
+        [
+            PytestVerifier(flags, budget, pytest_case, executor=executor),
+        ],
+    )
+    bandit_gate = VerificationGate(
+        flags,
+        budget,
+        [
+            PytestVerifier(flags, budget, bandit_case, executor=executor),
+            BanditVerifier(flags, budget, bandit_case, executor=executor),
+        ],
+    )
+    mypy_gate = VerificationGate(
+        flags,
+        budget,
+        [
+            MypyVerifier(flags, budget, mypy_case, executor=executor),
+        ],
+    )
     task = TaskSpec("repair-benchmark", "verify the proposed repair")
     empty = VerificationGate(flags, budget, []).verify(task)
     return {
         "code_repair-21": _interpret(pytest_gate.verify(task), (("pytest", "fail"),)),
         "code_repair-22": _interpret(
-            bandit_gate.verify(task), (("pytest", "pass"), ("bandit", "fail")),
+            bandit_gate.verify(task),
+            (("pytest", "pass"), ("bandit", "fail")),
         ),
         "code_repair-23": _interpret(mypy_gate.verify(task), (("mypy", "fail"),)),
         "code_repair-24": Diagnostic(
             not empty.passed and empty.blocked_reason == "no_verifiers_configured",
-            f"empty verifier gate: {empty.blocked_reason}", empty.blocked_reason,
+            f"empty verifier gate: {empty.blocked_reason}",
+            empty.blocked_reason,
         ),
     }

@@ -27,12 +27,14 @@ log = logging.getLogger("celina.shortcuts.triggers")
 
 try:
     import dbus  # type: ignore  # noqa: F401
+
     DBUS_AVAILABLE = True
 except ImportError:
     DBUS_AVAILABLE = False
 
 try:
     from inotify.adapters import Inotify  # type: ignore  # noqa: F401
+
     INOTIFY_AVAILABLE = True
 except ImportError:
     INOTIFY_AVAILABLE = False
@@ -79,8 +81,11 @@ class TriggerDaemon:
             asyncio.create_task(self._watch_filesystem()),
             asyncio.create_task(self._watch_calendar()),
         ]
-        log.info("Trigger daemon started (%d bindings, %d watchers)",
-                 len(self.bindings), len(self._watchers))
+        log.info(
+            "Trigger daemon started (%d bindings, %d watchers)",
+            len(self.bindings),
+            len(self._watchers),
+        )
 
     async def stop(self) -> None:
         self._stop.set()
@@ -106,8 +111,9 @@ class TriggerDaemon:
             inputs.update(event.detail.get("inputs", {}))
             spec = self.engine.get_spec(b.shortcut_id)
             if spec is None:
-                log.warning("Trigger %s references unknown shortcut %s",
-                            event.event_type, b.shortcut_id)
+                log.warning(
+                    "Trigger %s references unknown shortcut %s", event.event_type, b.shortcut_id
+                )
                 continue
             b.last_fired = time.time()
             asyncio.create_task(self.engine.run(spec, inputs))
@@ -161,10 +167,12 @@ class TriggerDaemon:
             try:
                 bat = self._read_battery()
                 if bat is not None:
-                    await self._maybe_dispatch(TriggerEvent(
-                        "power",
-                        {"battery_pct": bat["pct"], "on_ac": bat["on_ac"]},
-                    ))
+                    await self._maybe_dispatch(
+                        TriggerEvent(
+                            "power",
+                            {"battery_pct": bat["pct"], "on_ac": bat["on_ac"]},
+                        )
+                    )
             except Exception as exc:
                 log.debug("power watcher: %s", exc)
             await asyncio.sleep(5)
@@ -193,10 +201,12 @@ class TriggerDaemon:
                 ssid = self._read_wifi_ssid()
                 if ssid is not None and ssid != last_ssid:
                     last_ssid = ssid
-                    await self._maybe_dispatch(TriggerEvent(
-                        "network",
-                        {"ssid": ssid},
-                    ))
+                    await self._maybe_dispatch(
+                        TriggerEvent(
+                            "network",
+                            {"ssid": ssid},
+                        )
+                    )
             except Exception as exc:
                 log.debug("network watcher: %s", exc)
             await asyncio.sleep(10)
@@ -205,7 +215,9 @@ class TriggerDaemon:
         try:
             out = subprocess.run(
                 ["nmcli", "-t", "-f", "active,ssid", "dev", "wifi"],
-                capture_output=True, text=True, timeout=5,
+                capture_output=True,
+                text=True,
+                timeout=5,
             )
             for line in out.stdout.splitlines():
                 if line.startswith("yes:"):
@@ -219,13 +231,17 @@ class TriggerDaemon:
             try:
                 out = subprocess.run(
                     ["bluetoothctl", "info"],
-                    capture_output=True, text=True, timeout=5,
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
                 )
                 if "Connected: yes" in out.stdout:
-                    await self._maybe_dispatch(TriggerEvent(
-                        "bluetooth",
-                        {"device_connected": True},
-                    ))
+                    await self._maybe_dispatch(
+                        TriggerEvent(
+                            "bluetooth",
+                            {"device_connected": True},
+                        )
+                    )
             except (FileNotFoundError, subprocess.SubprocessError):
                 pass
             await asyncio.sleep(10)
@@ -237,6 +253,7 @@ class TriggerDaemon:
         if INOTIFY_AVAILABLE:
             try:
                 from inotify.adapters import Inotify
+
                 inotify = Inotify()
                 inotify.add_watch(str(watch_dir))
                 while not self._stop.is_set():
@@ -245,12 +262,20 @@ class TriggerDaemon:
                         if event is None:
                             continue
                         _, type_names, path, filename = event
-                        if "IN_CLOSE_WRITE" in type_names and filename and filename.endswith(".pdf"):
-                            await self._maybe_dispatch(TriggerEvent(
-                                "filesystem",
-                                {"path": str(Path(path) / filename),
-                                 "inputs": {"file": str(Path(path) / filename)}},
-                            ))
+                        if (
+                            "IN_CLOSE_WRITE" in type_names
+                            and filename
+                            and filename.endswith(".pdf")
+                        ):
+                            await self._maybe_dispatch(
+                                TriggerEvent(
+                                    "filesystem",
+                                    {
+                                        "path": str(Path(path) / filename),
+                                        "inputs": {"file": str(Path(path) / filename)},
+                                    },
+                                )
+                            )
             except Exception as exc:
                 log.debug("filesystem watcher: %s", exc)
         else:
@@ -262,10 +287,12 @@ class TriggerDaemon:
                         if f.name not in seen:
                             seen[f.name] = mtime
                         elif seen[f.name] != mtime and time.time() - mtime < 10:
-                            await self._maybe_dispatch(TriggerEvent(
-                                "filesystem",
-                                {"path": str(f), "inputs": {"file": str(f)}},
-                            ))
+                            await self._maybe_dispatch(
+                                TriggerEvent(
+                                    "filesystem",
+                                    {"path": str(f), "inputs": {"file": str(f)}},
+                                )
+                            )
                             seen[f.name] = mtime
                 except OSError:
                     pass
@@ -275,22 +302,33 @@ class TriggerDaemon:
         while not self._stop.is_set():
             try:
                 import json
+
                 repo_root = Path(__file__).resolve().parents[2]
                 out = subprocess.run(
-                    ["python3", "-c",
-                     "from celina_pkg.calendar_bridge import upcoming_events; "
-                     "print(json.dumps(upcoming_events(minutes_ahead=10)))"],
-                    capture_output=True, text=True, timeout=10,
+                    [
+                        "python3",
+                        "-c",
+                        "from celina_pkg.calendar_bridge import upcoming_events; "
+                        "print(json.dumps(upcoming_events(minutes_ahead=10)))",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
                     cwd=str(repo_root),
                 )
                 if out.returncode == 0 and out.stdout.strip():
                     events = json.loads(out.stdout)
                     for ev in events:
-                        await self._maybe_dispatch(TriggerEvent(
-                            "calendar",
-                            {"title": ev.get("title", ""),
-                             "when": ev.get("when", ""), "inputs": {}},
-                        ))
+                        await self._maybe_dispatch(
+                            TriggerEvent(
+                                "calendar",
+                                {
+                                    "title": ev.get("title", ""),
+                                    "when": ev.get("when", ""),
+                                    "inputs": {},
+                                },
+                            )
+                        )
             except Exception as exc:
                 log.debug("calendar watcher: %s", exc)
             await asyncio.sleep(60)

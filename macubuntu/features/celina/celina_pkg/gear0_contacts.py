@@ -33,16 +33,20 @@ def _get_conn() -> sqlite3.Connection:
 
 
 _CALL_RE = re.compile(
-    r"^(?:please\s+)?call\s+(?P<alias>.+)$", re.IGNORECASE,
+    r"^(?:please\s+)?call\s+(?P<alias>.+)$",
+    re.IGNORECASE,
 )
 _TEXT_RE = re.compile(
-    r"^(?:please\s+)?(?:text|message)\s+(?P<alias>.+?)\s+(?:saying\s+)?(?P<msg>.+)$", re.IGNORECASE,
+    r"^(?:please\s+)?(?:text|message)\s+(?P<alias>.+?)\s+(?:saying\s+)?(?P<msg>.+)$",
+    re.IGNORECASE,
 )
 _EMAIL_RE = re.compile(
-    r"^(?:please\s+)?(?:email|mail)\s+(?P<alias>.+?)\s+(?:about\s+)?(?P<subject>.+)?\??$", re.IGNORECASE,
+    r"^(?:please\s+)?(?:email|mail)\s+(?P<alias>.+?)\s+(?:about\s+)?(?P<subject>.+)?\??$",
+    re.IGNORECASE,
 )
 _SAVE_CONTACT_RE = re.compile(
-    r"^(?:please\s+)?save\s+contact\s+(?P<name>.+?)\s+(?:phone\s+)?(?P<phone>.+?)(?:\s+email\s+(?P<email>.+))?$", re.IGNORECASE,
+    r"^(?:please\s+)?save\s+contact\s+(?P<name>.+?)\s+(?:phone\s+)?(?P<phone>.+?)(?:\s+email\s+(?P<email>.+))?$",
+    re.IGNORECASE,
 )
 
 
@@ -107,7 +111,10 @@ def handle_call(alias: str, dry_run: bool = False) -> str:
         return f"🧪 Dry-Run [Gear 0-Contacts]: Would call {alias} at {phone} (tel:{phone})."
     try:
         import subprocess
-        subprocess.Popen(["xdg-open", f"tel:{phone}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        subprocess.Popen(
+            ["xdg-open", f"tel:{phone}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
         return f"📞 Calling {alias} at {phone}."
     except Exception:
         return f"📞 {alias}: {phone} (tel:{phone}) — click to call."
@@ -126,8 +133,13 @@ def handle_text(alias: str, message: str, dry_run: bool = False) -> str:
     try:
         import subprocess
         import urllib.parse
+
         encoded = urllib.parse.quote(message)
-        subprocess.Popen(["xdg-open", f"sms:{phone}?body={encoded}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.Popen(
+            ["xdg-open", f"sms:{phone}?body={encoded}"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
         return f"💬 Texting {alias} ({phone}): {message}."
     except Exception:
         return f"💬 {alias} ({phone}): {message} — ready to send."
@@ -146,8 +158,13 @@ def handle_email(alias: str, subject: str = "", dry_run: bool = False) -> str:
     try:
         import subprocess
         import urllib.parse
+
         subject_encoded = urllib.parse.quote(subject or "No Subject")
-        subprocess.Popen(["xdg-open", f"mailto:{email_addr}?subject={subject_encoded}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.Popen(
+            ["xdg-open", f"mailto:{email_addr}?subject={subject_encoded}"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
         return f"✉️ Emailing {alias} ({email_addr})."
     except Exception:
         return f"✉️ {alias}: {email_addr} — ready to email."
@@ -156,6 +173,7 @@ def handle_email(alias: str, subject: str = "", dry_run: bool = False) -> str:
 # ---------------------------------------------------------------------------
 # Master dispatch
 # ---------------------------------------------------------------------------
+
 
 def gear0_contacts_classify(query: str) -> str | None:
     """Classify query into a contact handler name, or None."""
