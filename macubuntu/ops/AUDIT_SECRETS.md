@@ -48,6 +48,10 @@ this branch), `.config/`, `.celina/`.
 
 ## 4. Recommended remediation — DONE for the untrack half
 
+> **Superseded by §5.** The command below is incomplete — it misses
+> `.config/celina/models.ini` and lists paths that were never tracked.
+> §5.2 is the authoritative untrack; run that.
+
 **Status: the untrack has landed; only the history purge remains.** This
 section is kept for the reasoning; §5 is the plan to actually run.
 
@@ -192,17 +196,41 @@ git check-ignore --no-index -v .gnupg/pubring.kbx     # expect .gitignore:9:.gnu
 git check-ignore --no-index -v .config/celina/models.ini  # expect .gitignore:11:.config/
 ```
 
-**The check that actually closes this** is a clone test from the remote, on a
-host where `python3 -V` reports 3.12+ (below that, `verify_layer.sh` SKIPs the
-F-27 import gate and a green is hollow):
+**The check that actually closes this** is a clone test from the remote:
 
 ```bash
 cd /tmp && rm -rf rayanos-verify
 git clone https://github.com/rajendrakarukola17-cpu/rayanos.git rayanos-verify
 cd rayanos-verify
-python3 -V                                  # must be >= 3.12
-./macubuntu/ops/bin/verify_layer.sh         # all gates pass
+python3 -V                                  # must report >= 3.12
+./macubuntu/ops/bin/verify_layer.sh | tee /tmp/vl.log
 ```
+
+**This test passes only if the output contains the module count.** On success
+the gate prints:
+
+```
+imports: static OK (257 modules, 160 third-party import statements)
+```
+
+Assert on it:
+
+```bash
+grep -qE 'imports: static OK \([0-9]+ modules' /tmp/vl.log \
+  && echo "F-27 genuinely ran" \
+  || { echo "F-27 SKIPPED or failed — this green is hollow"; exit 1; }
+```
+
+If instead you see:
+
+```
+• imports: celina_pkg internal resolution (F-27)SKIP (needs python >= 3.12)
+```
+
+the gate never ran. A green from a SKIPped F-27 is the same failure mode as a
+green from a `host_gate`-routed secret check, in a new location: the layer
+reports clean because nothing was checked. Rerun on an interpreter that
+reports 3.12+ and confirm the module-count line appears.
 
 Every other check runs against a local tree that was already clean. Only a
 fresh clone proves the leak is closed on the remote.
