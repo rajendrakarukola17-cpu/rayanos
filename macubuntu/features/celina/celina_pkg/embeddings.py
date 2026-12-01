@@ -20,6 +20,7 @@ from __future__ import annotations
 import array
 import collections
 import math
+import random
 import sqlite3
 import struct
 import threading
@@ -37,6 +38,23 @@ except Exception:
     _np = None  # type: ignore[assignment]
 
 EmbedCallback = Callable[[list[str]], list[list[float]] | None]
+
+# Transient HTTP statuses worth retrying (mirrors connectors/base._http_request,
+# which retries 429/5xx for idempotent calls). Embedding requests are idempotent.
+_RETRY_STATUSES = frozenset({408, 425, 429, 500, 502, 503, 504})
+# Default attempt budget: 1 try + 2 retries. Kept small because this runs on the
+# interactive query path; the cooldown below prevents retry storms across calls.
+_HTTP_ATTEMPTS = 3
+
+
+def _sleep_backoff(attempt: int) -> None:
+    """Bounded exponential backoff with jitter: 0.15s, 0.35s, capped at 1s.
+
+    Only ever used for *transient* failures on an idempotent request, so the
+    worst case added latency on the query path is well under one second.
+    """
+    base = min(1.0, 0.15 * (2 ** max(0, attempt - 1)))
+    time.sleep(base * (0.75 + 0.5 * random.random()))
 
 _BLOB_MAGIC_F16 = b"CF16"
 _BLOB_MAGIC_F32 = b"CF32"
@@ -282,34 +300,52 @@ class EmbeddingEngine:
         now = time.time()
         if now < self._ollama_down_until:
             return None
-        try:
-            sess = self._get_session()
-            r = sess.post(
-                f"{self.ollama_base}/api/embed",
-                json={
-                    "model": self.model,
-                    "input": texts,
-                    "truncate": True,
-                    "keep_alive": self.keep_alive,
-                },
-                timeout=timeout,
-            )
-            if r.status_code == 200:
-                data = r.json()
-                embs = data.get("embeddings")
-                if isinstance(embs, list) and len(embs) == len(texts) and embs and isinstance(embs[0], list):
-                    self._active_backend = f"ollama:{self.model}"
-                    return [l2_normalize(v, self.dim) for v in embs]
-            # Model not pulled (404) or API error -> cool down to keep queries instant
-            self._ollama_down_until = now + self._unavailable_cooldown
-            return None
-        except requests.Timeout:
-            # Short cooldown on timeout so cold model load on 8 GB RAM can finish cleanly
-            self._ollama_down_until = now + min(15.0, self._unavailable_cooldown)
-            return None
-        except Exception:
-            self._ollama_down_until = now + self._unavailable_cooldown
-            return None
+        payload = {
+            "model": self.model,
+            "input": texts,
+            "truncate": True,
+            "keep_alive": self.keep_alive,
+        }
+        sess = self._get_session()
+        last_status = 0
+        # Idempotent request -> bounded retry on transient failures only. A 404
+        # ("model not pulled") is NOT retried: it is a configuration state.
+        for attempt in range(1, _HTTP_ATTEMPTS + 1):
+            try:
+                r = sess.post(f"{self.ollama_base}/api/embed", json=payload, timeout=timeout)
+                last_status = r.status_code
+                if r.status_code == 200:
+                    data = r.json()
+                    embs = data.get("embeddings")
+                    if isinstance(embs, list) and len(embs) == len(texts) and embs and isinstance(embs[0], list):
+                        self._active_backend = f"ollama:{self.model}"
+                        return [l2_normalize(v, self.dim) for v in embs]
+                    # 200 but malformed -> treat as unavailable, do not retry.
+                    break
+                if r.status_code in _RETRY_STATUSES and attempt < _HTTP_ATTEMPTS:
+                    _sleep_backoff(attempt)
+                    continue
+                break
+            except requests.Timeout:
+                # A timeout usually means the model is cold-loading on an 8 GB box.
+                # One retry with a longer budget, then a short cooldown.
+                if attempt < _HTTP_ATTEMPTS:
+                    timeout = min(timeout * 1.5, 20.0)
+                    _sleep_backoff(attempt)
+                    continue
+                self._ollama_down_until = now + min(15.0, self._unavailable_cooldown)
+                return None
+            except requests.RequestException:
+                if attempt < _HTTP_ATTEMPTS:
+                    _sleep_backoff(attempt)
+                    continue
+                self._ollama_down_until = now + self._unavailable_cooldown
+                return None
+            except Exception:
+                break
+        # Exhausted (or non-retryable): cool down so the next query stays instant.
+        self._ollama_down_until = now + self._unavailable_cooldown
+        return None
 
     def embed_texts(self, texts: Iterable[str], *, timeout: float = 8.0) -> list[list[float]] | None:
         """Embeds a batch of strings into L2-normalized vectors of length `<= self.dim`.
@@ -385,16 +421,24 @@ class EmbeddingEngine:
             was_ollama = self._active_backend.startswith("ollama:")
             self._ollama_down_until = 0.0
         if self._custom_embed_fn is None and (was_ollama or self.engine == "ollama"):
-            try:
-                r = requests.post(
-                    f"{self.ollama_base}/api/embed",
-                    json={"model": self.model, "input": "", "keep_alive": 0},
-                    timeout=1.5,
-                )
-                if r.status_code < 400:
-                    released = True
-            except Exception:
-                pass
+            # Unloading the model is best-effort: a failure here must never break
+            # the caller. One retry only, because a missed unload just means RAM
+            # is released later by keep_alive, not that anything is broken.
+            for attempt in (1, 2):
+                try:
+                    r = requests.post(
+                        f"{self.ollama_base}/api/embed",
+                        json={"model": self.model, "input": "", "keep_alive": 0},
+                        timeout=1.5,
+                    )
+                    if r.status_code < 400:
+                        released = True
+                        break
+                    if r.status_code not in _RETRY_STATUSES:
+                        break
+                except Exception:
+                    if attempt == 2:
+                        break
         return released
 
 
