@@ -20,19 +20,26 @@ class TestAptFailureVisibility(unittest.TestCase):
             failed_file = Path(tmp) / "failed.txt"
             script = f"""
 set -euo pipefail
+export REPO_DIR="{MACUBUNTU_DIR}"
+export DRY_RUN=0
 export FAILED_FILE="{failed_file}"
-record_fail() {{ echo "$1" >> "$FAILED_FILE"; }}
+source "{MACUBUNTU_DIR}/core/common.sh"
+export FAILED_FILE="{failed_file}"
 apt_install_each() {{ return 1; }}
 if ! apt_install_each gnome-remote-desktop mokutil; then
     record_fail "40-continuity-audio: apt_install_each failed for continuity/audio packages"
 fi
 if [[ -n "${{FAILED_FILE:-}}" && -s "$FAILED_FILE" ]]; then
     echo "FAILED" >&2
+    sed 's/^/  • /' "$FAILED_FILE" >&2
     exit 1
 fi
+echo "macubuntu PIPELINE COMPLETE"
 """
             proc = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
-            self.assertNotEqual(proc.returncode, 0)
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("FAILED", proc.stderr)
+            self.assertNotIn("PIPELINE COMPLETE", proc.stdout)
             self.assertTrue(failed_file.exists())
             self.assertIn("40-continuity-audio", failed_file.read_text(encoding="utf-8"))
 
