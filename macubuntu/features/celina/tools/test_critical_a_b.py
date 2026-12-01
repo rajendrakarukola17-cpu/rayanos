@@ -394,10 +394,7 @@ def main():
     passed = sum(1 for _, p, _ in results if p is True)
     failed = sum(1 for _, p, _ in results if p is False)
     skipped = sum(1 for _, p, _ in results if p == SKIP)
-    print(
-        f"Results: {passed} PASS, {failed} FAIL, {skipped} SKIP "
-        f"out of {len(results)}"
-    )
+    print(f"Results: {passed} PASS, {failed} FAIL, {skipped} SKIP out of {len(results)}")
     print()
     if skipped:
         print("SKIPPED (inapplicable here, not defects):")

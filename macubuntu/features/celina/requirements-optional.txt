@@ -8,15 +8,19 @@
 #   webrtcvad — redundant (Silero ONNX is used for VAD).
 #   dbus-python — redundant (code uses Gio/GLib, not dbus-python).
 #   gpiozero — Raspberry Pi GPIO library, no use on this PC.
+#   llama-cpp-python — not published on PyPI (no distribution exists for any
+#                      version), so this pin was unsatisfiable and made
+#                      `pip install -r` fail outright. Also never imported:
+#                      celina_pkg talks to llama-server over HTTP/UDS, it does
+#                      not use the Python bindings. Removed rather than
+#                      excluded from the audit, because an unsatisfiable pin
+#                      breaks installs for real users, not just CI.
 
 # Local embeddings (Model2Vec — lightweight, no PyTorch)
 model2vec==0.10.0
 
 # FastText (used by Gear 0.5 intent classification)
 fasttext==0.9.2
-
-# Local LLM inference via llama.cpp Python bindings
-llama-cpp-python==0.2.97
 
 # Audio capture (voice pipeline)
 pyaudio==0.2.14
