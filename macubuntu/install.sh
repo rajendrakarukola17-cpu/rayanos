@@ -513,6 +513,15 @@ if [[ ${#FAILED_STAGES[@]} -gt 0 ]]; then
     exit 1
 fi
 
+if [[ -n "${FAILED_FILE:-}" && -s "$FAILED_FILE" ]]; then
+    echo "" >&2
+    echo "================================================================" >&2
+    echo "  ❌ macubuntu PIPELINE FINISHED WITH RECORDED FAILURES" >&2
+    sed 's/^/  • /' "$FAILED_FILE" >&2
+    echo "================================================================" >&2
+    exit 1
+fi
+
 # Success banner when all selected stages pass
 echo ""
 echo "================================================================"
