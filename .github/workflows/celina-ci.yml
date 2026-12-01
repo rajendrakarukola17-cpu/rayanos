@@ -36,7 +36,10 @@ jobs:
             exit 1
           fi
       - name: Install lint tools
-        run: pip install ruff bandit
+        # Pin ruff: an unpinned install means the format gate changes meaning
+        # whenever ruff publishes, and the repo cannot be simultaneously
+        # formatted for two formatter versions (they disagree on real files).
+        run: pip install ruff==0.17.6 bandit
       - name: Ruff check (F, E9, B)
         run: ruff check --select F,E9,B celina_pkg/ tools/
       - name: Ruff format check
