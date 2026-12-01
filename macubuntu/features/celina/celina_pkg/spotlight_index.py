@@ -8,6 +8,8 @@ Provides instant Spotlight-grade responses directly in Ubuntu:
 
 from __future__ import annotations
 
+import logging
+
 import ast
 import asyncio
 import math
@@ -219,6 +221,9 @@ def _get_default_index() -> SpotlightIndex:
         atexit.register(_DEFAULT_INDEX.close)
     return _DEFAULT_INDEX
 
+
+
+log = logging.getLogger(__name__)
 
 class SpotlightIndex:
     """Private 0600 SQLite FTS5 file metadata index for <15ms Spotlight search."""
