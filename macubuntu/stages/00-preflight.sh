@@ -20,31 +20,6 @@ echo "    Profile:      $PROFILE"
 echo "    Mode:         DRY_RUN=$DRY_RUN | Built-in Celina=$ENABLE_CELINA (${CELINA_NAME}/${CELINA_NICKNAME})"
 echo "    Desktop:      DOCK=$DOCK_CHOICE | LAUNCHER=$LAUNCHER_CHOICE | SEARCH=$SEARCH_BACKEND | POWER=$POWER_BACKEND"
 echo "    System:       Ubuntu $UBUNTU_VER | Session=$SESSION_TYPE | RAM ~${RAM_GB}GB | Free Disk ${DISK_FREE_GB}GB"
-# --- Celina requires Python >= 3.12 on the host interpreter ----------------
-# celina_pkg uses PEP 701 f-strings (3.12+) and requirements.lock pins numpy
-# 2.5.5 (requires-python >=3.12), so the host must be 3.12 or newer. Without
-# this check an older interpreter surfaces only as a bare SyntaxError deep
-# inside the parity gate, aborting the whole install with a traceback.
-# (piper-tts is now pinned to 1.6.0, which no longer drags in piper-phonemize
-#  -- that package had Linux wheels only for cp39-cp311 and made the whole
-#  requirement set unsatisfiable on 3.12+.)
-if is_true "$ENABLE_CELINA"; then
-    if ! command -v python3 >/dev/null 2>&1; then
-        echo "❌ Celina requires Python >= 3.12, but python3 was not found on PATH." >&2
-        echo "   Install python3.12+ (and python3-venv) before enabling Celina, or" >&2
-        echo "   re-run with ENABLE_CELINA=false / --profile macos-only." >&2
-        exit 1
-    fi
-    PY_VER="$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || echo "0.0")"
-    PY_OK="$(python3 -c 'import sys; print(1 if sys.version_info[:2] >= (3, 12) else 0)' 2>/dev/null || echo 0)"
-    if [[ "$PY_OK" != "1" ]]; then
-        echo "❌ Celina requires Python >= 3.12; found ${PY_VER} ($(command -v python3))." >&2
-        echo "   celina_pkg uses 3.12+ syntax and cannot be imported on ${PY_VER}." >&2
-        echo "   Install python3.12+ and re-run, or use --profile macos-only (no Celina)." >&2
-        exit 1
-    fi
-fi
-
 if is_true "$ENABLE_CELINA" && command -v python3 >/dev/null 2>&1; then
     step "Verifying hard 7-way Celina tool-security & OS-capability parity gate..."
     GATE_TMP_HOME="$(mktemp -d)"
