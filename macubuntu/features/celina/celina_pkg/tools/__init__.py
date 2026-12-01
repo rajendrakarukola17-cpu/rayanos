@@ -1431,7 +1431,11 @@ def open_url_safe(url: str) -> str:
         return error
     if not _broker_owned_system_executor_available():
         return _system_executor_denied()
-    assert raw is not None  # narrowed by error is None
+    if raw is None:
+        # Unreachable via _validate_outbound_url (it pairs a None value with an
+        # error), but an assert would be stripped under -O and this is the point
+        # where an unvalidated value would reach a launcher. Fail closed instead.
+        return f"Blocked: URL validation produced no target for '{url}'."
     if launch_detached(["xdg-open", raw]):
         return f"Opened {raw} in your browser."
     for browser_bin in ("firefox", "google-chrome", "chromium", "brave-browser"):

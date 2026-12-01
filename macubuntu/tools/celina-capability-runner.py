@@ -408,6 +408,10 @@ def _render_markdown(
     n_fail = sum(1 for r in results if r.status == "FAIL")
     n_manual = sum(1 for r in results if r.status == "MANUAL")
     n_auto = n_pass + n_warn + n_fail
+    # write_report re-renders the markdown inline, so it needs the same
+    # denominator _render_markdown computes. Previously this line raised
+    # NameError on every report write -- the report path was never exercised.
+    total_done = len(results)
     pass_rate = (100.0 * n_pass / n_auto) if n_auto else 0.0
     latencies = [r.latency_ms for r in results if r.status != "MANUAL" and r.latency_ms > 0]
     avg_lat = int(sum(latencies) / len(latencies)) if latencies else 0
@@ -561,6 +565,10 @@ def write_report(
     n_fail = sum(1 for r in results if r.status == "FAIL")
     n_manual = sum(1 for r in results if r.status == "MANUAL")
     n_auto = n_pass + n_warn + n_fail
+    # write_report renders its own markdown, so it needs the same denominator
+    # _render_markdown computes. Without this the "Progress" line below raised
+    # NameError on every report write -- the path was never exercised.
+    total_done = len(results)
     pass_rate = (100.0 * n_pass / n_auto) if n_auto else 0.0
     latencies = [r.latency_ms for r in results if r.status != "MANUAL" and r.latency_ms > 0]
     avg_lat = int(sum(latencies) / len(latencies)) if latencies else 0
@@ -1014,7 +1022,7 @@ def main() -> int:
     if interrupted:
         print(f"   ▶️  Resume anytime with: --resume (same --mode {args.mode})")
     if n_warn or n_fail:
-        print(f"   🔁 Re-run only failed/warned items with: --retry-failed")
+        print("   🔁 Re-run only failed/warned items with: --retry-failed")
     print("=" * 68)
 
     # P0: Exit non-zero when there are failures (CI gate usage)
