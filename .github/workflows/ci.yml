@@ -113,7 +113,7 @@ jobs:
 
       - name: "P2 Privilege dropping: run_as_user uses target user, not root"
         run: |
-          python3 -m pytest tests/test_privilege_dropping.py -v
+          python3 -m pytest tests/test_privilege_dropping.py -v --capture=no
 
       - name: Bash syntax check (bash -n) on all shell scripts
         run: |
