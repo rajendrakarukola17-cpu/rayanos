@@ -131,7 +131,9 @@ def test_link_knowledge_add_triple(monkeypatch):
     """CB: link_knowledge adds a triple."""
     fake_db = MagicMock()
     fake_db.add_knowledge_triple.return_value = {
-        "subject": "A", "predicate": "knows", "object": "B",
+        "subject": "A",
+        "predicate": "knows",
+        "object": "B",
     }
     monkeypatch.setattr(tools.memory, "get_db", lambda: fake_db)
     result = tools.link_knowledge("A", "knows", "B")
@@ -164,7 +166,13 @@ def test_manage_goal_list_with_goals(monkeypatch):
     """CB: manage_goal list returns goals."""
     fake_db = MagicMock()
     fake_db.list_goals.return_value = [
-        {"goal_id": "g1", "title": "Test goal", "status": "active", "deadline": "", "sub_tasks": []},
+        {
+            "goal_id": "g1",
+            "title": "Test goal",
+            "status": "active",
+            "deadline": "",
+            "sub_tasks": [],
+        },
     ]
     monkeypatch.setattr(tools.memory, "get_db", lambda: fake_db)
     result = tools.manage_goal(action="list")
@@ -201,8 +209,11 @@ def test_manage_goal_upsert(monkeypatch):
     """CB: manage_goal upsert creates a goal."""
     fake_db = MagicMock()
     fake_db.upsert_goal.return_value = {
-        "goal_id": "g1", "title": "Test", "status": "active",
-        "deadline": "", "sub_tasks": [],
+        "goal_id": "g1",
+        "title": "Test",
+        "status": "active",
+        "deadline": "",
+        "sub_tasks": [],
     }
     monkeypatch.setattr(tools.memory, "get_db", lambda: fake_db)
     result = tools.manage_goal(action="upsert", title="Test goal")
@@ -213,8 +224,11 @@ def test_manage_goal_upsert_with_deadline(monkeypatch):
     """CB: manage_goal upsert includes deadline."""
     fake_db = MagicMock()
     fake_db.upsert_goal.return_value = {
-        "goal_id": "g1", "title": "Test", "status": "active",
-        "deadline": "2026-12-01", "sub_tasks": [],
+        "goal_id": "g1",
+        "title": "Test",
+        "status": "active",
+        "deadline": "2026-12-01",
+        "sub_tasks": [],
     }
     monkeypatch.setattr(tools.memory, "get_db", lambda: fake_db)
     result = tools.manage_goal(action="upsert", title="Test", deadline="2026-12-01")

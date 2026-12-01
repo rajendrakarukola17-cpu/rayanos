@@ -25,7 +25,9 @@ from celina_pkg import tools
 
 
 class _FakeResult:
-    def __init__(self, ok=True, stdout="", stderr="", error="", message="", timed_out=False, returncode=0):
+    def __init__(
+        self, ok=True, stdout="", stderr="", error="", message="", timed_out=False, returncode=0
+    ):
         self.ok = ok
         self.stdout = stdout
         self.stderr = stderr
@@ -207,7 +209,11 @@ def test_handle_fast_intent_lock_screen(monkeypatch):
 def test_handle_fast_intent_screenshot(monkeypatch):
     """CB: handle_fast_intent handles screenshot."""
     _patch_all(monkeypatch)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/gnome-screenshot" if cmd == "gnome-screenshot" else None)
+    monkeypatch.setattr(
+        tools.shutil,
+        "which",
+        lambda cmd: "/usr/bin/gnome-screenshot" if cmd == "gnome-screenshot" else None,
+    )
     result = tools.handle_fast_intent("take screenshot")
     assert "Screenshot tool" in result
 

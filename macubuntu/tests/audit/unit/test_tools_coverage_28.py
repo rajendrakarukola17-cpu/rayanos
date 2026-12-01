@@ -30,13 +30,16 @@ from celina_pkg import tools  # noqa: E402
 # search_files - fd-find path with extension
 # ---------------------------------------------------------------------------
 
+
 def test_search_files_fd_find_with_ext(monkeypatch):
     """CB: search_files fd-find available + ext provided → --extension flag used."""
     monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/fd" if cmd == "fd" else None)
     captured = {}
+
     def fake_run_capture(cmd, **k):
         captured["cmd"] = list(cmd)
         return ""
+
     monkeypatch.setattr(tools, "run_capture", fake_run_capture)
     monkeypatch.setattr(tools, "_is_within_home", lambda p: True)
     monkeypatch.setattr(tools.Path, "exists", lambda self: True)
@@ -50,14 +53,18 @@ def test_search_files_fd_find_with_ext(monkeypatch):
 def test_search_files_fd_find_sensitive_filtered(monkeypatch):
     """CB: search_files fd-find → _is_sensitive_path filters some results out."""
     monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/fd" if cmd == "fd" else None)
-    monkeypatch.setattr(tools, "run_capture", lambda *a, **k: "/etc/sensitive/file\n/home/user/safe/file\n")
+    monkeypatch.setattr(
+        tools, "run_capture", lambda *a, **k: "/etc/sensitive/file\n/home/user/safe/file\n"
+    )
     monkeypatch.setattr(tools, "_is_within_home", lambda p: True)
     monkeypatch.setattr(tools.Path, "exists", lambda self: True)
 
     sensitive_calls = []
+
     def fake_is_sensitive(p):
         sensitive_calls.append(str(p))
         return str(p).startswith("/etc/")
+
     monkeypatch.setattr(tools, "_is_sensitive_path", fake_is_sensitive)
 
     result = tools.search_files("query")
@@ -81,6 +88,7 @@ def test_search_files_fd_find_no_results(monkeypatch):
 # search_files - Python fallback path
 # ---------------------------------------------------------------------------
 
+
 def test_search_files_python_fallback_visited_break(monkeypatch, tmp_path):
     """CB: search_files Python fallback → visited > 3000 → break."""
     monkeypatch.setattr(tools.shutil, "which", lambda cmd: None)
@@ -89,10 +97,12 @@ def test_search_files_python_fallback_visited_break(monkeypatch, tmp_path):
 
     # Make os.walk yield 3001 iterations
     walk_count = [0]
+
     def fake_walk(base):
         while walk_count[0] < 3001:
             walk_count[0] += 1
             yield (str(tmp_path), [], [])
+
     monkeypatch.setattr(tools.os, "walk", fake_walk)
 
     result = tools.search_files("query")
@@ -120,7 +130,9 @@ def test_search_files_python_fallback_needle_match(monkeypatch, tmp_path):
     monkeypatch.setattr(tools.Path, "exists", lambda self: True)
 
     (tmp_path / "my_query_file.txt").write_text("content")
-    monkeypatch.setattr(tools.os, "walk", lambda base: iter([(str(tmp_path), [], ["my_query_file.txt"])]))
+    monkeypatch.setattr(
+        tools.os, "walk", lambda base: iter([(str(tmp_path), [], ["my_query_file.txt"])])
+    )
 
     result = tools.search_files("query")
     assert "my_query_file.txt" in result
@@ -133,7 +145,9 @@ def test_search_files_python_fallback_no_matches(monkeypatch, tmp_path):
     monkeypatch.setattr(tools.Path, "exists", lambda self: True)
 
     (tmp_path / "other_file.txt").write_text("content")
-    monkeypatch.setattr(tools.os, "walk", lambda base: iter([(str(tmp_path), [], ["other_file.txt"])]))
+    monkeypatch.setattr(
+        tools.os, "walk", lambda base: iter([(str(tmp_path), [], ["other_file.txt"])])
+    )
 
     result = tools.search_files("nonexistent_query_xyz")
     assert "No files matching" in result
@@ -143,13 +157,16 @@ def test_search_files_python_fallback_no_matches(monkeypatch, tmp_path):
 # grep_code - ripgrep path
 # ---------------------------------------------------------------------------
 
+
 def test_grep_code_rg_with_results(monkeypatch):
     """CB: grep_code rg available → results found → return lines."""
     monkeypatch.setattr(tools, "_is_within_home", lambda p: True)
     monkeypatch.setattr(tools.Path, "exists", lambda self: True)
     monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/rg" if cmd == "rg" else None)
     monkeypatch.setattr(tools, "_rg_sensitive_globs", lambda: [])
-    monkeypatch.setattr(tools, "run_capture", lambda *a, **k: "file1.py:10: match line\nfile2.py:20: match line\n")
+    monkeypatch.setattr(
+        tools, "run_capture", lambda *a, **k: "file1.py:10: match line\nfile2.py:20: match line\n"
+    )
     monkeypatch.setattr(tools, "_filter_rg_output", lambda out: out)
 
     result = tools.grep_code("pattern")
@@ -181,8 +198,11 @@ def test_grep_code_python_fallback_with_match(monkeypatch, tmp_path):
     # Mock Path.stat to return small file
     class FakeStat:
         st_size = 100
+
     monkeypatch.setattr(tools.Path, "stat", lambda self: FakeStat())
-    monkeypatch.setattr(tools.Path, "read_text", lambda self, **k: "def hello():\n    print('world')\n")
+    monkeypatch.setattr(
+        tools.Path, "read_text", lambda self, **k: "def hello():\n    print('world')\n"
+    )
     monkeypatch.setattr(tools, "_is_sensitive_path", lambda p: False)
 
     result = tools.grep_code("hello", path=str(tmp_path))
@@ -202,6 +222,7 @@ def test_grep_code_python_fallback_cap_50(monkeypatch, tmp_path):
 
     class FakeStat:
         st_size = 100
+
     monkeypatch.setattr(tools.Path, "stat", lambda self: FakeStat())
     monkeypatch.setattr(tools.Path, "read_text", lambda self, **k: lines)
     monkeypatch.setattr(tools, "_is_sensitive_path", lambda p: False)

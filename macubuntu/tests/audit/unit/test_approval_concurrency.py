@@ -23,6 +23,7 @@ from celina_pkg.approval import ApprovalToken, RiskLevel
 
 def _make_token():
     from celina_pkg.approval import compute_arguments_hash
+
     args_hash = compute_arguments_hash("write_file", None)
     return ApprovalToken(
         tool="write_file",
@@ -59,7 +60,7 @@ def test_verify_and_consume_atomic_exactly_one_succeeds():
         t.join()
 
     assert len(successes) == 1, f"Expected exactly 1 success, got {len(successes)}"
-    assert len(failures) == N - 1, f"Expected {N-1} failures, got {len(failures)}"
+    assert len(failures) == N - 1, f"Expected {N - 1} failures, got {len(failures)}"
     # All failures should mention "already consumed"
     for err in failures:
         assert "already consumed" in err.lower(), f"Unexpected error: {err}"
@@ -87,7 +88,7 @@ def test_verify_and_consume_atomic_threadpool_stress():
             f.result()  # propagate any exceptions
 
     assert success_count[0] == 1, f"Expected exactly 1 success, got {success_count[0]}"
-    assert failure_count[0] == N - 1, f"Expected {N-1} failures, got {failure_count[0]}"
+    assert failure_count[0] == N - 1, f"Expected {N - 1} failures, got {failure_count[0]}"
 
 
 def test_verify_and_consume_atomic_different_tools_rejected():

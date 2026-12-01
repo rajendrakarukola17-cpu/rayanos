@@ -28,10 +28,12 @@ from celina_pkg import tools  # noqa: E402
 # Helper: inject fake gi/Gio/GLib modules
 # ---------------------------------------------------------------------------
 
+
 class _FakeVariant:
     def __init__(self, sig, val):
         self.sig = sig
         self.val = val
+
     def unpack(self):
         return (self.val,)
 
@@ -39,6 +41,7 @@ class _FakeVariant:
 class _FakeNamesVar:
     def __init__(self, names):
         self.names = names
+
     def unpack(self):
         return (self.names,)
 
@@ -63,9 +66,11 @@ class _FakeBus:
         if len(args) >= 4 and args[2] == "org.freedesktop.DBus.Properties":
             pbus = args[0]
             status = self.status_map.get(pbus, "Playing")
+
             class _V:
                 def unpack(self):
                     return (status,)
+
             return _V()
         # Method call
         if not self.method_ok:
@@ -105,6 +110,7 @@ def _remove_fake_gi():
 # Unknown act → unsupported (requires gi to be available)
 # ---------------------------------------------------------------------------
 
+
 def test_mpris_unknown_act_with_gi():
     """CB: unknown act + gi available + players present → method is None → (False, 'unsupported')."""
     bus = _FakeBus(names=["org.mpris.MediaPlayer2.spotify"])
@@ -120,13 +126,16 @@ def test_mpris_unknown_act_with_gi():
 # gi import failure → dbus_unavailable
 # ---------------------------------------------------------------------------
 
+
 def test_mpris_gi_import_failure(monkeypatch):
     """CB: import gi raises → (False, 'dbus_unavailable')."""
     _remove_fake_gi()
 
     import builtins
+
     # Patch __import__ to fail for 'gi'
     real_import = builtins.__import__
+
     def failing_import(name, *args, **kwargs):
         if name == "gi" or name == "gi.repository":
             raise ImportError("no gi module")
@@ -140,6 +149,7 @@ def test_mpris_gi_import_failure(monkeypatch):
 # ---------------------------------------------------------------------------
 # No MPRIS players → no_mpris_players
 # ---------------------------------------------------------------------------
+
 
 def test_mpris_no_players():
     """CB: ListNames returns no MPRIS players → (False, 'no_mpris_players')."""
@@ -155,6 +165,7 @@ def test_mpris_no_players():
 # ---------------------------------------------------------------------------
 # Status act
 # ---------------------------------------------------------------------------
+
 
 def test_mpris_status_act():
     """CB: act == 'status' → returns status of all players."""
@@ -172,6 +183,7 @@ def test_mpris_status_act():
 # ---------------------------------------------------------------------------
 # Play/pause/next/previous with players, success
 # ---------------------------------------------------------------------------
+
 
 def test_mpris_play_success():
     """CB: play with players → bus.call_sync succeeds → (True, 'Media command...')."""
@@ -225,6 +237,7 @@ def test_mpris_previous_success():
 # D-Bus call failure → dbus_call_failed
 # ---------------------------------------------------------------------------
 
+
 def test_mpris_method_call_fails():
     """CB: bus.call_sync for method raises → (False, 'dbus_call_failed')."""
     bus = _FakeBus(names=["org.mpris.MediaPlayer2.spotify"], method_ok=False)
@@ -239,6 +252,7 @@ def test_mpris_method_call_fails():
 # ---------------------------------------------------------------------------
 # Outer exception → dbus_unavailable (bus_get_sync fails)
 # ---------------------------------------------------------------------------
+
 
 def test_mpris_bus_get_fails():
     """CB: Gio.bus_get_sync raises → (False, 'dbus_unavailable')."""
@@ -268,6 +282,7 @@ def test_mpris_bus_get_fails():
 # ---------------------------------------------------------------------------
 # Player ranking (browser preference, paused preference for play)
 # ---------------------------------------------------------------------------
+
 
 def test_mpris_ranking_browser_first():
     """CB: browser players ranked before non-browser for 'play'."""

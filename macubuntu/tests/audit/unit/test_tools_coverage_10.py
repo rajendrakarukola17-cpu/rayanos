@@ -147,10 +147,10 @@ def test_execute_tool_circuit_breaker_open(monkeypatch):
     """CB: execute_tool returns error when circuit breaker is open."""
     monkeypatch.setattr(config, "TIER1_AUTO_TOOLS", {"get_system_stats"})
     monkeypatch.setattr(config, "TIER2_APPROVAL_TOOLS", set())
-    monkeypatch.setattr(tools.capabilities, "check_tool_execution_boundary", lambda name, is_tier2=False: (True, ""))
     monkeypatch.setattr(
-        tools.TOOL_CIRCUIT_BREAKER, "check_open", lambda name, now=None: 5.0
+        tools.capabilities, "check_tool_execution_boundary", lambda name, is_tier2=False: (True, "")
     )
+    monkeypatch.setattr(tools.TOOL_CIRCUIT_BREAKER, "check_open", lambda name, now=None: 5.0)
     monkeypatch.setattr(tools.TOOL_CIRCUIT_BREAKER, "is_session_disabled", lambda name: None)
     result = tools.execute_tool("get_system_stats", {})
     assert "Circuit breaker open" in result
@@ -160,7 +160,9 @@ def test_execute_tool_circuit_breaker_disabled(monkeypatch):
     """CB: execute_tool returns disabled reason when session-disabled."""
     monkeypatch.setattr(config, "TIER1_AUTO_TOOLS", {"get_system_stats"})
     monkeypatch.setattr(config, "TIER2_APPROVAL_TOOLS", set())
-    monkeypatch.setattr(tools.capabilities, "check_tool_execution_boundary", lambda name, is_tier2=False: (True, ""))
+    monkeypatch.setattr(
+        tools.capabilities, "check_tool_execution_boundary", lambda name, is_tier2=False: (True, "")
+    )
     monkeypatch.setattr(
         tools.TOOL_CIRCUIT_BREAKER, "check_open", lambda name, now=None: float("inf")
     )
@@ -175,10 +177,10 @@ def test_execute_tool_unknown_tool(monkeypatch):
     """Unknown tools are denied before the legacy handler lookup."""
     monkeypatch.setattr(config, "TIER1_AUTO_TOOLS", {"unknown_tool_xyz"})
     monkeypatch.setattr(config, "TIER2_APPROVAL_TOOLS", set())
-    monkeypatch.setattr(tools.capabilities, "check_tool_execution_boundary", lambda name, is_tier2=False: (True, ""))
     monkeypatch.setattr(
-        tools.TOOL_CIRCUIT_BREAKER, "check_open", lambda name, now=None: None
+        tools.capabilities, "check_tool_execution_boundary", lambda name, is_tier2=False: (True, "")
     )
+    monkeypatch.setattr(tools.TOOL_CIRCUIT_BREAKER, "check_open", lambda name, now=None: None)
     result = tools.execute_tool("unknown_tool_xyz", {})
     assert result.startswith("Denied:") and "broker" in result.lower()
 
@@ -188,11 +190,11 @@ def test_execute_tool_capability_blocked(monkeypatch):
     monkeypatch.setattr(config, "TIER1_AUTO_TOOLS", {"get_system_stats"})
     monkeypatch.setattr(config, "TIER2_APPROVAL_TOOLS", set())
     monkeypatch.setattr(
-        tools.capabilities, "check_tool_execution_boundary", lambda name, is_tier2=False: (False, "blocked by capability")
+        tools.capabilities,
+        "check_tool_execution_boundary",
+        lambda name, is_tier2=False: (False, "blocked by capability"),
     )
-    monkeypatch.setattr(
-        tools.TOOL_CIRCUIT_BREAKER, "check_open", lambda name, now=None: None
-    )
+    monkeypatch.setattr(tools.TOOL_CIRCUIT_BREAKER, "check_open", lambda name, now=None: None)
     result = tools.execute_tool("get_system_stats", {})
     assert "blocked by capability" in result
 
@@ -201,12 +203,14 @@ def test_execute_tool_type_error(monkeypatch):
     """CB: execute_tool catches TypeError from tool function."""
     monkeypatch.setattr(config, "TIER1_AUTO_TOOLS", {"get_system_stats"})
     monkeypatch.setattr(config, "TIER2_APPROVAL_TOOLS", set())
-    monkeypatch.setattr(tools.capabilities, "check_tool_execution_boundary", lambda name, is_tier2=False: (True, ""))
     monkeypatch.setattr(
-        tools.TOOL_CIRCUIT_BREAKER, "check_open", lambda name, now=None: None
+        tools.capabilities, "check_tool_execution_boundary", lambda name, is_tier2=False: (True, "")
     )
+    monkeypatch.setattr(tools.TOOL_CIRCUIT_BREAKER, "check_open", lambda name, now=None: None)
     orig_map = dict(tools._AUTO_TOOL_MAP)
-    tools._AUTO_TOOL_MAP["get_system_stats"] = lambda **k: (_ for _ in ()).throw(TypeError("bad args"))
+    tools._AUTO_TOOL_MAP["get_system_stats"] = lambda **k: (_ for _ in ()).throw(
+        TypeError("bad args")
+    )
     try:
         result = tools.execute_tool("get_system_stats", {})
         assert "Tool argument error" in result
@@ -219,12 +223,14 @@ def test_execute_tool_generic_exception(monkeypatch):
     """CB: execute_tool catches generic Exception."""
     monkeypatch.setattr(config, "TIER1_AUTO_TOOLS", {"get_system_stats"})
     monkeypatch.setattr(config, "TIER2_APPROVAL_TOOLS", set())
-    monkeypatch.setattr(tools.capabilities, "check_tool_execution_boundary", lambda name, is_tier2=False: (True, ""))
     monkeypatch.setattr(
-        tools.TOOL_CIRCUIT_BREAKER, "check_open", lambda name, now=None: None
+        tools.capabilities, "check_tool_execution_boundary", lambda name, is_tier2=False: (True, "")
     )
+    monkeypatch.setattr(tools.TOOL_CIRCUIT_BREAKER, "check_open", lambda name, now=None: None)
     orig_map = dict(tools._AUTO_TOOL_MAP)
-    tools._AUTO_TOOL_MAP["get_system_stats"] = lambda **k: (_ for _ in ()).throw(RuntimeError("boom"))
+    tools._AUTO_TOOL_MAP["get_system_stats"] = lambda **k: (_ for _ in ()).throw(
+        RuntimeError("boom")
+    )
     try:
         result = tools.execute_tool("get_system_stats", {})
         assert "Tool execution error" in result
@@ -291,4 +297,3 @@ def test_handle_fast_intent_unknown():
     """CB: handle_fast_intent returns None for unknown intent."""
     result = tools.handle_fast_intent("some random unknown phrase xyz123")
     assert result is None
-

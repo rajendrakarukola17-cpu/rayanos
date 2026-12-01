@@ -36,6 +36,7 @@ class _FakeResult:
 # search_files
 # ---------------------------------------------------------------------------
 
+
 def test_search_files_empty_query(monkeypatch):
     """CB: search_files with empty query → returns guidance message."""
     result = tools.search_files("")
@@ -65,6 +66,7 @@ def test_search_files_match_found(monkeypatch, tmp_path):
 # search_in_files
 # ---------------------------------------------------------------------------
 
+
 def test_search_in_files_empty_query(monkeypatch):
     """CB: search_in_files with empty query → returns message."""
     result = tools.search_in_files("")
@@ -81,6 +83,7 @@ def test_search_in_files_no_matches(monkeypatch):
 # ---------------------------------------------------------------------------
 # grep_code
 # ---------------------------------------------------------------------------
+
 
 def test_grep_code_empty_query(monkeypatch):
     """CB: grep_code with empty query → returns message."""
@@ -99,6 +102,7 @@ def test_grep_code_no_matches(monkeypatch):
 # _search_ddg_html
 # ---------------------------------------------------------------------------
 
+
 def test_search_ddg_html_success(monkeypatch):
     """CB: _search_ddg_html returns results from net_policy.safe_get."""
     fake_html = '<div class="result"><a href="https://example.com">Result Title</a><span>Snippet text</span></div>'
@@ -113,6 +117,7 @@ def test_search_ddg_html_success(monkeypatch):
 
 def test_search_ddg_html_failure(monkeypatch):
     """CB: _search_ddg_html when safe_get raises → returns []."""
+
     def safe_get(url, **kwargs):
         raise Exception("network error")
 
@@ -124,6 +129,7 @@ def test_search_ddg_html_failure(monkeypatch):
 # ---------------------------------------------------------------------------
 # _search_flathub_app
 # ---------------------------------------------------------------------------
+
 
 def test_search_flathub_app_flatpak_missing(monkeypatch):
     """CB: _search_flathub_app when flatpak not installed → returns None."""
@@ -149,8 +155,9 @@ def test_search_flathub_app_query_too_long(monkeypatch):
 def test_search_flathub_app_no_match(monkeypatch):
     """CB: _search_flathub_app flatpak search returns no results → None."""
     monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/flatpak")
-    monkeypatch.setattr(tools.command_runner, "run_command",
-                        lambda *a, **k: _FakeResult(ok=True, stdout=""))
+    monkeypatch.setattr(
+        tools.command_runner, "run_command", lambda *a, **k: _FakeResult(ok=True, stdout="")
+    )
     result = tools._search_flathub_app("spotify")
     assert result is None
 
@@ -159,8 +166,9 @@ def test_search_flathub_app_match(monkeypatch):
     """CB: _search_flathub_app finds match → returns (name, app_id)."""
     monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/flatpak")
     stdout = "com.spotify.Client\tSpotify\norg.gimp.GIMP\tGNU Image Manipulation Program\n"
-    monkeypatch.setattr(tools.command_runner, "run_command",
-                        lambda *a, **k: _FakeResult(ok=True, stdout=stdout))
+    monkeypatch.setattr(
+        tools.command_runner, "run_command", lambda *a, **k: _FakeResult(ok=True, stdout=stdout)
+    )
     result = tools._search_flathub_app("spotify")
     assert result is not None
     assert result[0] == "Spotify"
@@ -172,8 +180,9 @@ def test_search_flathub_app_unsafe_id(monkeypatch):
     monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/flatpak")
     # app_id with unsafe characters won't match _SAFE_FLATPAK_ID_RE
     stdout = "bad id!\tSpotify\n"
-    monkeypatch.setattr(tools.command_runner, "run_command",
-                        lambda *a, **k: _FakeResult(ok=True, stdout=stdout))
+    monkeypatch.setattr(
+        tools.command_runner, "run_command", lambda *a, **k: _FakeResult(ok=True, stdout=stdout)
+    )
     result = tools._search_flathub_app("spotify")
     assert result is None
 
@@ -181,7 +190,8 @@ def test_search_flathub_app_unsafe_id(monkeypatch):
 def test_search_flathub_app_command_failure(monkeypatch):
     """CB: _search_flathub_app flatpak command fails → None."""
     monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/flatpak")
-    monkeypatch.setattr(tools.command_runner, "run_command",
-                        lambda *a, **k: _FakeResult(ok=False, stderr="error"))
+    monkeypatch.setattr(
+        tools.command_runner, "run_command", lambda *a, **k: _FakeResult(ok=False, stderr="error")
+    )
     result = tools._search_flathub_app("spotify")
     assert result is None

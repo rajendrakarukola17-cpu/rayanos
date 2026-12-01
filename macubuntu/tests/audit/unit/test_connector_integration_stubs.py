@@ -41,19 +41,30 @@ from celina_pkg.connectors.linear import LinearConnector
 
 
 def _make_gmail(auto_approve=True):
-    c = GmailConnector(
-        approval_cb=lambda action, params: True if auto_approve else False
-    )
+    c = GmailConnector(approval_cb=lambda action, params: True if auto_approve else False)
     c._access_token = "test-access-token"
     calls = []
 
-    def fake_http_request(method, url, headers, payload=None, timeout=10,
-                          max_bytes=2 * 1024 * 1024, allow_redirects=False):
-        calls.append({
-            "method": method, "url": url, "headers": headers, "payload": payload,
-            "timeout": timeout, "max_bytes": max_bytes,
-            "allow_redirects": allow_redirects,
-        })
+    def fake_http_request(
+        method,
+        url,
+        headers,
+        payload=None,
+        timeout=10,
+        max_bytes=2 * 1024 * 1024,
+        allow_redirects=False,
+    ):
+        calls.append(
+            {
+                "method": method,
+                "url": url,
+                "headers": headers,
+                "payload": payload,
+                "timeout": timeout,
+                "max_bytes": max_bytes,
+                "allow_redirects": allow_redirects,
+            }
+        )
         return (200, {"ok": True}, None)
 
     c._http_request = fake_http_request
@@ -151,15 +162,24 @@ def test_max_bytes_passed_to_http_request():
 def test_get_retries_on_429_up_to_3_times():
     """GET retries up to 3x on 429, no sleep between retries."""
     c, calls = _make_gmail()
-    responses = iter([
-        (429, None, "rate limited"),
-        (429, None, "rate limited"),
-        (429, None, "rate limited"),
-    ])
+    responses = iter(
+        [
+            (429, None, "rate limited"),
+            (429, None, "rate limited"),
+            (429, None, "rate limited"),
+        ]
+    )
     call_count = [0]
 
-    def counting_request(method, url, headers, payload=None, timeout=10,
-                         max_bytes=2 * 1024 * 1024, allow_redirects=False):
+    def counting_request(
+        method,
+        url,
+        headers,
+        payload=None,
+        timeout=10,
+        max_bytes=2 * 1024 * 1024,
+        allow_redirects=False,
+    ):
         call_count[0] += 1
         return next(responses)
 
@@ -185,8 +205,15 @@ def test_post_not_retried_on_error():
     c, calls = _make_gmail(auto_approve=True)
     call_count = [0]
 
-    def failing_request(method, url, headers, payload=None, timeout=10,
-                         max_bytes=2 * 1024 * 1024, allow_redirects=False):
+    def failing_request(
+        method,
+        url,
+        headers,
+        payload=None,
+        timeout=10,
+        max_bytes=2 * 1024 * 1024,
+        allow_redirects=False,
+    ):
         call_count[0] += 1
         return (0, None, "connection error")
 
@@ -209,8 +236,15 @@ def test_http_error_surfaces_status_and_message():
     """HTTP error responses return status code and error detail."""
     c, calls = _make_gmail()
 
-    def error_request(method, url, headers, payload=None, timeout=10,
-                       max_bytes=2 * 1024 * 1024, allow_redirects=False):
+    def error_request(
+        method,
+        url,
+        headers,
+        payload=None,
+        timeout=10,
+        max_bytes=2 * 1024 * 1024,
+        allow_redirects=False,
+    ):
         return (403, None, "Forbidden: invalid credentials")
 
     c._http_request = error_request
@@ -229,21 +263,38 @@ def test_http_error_surfaces_status_and_message():
 def test_gmail_send_message_telugu_hindi_raw_utf8():
     """Gmail send_message with Telugu/Hindi produces base64url-encoded raw UTF-8 message."""
     c, calls = _make_gmail(auto_approve=True)
-    def fake(method, url, headers, payload=None, timeout=10,
-             max_bytes=2 * 1024 * 1024, allow_redirects=False):
-        calls.append({
-            "method": method, "url": url, "headers": headers, "payload": payload,
-            "timeout": timeout, "max_bytes": max_bytes,
-            "allow_redirects": allow_redirects,
-        })
+
+    def fake(
+        method,
+        url,
+        headers,
+        payload=None,
+        timeout=10,
+        max_bytes=2 * 1024 * 1024,
+        allow_redirects=False,
+    ):
+        calls.append(
+            {
+                "method": method,
+                "url": url,
+                "headers": headers,
+                "payload": payload,
+                "timeout": timeout,
+                "max_bytes": max_bytes,
+                "allow_redirects": allow_redirects,
+            }
+        )
         return (200, {"id": "sent-123"}, None)
+
     c._http_request = fake
 
-    result = c._send_message({
-        "to": "recipient@example.com",
-        "subject": "नमस्ते",  # Hindi (Devanagari)
-        "body": "नमस्ते, कैसे हैं आप?",  # Hindi
-    })
+    result = c._send_message(
+        {
+            "to": "recipient@example.com",
+            "subject": "नमस्ते",  # Hindi (Devanagari)
+            "body": "नमस्ते, कैसे हैं आप?",  # Hindi
+        }
+    )
 
     assert result.success is True
     assert len(calls) == 1
@@ -261,25 +312,30 @@ def test_gmail_send_message_telugu_hindi_raw_utf8():
 
     # Verify the raw message is valid base64url (no padding, URL-safe alphabet)
     import re
-    assert re.match(r'^[A-Za-z0-9_-]+$', raw_b64), f"raw should be base64url, got: {raw_b64!r}"
+
+    assert re.match(r"^[A-Za-z0-9_-]+$", raw_b64), f"raw should be base64url, got: {raw_b64!r}"
 
 
 def test_gmail_send_message_crlf_injection_rejected():
     """CRLF in subject/to is rejected (header injection defense)."""
     c, _ = _make_gmail(auto_approve=True)
-    result = c._send_message({
-        "to": "a@b.com",
-        "subject": "hi\r\nBcc: victim@evil.com",
-        "body": "text",
-    })
+    result = c._send_message(
+        {
+            "to": "a@b.com",
+            "subject": "hi\r\nBcc: victim@evil.com",
+            "body": "text",
+        }
+    )
     assert result.success is False
     assert "injection" in result.error.lower()
 
-    result = c._send_message({
-        "to": "a@b.com\r\nBcc: victim@evil.com",
-        "subject": "hi",
-        "body": "text",
-    })
+    result = c._send_message(
+        {
+            "to": "a@b.com\r\nBcc: victim@evil.com",
+            "subject": "hi",
+            "body": "text",
+        }
+    )
     assert result.success is False
     assert "injection" in result.error.lower()
 
@@ -293,12 +349,14 @@ def test_gmail_send_message_line_injection_extended_headers():
         ("from", "a@b.com\u2028Bcc: victim@evil.com"),
         ("reply_to", "a@b.com\u2029Bcc: victim@evil.com"),
     ]:
-        result = c._send_message({
-            "to": "a@b.com",
-            "subject": "hi",
-            "body": "text",
-            field: bad_value,
-        })
+        result = c._send_message(
+            {
+                "to": "a@b.com",
+                "subject": "hi",
+                "body": "text",
+                field: bad_value,
+            }
+        )
         assert result.success is False, f"{field} with line injection should be rejected"
         assert "header" in result.error.lower() or "injection" in result.error.lower()
 
@@ -307,11 +365,13 @@ def test_gmail_send_message_line_injection_unicode_separators():
     """Unicode line separators (\u2028, \u2029, \x0b, \x0c) are rejected."""
     c, _ = _make_gmail(auto_approve=True)
     for sep in ["\u2028", "\u2029", "\x0b", "\x0c"]:
-        result = c._send_message({
-            "to": f"a@b.com{sep}Bcc: victim@evil.com",
-            "subject": "hi",
-            "body": "text",
-        })
+        result = c._send_message(
+            {
+                "to": f"a@b.com{sep}Bcc: victim@evil.com",
+                "subject": "hi",
+                "body": "text",
+            }
+        )
         assert result.success is False, f"Separator {sep!r} should be rejected"
         assert "header" in result.error.lower() or "injection" in result.error.lower()
 
@@ -320,19 +380,29 @@ def test_gmail_send_message_line_injection_clean_headers_accepted():
     """Headers without line-injection chars are accepted."""
     c, calls = _make_gmail(auto_approve=True)
 
-    def fake(method, url, headers, payload=None, timeout=10,
-             max_bytes=2 * 1024 * 1024, allow_redirects=False):
+    def fake(
+        method,
+        url,
+        headers,
+        payload=None,
+        timeout=10,
+        max_bytes=2 * 1024 * 1024,
+        allow_redirects=False,
+    ):
         calls.append({"method": method, "url": url, "headers": headers, "payload": payload})
         return (200, {"id": "sent-123"}, None)
+
     c._http_request = fake
 
-    result = c._send_message({
-        "to": "a@b.com",
-        "cc": "c@b.com",
-        "bcc": "d@b.com",
-        "subject": "hello",
-        "body": "text",
-    })
+    result = c._send_message(
+        {
+            "to": "a@b.com",
+            "cc": "c@b.com",
+            "bcc": "d@b.com",
+            "subject": "hello",
+            "body": "text",
+        }
+    )
     assert result.success is True
 
 
@@ -361,8 +431,15 @@ def test_id_traversal_blocked_for_gmail_get_message():
         c._access_token = "token"
         call_count = [0]
 
-        def counting_request(method, url, headers, payload=None, timeout=10,
-                              max_bytes=2 * 1024 * 1024, allow_redirects=False):
+        def counting_request(
+            method,
+            url,
+            headers,
+            payload=None,
+            timeout=10,
+            max_bytes=2 * 1024 * 1024,
+            allow_redirects=False,
+        ):
             call_count[0] += 1
             return (200, {}, None)
 
@@ -407,13 +484,26 @@ def _make_github(auto_approve=True):
     c._token = "ghp_test-token"
     calls = []
 
-    def fake_http_request(method, url, headers, payload=None, timeout=10,
-                          max_bytes=2 * 1024 * 1024, allow_redirects=False):
-        calls.append({
-            "method": method, "url": url, "headers": headers, "payload": payload,
-            "timeout": timeout, "max_bytes": max_bytes,
-            "allow_redirects": allow_redirects,
-        })
+    def fake_http_request(
+        method,
+        url,
+        headers,
+        payload=None,
+        timeout=10,
+        max_bytes=2 * 1024 * 1024,
+        allow_redirects=False,
+    ):
+        calls.append(
+            {
+                "method": method,
+                "url": url,
+                "headers": headers,
+                "payload": payload,
+                "timeout": timeout,
+                "max_bytes": max_bytes,
+                "allow_redirects": allow_redirects,
+            }
+        )
         return (200, {"ok": True}, None)
 
     c._http_request = fake_http_request
@@ -425,13 +515,26 @@ def _make_notion(auto_approve=True):
     c._integration_token = "ntn_test-token"
     calls = []
 
-    def fake_http_request(method, url, headers, payload=None, timeout=10,
-                          max_bytes=2 * 1024 * 1024, allow_redirects=False):
-        calls.append({
-            "method": method, "url": url, "headers": headers, "payload": payload,
-            "timeout": timeout, "max_bytes": max_bytes,
-            "allow_redirects": allow_redirects,
-        })
+    def fake_http_request(
+        method,
+        url,
+        headers,
+        payload=None,
+        timeout=10,
+        max_bytes=2 * 1024 * 1024,
+        allow_redirects=False,
+    ):
+        calls.append(
+            {
+                "method": method,
+                "url": url,
+                "headers": headers,
+                "payload": payload,
+                "timeout": timeout,
+                "max_bytes": max_bytes,
+                "allow_redirects": allow_redirects,
+            }
+        )
         return (200, {"ok": True}, None)
 
     c._http_request = fake_http_request
@@ -443,13 +546,26 @@ def _make_linear(auto_approve=True):
     c._api_key = "lin_test-api-key"
     calls = []
 
-    def fake_http_request(method, url, headers, payload=None, timeout=10,
-                          max_bytes=2 * 1024 * 1024, allow_redirects=False):
-        calls.append({
-            "method": method, "url": url, "headers": headers, "payload": payload,
-            "timeout": timeout, "max_bytes": max_bytes,
-            "allow_redirects": allow_redirects,
-        })
+    def fake_http_request(
+        method,
+        url,
+        headers,
+        payload=None,
+        timeout=10,
+        max_bytes=2 * 1024 * 1024,
+        allow_redirects=False,
+    ):
+        calls.append(
+            {
+                "method": method,
+                "url": url,
+                "headers": headers,
+                "payload": payload,
+                "timeout": timeout,
+                "max_bytes": max_bytes,
+                "allow_redirects": allow_redirects,
+            }
+        )
         return (200, {"ok": True}, None)
 
     c._http_request = fake_http_request
@@ -459,15 +575,30 @@ def _make_linear(auto_approve=True):
 def test_github_authorization_header():
     """GitHub connector sends Authorization header."""
     c, calls = _make_github()
+
     # Mock _http_request to return a list of repos (avoiding iteration over dict)
-    def fake_repos(method, url, headers, payload=None, timeout=10,
-                   max_bytes=2 * 1024 * 1024, allow_redirects=False):
-        calls.append({
-            "method": method, "url": url, "headers": headers, "payload": payload,
-            "timeout": timeout, "max_bytes": max_bytes,
-            "allow_redirects": allow_redirects,
-        })
+    def fake_repos(
+        method,
+        url,
+        headers,
+        payload=None,
+        timeout=10,
+        max_bytes=2 * 1024 * 1024,
+        allow_redirects=False,
+    ):
+        calls.append(
+            {
+                "method": method,
+                "url": url,
+                "headers": headers,
+                "payload": payload,
+                "timeout": timeout,
+                "max_bytes": max_bytes,
+                "allow_redirects": allow_redirects,
+            }
+        )
         return (200, [{"id": 1, "name": "core"}], None)
+
     c._http_request = fake_repos
 
     c._list_repos({})
@@ -490,14 +621,29 @@ def test_notion_authorization_header():
 def test_linear_authorization_header():
     """Linear connector sends Authorization header."""
     c, calls = _make_linear()
-    def fake_issue(method, url, headers, payload=None, timeout=10,
-                   max_bytes=2 * 1024 * 1024, allow_redirects=False):
-        calls.append({
-            "method": method, "url": url, "headers": headers, "payload": payload,
-            "timeout": timeout, "max_bytes": max_bytes,
-            "allow_redirects": allow_redirects,
-        })
+
+    def fake_issue(
+        method,
+        url,
+        headers,
+        payload=None,
+        timeout=10,
+        max_bytes=2 * 1024 * 1024,
+        allow_redirects=False,
+    ):
+        calls.append(
+            {
+                "method": method,
+                "url": url,
+                "headers": headers,
+                "payload": payload,
+                "timeout": timeout,
+                "max_bytes": max_bytes,
+                "allow_redirects": allow_redirects,
+            }
+        )
         return (200, {"id": "ISSUE-1", "title": "Test"}, None)
+
     c._http_request = fake_issue
 
     c._get_issue({"id": "ISSUE-1"})
@@ -533,14 +679,29 @@ def test_notion_get_page_method_path():
 def test_linear_get_issue_method_path():
     """Linear get_issue uses POST (GraphQL) and correct URL."""
     c, calls = _make_linear()
-    def fake_issue(method, url, headers, payload=None, timeout=10,
-                   max_bytes=2 * 1024 * 1024, allow_redirects=False):
-        calls.append({
-            "method": method, "url": url, "headers": headers, "payload": payload,
-            "timeout": timeout, "max_bytes": max_bytes,
-            "allow_redirects": allow_redirects,
-        })
+
+    def fake_issue(
+        method,
+        url,
+        headers,
+        payload=None,
+        timeout=10,
+        max_bytes=2 * 1024 * 1024,
+        allow_redirects=False,
+    ):
+        calls.append(
+            {
+                "method": method,
+                "url": url,
+                "headers": headers,
+                "payload": payload,
+                "timeout": timeout,
+                "max_bytes": max_bytes,
+                "allow_redirects": allow_redirects,
+            }
+        )
         return (200, {"data": {"issue": {"id": "ISSUE-1", "title": "Test"}}}, None)
+
     c._http_request = fake_issue
 
     c._get_issue({"id": "ISSUE-1"})
@@ -559,8 +720,15 @@ def test_oversized_body_rejected_real_stub():
     c, _ = _make_gmail()
     call_count = [0]
 
-    def oversized_response(method, url, headers, payload=None, timeout=10,
-                           max_bytes=2 * 1024 * 1024, allow_redirects=False):
+    def oversized_response(
+        method,
+        url,
+        headers,
+        payload=None,
+        timeout=10,
+        max_bytes=2 * 1024 * 1024,
+        allow_redirects=False,
+    ):
         call_count[0] += 1
         # Simulate a response body that exceeds max_bytes
         return (200, None, f"Response body exceeds {max_bytes} bytes")
@@ -568,7 +736,9 @@ def test_oversized_body_rejected_real_stub():
     c._http_request = oversized_response
 
     status, body, error = c._http_request(
-        "GET", "https://gmail.googleapis.com/users/me/profile", {},
+        "GET",
+        "https://gmail.googleapis.com/users/me/profile",
+        {},
         max_bytes=10,  # tiny cap to force oversize
     )
     assert status == 200
@@ -590,15 +760,24 @@ def test_429_retry_after_no_sleep_documented():
     prevent thundering herds while keeping the CLI responsive.
     """
     c, calls = _make_gmail()
-    responses = iter([
-        (429, None, "rate limited"),
-        (429, None, "rate limited"),
-        (429, None, "rate limited"),
-    ])
+    responses = iter(
+        [
+            (429, None, "rate limited"),
+            (429, None, "rate limited"),
+            (429, None, "rate limited"),
+        ]
+    )
     call_count = [0]
 
-    def counting_request(method, url, headers, payload=None, timeout=10,
-                         max_bytes=2 * 1024 * 1024, allow_redirects=False):
+    def counting_request(
+        method,
+        url,
+        headers,
+        payload=None,
+        timeout=10,
+        max_bytes=2 * 1024 * 1024,
+        allow_redirects=False,
+    ):
         call_count[0] += 1
         return next(responses)
 

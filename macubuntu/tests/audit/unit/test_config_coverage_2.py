@@ -41,9 +41,13 @@ def test_set_assistant_identity_success(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "ENV", {"CELINA_NAME": "Old", "CELINA_NICKNAME": "OldNick"})
     monkeypatch.setattr(config, "ASSISTANT_NAME", "Old")
     monkeypatch.setattr(config, "ASSISTANT_NICKNAME", "OldNick")
-    monkeypatch.setattr(config, "NEURAL_SCHEMA", {"persona": {"name": "Old", "nickname": "OldNick"}})
+    monkeypatch.setattr(
+        config, "NEURAL_SCHEMA", {"persona": {"name": "Old", "nickname": "OldNick"}}
+    )
 
-    name, nick = config.set_assistant_identity("NewBot", nickname="NewNick", schema_path=schema_path, env_path=env_path)
+    name, nick = config.set_assistant_identity(
+        "NewBot", nickname="NewNick", schema_path=schema_path, env_path=env_path
+    )
     assert name == "NewBot"
     assert nick == "NewNick"
     assert config.ASSISTANT_NAME == "NewBot"
@@ -67,7 +71,9 @@ def test_set_assistant_identity_persistence_error(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "ENV", {})
     monkeypatch.setattr(config, "ASSISTANT_NAME", "Old")
     monkeypatch.setattr(config, "ASSISTANT_NICKNAME", "OldNick")
-    monkeypatch.setattr(config, "NEURAL_SCHEMA", {"persona": {"name": "Old", "nickname": "OldNick"}})
+    monkeypatch.setattr(
+        config, "NEURAL_SCHEMA", {"persona": {"name": "Old", "nickname": "OldNick"}}
+    )
 
     # Make atomic_write_private_text fail
     def failing_atomic_write(target, content):
@@ -91,7 +97,9 @@ def test_set_assistant_identity_no_nickname_uses_existing(tmp_path, monkeypatch)
     monkeypatch.setattr(config, "ENV", {"CELINA_NAME": "Old", "CELINA_NICKNAME": "ExistingNick"})
     monkeypatch.setattr(config, "ASSISTANT_NAME", "Old")
     monkeypatch.setattr(config, "ASSISTANT_NICKNAME", "ExistingNick")
-    monkeypatch.setattr(config, "NEURAL_SCHEMA", {"persona": {"name": "Old", "nickname": "ExistingNick"}})
+    monkeypatch.setattr(
+        config, "NEURAL_SCHEMA", {"persona": {"name": "Old", "nickname": "ExistingNick"}}
+    )
 
     name, nick = config.set_assistant_identity("NewBot", schema_path=schema_path, env_path=env_path)
     assert name == "NewBot"
@@ -110,9 +118,14 @@ def test_get_active_local_inference_route_npu_backend(monkeypatch):
     # Mock celina_hardware.compute module
     mock_compute = MagicMock()
     mock_compute.detect_compute_topology.return_value = {"npu": True}
-    mock_compute.resolve_inference_endpoint.return_value = {"backend": "npu", "endpoint": "http://localhost:11435"}
+    mock_compute.resolve_inference_endpoint.return_value = {
+        "backend": "npu",
+        "endpoint": "http://localhost:11435",
+    }
 
-    with patch.dict(sys.modules, {"celina_hardware": MagicMock(), "celina_hardware.compute": mock_compute}):
+    with patch.dict(
+        sys.modules, {"celina_hardware": MagicMock(), "celina_hardware.compute": mock_compute}
+    ):
         result = config.get_active_local_inference_route(prefer_npu=True)
         assert isinstance(result, dict)
         assert "backend" in result
@@ -124,6 +137,7 @@ def test_get_active_local_inference_route_ollama_fallback(monkeypatch):
 
     # Make the import fail by blocking celina_hardware.compute
     import builtins as builtins_mod
+
     original_import = builtins_mod.__import__
 
     def failing_import(name, *args, **kwargs):
@@ -370,4 +384,3 @@ def test_get_assistant_name_env_override(monkeypatch):
     # This tests the global value
     result = config.get_assistant_name()
     assert isinstance(result, str)
-

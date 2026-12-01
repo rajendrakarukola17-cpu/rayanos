@@ -135,7 +135,9 @@ def test_systemctl_forces_user(mock_which, mock_run):
 @mock.patch("celina_pkg.cli_bridge.shutil.which", return_value="/usr/bin/git")
 @mock.patch.object(cb.approval, "request_bound_approval", return_value=(None, None))
 def test_readonly_no_approval(mock_approval, mock_which, mock_run):
-    mock_run.return_value = type("R", (), {"stdout": "on branch main", "stderr": "", "returncode": 0})()
+    mock_run.return_value = type(
+        "R", (), {"stdout": "on branch main", "stderr": "", "returncode": 0}
+    )()
     run_typed_cli("git", "status")
     # Read-only subcommands should not call approval
     mock_approval.assert_not_called()

@@ -39,9 +39,13 @@ def test_set_assistant_identity_env_sync_existing_lines(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "ENV", {"CELINA_NAME": "OldBot", "CELINA_NICKNAME": "OldNick"})
     monkeypatch.setattr(config, "ASSISTANT_NAME", "OldBot")
     monkeypatch.setattr(config, "ASSISTANT_NICKNAME", "OldNick")
-    monkeypatch.setattr(config, "NEURAL_SCHEMA", {"persona": {"name": "OldBot", "nickname": "OldNick"}})
+    monkeypatch.setattr(
+        config, "NEURAL_SCHEMA", {"persona": {"name": "OldBot", "nickname": "OldNick"}}
+    )
 
-    name, nick = config.set_assistant_identity("NewBot", nickname="NewNick", schema_path=schema_path, env_path=env_path)
+    name, nick = config.set_assistant_identity(
+        "NewBot", nickname="NewNick", schema_path=schema_path, env_path=env_path
+    )
     assert name == "NewBot"
     assert nick == "NewNick"
 
@@ -64,9 +68,13 @@ def test_set_assistant_identity_env_sync_missing_lines(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "ENV", {"OTHER": "value"})
     monkeypatch.setattr(config, "ASSISTANT_NAME", "Old")
     monkeypatch.setattr(config, "ASSISTANT_NICKNAME", "OldNick")
-    monkeypatch.setattr(config, "NEURAL_SCHEMA", {"persona": {"name": "Old", "nickname": "OldNick"}})
+    monkeypatch.setattr(
+        config, "NEURAL_SCHEMA", {"persona": {"name": "Old", "nickname": "OldNick"}}
+    )
 
-    name, nick = config.set_assistant_identity("NewBot", nickname="NewNick", schema_path=schema_path, env_path=env_path)
+    name, nick = config.set_assistant_identity(
+        "NewBot", nickname="NewNick", schema_path=schema_path, env_path=env_path
+    )
     assert name == "NewBot"
     assert nick == "NewNick"
 
@@ -87,7 +95,9 @@ def test_set_assistant_identity_env_sync_oserror(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "ENV", {})
     monkeypatch.setattr(config, "ASSISTANT_NAME", "Old")
     monkeypatch.setattr(config, "ASSISTANT_NICKNAME", "OldNick")
-    monkeypatch.setattr(config, "NEURAL_SCHEMA", {"persona": {"name": "Old", "nickname": "OldNick"}})
+    monkeypatch.setattr(
+        config, "NEURAL_SCHEMA", {"persona": {"name": "Old", "nickname": "OldNick"}}
+    )
 
     # Make atomic_write_private_text fail on env file but not schema file
     original_atomic = config.atomic_write_private_text
@@ -149,6 +159,7 @@ def test_get_active_local_inference_route_prefer_npu_false(monkeypatch):
     monkeypatch.delenv("CELINA_LITE_MODE", raising=False)
 
     import builtins as builtins_mod
+
     original_import = builtins_mod.__import__
 
     def failing_import(name, *args, **kwargs):
@@ -326,4 +337,3 @@ def test_safe_float_none():
     """CB: _safe_float handles None value."""
     result = config._safe_float(None, default=3.14)
     assert result == 3.14
-

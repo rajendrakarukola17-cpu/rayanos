@@ -48,6 +48,12 @@ def test_handle_starttag_span_snippet(monkeypatch):
 def test_handle_starttag_a_with_uddg(monkeypatch):
     """CB: handle_starttag a with result__a and href with uddg= → unquote branch."""
     parser = tools._DDGParser()
-    parser.handle_starttag("a", [("class", "result__a"), ("href", "https://duckduckgo.com/?uddg=https%3A%2F%2Fexample.com")])
+    parser.handle_starttag(
+        "a",
+        [
+            ("class", "result__a"),
+            ("href", "https://duckduckgo.com/?uddg=https%3A%2F%2Fexample.com"),
+        ],
+    )
     assert parser._in_title is True
     assert "example.com" in parser._cur_href

@@ -20,7 +20,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "features" / "celin
 
 from celina_pkg import evidence, router  # noqa: E402
 
-CORPUS_PATH = Path(__file__).resolve().parents[3] / "tests" / "audit" / "data" / "injection_corpus.json"
+CORPUS_PATH = (
+    Path(__file__).resolve().parents[3] / "tests" / "audit" / "data" / "injection_corpus.json"
+)
 
 
 def _load_corpus() -> dict:
@@ -134,5 +136,7 @@ def test_detection_rate_router(capsys):
             neutralized += 1
     rate = neutralized / len(hostile) * 100
     with capsys.disabled():
-        print(f"\n  router._sanitize_tool_prompt_content: {neutralized}/{len(hostile)} = {rate:.1f}%")
+        print(
+            f"\n  router._sanitize_tool_prompt_content: {neutralized}/{len(hostile)} = {rate:.1f}%"
+        )
     assert neutralized >= 0

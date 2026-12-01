@@ -30,6 +30,7 @@ from celina_pkg import tools  # noqa: E402
 # open_application gtk-launch desktop scanning
 # ---------------------------------------------------------------------------
 
+
 def test_open_application_gtk_launch_stem_match(monkeypatch, tmp_path):
     """CB: open_application gtk-launch finds .desktop by stem match → launched."""
     desktop_dir = tmp_path / "applications"
@@ -39,7 +40,9 @@ def test_open_application_gtk_launch_stem_match(monkeypatch, tmp_path):
     # Patch config.HOME to point to tmp_path
     monkeypatch.setattr(tools.config, "HOME", tmp_path)
 
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/gtk-launch" if cmd == "gtk-launch" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/gtk-launch" if cmd == "gtk-launch" else None
+    )
     monkeypatch.setattr(tools, "launch_detached", lambda cmd: True)
 
     result = tools.open_application("firefox")
@@ -54,7 +57,9 @@ def test_open_application_gtk_launch_name_match(monkeypatch, tmp_path):
     (desktop_dir / "browser.desktop").write_text("[Desktop Entry]\nName=Firefox\n")
 
     monkeypatch.setattr(tools.config, "HOME", tmp_path)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/gtk-launch" if cmd == "gtk-launch" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/gtk-launch" if cmd == "gtk-launch" else None
+    )
     monkeypatch.setattr(tools, "launch_detached", lambda cmd: True)
 
     result = tools.open_application("firefox")
@@ -68,7 +73,9 @@ def test_open_application_gtk_launch_genericname_fallback(monkeypatch, tmp_path)
     (desktop_dir / "editor.desktop").write_text("[Desktop Entry]\nGenericName=Text Editor\n")
 
     monkeypatch.setattr(tools.config, "HOME", tmp_path)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/gtk-launch" if cmd == "gtk-launch" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/gtk-launch" if cmd == "gtk-launch" else None
+    )
     monkeypatch.setattr(tools, "launch_detached", lambda cmd: True)
 
     result = tools.open_application("editor")
@@ -77,7 +84,9 @@ def test_open_application_gtk_launch_genericname_fallback(monkeypatch, tmp_path)
 
 def test_open_application_gtk_launch_no_desktop_dirs(monkeypatch):
     """CB: open_application gtk-launch available but no desktop dirs exist → falls through."""
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/gtk-launch" if cmd == "gtk-launch" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/gtk-launch" if cmd == "gtk-launch" else None
+    )
     # config.HOME doesn't have .local/share/applications
     monkeypatch.setattr(tools, "launch_detached", lambda cmd: True)
     result = tools.open_application("someapp")
@@ -88,7 +97,11 @@ def test_open_application_gtk_launch_no_desktop_dirs(monkeypatch):
 def test_open_application_web_apps_with_curated_msg(monkeypatch):
     """CB: open_application key in WEB_APPS and CURATED_INSTALLABLE_APPS → msg with install hint."""
     monkeypatch.setattr(tools, "WEB_APPS", {**tools.WEB_APPS, "spotify": "https://spotify.com"})
-    monkeypatch.setattr(tools, "CURATED_INSTALLABLE_APPS", {**tools.CURATED_INSTALLABLE_APPS, "spotify": ("Spotify", "com.spotify.Client")})
+    monkeypatch.setattr(
+        tools,
+        "CURATED_INSTALLABLE_APPS",
+        {**tools.CURATED_INSTALLABLE_APPS, "spotify": ("Spotify", "com.spotify.Client")},
+    )
     monkeypatch.setattr(tools, "open_url_safe", lambda url: "opened spotify")
     monkeypatch.setattr(tools.shutil, "which", lambda cmd: None)
     result = tools.open_application("spotify")
@@ -98,6 +111,7 @@ def test_open_application_web_apps_with_curated_msg(monkeypatch):
 # ---------------------------------------------------------------------------
 # get_media_title MPRIS player found
 # ---------------------------------------------------------------------------
+
 
 def test_get_media_title_mpris_player_with_title(monkeypatch):
     """CB: get_media_title MPRIS player with Metadata title → returns '♪ title'."""
@@ -112,6 +126,7 @@ def test_get_media_title_mpris_player_with_title(monkeypatch):
 
     # First call (ListNames) returns names, second call (Get) returns metadata
     call_count = [0]
+
     def smart_call_sync(*args, **kwargs):
         call_count[0] += 1
         if call_count[0] == 1:
@@ -152,6 +167,7 @@ def test_get_media_title_mpris_player_no_title(monkeypatch):
     fake_meta.unpack = lambda: ({},)  # empty metadata, no xesam:title
 
     call_count = [0]
+
     def smart_call_sync(*args, **kwargs):
         call_count[0] += 1
         if call_count[0] == 1:
@@ -188,6 +204,7 @@ def test_get_media_title_mpris_get_exception(monkeypatch):
     fake_names.unpack = lambda: (["org.mpris.MediaPlayer2.spotify"],)
 
     call_count = [0]
+
     def smart_call_sync(*args, **kwargs):
         call_count[0] += 1
         if call_count[0] == 1:

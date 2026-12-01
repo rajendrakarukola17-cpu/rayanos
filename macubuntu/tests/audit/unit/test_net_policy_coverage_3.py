@@ -51,6 +51,7 @@ def test_guarded_call_url_kwarg(monkeypatch):
     monkeypatch.setattr("celina_pkg.net_policy.is_online", lambda *a, **k: True)
     monkeypatch.setattr("celina_pkg.config.get_web_comms_allowed_hosts", lambda: [])
     import celina_pkg.tools as tools_mod
+
     monkeypatch.setattr(tools_mod, "_AUTO_TOOL_MAP", {"web_search": lambda **kw: "result"})
     monkeypatch.setattr(tools_mod, "_APPROVAL_TOOL_MAP", {})
     result = guarded_call("web_search", url="https://example.com/")
@@ -65,6 +66,7 @@ def test_guarded_call_url_hint_from_call_args(monkeypatch):
     monkeypatch.setattr("celina_pkg.net_policy.is_online", lambda *a, **k: True)
     monkeypatch.setattr("celina_pkg.config.get_web_comms_allowed_hosts", lambda: [])
     import celina_pkg.tools as tools_mod
+
     monkeypatch.setattr(tools_mod, "_AUTO_TOOL_MAP", {"web_search": lambda *a, **kw: "result"})
     monkeypatch.setattr(tools_mod, "_APPROVAL_TOOL_MAP", {})
     result = guarded_call("web_search", "https://example.com/")
@@ -96,7 +98,11 @@ def test_safe_http_response_json_invalid():
 
 def test_validate_iot_url_ip_literal_host(monkeypatch):
     """CB: validate_iot_url handles IP literal as host."""
-    allowlist = {"allowed_hosts": ["192.168.1.100"], "allowed_ports": [8123], "allowed_methods": ["POST"]}
+    allowlist = {
+        "allowed_hosts": ["192.168.1.100"],
+        "allowed_ports": [8123],
+        "allowed_methods": ["POST"],
+    }
     result = validate_iot_url("http://192.168.1.100:8123/", "POST", allowlist)
     assert result.host == "192.168.1.100"
     assert result.port == 8123
@@ -166,7 +172,9 @@ def test_safe_request_redirect_exceeds_cap(monkeypatch):
         resp.status_code = 302
         resp.headers = {"Location": "https://evil.com/"}
         resp.raw._connection.sock.getpeername.return_value = ("93.184.216.34", 12345)
-        mock_validate.return_value = MagicMock(url="https://example.com/", resolved_ips=("93.184.216.34",))
+        mock_validate.return_value = MagicMock(
+            url="https://example.com/", resolved_ips=("93.184.216.34",)
+        )
 
         with patch("celina_pkg.net_policy.requests.request", return_value=resp):
             with pytest.raises(URLPolicyError, match="Redirects are blocked"):
@@ -180,7 +188,9 @@ def test_safe_request_redirect_missing_location(monkeypatch):
         resp.status_code = 301
         resp.headers = {}
         resp.raw._connection.sock.getpeername.return_value = ("93.184.216.34", 12345)
-        mock_validate.return_value = MagicMock(url="https://example.com/", resolved_ips=("93.184.216.34",))
+        mock_validate.return_value = MagicMock(
+            url="https://example.com/", resolved_ips=("93.184.216.34",)
+        )
 
         with patch("celina_pkg.net_policy.requests.request", return_value=resp):
             with pytest.raises(URLPolicyError, match="missing Location header"):
@@ -195,7 +205,9 @@ def test_safe_request_redirect_missing_location(monkeypatch):
 def test_validate_public_url_invalid_port():
     """CB: validate_public_url raises on invalid port in URL."""
     with pytest.raises(URLPolicyError, match="Invalid URL port"):
-        validate_public_url("https://example.com:notaport/", resolver=lambda h, p: ["93.184.216.34"])
+        validate_public_url(
+            "https://example.com:notaport/", resolver=lambda h, p: ["93.184.216.34"]
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -206,6 +218,7 @@ def test_validate_public_url_invalid_port():
 def test_default_dns_resolver_gaierror(monkeypatch):
     """CB: default_dns_resolver raises URLPolicyError on DNS resolution failure."""
     import socket
+
     with patch("socket.getaddrinfo", side_effect=socket.gaierror("DNS failed")):
         with pytest.raises(URLPolicyError, match="DNS resolution failed"):
             default_dns_resolver("nonexistent.example.invalid", 443)
@@ -228,4 +241,3 @@ def test_is_forbidden_public_ip_ipv4_mapped_ipv6_metadata():
     bad, reason = is_forbidden_public_ip("::ffff:169.254.169.254")
     assert bad is True
     assert "metadata" in reason.lower()
-

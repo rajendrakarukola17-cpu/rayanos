@@ -33,6 +33,7 @@ from celina_pkg import tools
 
 def _no_broker_install(monkeypatch, text, **kwargs):
     """Check denial before lookup, callbacks or execution; never run an installer."""
+
     def unexpected(*_args, **_kwargs):
         raise AssertionError("no-broker request reached a live installer dependency")
 
@@ -84,7 +85,9 @@ def test_install_intent_download_no_app():
 
 def test_install_intent_please_download():
     """CB: 'please download spotify' matches regex."""
-    with patch.object(tools, "CURATED_INSTALLABLE_APPS", {"spotify": ("Spotify", "com.spotify.Client")}):
+    with patch.object(
+        tools, "CURATED_INSTALLABLE_APPS", {"spotify": ("Spotify", "com.spotify.Client")}
+    ):
         with patch.object(tools, "_search_flathub_app", return_value=None):
             with patch.object(tools, "_check_apt_package", return_value=None):
                 result = tools.handle_fast_install_intent("please download spotify")
@@ -121,16 +124,24 @@ def test_install_intent_stop_word_youtube():
 
 def test_install_intent_curated_flathub_approval_none(monkeypatch):
     """No-broker denial precedes the legacy installer scenario named by this test."""
-    monkeypatch.setattr(tools, "CURATED_INSTALLABLE_APPS", {"spotify": ("Spotify", "com.spotify.Client")})
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/flatpak" if cmd == "flatpak" else None)
+    monkeypatch.setattr(
+        tools, "CURATED_INSTALLABLE_APPS", {"spotify": ("Spotify", "com.spotify.Client")}
+    )
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/flatpak" if cmd == "flatpak" else None
+    )
     result = _no_broker_install(monkeypatch, "install spotify")
     assert result.startswith("Denied:") and "broker" in result.lower()
 
 
 def test_install_intent_curated_flathub_approval_denied(monkeypatch):
     """CB: curated match + approval denied → return deny_err."""
-    monkeypatch.setattr(tools, "CURATED_INSTALLABLE_APPS", {"spotify": ("Spotify", "com.spotify.Client")})
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/flatpak" if cmd == "flatpak" else None)
+    monkeypatch.setattr(
+        tools, "CURATED_INSTALLABLE_APPS", {"spotify": ("Spotify", "com.spotify.Client")}
+    )
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/flatpak" if cmd == "flatpak" else None
+    )
 
     def deny_cb(title, detail):
         return False
@@ -141,8 +152,12 @@ def test_install_intent_curated_flathub_approval_denied(monkeypatch):
 
 def test_install_intent_curated_flathub_success(monkeypatch):
     """No-broker denial precedes the legacy installer scenario named by this test."""
-    monkeypatch.setattr(tools, "CURATED_INSTALLABLE_APPS", {"spotify": ("Spotify", "com.spotify.Client")})
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/flatpak" if cmd == "flatpak" else None)
+    monkeypatch.setattr(
+        tools, "CURATED_INSTALLABLE_APPS", {"spotify": ("Spotify", "com.spotify.Client")}
+    )
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/flatpak" if cmd == "flatpak" else None
+    )
     monkeypatch.setattr(tools.command_runner, "run_command", lambda *a, **k: _FakeResult(ok=True))
 
     def approve_cb(title, detail):
@@ -154,18 +169,25 @@ def test_install_intent_curated_flathub_success(monkeypatch):
 
 def test_install_intent_curated_flathub_with_status_cb(monkeypatch):
     """No-broker denial precedes the legacy installer scenario named by this test."""
-    monkeypatch.setattr(tools, "CURATED_INSTALLABLE_APPS", {"spotify": ("Spotify", "com.spotify.Client")})
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/flatpak" if cmd == "flatpak" else None)
+    monkeypatch.setattr(
+        tools, "CURATED_INSTALLABLE_APPS", {"spotify": ("Spotify", "com.spotify.Client")}
+    )
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/flatpak" if cmd == "flatpak" else None
+    )
     monkeypatch.setattr(tools.command_runner, "run_command", lambda *a, **k: _FakeResult(ok=True))
 
     status_calls = []
+
     def status_cb(msg):
         status_calls.append(msg)
 
     def approve_cb(title, detail):
         return ("token", None)
 
-    result = _no_broker_install(monkeypatch, "install spotify", status_cb=status_cb, approval_cb=approve_cb)
+    result = _no_broker_install(
+        monkeypatch, "install spotify", status_cb=status_cb, approval_cb=approve_cb
+    )
     assert result.startswith("Denied:") and "broker" in result.lower()
     assert status_calls == []
 
@@ -179,22 +201,33 @@ def test_install_intent_apt_with_status_cb(monkeypatch):
     monkeypatch.setattr(tools.command_runner, "run_command", lambda *a, **k: _FakeResult(ok=True))
 
     status_calls = []
+
     def status_cb(msg):
         status_calls.append(msg)
 
     def approve_cb(title, detail):
         return ("token", None)
 
-    result = _no_broker_install(monkeypatch, "install ffmpeg", status_cb=status_cb, approval_cb=approve_cb)
+    result = _no_broker_install(
+        monkeypatch, "install ffmpeg", status_cb=status_cb, approval_cb=approve_cb
+    )
     assert result.startswith("Denied:") and "broker" in result.lower()
     assert status_calls == []
 
 
 def test_install_intent_curated_flathub_command_failure(monkeypatch):
     """No-broker denial precedes the legacy installer scenario named by this test."""
-    monkeypatch.setattr(tools, "CURATED_INSTALLABLE_APPS", {"spotify": ("Spotify", "com.spotify.Client")})
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/flatpak" if cmd == "flatpak" else None)
-    monkeypatch.setattr(tools.command_runner, "run_command", lambda *a, **k: _FakeResult(ok=False, stderr="network error"))
+    monkeypatch.setattr(
+        tools, "CURATED_INSTALLABLE_APPS", {"spotify": ("Spotify", "com.spotify.Client")}
+    )
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/flatpak" if cmd == "flatpak" else None
+    )
+    monkeypatch.setattr(
+        tools.command_runner,
+        "run_command",
+        lambda *a, **k: _FakeResult(ok=False, stderr="network error"),
+    )
 
     def approve_cb(title, detail):
         return ("token", None)
@@ -210,7 +243,9 @@ def test_install_intent_curated_flathub_command_failure(monkeypatch):
 
 def test_install_intent_dry_run_curated(monkeypatch):
     """CB: dry_run=True + curated match → dry-run simulation message."""
-    monkeypatch.setattr(tools, "CURATED_INSTALLABLE_APPS", {"spotify": ("Spotify", "com.spotify.Client")})
+    monkeypatch.setattr(
+        tools, "CURATED_INSTALLABLE_APPS", {"spotify": ("Spotify", "com.spotify.Client")}
+    )
     result = tools.handle_fast_install_intent("install spotify", dry_run=True)
     assert "Dry-Run Simulation" in result
 
@@ -229,7 +264,9 @@ def test_install_intent_dry_run_no_match_dynamic(monkeypatch):
 
 def test_install_intent_flatpak_not_installed(monkeypatch):
     """No-broker denial precedes the legacy installer scenario named by this test."""
-    monkeypatch.setattr(tools, "CURATED_INSTALLABLE_APPS", {"spotify": ("Spotify", "com.spotify.Client")})
+    monkeypatch.setattr(
+        tools, "CURATED_INSTALLABLE_APPS", {"spotify": ("Spotify", "com.spotify.Client")}
+    )
     monkeypatch.setattr(tools.shutil, "which", lambda cmd: None)  # flatpak not found
     monkeypatch.setattr(tools, "open_url_safe", lambda url: f"opened:{url}")
 
@@ -248,18 +285,23 @@ def test_install_intent_flatpak_not_installed(monkeypatch):
 def test_install_intent_dynamic_flathub_search_status_cb(monkeypatch):
     """No-broker denial precedes the legacy installer scenario named by this test."""
     monkeypatch.setattr(tools, "CURATED_INSTALLABLE_APPS", {})
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/flatpak" if cmd == "flatpak" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/flatpak" if cmd == "flatpak" else None
+    )
     monkeypatch.setattr(tools, "_search_flathub_app", lambda name: ("VLC", "org.videolan.VLC"))
     monkeypatch.setattr(tools.command_runner, "run_command", lambda *a, **k: _FakeResult(ok=True))
 
     status_calls = []
+
     def status_cb(msg):
         status_calls.append(msg)
 
     def approve_cb(title, detail):
         return ("token", None)
 
-    result = _no_broker_install(monkeypatch, "install vlc", status_cb=status_cb, approval_cb=approve_cb)
+    result = _no_broker_install(
+        monkeypatch, "install vlc", status_cb=status_cb, approval_cb=approve_cb
+    )
     assert status_calls == []
     assert status_calls == []
 
@@ -267,7 +309,9 @@ def test_install_intent_dynamic_flathub_search_status_cb(monkeypatch):
 def test_install_intent_dynamic_apt_fallback(monkeypatch):
     """No-broker denial precedes the legacy installer scenario named by this test."""
     monkeypatch.setattr(tools, "CURATED_INSTALLABLE_APPS", {})
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/flatpak" if cmd == "flatpak" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/flatpak" if cmd == "flatpak" else None
+    )
     monkeypatch.setattr(tools, "_search_flathub_app", lambda name: None)
     monkeypatch.setattr(tools, "_check_apt_package", lambda name: "ffmpeg")
     monkeypatch.setattr(tools.command_runner, "run_command", lambda *a, **k: _FakeResult(ok=True))
@@ -311,7 +355,9 @@ def test_install_intent_apt_approval_denied(monkeypatch):
 def test_install_intent_apt_elevator_pkexec(monkeypatch):
     """No-broker denial precedes the legacy installer scenario named by this test."""
     monkeypatch.setattr(tools, "CURATED_INSTALLABLE_APPS", {})
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/pkexec" if cmd == "pkexec" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/pkexec" if cmd == "pkexec" else None
+    )
     monkeypatch.setattr(tools, "_search_flathub_app", lambda name: None)
     monkeypatch.setattr(tools, "_check_apt_package", lambda name: "ffmpeg")
     monkeypatch.setattr(tools.command_runner, "run_command", lambda *a, **k: _FakeResult(ok=True))
@@ -351,7 +397,11 @@ def test_install_intent_apt_command_failure(monkeypatch):
     monkeypatch.setattr(tools.shutil, "which", lambda cmd: None)
     monkeypatch.setattr(tools, "_search_flathub_app", lambda name: None)
     monkeypatch.setattr(tools, "_check_apt_package", lambda name: "ffmpeg")
-    monkeypatch.setattr(tools.command_runner, "run_command", lambda *a, **k: _FakeResult(ok=False, stderr="package not found"))
+    monkeypatch.setattr(
+        tools.command_runner,
+        "run_command",
+        lambda *a, **k: _FakeResult(ok=False, stderr="package not found"),
+    )
 
     def approve_cb(title, detail):
         return ("token", None)
@@ -385,7 +435,9 @@ def test_install_intent_flathub_fallback(monkeypatch):
 
 def test_install_intent_trailing_punctuation():
     """CB: trailing .!? stripped from text before regex match."""
-    with patch.object(tools, "CURATED_INSTALLABLE_APPS", {"spotify": ("Spotify", "com.spotify.Client")}):
+    with patch.object(
+        tools, "CURATED_INSTALLABLE_APPS", {"spotify": ("Spotify", "com.spotify.Client")}
+    ):
         with patch.object(tools, "_search_flathub_app", return_value=None):
             with patch.object(tools, "_check_apt_package", return_value=None):
                 with patch.object(tools.shutil, "which", lambda cmd: None):
@@ -393,17 +445,22 @@ def test_install_intent_trailing_punctuation():
                     assert result is not None
 
 
-
 def test_install_intent_flathub_verify_fails(monkeypatch):
     """No-broker denial precedes the legacy installer scenario named by this test."""
-    monkeypatch.setattr(tools, "CURATED_INSTALLABLE_APPS", {"spotify": ("Spotify", "com.spotify.Client")})
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/flatpak" if cmd == "flatpak" else None)
+    monkeypatch.setattr(
+        tools, "CURATED_INSTALLABLE_APPS", {"spotify": ("Spotify", "com.spotify.Client")}
+    )
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/flatpak" if cmd == "flatpak" else None
+    )
     monkeypatch.setattr(tools.command_runner, "run_command", lambda *a, **k: _FakeResult(ok=True))
 
     def approve_cb(title, detail):
         return True
 
-    with patch.object(tools.approval, "verify_and_consume", return_value=(False, "Denied: token mismatch")):
+    with patch.object(
+        tools.approval, "verify_and_consume", return_value=(False, "Denied: token mismatch")
+    ):
         result = _no_broker_install(monkeypatch, "install spotify", approval_cb=approve_cb)
         assert result.startswith("Denied:") and "broker" in result.lower()
 
@@ -419,6 +476,8 @@ def test_install_intent_apt_verify_fails(monkeypatch):
     def approve_cb(title, detail):
         return True
 
-    with patch.object(tools.approval, "verify_and_consume", return_value=(False, "Denied: token expired")):
+    with patch.object(
+        tools.approval, "verify_and_consume", return_value=(False, "Denied: token expired")
+    ):
         result = _no_broker_install(monkeypatch, "install ffmpeg", approval_cb=approve_cb)
         assert result.startswith("Denied:") and "broker" in result.lower()

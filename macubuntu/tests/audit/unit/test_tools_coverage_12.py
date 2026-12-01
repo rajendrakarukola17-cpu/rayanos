@@ -165,7 +165,9 @@ def test_gcts_window_hit_gear_fast_skipped(monkeypatch):
     }
     monkeypatch.setattr(config_mod, "TOOL_DOMAINS", domains)
     with patch.object(tools, "get_enabled_tool_schemas", return_value=ALL_SCHEMAS):
-        result = tools.get_contextual_tool_schemas("hello", gear="fast", active_window="Editor Window")
+        result = tools.get_contextual_tool_schemas(
+            "hello", gear="fast", active_window="Editor Window"
+        )
         # Window hints not checked in fast gear; no domain matched via prompt either
         assert "files_office" not in result[1]
 
@@ -232,9 +234,7 @@ def test_gcts_recording_domain_already_active(monkeypatch):
     with patch.object(tools, "get_enabled_tool_schemas", return_value=ALL_SCHEMAS):
         # skills_memory triggered via prompt "remember" AND is_recording —
         # should only appear once
-        result = tools.get_contextual_tool_schemas(
-            "remember something", is_recording=True
-        )
+        result = tools.get_contextual_tool_schemas("remember something", is_recording=True)
         count = result[1].count("skills_memory")
         assert count == 1
 
@@ -558,7 +558,9 @@ def test_gcts_capability_boundary_presentable_empty_keeps_pruned(monkeypatch):
         return (False, "blocked")
 
     with patch.object(tools, "get_enabled_tool_schemas", return_value=ALL_SCHEMAS):
-        with patch.object(tools.capabilities, "check_tool_execution_boundary", fake_check_all_blocked):
+        with patch.object(
+            tools.capabilities, "check_tool_execution_boundary", fake_check_all_blocked
+        ):
             result = tools.get_contextual_tool_schemas("system stats")
             # presentable empty → pruned NOT replaced → keeps get_system_stats
             names = [t["function"]["name"] for t in result[0]]

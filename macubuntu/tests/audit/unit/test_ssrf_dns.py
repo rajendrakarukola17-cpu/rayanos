@@ -37,6 +37,7 @@ from celina_pkg.net_policy import (
 
 def test_validate_blocks_loopback_ip():
     """validate_public_url must reject a hostname resolving to 127.0.0.1."""
+
     def fake_resolver(host, port):
         return ["127.0.0.1"]
 
@@ -51,6 +52,7 @@ def test_validate_blocks_loopback_ip():
 
 def test_validate_blocks_private_ip_10():
     """validate_public_url must reject a hostname resolving to 10.0.0.1."""
+
     def fake_resolver(host, port):
         return ["10.0.0.1"]
 
@@ -65,6 +67,7 @@ def test_validate_blocks_private_ip_10():
 
 def test_validate_blocks_private_ip_172():
     """validate_public_url must reject a hostname resolving to 172.16.0.1."""
+
     def fake_resolver(host, port):
         return ["172.16.0.1"]
 
@@ -79,6 +82,7 @@ def test_validate_blocks_private_ip_172():
 
 def test_validate_blocks_private_ip_192():
     """validate_public_url must reject a hostname resolving to 192.168.1.1."""
+
     def fake_resolver(host, port):
         return ["192.168.1.1"]
 
@@ -93,6 +97,7 @@ def test_validate_blocks_private_ip_192():
 
 def test_validate_blocks_link_local_ip():
     """validate_public_url must reject a hostname resolving to 169.254.169.254."""
+
     def fake_resolver(host, port):
         return ["169.254.169.254"]
 
@@ -107,6 +112,7 @@ def test_validate_blocks_link_local_ip():
 
 def test_validate_blocks_metadata_ip():
     """validate_public_url must reject a hostname resolving to metadata IP."""
+
     def fake_resolver(host, port):
         return ["169.254.169.254"]
 
@@ -121,6 +127,7 @@ def test_validate_blocks_metadata_ip():
 
 def test_validate_blocks_ipv6_loopback():
     """validate_public_url must reject a hostname resolving to ::1."""
+
     def fake_resolver(host, port):
         return ["::1"]
 
@@ -135,6 +142,7 @@ def test_validate_blocks_ipv6_loopback():
 
 def test_validate_blocks_ipv4_mapped_ipv6_loopback():
     """validate_public_url must reject ::ffff:127.0.0.1 (IPv4-mapped IPv6)."""
+
     def fake_resolver(host, port):
         return ["::ffff:127.0.0.1"]
 
@@ -149,6 +157,7 @@ def test_validate_blocks_ipv4_mapped_ipv6_loopback():
 
 def test_validate_blocks_ipv4_mapped_ipv6_private():
     """validate_public_url must reject ::ffff:10.0.0.1."""
+
     def fake_resolver(host, port):
         return ["::ffff:10.0.0.1"]
 
@@ -195,6 +204,7 @@ def test_validate_blocks_dns_rebinding():
 
 def test_validate_allows_public_ip():
     """validate_public_url must accept a hostname resolving to a public IP."""
+
     def fake_resolver(host, port):
         return ["93.184.216.34"]
 
@@ -209,21 +219,24 @@ def test_validate_allows_public_ip():
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("ip,expected_forbidden", [
-    ("127.0.0.1", True),
-    ("::1", True),
-    ("10.0.0.1", True),
-    ("172.16.0.1", True),
-    ("192.168.1.1", True),
-    ("169.254.169.254", True),
-    ("224.0.0.1", True),  # multicast
-    ("0.0.0.0", True),     # unspecified
-    ("93.184.216.34", False),  # public
-    ("1.1.1.1", False),    # public
-    ("::ffff:127.0.0.1", True),  # IPv4-mapped loopback
-    ("::ffff:10.0.0.1", True),   # IPv4-mapped private
-    ("::ffff:93.184.216.34", False),  # IPv4-mapped public
-])
+@pytest.mark.parametrize(
+    "ip,expected_forbidden",
+    [
+        ("127.0.0.1", True),
+        ("::1", True),
+        ("10.0.0.1", True),
+        ("172.16.0.1", True),
+        ("192.168.1.1", True),
+        ("169.254.169.254", True),
+        ("224.0.0.1", True),  # multicast
+        ("0.0.0.0", True),  # unspecified
+        ("93.184.216.34", False),  # public
+        ("1.1.1.1", False),  # public
+        ("::ffff:127.0.0.1", True),  # IPv4-mapped loopback
+        ("::ffff:10.0.0.1", True),  # IPv4-mapped private
+        ("::ffff:93.184.216.34", False),  # IPv4-mapped public
+    ],
+)
 def test_is_forbidden_public_ip(ip, expected_forbidden):
     """is_forbidden_public_ip correctly classifies IPs."""
     forbidden, reason = is_forbidden_public_ip(ip)
@@ -289,6 +302,7 @@ def test_safe_get_allows_matching_peer_ip():
 
 def test_safe_get_blocks_multi_a_record_with_private():
     """safe_get must block when any resolved IP is private (multi-A-record)."""
+
     # Resolver returns one public + one private IP
     def mixed_resolver(host, port):
         return ["93.184.216.34", "10.0.0.1"]
@@ -341,6 +355,7 @@ def test_validate_blocks_username_only_in_url():
 
 def test_validate_allows_trailing_dot_stripped():
     """Trailing dot in hostname should be stripped and allowed if public."""
+
     def fake_resolver(host, port):
         return ["93.184.216.34"]
 
@@ -367,6 +382,7 @@ def test_validate_blocks_ftp_scheme():
 
 def test_validate_blocks_cgnat_ip():
     """CGNAT range (100.64.0.0/10) must be blocked."""
+
     def fake_resolver(host, port):
         return ["100.64.0.1"]
 
@@ -376,6 +392,7 @@ def test_validate_blocks_cgnat_ip():
 
 def test_validate_blocks_multicast_ip():
     """Multicast IP (224.0.0.1) must be blocked."""
+
     def fake_resolver(host, port):
         return ["224.0.0.1"]
 
@@ -385,6 +402,7 @@ def test_validate_blocks_multicast_ip():
 
 def test_validate_blocks_unspecified_ip():
     """Unspecified IP (0.0.0.0) must be blocked (any forbidden reason OK)."""
+
     def fake_resolver(host, port):
         return ["0.0.0.0"]
 

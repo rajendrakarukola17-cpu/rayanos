@@ -43,10 +43,14 @@ class _FakeResponse:
 # _resolve_youtube_direct_watch_url
 # ---------------------------------------------------------------------------
 
+
 def test_resolve_youtube_web_comms_disabled(monkeypatch):
     """CB: _resolve_youtube_direct_watch_url web_comms disabled → returns fallback."""
-    monkeypatch.setattr(tools.net_policy, "check_web_comms_allowed",
-                        lambda *a, **k: (_ for _ in ()).throw(tools.net_policy.OfflineError("offline")))
+    monkeypatch.setattr(
+        tools.net_policy,
+        "check_web_comms_allowed",
+        lambda *a, **k: (_ for _ in ()).throw(tools.net_policy.OfflineError("offline")),
+    )
     result = tools._resolve_youtube_direct_watch_url("celina demo")
     assert "youtube.com" in result
 
@@ -54,8 +58,11 @@ def test_resolve_youtube_web_comms_disabled(monkeypatch):
 def test_resolve_youtube_safe_get_200_with_id(monkeypatch):
     """CB: _resolve_youtube_direct_watch_url safe_get 200 with video ID → returns watch URL."""
     monkeypatch.setattr(tools.net_policy, "check_web_comms_allowed", lambda *a, **k: None)
-    monkeypatch.setattr(tools.net_policy, "safe_get",
-                        lambda *a, **k: _FakeResponse(200, '{"videoId": "dQw4w9WgXcQ"}'))
+    monkeypatch.setattr(
+        tools.net_policy,
+        "safe_get",
+        lambda *a, **k: _FakeResponse(200, '{"videoId": "dQw4w9WgXcQ"}'),
+    )
     # Need _YT_VIDEO_ID_RE to match
     result = tools._resolve_youtube_direct_watch_url("test")
     assert result is not None
@@ -64,8 +71,9 @@ def test_resolve_youtube_safe_get_200_with_id(monkeypatch):
 def test_resolve_youtube_safe_get_failure(monkeypatch):
     """CB: _resolve_youtube_direct_watch_url safe_get raises → resp=None → yt-dlp path."""
     monkeypatch.setattr(tools.net_policy, "check_web_comms_allowed", lambda *a, **k: None)
-    monkeypatch.setattr(tools.net_policy, "safe_get",
-                        lambda *a, **k: (_ for _ in ()).throw(OSError("network")))
+    monkeypatch.setattr(
+        tools.net_policy, "safe_get", lambda *a, **k: (_ for _ in ()).throw(OSError("network"))
+    )
     monkeypatch.setattr(tools.shutil, "which", lambda cmd: None)
     result = tools._resolve_youtube_direct_watch_url("test")
     assert "youtube.com" in result
@@ -74,22 +82,36 @@ def test_resolve_youtube_safe_get_failure(monkeypatch):
 def test_resolve_youtube_yt_dlp_available_valid(monkeypatch):
     """CB: _resolve_youtube_direct_watch_url yt-dlp available with valid ID → watch URL."""
     monkeypatch.setattr(tools.net_policy, "check_web_comms_allowed", lambda *a, **k: None)
-    monkeypatch.setattr(tools.net_policy, "safe_get",
-                        lambda *a, **k: (_ for _ in ()).throw(OSError("network")))
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/yt-dlp" if cmd == "yt-dlp" else None)
-    monkeypatch.setattr(tools.command_runner, "run_command",
-                        lambda *a, **k: _FakeResult(ok=True, stdout="dQw4w9WgXcQ\n"))
+    monkeypatch.setattr(
+        tools.net_policy, "safe_get", lambda *a, **k: (_ for _ in ()).throw(OSError("network"))
+    )
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/yt-dlp" if cmd == "yt-dlp" else None
+    )
+    monkeypatch.setattr(
+        tools.command_runner,
+        "run_command",
+        lambda *a, **k: _FakeResult(ok=True, stdout="dQw4w9WgXcQ\n"),
+    )
     result = tools._resolve_youtube_direct_watch_url("test")
     assert "dQw4w9WgXcQ" in result
 
 
 def test_resolve_youtube_yt_dlp_invalid_id(monkeypatch):
     """CB: _resolve_youtube_direct_watch_url yt-dlp returns invalid ID → fallback."""
-    monkeypatch.setattr(tools.net_policy, "check_web_comms_allowed",
-                        lambda *a, **k: (_ for _ in ()).throw(tools.net_policy.OfflineError("offline")))
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/yt-dlp" if cmd == "yt-dlp" else None)
-    monkeypatch.setattr(tools.command_runner, "run_command",
-                        lambda *a, **k: _FakeResult(ok=True, stdout="invalid\n"))
+    monkeypatch.setattr(
+        tools.net_policy,
+        "check_web_comms_allowed",
+        lambda *a, **k: (_ for _ in ()).throw(tools.net_policy.OfflineError("offline")),
+    )
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/yt-dlp" if cmd == "yt-dlp" else None
+    )
+    monkeypatch.setattr(
+        tools.command_runner,
+        "run_command",
+        lambda *a, **k: _FakeResult(ok=True, stdout="invalid\n"),
+    )
     result = tools._resolve_youtube_direct_watch_url("test")
     assert "youtube.com" in result
 
@@ -97,11 +119,15 @@ def test_resolve_youtube_yt_dlp_invalid_id(monkeypatch):
 def test_resolve_youtube_yt_dlp_command_failure(monkeypatch):
     """CB: _resolve_youtube_direct_watch_url yt-dlp command raises → fallback."""
     monkeypatch.setattr(tools.net_policy, "check_web_comms_allowed", lambda *a, **k: None)
-    monkeypatch.setattr(tools.net_policy, "safe_get",
-                        lambda *a, **k: (_ for _ in ()).throw(OSError("network")))
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/yt-dlp" if cmd == "yt-dlp" else None)
-    monkeypatch.setattr(tools.command_runner, "run_command",
-                        lambda *a, **k: (_ for _ in ()).throw(OSError()))
+    monkeypatch.setattr(
+        tools.net_policy, "safe_get", lambda *a, **k: (_ for _ in ()).throw(OSError("network"))
+    )
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/yt-dlp" if cmd == "yt-dlp" else None
+    )
+    monkeypatch.setattr(
+        tools.command_runner, "run_command", lambda *a, **k: (_ for _ in ()).throw(OSError())
+    )
     result = tools._resolve_youtube_direct_watch_url("test")
     assert "youtube.com" in result
 
@@ -109,6 +135,7 @@ def test_resolve_youtube_yt_dlp_command_failure(monkeypatch):
 # ---------------------------------------------------------------------------
 # handle_starttag (HTML parser)
 # ---------------------------------------------------------------------------
+
 
 def test_handle_starttag_basic(monkeypatch):
     """CB: handle_starttag processes a start tag."""
@@ -127,6 +154,7 @@ def test_handle_starttag_no_href(monkeypatch):
 # ---------------------------------------------------------------------------
 # _kick_browser_media_play_async
 # ---------------------------------------------------------------------------
+
 
 def test_kick_browser_media_play_async_pytest_env(monkeypatch):
     """CB: _kick_browser_media_play_async with PYTEST_CURRENT_TEST → returns early."""
@@ -149,9 +177,12 @@ def test_kick_browser_media_play_async_dry_run(monkeypatch):
 # open_application remaining branches
 # ---------------------------------------------------------------------------
 
+
 def test_open_application_with_path(monkeypatch):
     """CB: open_application resolves app via shutil.which → runs command."""
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/gedit" if cmd == "gedit" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/gedit" if cmd == "gedit" else None
+    )
     with patch.object(tools.command_runner, "run_command", return_value=_FakeResult(ok=True)):
         result = tools.open_application("gedit")
         assert result is not None
@@ -168,18 +199,22 @@ def test_open_application_not_found(monkeypatch):
 # _coerce_and_filter_tool_args remaining branches
 # ---------------------------------------------------------------------------
 
+
 def test_coerce_and_filter_tool_args_var_kwarg(monkeypatch):
     """CB: _coerce_and_filter_tool_args with VAR_KEYWORD accepts all args."""
+
     def sample_fn(**kwargs):
         return "ok"
 
-    result = tools._coerce_and_filter_tool_args("test", sample_fn,
-                                                 {"a": "1", "b": "2", "extra": "3"})
+    result = tools._coerce_and_filter_tool_args(
+        "test", sample_fn, {"a": "1", "b": "2", "extra": "3"}
+    )
     assert result == {"a": "1", "b": "2", "extra": "3"}
 
 
 def test_coerce_and_filter_tool_args_empty_args(monkeypatch):
     """CB: _coerce_and_filter_tool_args with empty args."""
+
     def sample_fn(a: str):
         return "ok"
 

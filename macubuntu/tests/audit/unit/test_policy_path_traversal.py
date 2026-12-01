@@ -205,4 +205,5 @@ def test_no_home_write_on_import(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "nonexistent_home"))
     import celina_pkg.policy as p  # noqa: F401
     import celina_pkg.connectors.base as b  # noqa: F401
+
     assert not (tmp_path / "nonexistent_home").exists()

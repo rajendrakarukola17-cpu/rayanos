@@ -41,12 +41,16 @@ class _FakeResult:
 # run_shell_command - remaining branches
 # ---------------------------------------------------------------------------
 
+
 def test_run_shell_command_bwrap_deny_err(monkeypatch):
     """CB: run_shell_command bwrap path → request_bound_approval returns deny_err."""
     monkeypatch.setattr(tools, "_can_use_bwrap", lambda: True)
     monkeypatch.setattr(tools, "is_catastrophic_command", lambda cmd: False)
-    monkeypatch.setattr(tools.approval, "request_bound_approval",
-                        lambda *a, **k: (None, "Denied: sandbox approval required"))
+    monkeypatch.setattr(
+        tools.approval,
+        "request_bound_approval",
+        lambda *a, **k: (None, "Denied: sandbox approval required"),
+    )
     result = tools.run_shell_command("echo hi", sandbox=True, approval_cb=lambda t, d: True)
     assert "Denied" in result
 
@@ -56,8 +60,9 @@ def test_run_shell_command_bwrap_verify_fail(monkeypatch):
     monkeypatch.setattr(tools, "_can_use_bwrap", lambda: True)
     monkeypatch.setattr(tools, "is_catastrophic_command", lambda cmd: False)
     monkeypatch.setattr(tools.approval, "request_bound_approval", lambda *a, **k: ("token", None))
-    monkeypatch.setattr(tools.approval, "verify_and_consume",
-                        lambda token, name, args: (False, "Token expired"))
+    monkeypatch.setattr(
+        tools.approval, "verify_and_consume", lambda token, name, args: (False, "Token expired")
+    )
     result = tools.run_shell_command("echo hi", sandbox=True, approval_cb=lambda t, d: True)
     assert "Token expired" in result
 
@@ -67,17 +72,26 @@ def test_run_shell_command_bwrap_output_truncation(monkeypatch, tmp_path):
     monkeypatch.setattr(tools, "_can_use_bwrap", lambda: True)
     monkeypatch.setattr(tools, "is_catastrophic_command", lambda cmd: False)
     monkeypatch.setattr(tools.approval, "request_bound_approval", lambda *a, **k: ("token", None))
-    monkeypatch.setattr(tools.approval, "verify_and_consume",
-                        lambda token, name, args: (True, ""))
-    monkeypatch.setattr(tools.command_runner, "run_command",
-                        lambda *a, **k: _FakeResult(ok=True, stdout="x" * 4000,
-                                                    stderr="", timed_out=False, returncode=0))
+    monkeypatch.setattr(tools.approval, "verify_and_consume", lambda token, name, args: (True, ""))
+    monkeypatch.setattr(
+        tools.command_runner,
+        "run_command",
+        lambda *a, **k: _FakeResult(
+            ok=True, stdout="x" * 4000, stderr="", timed_out=False, returncode=0
+        ),
+    )
 
     import tempfile as _tempfile
+
     orig_tmpdir = _tempfile.TemporaryDirectory
+
     class FakeTmpDir:
-        def __enter__(self): return str(tmp_path)
-        def __exit__(self, *a): pass
+        def __enter__(self):
+            return str(tmp_path)
+
+        def __exit__(self, *a):
+            pass
+
     monkeypatch.setattr(_tempfile, "TemporaryDirectory", lambda *a, **k: FakeTmpDir())
     monkeypatch.setattr(tools, "_build_bwrap_command", lambda cmd, **k: ["bwrap", cmd])
 
@@ -90,14 +104,14 @@ def test_run_shell_command_bwrap_timeout(monkeypatch, tmp_path):
     monkeypatch.setattr(tools, "_can_use_bwrap", lambda: True)
     monkeypatch.setattr(tools, "is_catastrophic_command", lambda cmd: False)
     monkeypatch.setattr(tools.approval, "request_bound_approval", lambda *a, **k: ("token", None))
-    monkeypatch.setattr(tools.approval, "verify_and_consume",
-                        lambda token, name, args: (True, ""))
-    monkeypatch.setattr(tools.command_runner, "run_command",
-                        lambda *a, **k: _FakeResult(ok=False, stdout="", stderr="",
-                                                    timed_out=True, returncode=124))
+    monkeypatch.setattr(tools.approval, "verify_and_consume", lambda token, name, args: (True, ""))
+    monkeypatch.setattr(
+        tools.command_runner,
+        "run_command",
+        lambda *a, **k: _FakeResult(ok=False, stdout="", stderr="", timed_out=True, returncode=124),
+    )
 
-    monkeypatch.setattr(tempfile, "TemporaryDirectory",
-                        lambda *a, **k: _FakeTmpDir(str(tmp_path)))
+    monkeypatch.setattr(tempfile, "TemporaryDirectory", lambda *a, **k: _FakeTmpDir(str(tmp_path)))
     monkeypatch.setattr(tools, "_build_bwrap_command", lambda cmd, **k: ["bwrap", cmd])
 
     result = tools.run_shell_command("echo hi", sandbox=True, approval_cb=lambda t, d: True)
@@ -110,6 +124,7 @@ def test_run_shell_command_host_err2(monkeypatch):
     monkeypatch.setattr(tools, "is_catastrophic_command", lambda cmd: False)
 
     call_count = [0]
+
     def fake_request(*a, **k):
         call_count[0] += 1
         if call_count[0] == 2:  # second approval (host_args)
@@ -128,15 +143,18 @@ def test_run_shell_command_host_verify_fail(monkeypatch):
     monkeypatch.setattr(tools, "is_catastrophic_command", lambda cmd: False)
 
     call_count = [0]
+
     def fake_request(*a, **k):
         call_count[0] += 1
         return ("token", None)
 
     monkeypatch.setattr(tools.approval, "request_bound_approval", fake_request)
+
     def fake_verify(token, name, args):
         if call_count[0] == 2:
             return (False, "Host verification failed")
         return (True, "")
+
     monkeypatch.setattr(tools.approval, "verify_and_consume", fake_verify)
     result = tools.run_shell_command("echo hi", sandbox=True, approval_cb=lambda t, d: True)
     assert "Host verification failed" in result
@@ -148,9 +166,11 @@ def test_run_shell_command_host_timeout(monkeypatch):
     monkeypatch.setattr(tools, "is_catastrophic_command", lambda cmd: False)
     monkeypatch.setattr(tools.approval, "request_bound_approval", lambda *a, **k: ("token", None))
     monkeypatch.setattr(tools.approval, "verify_and_consume", lambda token, name, args: (True, ""))
-    monkeypatch.setattr(tools.command_runner, "run_command",
-                        lambda *a, **k: _FakeResult(ok=False, stdout="", stderr="",
-                                                    timed_out=True, returncode=124))
+    monkeypatch.setattr(
+        tools.command_runner,
+        "run_command",
+        lambda *a, **k: _FakeResult(ok=False, stdout="", stderr="", timed_out=True, returncode=124),
+    )
     result = tools.run_shell_command("echo hi", sandbox=True, approval_cb=lambda t, d: True)
     assert "timed out" in result.lower()
 
@@ -158,8 +178,10 @@ def test_run_shell_command_host_timeout(monkeypatch):
 class _FakeTmpDir:
     def __init__(self, path):
         self.path = path
+
     def __enter__(self):
         return self.path
+
     def __exit__(self, *a):
         pass
 
@@ -168,6 +190,7 @@ class _FakeTmpDir:
 # open_application - remaining branches
 # ---------------------------------------------------------------------------
 
+
 def test_open_application_gtk_launch_stem_success(monkeypatch, tmp_path):
     """CB: open_application gtk-launch stem match → launch_detached success → 'Launched'."""
     desktop_dir = tmp_path / ".local/share/applications"
@@ -175,7 +198,9 @@ def test_open_application_gtk_launch_stem_success(monkeypatch, tmp_path):
     (desktop_dir / "firefox.desktop").write_text("[Desktop Entry]\nName=Firefox\n")
 
     monkeypatch.setattr(tools.config, "HOME", tmp_path)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/gtk-launch" if cmd == "gtk-launch" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/gtk-launch" if cmd == "gtk-launch" else None
+    )
     monkeypatch.setattr(tools, "launch_detached", lambda cmd: True)
 
     result = tools.open_application("firefox")
@@ -190,7 +215,9 @@ def test_open_application_gtk_launch_name_match(monkeypatch, tmp_path):
     (desktop_dir / "browser.desktop").write_text("[Desktop Entry]\nName=Firefox\n")
 
     monkeypatch.setattr(tools.config, "HOME", tmp_path)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/gtk-launch" if cmd == "gtk-launch" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/gtk-launch" if cmd == "gtk-launch" else None
+    )
     monkeypatch.setattr(tools, "launch_detached", lambda cmd: True)
 
     result = tools.open_application("firefox")
@@ -204,7 +231,9 @@ def test_open_application_gtk_launch_genericname_fallback(monkeypatch, tmp_path)
     (desktop_dir / "editor.desktop").write_text("[Desktop Entry]\nGenericName=Text Editor\n")
 
     monkeypatch.setattr(tools.config, "HOME", tmp_path)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/gtk-launch" if cmd == "gtk-launch" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/gtk-launch" if cmd == "gtk-launch" else None
+    )
     monkeypatch.setattr(tools, "launch_detached", lambda cmd: True)
 
     result = tools.open_application("editor")
@@ -214,8 +243,11 @@ def test_open_application_gtk_launch_genericname_fallback(monkeypatch, tmp_path)
 def test_open_application_web_app_curated_msg(monkeypatch):
     """CB: open_application key in WEB_APPS and CURATED_INSTALLABLE_APPS → install hint."""
     monkeypatch.setattr(tools, "WEB_APPS", {**tools.WEB_APPS, "spotify": "https://spotify.com"})
-    monkeypatch.setattr(tools, "CURATED_INSTALLABLE_APPS",
-                        {**tools.CURATED_INSTALLABLE_APPS, "spotify": ("Spotify", "com.spotify.Client")})
+    monkeypatch.setattr(
+        tools,
+        "CURATED_INSTALLABLE_APPS",
+        {**tools.CURATED_INSTALLABLE_APPS, "spotify": ("Spotify", "com.spotify.Client")},
+    )
     monkeypatch.setattr(tools, "open_url_safe", lambda url: "opened spotify")
     monkeypatch.setattr(tools.shutil, "which", lambda cmd: None)
 

@@ -89,7 +89,9 @@ def test_concurrent_record_execution_valid_chain(tmp_path):
 
     # Verify seq numbers are contiguous starting from 1
     seqs = [r["seq"] for r in records]
-    assert seqs == list(range(1, expected_count + 1)), f"Seq numbers not contiguous: {seqs[:5]}...{seqs[-5:]}"
+    assert seqs == list(range(1, expected_count + 1)), (
+        f"Seq numbers not contiguous: {seqs[:5]}...{seqs[-5:]}"
+    )
 
     # Verify hash chain
     prev_hash = GENESIS_HASH
@@ -275,4 +277,6 @@ def test_concurrent_reads_during_writes(tmp_path):
 
     assert len(records) > 0, "No records written"
     seqs = [r["seq"] for r in records]
-    assert seqs == list(range(1, len(records) + 1)), f"Seq numbers not contiguous after concurrent writes"
+    assert seqs == list(range(1, len(records) + 1)), (
+        f"Seq numbers not contiguous after concurrent writes"
+    )

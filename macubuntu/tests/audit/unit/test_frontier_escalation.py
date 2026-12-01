@@ -167,8 +167,13 @@ def test_register_and_list_endpoint(tmp_path, monkeypatch):
     from celina_pkg import frontier_escalation as fe
 
     monkeypatch.setattr(fe, "ENDPOINTS_FILE", tmp_path / "endpoints.json")
-    monkeypatch.setattr(fe.net_policy, "default_dns_resolver", lambda _host, _port: ["93.184.216.34"])
-    monkeypatch.setattr("socket.getaddrinfo", lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("live DNS forbidden")))
+    monkeypatch.setattr(
+        fe.net_policy, "default_dns_resolver", lambda _host, _port: ["93.184.216.34"]
+    )
+    monkeypatch.setattr(
+        "socket.getaddrinfo",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("live DNS forbidden")),
+    )
 
     ep = fe.register_endpoint(
         name="astra",
@@ -186,8 +191,13 @@ def test_enable_endpoint(tmp_path, monkeypatch):
     from celina_pkg import frontier_escalation as fe
 
     monkeypatch.setattr(fe, "ENDPOINTS_FILE", tmp_path / "endpoints.json")
-    monkeypatch.setattr(fe.net_policy, "default_dns_resolver", lambda _host, _port: ["93.184.216.34"])
-    monkeypatch.setattr("socket.getaddrinfo", lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("live DNS forbidden")))
+    monkeypatch.setattr(
+        fe.net_policy, "default_dns_resolver", lambda _host, _port: ["93.184.216.34"]
+    )
+    monkeypatch.setattr(
+        "socket.getaddrinfo",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("live DNS forbidden")),
+    )
 
     fe.register_endpoint(
         name="astra",

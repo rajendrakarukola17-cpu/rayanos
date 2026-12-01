@@ -102,8 +102,11 @@ def test_request_bound_approval_args_truncation():
     """CB: request_bound_approval truncates long args preview."""
     big_args = {"payload": "x" * 500}
     token, err = request_bound_approval(
-        "write_file", big_args, approval_cb=lambda title, detail: True,
-        title="Test", target="/home/user/test.txt",
+        "write_file",
+        big_args,
+        approval_cb=lambda title, detail: True,
+        title="Test",
+        target="/home/user/test.txt",
     )
     assert err is None
     assert token is not None
@@ -142,7 +145,9 @@ def test_request_sync_not_approved():
 
 def test_request_sync_callback_raises():
     """CB: request_sync returns False when callback raises (fail-closed)."""
-    engine = ApprovalEngine(approval_cb=lambda title, detail: (_ for _ in ()).throw(RuntimeError("boom")))
+    engine = ApprovalEngine(
+        approval_cb=lambda title, detail: (_ for _ in ()).throw(RuntimeError("boom"))
+    )
     result = engine.request_sync(tool="write_file", arguments_hash="abc", context="test")
     assert result is False
 

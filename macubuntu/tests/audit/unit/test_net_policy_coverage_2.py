@@ -81,7 +81,9 @@ def test_is_online_true(monkeypatch):
 
 def test_is_online_false(monkeypatch):
     """CB: is_online returns False when socket.create_connection raises OSError."""
-    monkeypatch.setattr("socket.create_connection", lambda *a, **k: (_ for _ in ()).throw(OSError("net down")))
+    monkeypatch.setattr(
+        "socket.create_connection", lambda *a, **k: (_ for _ in ()).throw(OSError("net down"))
+    )
     assert is_online("1.1.1.1", 443, 2.0) is False
 
 
@@ -233,7 +235,11 @@ def test_guarded_call_unknown_tool_keyerror(monkeypatch):
 def test_load_iot_allowlist_missing_file(tmp_path):
     """CB: load_iot_allowlist returns default when file doesn't exist."""
     result = load_iot_allowlist(tmp_path / "nonexistent.json")
-    assert result == {"allowed_hosts": [], "allowed_ports": [8123, 1880], "allowed_methods": ["POST"]}
+    assert result == {
+        "allowed_hosts": [],
+        "allowed_ports": [8123, 1880],
+        "allowed_methods": ["POST"],
+    }
 
 
 def test_load_iot_allowlist_invalid_json(tmp_path):
@@ -248,7 +254,9 @@ def test_load_iot_allowlist_invalid_json(tmp_path):
 def test_load_iot_allowlist_valid(tmp_path):
     """CB: load_iot_allowlist parses valid JSON allowlist."""
     good = tmp_path / "good.json"
-    good.write_text('{"allowed_hosts": ["myhome.local"], "allowed_ports": [8123], "allowed_methods": ["POST", "GET"]}')
+    good.write_text(
+        '{"allowed_hosts": ["myhome.local"], "allowed_ports": [8123], "allowed_methods": ["POST", "GET"]}'
+    )
     result = load_iot_allowlist(good)
     assert "myhome.local" in result["allowed_hosts"]
     assert result["allowed_ports"] == [8123]
@@ -260,7 +268,11 @@ def test_load_iot_allowlist_not_dict(tmp_path):
     not_dict = tmp_path / "notdict.json"
     not_dict.write_text("[1, 2, 3]")
     result = load_iot_allowlist(not_dict)
-    assert result == {"allowed_hosts": [], "allowed_ports": [8123, 1880], "allowed_methods": ["POST"]}
+    assert result == {
+        "allowed_hosts": [],
+        "allowed_ports": [8123, 1880],
+        "allowed_methods": ["POST"],
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -270,56 +282,88 @@ def test_load_iot_allowlist_not_dict(tmp_path):
 
 def test_validate_iot_url_bad_scheme():
     """CB: validate_iot_url rejects non-http(s) scheme."""
-    allowlist = {"allowed_hosts": ["example.com"], "allowed_ports": [8123], "allowed_methods": ["POST"]}
+    allowlist = {
+        "allowed_hosts": ["example.com"],
+        "allowed_ports": [8123],
+        "allowed_methods": ["POST"],
+    }
     with pytest.raises(URLPolicyError, match="must use http"):
         validate_iot_url("ftp://example.com/", "POST", allowlist)
 
 
 def test_validate_iot_url_credentials():
     """CB: validate_iot_url rejects embedded credentials."""
-    allowlist = {"allowed_hosts": ["example.com"], "allowed_ports": [8123], "allowed_methods": ["POST"]}
+    allowlist = {
+        "allowed_hosts": ["example.com"],
+        "allowed_ports": [8123],
+        "allowed_methods": ["POST"],
+    }
     with pytest.raises(URLPolicyError, match="embedded credentials"):
         validate_iot_url("http://user:pass@example.com/", "POST", allowlist)
 
 
 def test_validate_iot_url_metadata_host():
     """CB: validate_iot_url rejects metadata host."""
-    allowlist = {"allowed_hosts": ["169.254.169.254"], "allowed_ports": [80], "allowed_methods": ["GET"]}
+    allowlist = {
+        "allowed_hosts": ["169.254.169.254"],
+        "allowed_ports": [80],
+        "allowed_methods": ["GET"],
+    }
     with pytest.raises(URLPolicyError, match="Cloud metadata"):
         validate_iot_url("http://169.254.169.254/", "GET", allowlist)
 
 
 def test_validate_iot_url_ollama_port():
     """CB: validate_iot_url blocks Ollama ports 11434/11435."""
-    allowlist = {"allowed_hosts": ["example.com"], "allowed_ports": [11434], "allowed_methods": ["POST"]}
+    allowlist = {
+        "allowed_hosts": ["example.com"],
+        "allowed_ports": [11434],
+        "allowed_methods": ["POST"],
+    }
     with pytest.raises(URLPolicyError, match="11434"):
         validate_iot_url("http://example.com:11434/", "POST", allowlist)
 
 
 def test_validate_iot_url_method_not_allowed():
     """CB: validate_iot_url rejects method not in allowlist."""
-    allowlist = {"allowed_hosts": ["example.com"], "allowed_ports": [8123], "allowed_methods": ["POST"]}
+    allowlist = {
+        "allowed_hosts": ["example.com"],
+        "allowed_ports": [8123],
+        "allowed_methods": ["POST"],
+    }
     with pytest.raises(URLPolicyError, match="not in IoT allowlist"):
         validate_iot_url("http://example.com:8123/", "DELETE", allowlist)
 
 
 def test_validate_iot_url_host_not_allowed():
     """CB: validate_iot_url rejects host not in allowlist."""
-    allowlist = {"allowed_hosts": ["allowed.com"], "allowed_ports": [8123], "allowed_methods": ["POST"]}
+    allowlist = {
+        "allowed_hosts": ["allowed.com"],
+        "allowed_ports": [8123],
+        "allowed_methods": ["POST"],
+    }
     with pytest.raises(URLPolicyError, match="not in"):
         validate_iot_url("http://evil.com:8123/", "POST", allowlist)
 
 
 def test_validate_iot_url_port_not_allowed():
     """CB: validate_iot_url rejects port not in allowlist."""
-    allowlist = {"allowed_hosts": ["example.com"], "allowed_ports": [8123], "allowed_methods": ["POST"]}
+    allowlist = {
+        "allowed_hosts": ["example.com"],
+        "allowed_ports": [8123],
+        "allowed_methods": ["POST"],
+    }
     with pytest.raises(URLPolicyError, match="Port 443 is not in IoT allowlist"):
         validate_iot_url("https://example.com/", "POST", allowlist)
 
 
 def test_validate_iot_url_resolved_metadata_ip():
     """CB: validate_iot_url rejects resolved metadata IP."""
-    allowlist = {"allowed_hosts": ["evil.com"], "allowed_ports": [8123], "allowed_methods": ["POST"]}
+    allowlist = {
+        "allowed_hosts": ["evil.com"],
+        "allowed_ports": [8123],
+        "allowed_methods": ["POST"],
+    }
     with patch("celina_pkg.net_policy.default_dns_resolver", return_value=["169.254.169.254"]):
         with pytest.raises(URLPolicyError, match="forbidden"):
             validate_iot_url("http://evil.com:8123/", "POST", allowlist)
@@ -327,7 +371,11 @@ def test_validate_iot_url_resolved_metadata_ip():
 
 def test_validate_iot_url_success(monkeypatch):
     """CB: validate_iot_url returns ValidatedURL on success."""
-    allowlist = {"allowed_hosts": ["example.com"], "allowed_ports": [8123], "allowed_methods": ["POST"]}
+    allowlist = {
+        "allowed_hosts": ["example.com"],
+        "allowed_ports": [8123],
+        "allowed_methods": ["POST"],
+    }
     with patch("celina_pkg.net_policy.default_dns_resolver", return_value=["93.184.216.34"]):
         result = validate_iot_url("http://example.com:8123/", "POST", allowlist)
         assert result.host == "example.com"
@@ -360,7 +408,10 @@ def test_enforce_sensitive_egress_public_ok():
 def test_enforce_sensitive_egress_secret_payload(monkeypatch):
     """CB: enforce_sensitive_egress blocks payload with secrets."""
     fake_vault = MagicMock()
-    fake_vault.redact.return_value = ("", MagicMock(has_secrets=True, has_pii=False, summary="secrets found"))
+    fake_vault.redact.return_value = (
+        "",
+        MagicMock(has_secrets=True, has_pii=False, summary="secrets found"),
+    )
     monkeypatch.setattr("celina_pkg.privacy.RedactionVault", lambda: fake_vault)
     with pytest.raises(URLPolicyError, match="sensitive-data egress block"):
         enforce_sensitive_egress("https://example.com/", payload_text="sk-1234567890abcdef")
@@ -416,17 +467,25 @@ def test_safe_get_blocked_by_url_policy():
 
 def test_safe_request_iot_policy_redirects_capped(monkeypatch):
     """CB: safe_request with iot policy caps redirects at 0."""
-    allowlist = {"allowed_hosts": ["example.com"], "allowed_ports": [8123], "allowed_methods": ["POST"]}
+    allowlist = {
+        "allowed_hosts": ["example.com"],
+        "allowed_ports": [8123],
+        "allowed_methods": ["POST"],
+    }
     with patch("celina_pkg.net_policy.validate_iot_url") as mock_validate:
         mock_resp = MagicMock()
         mock_resp.status_code = 200
         mock_resp.headers = {"Content-Type": "text/plain"}
         mock_resp.iter_content.return_value = [b"ok"]
         mock_resp.raw._connection.sock.getpeername.return_value = ("93.184.216.34", 12345)
-        mock_validate.return_value = MagicMock(url="http://example.com:8123/", resolved_ips=("93.184.216.34",))
+        mock_validate.return_value = MagicMock(
+            url="http://example.com:8123/", resolved_ips=("93.184.216.34",)
+        )
 
         with patch("celina_pkg.net_policy.requests.request", return_value=mock_resp):
-            result = safe_request("POST", "http://example.com:8123/", policy="iot", iot_allowlist=allowlist)
+            result = safe_request(
+                "POST", "http://example.com:8123/", policy="iot", iot_allowlist=allowlist
+            )
             assert result.status_code == 200
 
 
@@ -437,7 +496,9 @@ def test_safe_request_redirect_blocked(monkeypatch):
         mock_resp.status_code = 302
         mock_resp.headers = {"Location": "https://evil.com/"}
         mock_resp.raw._connection.sock.getpeername.return_value = ("93.184.216.34", 12345)
-        mock_validate.return_value = MagicMock(url="https://example.com/", resolved_ips=("93.184.216.34",))
+        mock_validate.return_value = MagicMock(
+            url="https://example.com/", resolved_ips=("93.184.216.34",)
+        )
 
         with patch("celina_pkg.net_policy.requests.request", return_value=mock_resp):
             with pytest.raises(URLPolicyError, match="Redirects are blocked"):
@@ -452,7 +513,9 @@ def test_safe_request_content_type_blocked(monkeypatch):
         mock_resp.headers = {"Content-Type": "application/octet-stream"}
         mock_resp.raw._connection.sock.getpeername.return_value = ("93.184.216.34", 12345)
         mock_resp.iter_content.return_value = [b"binary data"]
-        mock_validate.return_value = MagicMock(url="https://example.com/", resolved_ips=("93.184.216.34",))
+        mock_validate.return_value = MagicMock(
+            url="https://example.com/", resolved_ips=("93.184.216.34",)
+        )
 
         with patch("celina_pkg.net_policy.requests.request", return_value=mock_resp):
             with pytest.raises(URLPolicyError, match="disallowed Content-Type"):
@@ -466,7 +529,9 @@ def test_safe_request_content_length_exceeded(monkeypatch):
         mock_resp.status_code = 200
         mock_resp.headers = {"Content-Type": "text/plain", "Content-Length": "999999999"}
         mock_resp.raw._connection.sock.getpeername.return_value = ("93.184.216.34", 12345)
-        mock_validate.return_value = MagicMock(url="https://example.com/", resolved_ips=("93.184.216.34",))
+        mock_validate.return_value = MagicMock(
+            url="https://example.com/", resolved_ips=("93.184.216.34",)
+        )
 
         with patch("celina_pkg.net_policy.requests.request", return_value=mock_resp):
             with pytest.raises(URLPolicyError, match="Response too large"):
@@ -481,7 +546,9 @@ def test_safe_request_size_exceeded_streaming(monkeypatch):
         mock_resp.headers = {"Content-Type": "text/plain"}
         mock_resp.raw._connection.sock.getpeername.return_value = ("93.184.216.34", 12345)
         mock_resp.iter_content.return_value = [b"x" * 200000, b"x" * 200000]
-        mock_validate.return_value = MagicMock(url="https://example.com/", resolved_ips=("93.184.216.34",))
+        mock_validate.return_value = MagicMock(
+            url="https://example.com/", resolved_ips=("93.184.216.34",)
+        )
 
         with patch("celina_pkg.net_policy.requests.request", return_value=mock_resp):
             with pytest.raises(URLPolicyError, match="exceeded maximum allowed size"):
@@ -496,10 +563,11 @@ def test_safe_request_success(monkeypatch):
         mock_resp.headers = {"Content-Type": "text/plain"}
         mock_resp.raw._connection.sock.getpeername.return_value = ("93.184.216.34", 12345)
         mock_resp.iter_content.return_value = [b"Hello World"]
-        mock_validate.return_value = MagicMock(url="https://example.com/", resolved_ips=("93.184.216.34",))
+        mock_validate.return_value = MagicMock(
+            url="https://example.com/", resolved_ips=("93.184.216.34",)
+        )
 
         with patch("celina_pkg.net_policy.requests.request", return_value=mock_resp):
             result = safe_get("https://example.com/")
             assert result.status_code == 200
             assert "Hello World" in result.text
-

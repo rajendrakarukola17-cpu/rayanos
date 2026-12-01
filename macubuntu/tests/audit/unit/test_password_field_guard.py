@@ -29,9 +29,10 @@ def _fake_llm(system_prompt: str, user_text: str) -> tuple[bool, str]:
 
 def test_password_field_blocks_injection():
     """When a password field is focused, ydotool injection must be refused."""
-    with patch(
-        "celina_pkg.automation.is_focused_password_field", return_value=True
-    ), patch("celina_pkg.writing_tools.shutil.which", return_value=None):
+    with (
+        patch("celina_pkg.automation.is_focused_password_field", return_value=True),
+        patch("celina_pkg.writing_tools.shutil.which", return_value=None),
+    ):
         result = writing_tools.writing_tool_transform(
             mode="proofread",
             text="hello world",
@@ -46,9 +47,10 @@ def test_password_field_blocks_injection():
 
 def test_non_password_field_attempts_injection():
     """When no password field is focused, injection should be attempted."""
-    with patch(
-        "celina_pkg.automation.is_focused_password_field", return_value=False
-    ), patch("celina_pkg.writing_tools.shutil.which", return_value=None):
+    with (
+        patch("celina_pkg.automation.is_focused_password_field", return_value=False),
+        patch("celina_pkg.writing_tools.shutil.which", return_value=None),
+    ):
         result = writing_tools.writing_tool_transform(
             mode="proofread",
             text="hello world",
@@ -63,9 +65,7 @@ def test_non_password_field_attempts_injection():
 
 def test_inject_false_never_types():
     """With inject=False, no injection path is taken regardless of field type."""
-    with patch(
-        "celina_pkg.automation.is_focused_password_field", return_value=True
-    ):
+    with patch("celina_pkg.automation.is_focused_password_field", return_value=True):
         result = writing_tools.writing_tool_transform(
             mode="proofread",
             text="hello world",

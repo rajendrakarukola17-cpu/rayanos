@@ -239,7 +239,9 @@ def test_is_public_http_url_https_with_resolver(monkeypatch):
     """CB: _is_public_http_url returns True for https:// public URL with valid DNS."""
     import celina_pkg.net_policy as net_policy_mod
 
-    monkeypatch.setattr(net_policy_mod, "default_dns_resolver", lambda host, port: ["93.184.216.34"])
+    monkeypatch.setattr(
+        net_policy_mod, "default_dns_resolver", lambda host, port: ["93.184.216.34"]
+    )
     assert tools._is_public_http_url("https://example.com/") is True
 
 
@@ -321,6 +323,7 @@ def test_get_media_title(monkeypatch):
 # run_capture
 # ---------------------------------------------------------------------------
 
+
 def test_run_capture_utility_not_found():
     """CB: run_capture returns error when utility not found."""
     result = tools.run_capture(["nonexistent_utility_xyz123"])
@@ -341,7 +344,11 @@ def test_run_capture_success(monkeypatch):
 def test_run_capture_timeout(monkeypatch):
     """CB: run_capture returns timeout error."""
     monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/" + cmd)
-    monkeypatch.setattr(tools.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(tools.subprocess.TimeoutExpired("cmd", 5)))
+    monkeypatch.setattr(
+        tools.subprocess,
+        "run",
+        lambda *a, **k: (_ for _ in ()).throw(tools.subprocess.TimeoutExpired("cmd", 5)),
+    )
     result = tools.run_capture(["sleep", "100"])
     assert "timed out" in result
 
@@ -349,7 +356,9 @@ def test_run_capture_timeout(monkeypatch):
 def test_run_capture_exception(monkeypatch):
     """CB: run_capture returns error on unexpected exception."""
     monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/" + cmd)
-    monkeypatch.setattr(tools.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(OSError("boom")))
+    monkeypatch.setattr(
+        tools.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(OSError("boom"))
+    )
     result = tools.run_capture(["somecmd"])
     assert "Error: boom" in result
 
@@ -357,6 +366,7 @@ def test_run_capture_exception(monkeypatch):
 # ---------------------------------------------------------------------------
 # launch_detached
 # ---------------------------------------------------------------------------
+
 
 def test_launch_detached_empty_cmd():
     """CB: launch_detached returns False for empty command."""
@@ -386,6 +396,7 @@ def test_launch_detached_exception(monkeypatch):
 # send_notification
 # ---------------------------------------------------------------------------
 
+
 def test_send_notification_no_notify_send(monkeypatch):
     """CB: send_notification does nothing when notify-send not available."""
     monkeypatch.setattr(tools.shutil, "which", lambda cmd: None)
@@ -397,7 +408,9 @@ def test_send_notification_no_notify_send(monkeypatch):
 
 def test_send_notification_with_notify_send(monkeypatch):
     """CB: send_notification calls launch_detached when notify-send available."""
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/notify-send" if cmd == "notify-send" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/notify-send" if cmd == "notify-send" else None
+    )
     called = []
     monkeypatch.setattr(tools, "launch_detached", lambda cmd: called.append(cmd) or True)
     tools.send_notification("title", "body")
@@ -408,6 +421,7 @@ def test_send_notification_with_notify_send(monkeypatch):
 # ---------------------------------------------------------------------------
 # AppNapController: _is_protected
 # ---------------------------------------------------------------------------
+
 
 def test_appnap_is_protected_empty():
     """CB: _is_protected returns True for empty name."""
@@ -448,6 +462,7 @@ def test_appnap_is_protected_not_protected():
 # AppNapController: nap - protected process
 # ---------------------------------------------------------------------------
 
+
 def test_appnap_nap_protected(monkeypatch):
     """CB: nap() blocks protected processes."""
     ctrl = tools.AppNapController()
@@ -469,6 +484,7 @@ def test_appnap_nap_foreground_app(monkeypatch):
 # AppNapController: nap - no targets found
 # ---------------------------------------------------------------------------
 
+
 def test_appnap_nap_no_targets(monkeypatch):
     """Check no-target behavior with a fake process list and no signals."""
     ctrl = tools.AppNapController()
@@ -485,6 +501,7 @@ def test_appnap_nap_no_targets(monkeypatch):
 # AppNapController: _find_exact_user_pids - no /proc
 # ---------------------------------------------------------------------------
 
+
 def test_appnap_find_pids_no_proc(monkeypatch):
     """CB: _find_exact_user_pids returns [] when /proc doesn't exist."""
     ctrl = tools.AppNapController()
@@ -496,6 +513,7 @@ def test_appnap_find_pids_no_proc(monkeypatch):
 # ---------------------------------------------------------------------------
 # AppNapController: _proc_info - OSError
 # ---------------------------------------------------------------------------
+
 
 def test_appnap_proc_info_oserror(monkeypatch):
     """CB: _proc_info returns None on OSError."""
@@ -509,6 +527,7 @@ def test_appnap_proc_info_oserror(monkeypatch):
 # AppNapController: _proc_info - malformed stat (no parens)
 # ---------------------------------------------------------------------------
 
+
 def test_appnap_proc_info_malformed(monkeypatch, tmp_path):
     """CB: _proc_info returns None when stat has no parens."""
     ctrl = tools.AppNapController()
@@ -520,6 +539,7 @@ def test_appnap_proc_info_malformed(monkeypatch, tmp_path):
 # ---------------------------------------------------------------------------
 # AppNapController: toggle_app_nap - restore_all
 # ---------------------------------------------------------------------------
+
 
 def test_toggle_app_nap_restore_all(monkeypatch):
     """CB: toggle_app_nap with restore_all calls controller.restore_all."""
@@ -533,7 +553,9 @@ def test_toggle_app_nap_restore_all(monkeypatch):
 def test_toggle_app_nap_nap_action(monkeypatch):
     """CB: toggle_app_nap with nap action calls controller.nap."""
     called = []
-    monkeypatch.setattr(tools.app_nap_controller, "nap", lambda name: called.append(name) or "napped")
+    monkeypatch.setattr(
+        tools.app_nap_controller, "nap", lambda name: called.append(name) or "napped"
+    )
     result = tools.toggle_app_nap("firefox", "nap")
     assert result == "napped"
     assert called == ["firefox"]
@@ -542,7 +564,9 @@ def test_toggle_app_nap_nap_action(monkeypatch):
 def test_toggle_app_nap_wake_action(monkeypatch):
     """CB: toggle_app_nap with wake action calls controller.wake."""
     called = []
-    monkeypatch.setattr(tools.app_nap_controller, "wake", lambda name: called.append(name) or "woken")
+    monkeypatch.setattr(
+        tools.app_nap_controller, "wake", lambda name: called.append(name) or "woken"
+    )
     result = tools.toggle_app_nap("firefox", "wake")
     assert result == "woken"
     assert called == ["firefox"]
@@ -551,6 +575,7 @@ def test_toggle_app_nap_wake_action(monkeypatch):
 # ---------------------------------------------------------------------------
 # control_connectivity: invalid action
 # ---------------------------------------------------------------------------
+
 
 def test_control_connectivity_invalid_action():
     """CB: control_connectivity rejects invalid actions."""
@@ -562,6 +587,7 @@ def test_control_connectivity_invalid_action():
 # control_connectivity: invalid target
 # ---------------------------------------------------------------------------
 
+
 def test_control_connectivity_invalid_target():
     """CB: control_connectivity rejects invalid targets."""
     result = tools.control_connectivity("storage", "on")
@@ -571,6 +597,7 @@ def test_control_connectivity_invalid_target():
 # ---------------------------------------------------------------------------
 # control_connectivity: wifi nmcli not installed
 # ---------------------------------------------------------------------------
+
 
 def test_control_connectivity_wifi_no_nmcli(monkeypatch):
     """CB: control_connectivity wifi returns error when nmcli not installed."""
@@ -584,6 +611,7 @@ def test_control_connectivity_wifi_no_nmcli(monkeypatch):
 # control_connectivity: bluetooth bluetoothctl not installed
 # ---------------------------------------------------------------------------
 
+
 def test_control_connectivity_bluetooth_no_btctl(monkeypatch):
     """CB: control_connectivity bluetooth returns error when bluetoothctl not installed."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
@@ -595,6 +623,7 @@ def test_control_connectivity_bluetooth_no_btctl(monkeypatch):
 # ---------------------------------------------------------------------------
 # open_url_safe
 # ---------------------------------------------------------------------------
+
 
 def test_open_url_safe_empty():
     """CB: open_url_safe rejects empty URL."""
@@ -637,11 +666,15 @@ def test_open_url_safe_xdg_open_success(monkeypatch):
 def test_open_url_safe_xdg_open_fails_browser(monkeypatch):
     """CB: open_url_safe falls back to browser when xdg-open fails."""
     calls = []
+
     def fake_launch(cmd):
         calls.append(cmd)
         return cmd[0] == "firefox"  # only firefox succeeds
+
     monkeypatch.setattr(tools, "launch_detached", fake_launch)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/firefox" if cmd == "firefox" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/firefox" if cmd == "firefox" else None
+    )
     result = tools.open_url_safe("https://example.com")
     assert "Opened" in result
 
@@ -657,6 +690,7 @@ def test_open_url_safe_no_browser(monkeypatch):
 # ---------------------------------------------------------------------------
 # open_application
 # ---------------------------------------------------------------------------
+
 
 def test_open_application_empty():
     """CB: open_application rejects empty name."""
@@ -762,6 +796,7 @@ def test_open_application_not_found():
 # read_file
 # ---------------------------------------------------------------------------
 
+
 def test_read_file_outside_home(tmp_path, monkeypatch):
     """CB: read_file blocks paths outside home."""
     monkeypatch.setattr(tools.config, "HOME", tmp_path)
@@ -806,7 +841,9 @@ def test_read_file_exception(tmp_path, monkeypatch):
     monkeypatch.setattr(tools.config, "HOME", tmp_path)
     f = tmp_path / "exc.txt"
     f.write_text("data")
-    monkeypatch.setattr(f.__class__, "read_text", lambda self, **k: (_ for _ in ()).throw(OSError("boom")))
+    monkeypatch.setattr(
+        f.__class__, "read_text", lambda self, **k: (_ for _ in ()).throw(OSError("boom"))
+    )
     result = tools.read_file(str(f))
     assert "Error reading file" in result
 
@@ -814,6 +851,7 @@ def test_read_file_exception(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 # list_files
 # ---------------------------------------------------------------------------
+
 
 def test_list_files_outside_home(tmp_path, monkeypatch):
     """CB: list_files blocks paths outside home."""
@@ -863,6 +901,7 @@ def test_list_files_with_entries(tmp_path, monkeypatch):
 # read_function_signatures
 # ---------------------------------------------------------------------------
 
+
 def test_read_function_signatures_outside_home(tmp_path, monkeypatch):
     """CB: read_function_signatures blocks paths outside home."""
     monkeypatch.setattr(tools.config, "HOME", tmp_path)
@@ -902,6 +941,7 @@ def test_read_function_signatures_no_functions(tmp_path, monkeypatch):
 # read_lines
 # ---------------------------------------------------------------------------
 
+
 def test_read_lines_outside_home(tmp_path, monkeypatch):
     """CB: read_lines blocks paths outside home."""
     monkeypatch.setattr(tools.config, "HOME", tmp_path)
@@ -931,6 +971,7 @@ def test_read_lines_start_exceeds_total(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 # grep_code
 # ---------------------------------------------------------------------------
+
 
 def test_grep_code_outside_home(tmp_path, monkeypatch):
     """CB: grep_code blocks directories outside home."""
@@ -968,6 +1009,7 @@ def test_grep_code_no_matches(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 # get_clipboard / get_highlighted_text / set_clipboard
 # ---------------------------------------------------------------------------
+
 
 def test_get_clipboard_not_installed(monkeypatch):
     """CB: get_clipboard reports error when wl-paste not installed."""
@@ -1034,6 +1076,7 @@ def test_set_clipboard_exception(monkeypatch):
 # _trigger_matches
 # ---------------------------------------------------------------------------
 
+
 def test_trigger_matches_empty():
     """CB: _trigger_matches returns False for empty trigger."""
     assert tools._trigger_matches("", "hello") is False
@@ -1054,9 +1097,12 @@ def test_trigger_matches_multi_word():
 # _domain_for_tool
 # ---------------------------------------------------------------------------
 
+
 def test_domain_for_tool_known_domain(monkeypatch):
     """CB: _domain_for_tool returns domain for known tool."""
-    monkeypatch.setattr(tools.config, "TOOL_DOMAINS", {"web": {"tools": ["fetch_url", "fetch_webpage"]}})
+    monkeypatch.setattr(
+        tools.config, "TOOL_DOMAINS", {"web": {"tools": ["fetch_url", "fetch_webpage"]}}
+    )
     assert tools._domain_for_tool("fetch_url") == "web"
 
 
@@ -1068,6 +1114,7 @@ def test_domain_for_tool_unknown_domain():
 # ---------------------------------------------------------------------------
 # _search_flathub_app
 # ---------------------------------------------------------------------------
+
 
 def test_search_flathub_app_no_flatpak(monkeypatch):
     """CB: _search_flathub_app returns None when flatpak not installed."""
@@ -1090,14 +1137,20 @@ def test_search_flathub_app_query_too_long(monkeypatch):
 def test_search_flathub_app_no_results(monkeypatch):
     """CB: _search_flathub_app returns None when flatpak search returns nothing."""
     monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/flatpak")
-    monkeypatch.setattr(tools.command_runner, "run_command", lambda *a, **k: type("R", (), {"ok": True, "stdout": "", "stderr": "", "error": ""})())
+    monkeypatch.setattr(
+        tools.command_runner,
+        "run_command",
+        lambda *a, **k: type("R", (), {"ok": True, "stdout": "", "stderr": "", "error": ""})(),
+    )
     assert tools._search_flathub_app("spotify") is None
 
 
 def test_search_flathub_app_found(monkeypatch):
     """CB: _search_flathub_app returns (name, app_id) for matching app."""
     monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/flatpak")
-    mock_res = type("R", (), {"ok": True, "stdout": "org.spotify.Client\tSpotify\n", "stderr": "", "error": ""})()
+    mock_res = type(
+        "R", (), {"ok": True, "stdout": "org.spotify.Client\tSpotify\n", "stderr": "", "error": ""}
+    )()
     monkeypatch.setattr(tools.command_runner, "run_command", lambda *a, **k: mock_res)
     result = tools._search_flathub_app("spotify")
     assert result == ("Spotify", "org.spotify.Client")
@@ -1106,6 +1159,7 @@ def test_search_flathub_app_found(monkeypatch):
 # ---------------------------------------------------------------------------
 # _check_apt_package
 # ---------------------------------------------------------------------------
+
 
 def test_check_apt_package_no_apt_cache(monkeypatch):
     """CB: _check_apt_package returns None when apt-cache not installed."""
@@ -1122,9 +1176,9 @@ def test_check_apt_package_invalid_name(monkeypatch):
 def test_check_apt_package_found(monkeypatch):
     """CB: _check_apt_package returns package name when found."""
     monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/apt-cache")
-    mock_res = type("R", (), {"ok": True, "stdout": "Package: ffmpeg\n", "stderr": "", "error": ""})()
+    mock_res = type(
+        "R", (), {"ok": True, "stdout": "Package: ffmpeg\n", "stderr": "", "error": ""}
+    )()
     monkeypatch.setattr(tools.command_runner, "run_command", lambda *a, **k: mock_res)
     result = tools._check_apt_package("ffmpeg")
     assert result == "ffmpeg"
-
-

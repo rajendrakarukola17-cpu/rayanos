@@ -38,13 +38,21 @@ def fake_fast_routing_only(monkeypatch):
     This scoped monkeypatch is neither a production opt-in nor a broker.
     Individual cases provide the specific fake they expect to be called.
     """
+
     def unexpected(*_args, **_kwargs):
         raise AssertionError("test must supply a fake for this adapter")
 
     for name in (
-        "set_volume", "set_brightness", "control_media", "control_connectivity",
-        "open_url_safe", "open_application", "launch_detached", "_open_media_play",
-        "_get_preferred_music_platform", "get_hardware_capabilities",
+        "set_volume",
+        "set_brightness",
+        "control_media",
+        "control_connectivity",
+        "open_url_safe",
+        "open_application",
+        "launch_detached",
+        "_open_media_play",
+        "_get_preferred_music_platform",
+        "get_hardware_capabilities",
     ):
         monkeypatch.setattr(tools, name, unexpected)
     monkeypatch.setattr(tools.os_events, "set_focus_mode", unexpected)
@@ -67,6 +75,7 @@ class _FakeResult:
 # ---------------------------------------------------------------------------
 # Time queries
 # ---------------------------------------------------------------------------
+
 
 def test_handle_fast_intent_time_english(monkeypatch):
     """CB: time query in English → returns 'It is currently ...'."""
@@ -101,6 +110,7 @@ def test_handle_fast_intent_time_hi_script(monkeypatch):
 # ---------------------------------------------------------------------------
 # Volume
 # ---------------------------------------------------------------------------
+
 
 def test_handle_fast_intent_volume_unmute_te(monkeypatch):
     """CB: unmute in Telugu script → set_volume(mute=False)."""
@@ -164,6 +174,7 @@ def test_handle_fast_intent_volume_down_multi_lang(monkeypatch):
 # Brightness
 # ---------------------------------------------------------------------------
 
+
 def test_handle_fast_intent_brightness_regex(monkeypatch):
     """CB: brightness set regex match → set_brightness(N)."""
     with patch.object(tools, "set_brightness", return_value="bright") as sb:
@@ -184,11 +195,21 @@ def test_handle_fast_intent_brightness_te(monkeypatch):
 # Media control
 # ---------------------------------------------------------------------------
 
+
 def test_handle_fast_intent_media_play_pause_multi_lang(monkeypatch):
     """CB: play/pause in multiple languages → control_media('play-pause')."""
     with patch.object(tools, "control_media", return_value="media") as cm:
-        for phrase in ("pause music", "play music", "toggle media", "play pause",
-                       "play/pause", "పాట ఆపు", "పాట ప్లే చేయి", "गाना रोको", "गाना चलाओ"):
+        for phrase in (
+            "pause music",
+            "play music",
+            "toggle media",
+            "play pause",
+            "play/pause",
+            "పాట ఆపు",
+            "పాట ప్లే చేయి",
+            "गाना रोको",
+            "गाना चलाओ",
+        ):
             result = tools.handle_fast_intent(phrase)
             assert result == "media"
         assert cm.call_count >= 8
@@ -224,6 +245,7 @@ def test_handle_fast_intent_media_status(monkeypatch):
 # Focus mode / continuity / calendar / privacy / hardware
 # ---------------------------------------------------------------------------
 
+
 def test_handle_fast_intent_focus_mode_regex(monkeypatch):
     """CB: focus mode regex match → os_events.set_focus_mode(mode)."""
     with patch.object(tools.os_events, "set_focus_mode", return_value="focus") as sfm:
@@ -243,8 +265,14 @@ def test_handle_fast_intent_focus_status(monkeypatch):
 def test_handle_fast_intent_continuity_status(monkeypatch):
     """CB: continuity status → continuity.get_continuity_status()."""
     with patch.object(tools.continuity, "get_continuity_status", return_value="cont") as gs:
-        for phrase in ("continuity status", "iphone status", "airpods battery",
-                       "bluetooth battery", "check airpods battery", "check continuity"):
+        for phrase in (
+            "continuity status",
+            "iphone status",
+            "airpods battery",
+            "bluetooth battery",
+            "check airpods battery",
+            "check continuity",
+        ):
             result = tools.handle_fast_intent(phrase)
             assert result == "cont"
         assert gs.call_count >= 6
@@ -253,9 +281,16 @@ def test_handle_fast_intent_continuity_status(monkeypatch):
 def test_handle_fast_intent_calendar_multi_lang(monkeypatch):
     """CB: calendar in multiple languages → calendar_bridge.get_upcoming_events(days=7)."""
     with patch.object(tools.calendar_bridge, "get_upcoming_events", return_value="cal") as gae:
-        for phrase in ("upcoming events", "my calendar", "today's schedule",
-                       "todays schedule", "calendar events", "check my calendar",
-                       "నా క్యాలెండర్", "मेरा कैलेंडर"):
+        for phrase in (
+            "upcoming events",
+            "my calendar",
+            "today's schedule",
+            "todays schedule",
+            "calendar events",
+            "check my calendar",
+            "నా క్యాలెండర్",
+            "मेरा कैलेंडर",
+        ):
             result = tools.handle_fast_intent(phrase)
             assert result == "cal"
         assert gae.call_count >= 8
@@ -264,8 +299,13 @@ def test_handle_fast_intent_calendar_multi_lang(monkeypatch):
 def test_handle_fast_intent_privacy_audit(monkeypatch):
     """CB: privacy audit → continuity.audit_app_permissions()."""
     with patch.object(tools.continuity, "audit_app_permissions", return_value="priv") as aap:
-        for phrase in ("privacy audit", "audit app permissions", "check app permissions",
-                       "who is using my mic", "who is using my camera"):
+        for phrase in (
+            "privacy audit",
+            "audit app permissions",
+            "check app permissions",
+            "who is using my mic",
+            "who is using my camera",
+        ):
             result = tools.handle_fast_intent(phrase)
             assert result == "priv"
         assert aap.call_count >= 5
@@ -284,9 +324,12 @@ def test_handle_fast_intent_hardware_status(monkeypatch):
 # Dark / light mode / lock screen / screenshot
 # ---------------------------------------------------------------------------
 
+
 def test_handle_fast_intent_dark_mode_gsettings_available(monkeypatch):
     """CB: dark mode with gsettings → command_runner + 'Switched desktop to Dark Mode.'"""
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/gsettings" if cmd == "gsettings" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/gsettings" if cmd == "gsettings" else None
+    )
     with patch.object(tools.command_runner, "run_command", return_value=_FakeResult(ok=True)):
         result = tools.handle_fast_intent("dark mode")
         assert result == "Switched desktop to Dark Mode."
@@ -301,7 +344,9 @@ def test_handle_fast_intent_dark_mode_gsettings_missing(monkeypatch):
 
 def test_handle_fast_intent_light_mode_gsettings_available(monkeypatch):
     """CB: light mode with gsettings → command_runner + 'Switched desktop to Light Mode.'"""
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/gsettings" if cmd == "gsettings" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/gsettings" if cmd == "gsettings" else None
+    )
     with patch.object(tools.command_runner, "run_command", return_value=_FakeResult(ok=True)):
         result = tools.handle_fast_intent("light mode")
         assert result == "Switched desktop to Light Mode."
@@ -316,7 +361,9 @@ def test_handle_fast_intent_light_mode_gsettings_missing(monkeypatch):
 
 def test_handle_fast_intent_lock_screen_loginctl_available(monkeypatch):
     """CB: lock screen with loginctl → command_runner + 'Locked screen.'"""
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/loginctl" if cmd == "loginctl" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/loginctl" if cmd == "loginctl" else None
+    )
     with patch.object(tools.command_runner, "run_command", return_value=_FakeResult(ok=True)):
         result = tools.handle_fast_intent("lock screen")
         assert result == "Locked screen."
@@ -331,7 +378,11 @@ def test_handle_fast_intent_lock_screen_loginctl_missing(monkeypatch):
 
 def test_handle_fast_intent_screenshot_gnome_available_success(monkeypatch):
     """CB: screenshot with gnome-screenshot + launch_detached success → 'Opened Screenshot tool.'"""
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/gnome-screenshot" if cmd == "gnome-screenshot" else None)
+    monkeypatch.setattr(
+        tools.shutil,
+        "which",
+        lambda cmd: "/usr/bin/gnome-screenshot" if cmd == "gnome-screenshot" else None,
+    )
     with patch.object(tools, "launch_detached", return_value=True):
         result = tools.handle_fast_intent("take screenshot")
         assert result == "Opened Screenshot tool."
@@ -339,7 +390,11 @@ def test_handle_fast_intent_screenshot_gnome_available_success(monkeypatch):
 
 def test_handle_fast_intent_screenshot_gnome_available_failure(monkeypatch):
     """CB: screenshot with gnome-screenshot + launch_detached failure → returns None."""
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/gnome-screenshot" if cmd == "gnome-screenshot" else None)
+    monkeypatch.setattr(
+        tools.shutil,
+        "which",
+        lambda cmd: "/usr/bin/gnome-screenshot" if cmd == "gnome-screenshot" else None,
+    )
     with patch.object(tools, "launch_detached", return_value=False):
         result = tools.handle_fast_intent("take screenshot")
         assert result is None
@@ -355,6 +410,7 @@ def test_handle_fast_intent_screenshot_gnome_missing(monkeypatch):
 # ---------------------------------------------------------------------------
 # Radio toggles
 # ---------------------------------------------------------------------------
+
 
 def test_handle_fast_intent_radio_wifi_on(monkeypatch):
     """CB: radio toggle wifi on → control_connectivity('wifi', 'on')."""
@@ -386,6 +442,7 @@ def test_handle_fast_intent_radio_wifi_status(monkeypatch):
 # Site search
 # ---------------------------------------------------------------------------
 
+
 def test_handle_fast_intent_site_search_google(monkeypatch):
     """CB: site search google → open_url_safe with google template."""
     with patch.object(tools, "open_url_safe", return_value="opened") as ous:
@@ -414,6 +471,7 @@ def test_handle_fast_intent_site_search_direct(monkeypatch):
 # Open + search multi-clause
 # ---------------------------------------------------------------------------
 
+
 def test_handle_fast_intent_open_search_multi_clause(monkeypatch):
     """CB: open site and search → open_url_safe with formatted URL."""
     with patch.object(tools, "open_url_safe", return_value="opened") as ous:
@@ -426,11 +484,14 @@ def test_handle_fast_intent_open_search_multi_clause(monkeypatch):
 # Play / watch / listen
 # ---------------------------------------------------------------------------
 
+
 def test_handle_fast_intent_play_with_platform(monkeypatch):
     """CB: play with platform name → _open_media_play with platform."""
-    with patch.object(tools, "_clean_media_query", return_value=("dude songs", None)), \
-         patch.object(tools, "_get_preferred_music_platform", return_value="spotify"), \
-         patch.object(tools, "_open_media_play", return_value="playing") as omp:
+    with (
+        patch.object(tools, "_clean_media_query", return_value=("dude songs", None)),
+        patch.object(tools, "_get_preferred_music_platform", return_value="spotify"),
+        patch.object(tools, "_open_media_play", return_value="playing") as omp,
+    ):
         result = tools.handle_fast_intent("play dude songs in spotify")
         assert result == "playing"
         omp.assert_called_once()
@@ -438,9 +499,11 @@ def test_handle_fast_intent_play_with_platform(monkeypatch):
 
 def test_handle_fast_intent_play_no_platform(monkeypatch):
     """CB: play without platform → uses preferred platform."""
-    with patch.object(tools, "_clean_media_query", return_value=("dude songs", None)), \
-         patch.object(tools, "_get_preferred_music_platform", return_value="youtube"), \
-         patch.object(tools, "_open_media_play", return_value="playing") as omp:
+    with (
+        patch.object(tools, "_clean_media_query", return_value=("dude songs", None)),
+        patch.object(tools, "_get_preferred_music_platform", return_value="youtube"),
+        patch.object(tools, "_open_media_play", return_value="playing") as omp,
+    ):
         result = tools.handle_fast_intent("play dude songs")
         assert result == "playing"
         omp.assert_called_once()
@@ -448,9 +511,11 @@ def test_handle_fast_intent_play_no_platform(monkeypatch):
 
 def test_handle_fast_intent_play_frustrated(monkeypatch):
     """CB: play with frustration word → _open_media_play(frustrated=True)."""
-    with patch.object(tools, "_clean_media_query", return_value=("dude songs", None)), \
-         patch.object(tools, "_get_preferred_music_platform", return_value="spotify"), \
-         patch.object(tools, "_open_media_play", return_value="playing") as omp:
+    with (
+        patch.object(tools, "_clean_media_query", return_value=("dude songs", None)),
+        patch.object(tools, "_get_preferred_music_platform", return_value="spotify"),
+        patch.object(tools, "_open_media_play", return_value="playing") as omp,
+    ):
         result = tools.handle_fast_intent("play dude stupid songs")
         assert result == "playing"
         omp.assert_called_once()
@@ -458,9 +523,11 @@ def test_handle_fast_intent_play_frustrated(monkeypatch):
 
 def test_handle_fast_intent_play_resume_only(monkeypatch):
     """CB: play with resume-only word → _open_media_play(platform, '')."""
-    with patch.object(tools, "_clean_media_query", return_value=("", None)), \
-         patch.object(tools, "_get_preferred_music_platform", return_value="spotify"), \
-         patch.object(tools, "_open_media_play", return_value="resuming") as omp:
+    with (
+        patch.object(tools, "_clean_media_query", return_value=("", None)),
+        patch.object(tools, "_get_preferred_music_platform", return_value="spotify"),
+        patch.object(tools, "_open_media_play", return_value="resuming") as omp,
+    ):
         result = tools.handle_fast_intent("play something")
         assert result == "resuming"
         omp.assert_called_once_with("spotify", "", frustrated=False)
@@ -468,9 +535,11 @@ def test_handle_fast_intent_play_resume_only(monkeypatch):
 
 def test_handle_fast_intent_play_regular_query(monkeypatch):
     """CB: play regular query → _open_media_play with login_requested=False."""
-    with patch.object(tools, "_clean_media_query", return_value=("dude songs", None)), \
-         patch.object(tools, "_get_preferred_music_platform", return_value="spotify"), \
-         patch.object(tools, "_open_media_play", return_value="playing") as omp:
+    with (
+        patch.object(tools, "_clean_media_query", return_value=("dude songs", None)),
+        patch.object(tools, "_get_preferred_music_platform", return_value="spotify"),
+        patch.object(tools, "_open_media_play", return_value="playing") as omp,
+    ):
         result = tools.handle_fast_intent("play dude songs")
         assert result == "playing"
         omp.assert_called_once()
@@ -478,9 +547,11 @@ def test_handle_fast_intent_play_regular_query(monkeypatch):
 
 def test_handle_fast_intent_play_with_login(monkeypatch):
     """CB: play with login request → _open_media_play(login_requested=True)."""
-    with patch.object(tools, "_clean_media_query", return_value=("dude songs", None)), \
-         patch.object(tools, "_get_preferred_music_platform", return_value="spotify"), \
-         patch.object(tools, "_open_media_play", return_value="playing") as omp:
+    with (
+        patch.object(tools, "_clean_media_query", return_value=("dude songs", None)),
+        patch.object(tools, "_get_preferred_music_platform", return_value="spotify"),
+        patch.object(tools, "_open_media_play", return_value="playing") as omp,
+    ):
         result = tools.handle_fast_intent("do login in spotify and play dude songs")
         assert result == "playing"
         omp.assert_called_once()
@@ -489,6 +560,7 @@ def test_handle_fast_intent_play_with_login(monkeypatch):
 # ---------------------------------------------------------------------------
 # Login
 # ---------------------------------------------------------------------------
+
 
 def test_handle_fast_intent_login_known_site(monkeypatch):
     """CB: login to known site → open_url_safe with LOGIN_URLS."""
@@ -518,6 +590,7 @@ def test_handle_fast_intent_login_unknown_site(monkeypatch):
 # Open app / website
 # ---------------------------------------------------------------------------
 
+
 def test_handle_fast_intent_open_application(monkeypatch):
     """CB: open application → open_application(target)."""
     with patch.object(tools, "open_application", return_value="opened app") as oa:
@@ -538,6 +611,7 @@ def test_handle_fast_intent_open_website(monkeypatch):
 # Unit conversion / calculator
 # ---------------------------------------------------------------------------
 
+
 def test_handle_fast_intent_unit_conversion(monkeypatch):
     """CB: unit conversion → spotlight_index.convert_units."""
     with patch.object(tools.spotlight_index, "convert_units", return_value="10 kg = 22 lbs") as cu:
@@ -556,8 +630,10 @@ def test_handle_fast_intent_calculator(monkeypatch):
 
 def test_handle_fast_intent_calculator_none(monkeypatch):
     """CB: calculator returns None → falls through to return None."""
-    with patch.object(tools.spotlight_index, "convert_units", return_value=None), \
-         patch.object(tools.spotlight_index, "safe_calculate", return_value=None):
+    with (
+        patch.object(tools.spotlight_index, "convert_units", return_value=None),
+        patch.object(tools.spotlight_index, "safe_calculate", return_value=None),
+    ):
         result = tools.handle_fast_intent("some random phrase xyz123")
         assert result is None
 
@@ -566,10 +642,13 @@ def test_handle_fast_intent_calculator_none(monkeypatch):
 # Unknown intent
 # ---------------------------------------------------------------------------
 
+
 def test_handle_fast_intent_unknown(monkeypatch):
     """CB: unknown intent → returns None."""
-    with patch.object(tools.spotlight_index, "convert_units", return_value=None), \
-         patch.object(tools.spotlight_index, "safe_calculate", return_value=None):
+    with (
+        patch.object(tools.spotlight_index, "convert_units", return_value=None),
+        patch.object(tools.spotlight_index, "safe_calculate", return_value=None),
+    ):
         result = tools.handle_fast_intent("some random unknown phrase xyz123")
         assert result is None
 

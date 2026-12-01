@@ -49,7 +49,11 @@ class _FakeResponse:
         self.content = content
         self.headers = headers or {}
         self.url = url
-        self.text = content.decode("utf-8", errors="replace") if isinstance(content, bytes) else str(content)
+        self.text = (
+            content.decode("utf-8", errors="replace")
+            if isinstance(content, bytes)
+            else str(content)
+        )
 
     def iter_content(self, chunk_size=8192, decode_unicode=False):
         yield self.content
@@ -84,9 +88,11 @@ class _FakeSession:
 
 def test_default_redirect_causes_policy_error():
     """With default settings, a 302 response causes URLPolicyError (fail-closed)."""
-    session = _FakeSession([
-        (302, b"redirecting", {"Location": "https://evil.com/target"}),
-    ])
+    session = _FakeSession(
+        [
+            (302, b"redirecting", {"Location": "https://evil.com/target"}),
+        ]
+    )
     try:
         safe_request("GET", "https://example.com", session=session)
         assert False, "Expected URLPolicyError for redirect"
@@ -97,9 +103,11 @@ def test_default_redirect_causes_policy_error():
 
 def test_redirect_to_different_host_blocked():
     """A 302 to a different host must not be followed — policy error instead."""
-    session = _FakeSession([
-        (302, b"moved", {"Location": "https://different-host.com/steal"}),
-    ])
+    session = _FakeSession(
+        [
+            (302, b"moved", {"Location": "https://different-host.com/steal"}),
+        ]
+    )
     try:
         safe_request("GET", "https://example.com", session=session)
         assert False, "Expected URLPolicyError for cross-host redirect"
@@ -114,11 +122,15 @@ def test_redirect_to_different_host_blocked():
 
 
 def test_allow_redirects_true_max_redirects_zero_blocks():
-    session = _FakeSession([
-        (302, b"moved", {"Location": "https://example.com/next"}),
-    ])
+    session = _FakeSession(
+        [
+            (302, b"moved", {"Location": "https://example.com/next"}),
+        ]
+    )
     try:
-        safe_request("GET", "https://example.com", session=session, allow_redirects=True, max_redirects=0)
+        safe_request(
+            "GET", "https://example.com", session=session, allow_redirects=True, max_redirects=0
+        )
         assert False, "Expected URLPolicyError for blocked redirect"
     except URLPolicyError as e:
         assert "Redirects are blocked" in str(e)
@@ -131,18 +143,22 @@ def test_allow_redirects_true_max_redirects_zero_blocks():
 
 
 def test_5xx_returned_as_is_no_retry():
-    session = _FakeSession([
-        (500, b"server error", {}),
-    ])
+    session = _FakeSession(
+        [
+            (500, b"server error", {}),
+        ]
+    )
     resp = safe_request("GET", "https://example.com", session=session)
     assert resp.status_code == 500
     assert len(session.calls) == 1  # no retry
 
 
 def test_429_returned_as_is_no_retry():
-    session = _FakeSession([
-        (429, b"rate limited", {"Retry-After": "1"}),
-    ])
+    session = _FakeSession(
+        [
+            (429, b"rate limited", {"Retry-After": "1"}),
+        ]
+    )
     resp = safe_request("GET", "https://example.com", session=session)
     assert resp.status_code == 429
     assert len(session.calls) == 1  # no retry
@@ -164,7 +180,9 @@ def test_post_not_retried_on_timeout():
     session = _FakeSession([])
     session.request = raising_request
     try:
-        safe_request("POST", "https://example.com/submit", session=session, json_body={"key": "value"})
+        safe_request(
+            "POST", "https://example.com/submit", session=session, json_body={"key": "value"}
+        )
         assert False, "Expected TimeoutError to propagate"
     except TimeoutError:
         pass
@@ -178,9 +196,11 @@ def test_post_not_retried_on_timeout():
 
 def test_max_bytes_rejects_by_content_length():
     """Oversized Content-Length header causes rejection before body download."""
-    session = _FakeSession([
-        (200, b"small", {"Content-Length": str(10 * 1024 * 1024)}),  # claims 10MB
-    ])
+    session = _FakeSession(
+        [
+            (200, b"small", {"Content-Length": str(10 * 1024 * 1024)}),  # claims 10MB
+        ]
+    )
     try:
         safe_request("GET", "https://example.com", session=session, max_bytes=1024)
         assert False, "Expected URLPolicyError for oversized Content-Length"
@@ -189,9 +209,11 @@ def test_max_bytes_rejects_by_content_length():
 
 
 def test_max_bytes_allows_small_body():
-    session = _FakeSession([
-        (200, b"hello world", {}),
-    ])
+    session = _FakeSession(
+        [
+            (200, b"hello world", {}),
+        ]
+    )
     resp = safe_request("GET", "https://example.com", session=session, max_bytes=1024)
     assert resp.status_code == 200
     assert resp.body == b"hello world"
@@ -203,18 +225,22 @@ def test_max_bytes_allows_small_body():
 
 
 def test_403_surfaces_status_and_message():
-    session = _FakeSession([
-        (403, b"Forbidden: invalid token", {}),
-    ])
+    session = _FakeSession(
+        [
+            (403, b"Forbidden: invalid token", {}),
+        ]
+    )
     resp = safe_request("GET", "https://example.com", session=session)
     assert resp.status_code == 403
     assert "Forbidden" in resp.text
 
 
 def test_200_returns_body():
-    session = _FakeSession([
-        (200, b'{"ok": true}', {"Content-Type": "application/json"}),
-    ])
+    session = _FakeSession(
+        [
+            (200, b'{"ok": true}', {"Content-Type": "application/json"}),
+        ]
+    )
     resp = safe_request("GET", "https://example.com/api", session=session)
     assert resp.status_code == 200
     assert b'"ok"' in resp.body

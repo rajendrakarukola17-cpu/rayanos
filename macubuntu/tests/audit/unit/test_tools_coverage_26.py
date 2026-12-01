@@ -26,6 +26,7 @@ from celina_pkg import tools  # noqa: E402
 # grep_code
 # ---------------------------------------------------------------------------
 
+
 def test_grep_code_outside_home(monkeypatch):
     """CB: grep_code path outside home → error."""
     monkeypatch.setattr(tools, "_is_within_home", lambda p: False)
@@ -46,16 +47,19 @@ def test_grep_code_python_fallback(monkeypatch, tmp_path):
     monkeypatch.setattr(tools, "_is_within_home", lambda p: True)
     # Path.exists needs to return True for the base path
     orig_exists = Path.exists
+
     def fake_exists(self):
         if str(self) == str(tmp_path):
             return True
         return orig_exists(self)
+
     monkeypatch.setattr(Path, "exists", fake_exists)
     monkeypatch.setattr(tools.shutil, "which", lambda cmd: None)
     # Create a file in tmp_path so os.walk has something to iterate
     (tmp_path / "test.txt").write_text("hello world")
     result = tools.grep_code("hello", path=str(tmp_path))
     assert result is not None
+
 
 # ---------------------------------------------------------------------------
 # search_files

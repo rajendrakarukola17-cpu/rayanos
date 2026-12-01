@@ -57,6 +57,7 @@ def _make_engine(model_fp="test-model", embed_result=None):
 # Cache hit: fingerprint matches and blobs exist
 # ---------------------------------------------------------------------------
 
+
 def test_ensure_loaded_cache_hit():
     """CB: _fingerprint == fp and _blobs non-empty → return cached blobs."""
     idx = _make_index()
@@ -78,11 +79,13 @@ def test_ensure_loaded_cache_hit():
 # Disk cache hit
 # ---------------------------------------------------------------------------
 
+
 def test_ensure_loaded_disk_cache_hit():
     """CB: cache file exists with matching fp → load from disk."""
     with tempfile.NamedTemporaryFile(suffix=".json", mode="w", delete=False) as f:
         cache_path = Path(f.name)
         import base64, json
+
         fp = "disk-cache-fp"
         blobs = [("tool", b"vector-data")]
         payload = {
@@ -122,6 +125,7 @@ def test_ensure_loaded_disk_cache_hit():
 # Disk cache exception → fall through to embed
 # ---------------------------------------------------------------------------
 
+
 def test_ensure_loaded_disk_cache_exception():
     """CB: cache file read raises exception → fall through to embed."""
     with tempfile.NamedTemporaryFile(suffix=".json", mode="w", delete=False) as f:
@@ -156,6 +160,7 @@ def test_ensure_loaded_disk_cache_exception():
 # Embed failure → return []
 # ---------------------------------------------------------------------------
 
+
 def test_ensure_loaded_embed_failure():
     """CB: eng.embed_texts returns empty or wrong length → return []."""
     idx = _make_index()
@@ -178,7 +183,9 @@ def test_ensure_loaded_embed_wrong_length():
     schemas = _make_schemas()
 
     with patch("celina_pkg.embeddings.get_engine") as get_engine:
-        eng = _make_engine(model_fp="custom:model", embed_result=[[0.1, 0.2], [0.3, 0.4]])  # 2 vecs, 1 schema
+        eng = _make_engine(
+            model_fp="custom:model", embed_result=[[0.1, 0.2], [0.3, 0.4]]
+        )  # 2 vecs, 1 schema
         get_engine.return_value = eng
         result = idx._ensure_loaded(schemas)
         assert result == []
@@ -187,6 +194,7 @@ def test_ensure_loaded_embed_wrong_length():
 # ---------------------------------------------------------------------------
 # Custom model → skip disk cache, go straight to embed
 # ---------------------------------------------------------------------------
+
 
 def test_ensure_loaded_custom_model():
     """CB: custom model → skip disk cache, embed directly."""
@@ -207,6 +215,7 @@ def test_ensure_loaded_custom_model():
 # Successful embed → cache write (non-custom model)
 # ---------------------------------------------------------------------------
 
+
 def test_ensure_loaded_cache_write():
     """CB: non-custom model → write cache after embed."""
     with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as f:
@@ -220,7 +229,9 @@ def test_ensure_loaded_cache_write():
 
         written = []
         orig_write = tools.config.atomic_write_private_text
-        tools.config.atomic_write_private_text = lambda path, content: written.append((path, content))
+        tools.config.atomic_write_private_text = lambda path, content: written.append(
+            (path, content)
+        )
         try:
             with patch("celina_pkg.embeddings.get_engine") as get_engine:
                 eng = _make_engine(model_fp="real-model")
@@ -238,6 +249,7 @@ def test_ensure_loaded_cache_write():
 # ---------------------------------------------------------------------------
 # Cache write OSError → pass (non-fatal)
 # ---------------------------------------------------------------------------
+
 
 def test_ensure_loaded_cache_write_oserror():
     """CB: cache write raises OSError → pass, still return blobs."""

@@ -245,9 +245,7 @@ def test_http_request_blocks_redirects():
         mock_build.return_value = mock_opener
 
         with pytest.raises(URLPolicyError, match="redirect|blocked"):
-            conn._http_request(
-                "GET", "https://example.com/", {}, allow_redirects=False
-            )
+            conn._http_request("GET", "https://example.com/", {}, allow_redirects=False)
 
 
 # ---------------------------------------------------------------------------
@@ -300,9 +298,7 @@ def test_http_request_size_cap():
         mock_opener.open.return_value = FakeResp()
         mock_build.return_value = mock_opener
 
-        status, parsed, error = conn._http_request(
-            "GET", "https://example.com/", {}, max_bytes=100
-        )
+        status, parsed, error = conn._http_request("GET", "https://example.com/", {}, max_bytes=100)
         assert status == 200
         assert parsed is None
         assert error is not None and "exceeds" in error.lower()
@@ -366,6 +362,8 @@ def test_with_approval_denied():
     conn._gate.requires_approval = MagicMock(return_value=True)
     conn._gate.request_approval = MagicMock(return_value=False)
 
-    result = conn._with_approval("send_message", {"to": "x", "body": "hi"}, lambda: MagicMock(success=True))
+    result = conn._with_approval(
+        "send_message", {"to": "x", "body": "hi"}, lambda: MagicMock(success=True)
+    )
     assert result.success is False
     assert "Denied" in result.error or "denied" in result.error.lower()

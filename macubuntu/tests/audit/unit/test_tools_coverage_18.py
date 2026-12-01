@@ -29,6 +29,7 @@ from celina_pkg import tools  # noqa: E402
 # AppNapController.wake
 # ---------------------------------------------------------------------------
 
+
 def test_wake_state_match_success(monkeypatch, tmp_path):
     """CB: wake() finds PID in state, verifies via _proc_info, SIGCONT succeeds → 'woken up from App Nap (verified PIDs...)'."""
     ctrl = tools.AppNapController(state_path=tmp_path / "napped.json")
@@ -136,7 +137,9 @@ def test_wake_start_time_mismatch(monkeypatch, tmp_path):
     }
     ctrl._save_state(state)
 
-    monkeypatch.setattr(ctrl, "_proc_info", staticmethod(lambda pid: ("firefox", os.getuid(), "9999")))
+    monkeypatch.setattr(
+        ctrl, "_proc_info", staticmethod(lambda pid: ("firefox", os.getuid(), "9999"))
+    )
     monkeypatch.setattr(ctrl, "_find_exact_user_pids", lambda name: [])
 
     result = ctrl.wake("firefox")
@@ -146,6 +149,7 @@ def test_wake_start_time_mismatch(monkeypatch, tmp_path):
 # ---------------------------------------------------------------------------
 # _find_exact_user_pids
 # ---------------------------------------------------------------------------
+
 
 def test_find_exact_user_pids_iterdir_error(monkeypatch):
     """CB: _find_exact_user_pids when /proc.iterdir raises → returns []."""
@@ -158,11 +162,13 @@ def test_find_exact_user_pids_iterdir_error(monkeypatch):
 def test_find_exact_user_pids_pid_eq_my_pid(monkeypatch):
     """CB: _find_exact_user_pids skips own PID — mock _proc_info to return matching comm for non-own PID."""
     ctrl = tools.AppNapController()
+
     # Mock _proc_info to return firefox for pid 9999, python for own pid
     def fake_proc_info(pid):
         if pid == os.getpid():
             return ("python", os.getuid(), "100")
         return ("firefox", os.getuid(), "200")
+
     monkeypatch.setattr(ctrl, "_proc_info", fake_proc_info)
     # Mock Path.iterdir to yield entries
     fake_entries = []
@@ -208,6 +214,7 @@ def test_find_exact_user_pids_comm_no_match(monkeypatch):
 # _proc_info
 # ---------------------------------------------------------------------------
 
+
 def test_proc_info_empty_fields(monkeypatch):
     """CB: _proc_info returns None when stat has parens but not enough fields."""
     ctrl = tools.AppNapController()
@@ -223,6 +230,7 @@ def test_proc_info_empty_fields(monkeypatch):
 # ---------------------------------------------------------------------------
 # get_media_title
 # ---------------------------------------------------------------------------
+
 
 def test_get_media_title_gi_available_no_players(monkeypatch):
     """CB: get_media_title with gi available but no MPRIS players → returns ''."""
@@ -256,6 +264,7 @@ def test_get_media_title_gi_import_failure(monkeypatch):
     sys.modules.pop("gi.repository", None)
 
     import builtins
+
     real_import = builtins.__import__
 
     def failing_import(name, *args, **kwargs):
@@ -275,6 +284,7 @@ def test_get_media_title_playerctl_available(monkeypatch):
     sys.modules.pop("gi.repository", None)
 
     import builtins
+
     real_import = builtins.__import__
 
     def failing_import(name, *args, **kwargs):
@@ -282,14 +292,18 @@ def test_get_media_title_playerctl_available(monkeypatch):
             raise ImportError("no gi")
         return real_import(name, *args, **kwargs)
 
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/playerctl" if cmd == "playerctl" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/playerctl" if cmd == "playerctl" else None
+    )
 
     class FakeResult:
         returncode = 0
         stdout = "♪ Song Title"
 
-    with patch.object(builtins, "__import__", failing_import), \
-         patch.object(tools.subprocess, "run", return_value=FakeResult()):
+    with (
+        patch.object(builtins, "__import__", failing_import),
+        patch.object(tools.subprocess, "run", return_value=FakeResult()),
+    ):
         result = tools.get_media_title()
         assert "Song Title" in result
 
@@ -300,6 +314,7 @@ def test_get_media_title_playerctl_missing(monkeypatch):
     sys.modules.pop("gi.repository", None)
 
     import builtins
+
     real_import = builtins.__import__
 
     def failing_import(name, *args, **kwargs):

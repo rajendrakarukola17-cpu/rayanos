@@ -115,7 +115,7 @@ def test_safe_float_none():
 def test_load_env_quoted_values(tmp_path):
     """CB: load_env strips surrounding quotes."""
     env_file = tmp_path / "env"
-    env_file.write_text('KEY="value with spaces"\nANOTHER=\"quoted\"\n')
+    env_file.write_text('KEY="value with spaces"\nANOTHER="quoted"\n')
     result = config.load_env(env_file)
     assert result["KEY"] == "value with spaces"
     assert result["ANOTHER"] == "quoted"
@@ -411,7 +411,9 @@ def test_get_full_model_decision(monkeypatch):
     """CB: get_full_model_decision delegates to model_selector."""
     fake = MagicMock()
     fake.make_full_model_decision.return_value = MagicMock()
-    monkeypatch.setattr(config.model_selector, "make_full_model_decision", fake.make_full_model_decision)
+    monkeypatch.setattr(
+        config.model_selector, "make_full_model_decision", fake.make_full_model_decision
+    )
     result = config.get_full_model_decision()
     assert result is not None
 
@@ -421,8 +423,12 @@ def test_format_model_decision_summary_no_decision(monkeypatch):
     fake = MagicMock()
     fake.make_full_model_decision.return_value = MagicMock()
     fake.format_decision_summary.return_value = "summary"
-    monkeypatch.setattr(config.model_selector, "make_full_model_decision", fake.make_full_model_decision)
-    monkeypatch.setattr(config.model_selector, "format_decision_summary", fake.format_decision_summary)
+    monkeypatch.setattr(
+        config.model_selector, "make_full_model_decision", fake.make_full_model_decision
+    )
+    monkeypatch.setattr(
+        config.model_selector, "format_decision_summary", fake.format_decision_summary
+    )
     result = config.format_model_decision_summary()
     assert result == "summary"
 

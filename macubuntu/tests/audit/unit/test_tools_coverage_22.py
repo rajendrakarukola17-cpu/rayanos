@@ -30,6 +30,7 @@ from celina_pkg import tools  # noqa: E402
 # open_application
 # ---------------------------------------------------------------------------
 
+
 def test_open_application_empty(monkeypatch):
     """CB: open_application empty name → error message."""
     result = tools.open_application("")
@@ -67,7 +68,9 @@ def test_open_application_web_forced_google(monkeypatch):
 
 def test_open_application_settings_panel(monkeypatch):
     """CB: open_application 'wifi settings' → gnome-control-center → launched."""
-    monkeypatch.setattr(tools, "SETTINGS_PANELS", {**tools.SETTINGS_PANELS, "wifi settings": "wifi"})
+    monkeypatch.setattr(
+        tools, "SETTINGS_PANELS", {**tools.SETTINGS_PANELS, "wifi settings": "wifi"}
+    )
     monkeypatch.setattr(tools, "launch_detached", lambda cmd: True)
     result = tools.open_application("wifi settings")
     assert "Opened Settings" in result
@@ -75,7 +78,9 @@ def test_open_application_settings_panel(monkeypatch):
 
 def test_open_application_settings_panel_fail(monkeypatch):
     """CB: open_application settings panel but launch_detached fails → falls through."""
-    monkeypatch.setattr(tools, "SETTINGS_PANELS", {**tools.SETTINGS_PANELS, "wifi settings": "wifi"})
+    monkeypatch.setattr(
+        tools, "SETTINGS_PANELS", {**tools.SETTINGS_PANELS, "wifi settings": "wifi"}
+    )
     monkeypatch.setattr(tools, "launch_detached", lambda cmd: False)
     result = tools.open_application("wifi settings")
     assert result is not None
@@ -109,6 +114,7 @@ def test_open_application_short_key_webapp(monkeypatch):
 # ---------------------------------------------------------------------------
 # _coerce_and_filter_tool_args
 # ---------------------------------------------------------------------------
+
 
 def test_coerce_int_from_string(monkeypatch):
     """CB: _coerce_and_filter_tool_args integer coercion from string."""
@@ -239,7 +245,9 @@ def test_coerce_var_keyword_keeps_all(monkeypatch):
     def sample_fn(**kwargs):
         return kwargs
 
-    result = tools._coerce_and_filter_tool_args("test_tool7", sample_fn, {"a": "1", "b": "2", "extra": "3"})
+    result = tools._coerce_and_filter_tool_args(
+        "test_tool7", sample_fn, {"a": "1", "b": "2", "extra": "3"}
+    )
     assert "extra" in result
 
 
@@ -258,7 +266,9 @@ def test_coerce_no_var_keyword_filters(monkeypatch):
     def sample_fn(a: str = ""):
         return a
 
-    result = tools._coerce_and_filter_tool_args("test_tool8", sample_fn, {"a": "hello", "extra": "ignored"})
+    result = tools._coerce_and_filter_tool_args(
+        "test_tool8", sample_fn, {"a": "hello", "extra": "ignored"}
+    )
     assert "extra" not in result
     assert result["a"] == "hello"
 
@@ -277,12 +287,16 @@ def test_coerce_signature_exception(monkeypatch):
 
     # Make inspect.signature raise
     orig_sig = __import__("inspect").signature
+
     def fake_sig(obj):
         raise TypeError("no signature")
+
     monkeypatch.setattr(tools.inspect, "signature", fake_sig)
 
     def sample_fn(a: str = ""):
         return a
 
-    result = tools._coerce_and_filter_tool_args("test_tool9", sample_fn, {"a": "hello", "extra": "kept"})
+    result = tools._coerce_and_filter_tool_args(
+        "test_tool9", sample_fn, {"a": "hello", "extra": "kept"}
+    )
     assert "extra" in result

@@ -7,6 +7,7 @@ from celina_pkg import config
 
 def test_format_model_decision_summary_uses_supplied_decision(monkeypatch):
     """A supplied decision is formatted without computing a replacement."""
+
     def unexpected_recompute():
         raise AssertionError("the supplied decision must not be recomputed")
 

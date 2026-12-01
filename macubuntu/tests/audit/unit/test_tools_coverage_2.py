@@ -26,6 +26,7 @@ from celina_pkg import tools
 # Helper fakes
 # ---------------------------------------------------------------------------
 
+
 class _FakeResult:
     """Fake command_runner result with ok/stdout/stderr/error/message attributes."""
 
@@ -79,7 +80,9 @@ class _FakeHardware:
 
 def test_set_volume_hardware_healthy_state(monkeypatch):
     """CB: set_volume hardware path returns state when healthy and no args."""
-    hw = _FakeHardware(audio=_FakeAudio(state=_FakeState(_FakeCapStatus.HEALTHY, 70, False, "pipewire")))
+    hw = _FakeHardware(
+        audio=_FakeAudio(state=_FakeState(_FakeCapStatus.HEALTHY, 70, False, "pipewire"))
+    )
     monkeypatch.setattr(tools, "_celina_hardware", hw)
     result = tools.set_volume()
     assert "Volume: 70%" in result
@@ -87,7 +90,9 @@ def test_set_volume_hardware_healthy_state(monkeypatch):
 
 def test_set_volume_hardware_unhealthy(monkeypatch):
     """CB: set_volume hardware path returns error when unhealthy."""
-    hw = _FakeHardware(audio=_FakeAudio(state=_FakeState(_FakeCapStatus.UNHEALTHY, 0, False, "none")))
+    hw = _FakeHardware(
+        audio=_FakeAudio(state=_FakeState(_FakeCapStatus.UNHEALTHY, 0, False, "none"))
+    )
     monkeypatch.setattr(tools, "_celina_hardware", hw)
     result = tools.set_volume()
     assert "Error" in result
@@ -130,7 +135,9 @@ def test_set_volume_hardware_set_mute(monkeypatch):
 def test_set_volume_no_hw_wpctl_mute(monkeypatch):
     """CB: set_volume no-hardware wpctl mute path."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/wpctl" if cmd == "wpctl" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/wpctl" if cmd == "wpctl" else None
+    )
     called = []
     monkeypatch.setattr(
         tools.command_runner,
@@ -145,7 +152,9 @@ def test_set_volume_no_hw_wpctl_mute(monkeypatch):
 def test_set_volume_no_hw_wpctl_unmute(monkeypatch):
     """CB: set_volume no-hardware wpctl unmute path."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/wpctl" if cmd == "wpctl" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/wpctl" if cmd == "wpctl" else None
+    )
     called = []
     monkeypatch.setattr(
         tools.command_runner,
@@ -160,7 +169,9 @@ def test_set_volume_no_hw_wpctl_unmute(monkeypatch):
 def test_set_volume_no_hw_wpctl_level(monkeypatch):
     """CB: set_volume no-hardware wpctl level path."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/wpctl" if cmd == "wpctl" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/wpctl" if cmd == "wpctl" else None
+    )
     called = []
     monkeypatch.setattr(
         tools.command_runner,
@@ -175,7 +186,9 @@ def test_set_volume_no_hw_wpctl_level(monkeypatch):
 def test_set_volume_no_hw_wpctl_delta(monkeypatch):
     """CB: set_volume no-hardware wpctl delta path."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/wpctl" if cmd == "wpctl" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/wpctl" if cmd == "wpctl" else None
+    )
     called = []
     monkeypatch.setattr(
         tools.command_runner,
@@ -190,7 +203,9 @@ def test_set_volume_no_hw_wpctl_delta(monkeypatch):
 def test_set_volume_no_hw_wpctl_command_error(monkeypatch):
     """CB: set_volume no-hardware wpctl returns error on command failure."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/wpctl" if cmd == "wpctl" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/wpctl" if cmd == "wpctl" else None
+    )
     monkeypatch.setattr(
         tools.command_runner,
         "run_command",
@@ -203,7 +218,9 @@ def test_set_volume_no_hw_wpctl_command_error(monkeypatch):
 def test_set_volume_no_hw_pactl_mute(monkeypatch):
     """CB: set_volume no-hardware pactl mute path (wpctl not available)."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/pactl" if cmd == "pactl" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/pactl" if cmd == "pactl" else None
+    )
     called = []
     monkeypatch.setattr(
         tools.command_runner,
@@ -218,7 +235,9 @@ def test_set_volume_no_hw_pactl_mute(monkeypatch):
 def test_set_volume_no_hw_pactl_level(monkeypatch):
     """CB: set_volume no-hardware pactl level path."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/pactl" if cmd == "pactl" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/pactl" if cmd == "pactl" else None
+    )
     called = []
     monkeypatch.setattr(
         tools.command_runner,
@@ -233,7 +252,9 @@ def test_set_volume_no_hw_pactl_level(monkeypatch):
 def test_set_volume_no_hw_pactl_delta(monkeypatch):
     """CB: set_volume no-hardware pactl delta path."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/pactl" if cmd == "pactl" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/pactl" if cmd == "pactl" else None
+    )
     called = []
     monkeypatch.setattr(
         tools.command_runner,
@@ -264,7 +285,9 @@ def test_set_volume_no_hw_no_args(monkeypatch):
 def test_set_volume_level_clamped(monkeypatch):
     """CB: set_volume clamps level to 0-100."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/wpctl" if cmd == "wpctl" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/wpctl" if cmd == "wpctl" else None
+    )
     called = []
     monkeypatch.setattr(
         tools.command_runner,
@@ -280,7 +303,9 @@ def test_set_volume_level_clamped(monkeypatch):
 def test_set_volume_delta_clamped(monkeypatch):
     """CB: set_volume clamps delta to -50..50."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/wpctl" if cmd == "wpctl" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/wpctl" if cmd == "wpctl" else None
+    )
     called = []
     monkeypatch.setattr(
         tools.command_runner,
@@ -319,7 +344,11 @@ def test_set_brightness_no_hw_no_utility(monkeypatch):
 def test_set_brightness_no_hw_success(monkeypatch):
     """CB: set_brightness no-hardware brightnessctl success."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/brightnessctl" if cmd == "brightnessctl" else None)
+    monkeypatch.setattr(
+        tools.shutil,
+        "which",
+        lambda cmd: "/usr/bin/brightnessctl" if cmd == "brightnessctl" else None,
+    )
     monkeypatch.setattr(
         tools.command_runner,
         "run_command",
@@ -332,7 +361,11 @@ def test_set_brightness_no_hw_success(monkeypatch):
 def test_set_brightness_no_hw_clamped(monkeypatch):
     """CB: set_brightness clamps to 5-100."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/brightnessctl" if cmd == "brightnessctl" else None)
+    monkeypatch.setattr(
+        tools.shutil,
+        "which",
+        lambda cmd: "/usr/bin/brightnessctl" if cmd == "brightnessctl" else None,
+    )
     called = []
     monkeypatch.setattr(
         tools.command_runner,
@@ -348,7 +381,11 @@ def test_set_brightness_no_hw_clamped(monkeypatch):
 def test_set_brightness_no_hw_permission_denied(monkeypatch):
     """CB: set_brightness returns permission denied error."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/brightnessctl" if cmd == "brightnessctl" else None)
+    monkeypatch.setattr(
+        tools.shutil,
+        "which",
+        lambda cmd: "/usr/bin/brightnessctl" if cmd == "brightnessctl" else None,
+    )
     monkeypatch.setattr(
         tools.command_runner,
         "run_command",
@@ -361,7 +398,11 @@ def test_set_brightness_no_hw_permission_denied(monkeypatch):
 def test_set_brightness_no_hw_command_error(monkeypatch):
     """CB: set_brightness returns error on command failure."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/brightnessctl" if cmd == "brightnessctl" else None)
+    monkeypatch.setattr(
+        tools.shutil,
+        "which",
+        lambda cmd: "/usr/bin/brightnessctl" if cmd == "brightnessctl" else None,
+    )
     monkeypatch.setattr(
         tools.command_runner,
         "run_command",
@@ -390,7 +431,9 @@ def test_control_media_empty_action():
 
 def test_control_media_mpris_success_play(monkeypatch):
     """CB: control_media returns MPRIS result when D-Bus succeeds."""
-    monkeypatch.setattr(tools, "_mpris_dbus_control", lambda act: (True, "Media command 'play' executed."))
+    monkeypatch.setattr(
+        tools, "_mpris_dbus_control", lambda act: (True, "Media command 'play' executed.")
+    )
     result = tools.control_media("play")
     assert "Media command 'play' executed." in result
 
@@ -398,7 +441,9 @@ def test_control_media_mpris_success_play(monkeypatch):
 def test_control_media_mpris_fallback_playerctl_status(monkeypatch):
     """CB: control_media falls back to playerctl status when MPRIS fails."""
     monkeypatch.setattr(tools, "_mpris_dbus_control", lambda act: (False, "dbus_unavailable"))
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/playerctl" if cmd == "playerctl" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/playerctl" if cmd == "playerctl" else None
+    )
     monkeypatch.setattr(
         tools.command_runner,
         "run_command",
@@ -411,7 +456,9 @@ def test_control_media_mpris_fallback_playerctl_status(monkeypatch):
 def test_control_media_playerctl_no_players(monkeypatch):
     """CB: control_media playerctl status returns no active player."""
     monkeypatch.setattr(tools, "_mpris_dbus_control", lambda act: (False, "dbus_unavailable"))
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/playerctl" if cmd == "playerctl" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/playerctl" if cmd == "playerctl" else None
+    )
     monkeypatch.setattr(
         tools.command_runner,
         "run_command",
@@ -424,7 +471,9 @@ def test_control_media_playerctl_no_players(monkeypatch):
 def test_control_media_playerctl_command(monkeypatch):
     """CB: control_media playerctl executes non-status command."""
     monkeypatch.setattr(tools, "_mpris_dbus_control", lambda act: (False, "dbus_unavailable"))
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/playerctl" if cmd == "playerctl" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/playerctl" if cmd == "playerctl" else None
+    )
     calls = []
     monkeypatch.setattr(
         tools.command_runner,
@@ -439,7 +488,9 @@ def test_control_media_playerctl_command(monkeypatch):
 def test_control_media_playerctl_command_fails(monkeypatch):
     """CB: control_media playerctl command failure returns error."""
     monkeypatch.setattr(tools, "_mpris_dbus_control", lambda act: (False, "dbus_unavailable"))
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/playerctl" if cmd == "playerctl" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/playerctl" if cmd == "playerctl" else None
+    )
     monkeypatch.setattr(
         tools.command_runner,
         "run_command",
@@ -615,7 +666,9 @@ def test_control_connectivity_bluetooth_no_btctl(monkeypatch):
 def test_control_connectivity_wifi_nmcli_success(monkeypatch):
     """CB: control_connectivity wifi succeeds with nmcli."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/nmcli" if cmd == "nmcli" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/nmcli" if cmd == "nmcli" else None
+    )
     monkeypatch.setattr(
         tools.command_runner,
         "run_command",
@@ -623,4 +676,3 @@ def test_control_connectivity_wifi_nmcli_success(monkeypatch):
     )
     result = tools.control_connectivity("wifi", "on")
     assert "Wi-Fi" in result or "enabled" in result.lower() or "connected" in result.lower()
-

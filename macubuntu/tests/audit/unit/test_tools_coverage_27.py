@@ -34,6 +34,7 @@ from celina_pkg import tools  # noqa: E402
 # _kick_browser_media_play_async / _worker
 # ---------------------------------------------------------------------------
 
+
 def test_kick_worker_mpris_playing(monkeypatch):
     """CB: _worker → _mpris_dbus_control returns (True, "Playing...") → early return."""
     monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
@@ -44,9 +45,11 @@ def test_kick_worker_mpris_playing(monkeypatch):
     monkeypatch.setattr(tools, "_mpris_dbus_control", lambda act: (True, "Playing spotify"))
 
     captured_targets = []
+
     def fake_thread(target, name=None, daemon=None):
         captured_targets.append(target)
         return MagicMock()
+
     monkeypatch.setattr(tools.threading, "Thread", fake_thread)
 
     tools._kick_browser_media_play_async()
@@ -67,9 +70,11 @@ def test_kick_worker_mpris_ok_no_playing(monkeypatch):
     monkeypatch.setattr(tools, "_mpris_dbus_control", lambda act: (True, "Paused"))
 
     captured_targets = []
+
     def fake_thread(target, name=None, daemon=None):
         captured_targets.append(target)
         return MagicMock()
+
     monkeypatch.setattr(tools.threading, "Thread", fake_thread)
 
     tools._kick_browser_media_play_async()
@@ -88,13 +93,18 @@ def test_kick_worker_mpris_not_ok_then_atspi(monkeypatch):
     monkeypatch.setattr(tools, "_mpris_dbus_control", lambda act: (False, "dbus_unavailable"))
 
     atspi_called = []
-    monkeypatch.setattr(tools.automation, "_try_atspi_direct_action",
-                        lambda action: atspi_called.append(action) or True)
+    monkeypatch.setattr(
+        tools.automation,
+        "_try_atspi_direct_action",
+        lambda action: atspi_called.append(action) or True,
+    )
 
     captured_targets = []
+
     def fake_thread(target, name=None, daemon=None):
         captured_targets.append(target)
         return MagicMock()
+
     monkeypatch.setattr(tools.threading, "Thread", fake_thread)
 
     tools._kick_browser_media_play_async()
@@ -113,16 +123,21 @@ def test_kick_worker_atspi_exception(monkeypatch):
     monkeypatch.setattr(tools.time, "sleep", lambda d: calls.append(d))
     monkeypatch.setattr(tools, "_mpris_dbus_control", lambda act: (False, "dbus_unavailable"))
 
-    monkeypatch.setattr(tools.automation, "_try_atspi_direct_action",
-                        lambda action: (_ for _ in ()).throw(OSError("atspi down")))
+    monkeypatch.setattr(
+        tools.automation,
+        "_try_atspi_direct_action",
+        lambda action: (_ for _ in ()).throw(OSError("atspi down")),
+    )
 
     log_calls = []
     monkeypatch.setattr(tools.log, "debug", lambda msg, exc: log_calls.append((msg, exc)))
 
     captured_targets = []
+
     def fake_thread(target, name=None, daemon=None):
         captured_targets.append(target)
         return MagicMock()
+
     monkeypatch.setattr(tools.threading, "Thread", fake_thread)
 
     tools._kick_browser_media_play_async()
@@ -135,6 +150,7 @@ def test_kick_worker_atspi_exception(monkeypatch):
 # ---------------------------------------------------------------------------
 # _cached_read_document
 # ---------------------------------------------------------------------------
+
 
 def test_cached_read_document_cache_hit(monkeypatch):
     """CB: _cached_read_document fp != missing + cache hit → return hit[0]."""
@@ -154,7 +170,9 @@ def test_cached_read_document_cache_miss(monkeypatch, tmp_path):
     fake_sc.get = MagicMock(return_value=None)
     monkeypatch.setattr(tools.cache, "get_cache", lambda: fake_sc)
 
-    monkeypatch.setattr(tools.documents, "read_document", lambda path, max_chars=4000: "fresh content")
+    monkeypatch.setattr(
+        tools.documents, "read_document", lambda path, max_chars=4000: "fresh content"
+    )
 
     set_calls = []
     fake_sc.set = lambda section, key, val: set_calls.append((section, key, val))
@@ -169,9 +187,11 @@ def test_cached_read_document_fp_missing(monkeypatch):
     """CB: _cached_read_document fp == missing → skip cache get and set."""
     monkeypatch.setattr(tools.cache, "file_fingerprint", lambda p: "missing")
     get_count = [0]
+
     def counting_get(section, key):
         get_count[0] += 1
         return ("should not be called",)
+
     fake_sc = MagicMock()
     fake_sc.get = counting_get
     monkeypatch.setattr(tools.cache, "get_cache", lambda: fake_sc)

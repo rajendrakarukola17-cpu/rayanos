@@ -24,7 +24,9 @@ from celina_pkg import tools
 
 
 class _FakeResult:
-    def __init__(self, ok=True, stdout="", stderr="", error="", message="", timed_out=False, returncode=0):
+    def __init__(
+        self, ok=True, stdout="", stderr="", error="", message="", timed_out=False, returncode=0
+    ):
         self.ok = ok
         self.stdout = stdout
         self.stderr = stderr
@@ -151,11 +153,14 @@ def test_open_application_not_found(monkeypatch):
 
 def test_open_application_gtk_launch_desktop_match(monkeypatch, tmp_path):
     """CB: open_application finds .desktop file via gtk-launch."""
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/gtk-launch" if cmd == "gtk-launch" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/gtk-launch" if cmd == "gtk-launch" else None
+    )
     monkeypatch.setattr(tools, "launch_detached", lambda cmd: True)
 
     # Mock config.HOME to point to tmp_path
     import celina_pkg.config as config_mod
+
     monkeypatch.setattr(config_mod, "HOME", tmp_path)
 
     # Create a .desktop file
@@ -293,7 +298,9 @@ def test_read_file_exception(tmp_path, monkeypatch):
     monkeypatch.setattr(tools.config, "HOME", tmp_path)
     f = tmp_path / "exc.txt"
     f.write_text("data")
-    monkeypatch.setattr(f.__class__, "read_text", lambda self, **k: (_ for _ in ()).throw(OSError("boom")))
+    monkeypatch.setattr(
+        f.__class__, "read_text", lambda self, **k: (_ for _ in ()).throw(OSError("boom"))
+    )
     result = tools.read_file(str(f))
     assert "Error reading file" in result
 
@@ -515,4 +522,3 @@ def test_mcp_call_tool(monkeypatch):
     monkeypatch.setattr(tools.mcp_client, "get_mcp", lambda: fake_mcp)
     result = tools.mcp_call_tool("server1", "tool1", {"arg": "val"})
     assert "tool result" in result
-

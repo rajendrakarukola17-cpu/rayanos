@@ -157,7 +157,10 @@ def test_with_approval_read_only_no_gate():
     """CB: _with_approval with read-only action skips gate."""
     conn = _TestConnector()
     action = ConnectorAction(
-        name="list_messages", description="List messages", parameters={}, risk_level=RiskLevel.READ_ONLY
+        name="list_messages",
+        description="List messages",
+        parameters={},
+        risk_level=RiskLevel.READ_ONLY,
     )
     conn._actions = [action]
 
@@ -172,7 +175,10 @@ def test_with_approval_gate_denied():
     """CB: _with_approval when gate denies."""
     conn = _TestConnector(approval_cb=lambda *a, **k: False)
     action = ConnectorAction(
-        name="send_email", description="Send email", parameters={}, risk_level=RiskLevel.SECURITY_SENSITIVE
+        name="send_email",
+        description="Send email",
+        parameters={},
+        risk_level=RiskLevel.SECURITY_SENSITIVE,
     )
     conn._actions = [action]
 
@@ -219,7 +225,9 @@ def test_credential_file_chmod_exists_branch(tmp_path, monkeypatch):
     conn = _TestConnector()
     cf = conn._credential_file()
     # File exists now, so chmod(exists() → True) branch is hit
-    monkeypatch.setattr(base_mod.os, "chmod", lambda *a, **k: (_ for _ in ()).throw(OSError("perm")))
+    monkeypatch.setattr(
+        base_mod.os, "chmod", lambda *a, **k: (_ for _ in ()).throw(OSError("perm"))
+    )
     # Call again - _credential_path is already set, skips the `if None` block
     # but the chmod try/except still runs... actually no, it only runs when _credential_path is None
     # Let's directly test the chmod-exists path by manipulating state
@@ -307,7 +315,9 @@ def test_credential_dir_chmod_error(tmp_path, monkeypatch):
     import celina_pkg.connectors.base as base_mod
 
     conn = _TestConnector()
-    monkeypatch.setattr(base_mod.os, "chmod", lambda *a, **k: (_ for _ in ()).throw(OSError("perm")))
+    monkeypatch.setattr(
+        base_mod.os, "chmod", lambda *a, **k: (_ for _ in ()).throw(OSError("perm"))
+    )
     result = conn._credential_dir()
     assert result is not None
 
@@ -317,7 +327,9 @@ def test_credential_file_chmod_error(tmp_path, monkeypatch):
     import celina_pkg.connectors.base as base_mod
 
     conn = _TestConnector()
-    monkeypatch.setattr(base_mod.os, "chmod", lambda *a, **k: (_ for _ in ()).throw(OSError("perm")))
+    monkeypatch.setattr(
+        base_mod.os, "chmod", lambda *a, **k: (_ for _ in ()).throw(OSError("perm"))
+    )
     result = conn._credential_file()
     assert result is not None
 

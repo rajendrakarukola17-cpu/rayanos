@@ -37,6 +37,7 @@ class _FakeResult:
 # run_shell_command
 # ---------------------------------------------------------------------------
 
+
 def test_run_shell_command_empty(monkeypatch):
     """CB: run_shell_command empty command → error."""
     result = tools.run_shell_command("")
@@ -62,8 +63,11 @@ def test_run_shell_command_bwrap_sandbox(monkeypatch):
     monkeypatch.setattr(tools, "is_catastrophic_command", lambda cmd: False)
     monkeypatch.setattr(tools.approval, "request_bound_approval", lambda *a, **k: ("token", None))
     monkeypatch.setattr(tools.approval, "verify_and_consume", lambda token, name, args: (True, ""))
-    monkeypatch.setattr(tools.command_runner, "run_command",
-                        lambda *a, **k: _FakeResult(ok=True, stdout="output", returncode=0))
+    monkeypatch.setattr(
+        tools.command_runner,
+        "run_command",
+        lambda *a, **k: _FakeResult(ok=True, stdout="output", returncode=0),
+    )
     monkeypatch.setattr(tools, "_build_bwrap_command", lambda cmd, **k: ["bwrap", cmd])
 
     result = tools.run_shell_command("echo hello", sandbox=True, approval_cb=lambda t, d: True)
@@ -76,14 +80,18 @@ def test_run_shell_command_unsandboxed_no_bwrap(monkeypatch):
     monkeypatch.setattr(tools, "is_catastrophic_command", lambda cmd: False)
 
     call_count = [0]
+
     def fake_request(*a, **k):
         call_count[0] += 1
         return ("token", None)
 
     monkeypatch.setattr(tools.approval, "request_bound_approval", fake_request)
     monkeypatch.setattr(tools.approval, "verify_and_consume", lambda token, name, args: (True, ""))
-    monkeypatch.setattr(tools.command_runner, "run_command",
-                        lambda *a, **k: _FakeResult(ok=True, stdout="output", returncode=0))
+    monkeypatch.setattr(
+        tools.command_runner,
+        "run_command",
+        lambda *a, **k: _FakeResult(ok=True, stdout="output", returncode=0),
+    )
 
     result = tools.run_shell_command("echo hello", sandbox=True, approval_cb=lambda t, d: True)
     assert result is not None
@@ -96,8 +104,11 @@ def test_run_shell_command_no_sandbox(monkeypatch):
     monkeypatch.setattr(tools, "is_catastrophic_command", lambda cmd: False)
     monkeypatch.setattr(tools.approval, "request_bound_approval", lambda *a, **k: ("token", None))
     monkeypatch.setattr(tools.approval, "verify_and_consume", lambda token, name, args: (True, ""))
-    monkeypatch.setattr(tools.command_runner, "run_command",
-                        lambda *a, **k: _FakeResult(ok=True, stdout="output", returncode=0))
+    monkeypatch.setattr(
+        tools.command_runner,
+        "run_command",
+        lambda *a, **k: _FakeResult(ok=True, stdout="output", returncode=0),
+    )
 
     result = tools.run_shell_command("echo hello", sandbox=False, approval_cb=lambda t, d: True)
     assert result is not None
@@ -106,6 +117,7 @@ def test_run_shell_command_no_sandbox(monkeypatch):
 # ---------------------------------------------------------------------------
 # set_volume
 # ---------------------------------------------------------------------------
+
 
 def test_set_volume_hardware_state(monkeypatch):
     """CB: set_volume no args + hardware → get_state → returns volume string."""
@@ -154,9 +166,14 @@ def test_set_volume_hardware_set_volume(monkeypatch):
 def test_set_volume_wpctl_mute(monkeypatch):
     """CB: set_volume mute=True + wpctl → wpctl set-mute."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/wpctl" if cmd == "wpctl" else None)
-    monkeypatch.setattr(tools.command_runner, "run_command",
-                        lambda *a, **k: _FakeResult(ok=True, stdout="", returncode=0))
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/wpctl" if cmd == "wpctl" else None
+    )
+    monkeypatch.setattr(
+        tools.command_runner,
+        "run_command",
+        lambda *a, **k: _FakeResult(ok=True, stdout="", returncode=0),
+    )
     result = tools.set_volume(mute=True)
     assert "muted" in result.lower()
 
@@ -164,9 +181,14 @@ def test_set_volume_wpctl_mute(monkeypatch):
 def test_set_volume_pactl_mute(monkeypatch):
     """CB: set_volume mute=True + pactl → pactl set-sink-mute."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/pactl" if cmd == "pactl" else None)
-    monkeypatch.setattr(tools.command_runner, "run_command",
-                        lambda *a, **k: _FakeResult(ok=True, stdout="", returncode=0))
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/pactl" if cmd == "pactl" else None
+    )
+    monkeypatch.setattr(
+        tools.command_runner,
+        "run_command",
+        lambda *a, **k: _FakeResult(ok=True, stdout="", returncode=0),
+    )
     result = tools.set_volume(mute=True)
     assert "muted" in result.lower()
 
@@ -182,9 +204,14 @@ def test_set_volume_no_mixer(monkeypatch):
 def test_set_volume_wpctl_level(monkeypatch):
     """CB: set_volume level + wpctl → wpctl set-volume."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/wpctl" if cmd == "wpctl" else None)
-    monkeypatch.setattr(tools.command_runner, "run_command",
-                        lambda *a, **k: _FakeResult(ok=True, stdout="", returncode=0))
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/wpctl" if cmd == "wpctl" else None
+    )
+    monkeypatch.setattr(
+        tools.command_runner,
+        "run_command",
+        lambda *a, **k: _FakeResult(ok=True, stdout="", returncode=0),
+    )
     result = tools.set_volume(level=50)
     assert "Volume set to 50%." in result
 
@@ -192,9 +219,14 @@ def test_set_volume_wpctl_level(monkeypatch):
 def test_set_volume_pactl_level(monkeypatch):
     """CB: set_volume level + pactl → pactl set-sink-volume."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/pactl" if cmd == "pactl" else None)
-    monkeypatch.setattr(tools.command_runner, "run_command",
-                        lambda *a, **k: _FakeResult(ok=True, stdout="", returncode=0))
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/pactl" if cmd == "pactl" else None
+    )
+    monkeypatch.setattr(
+        tools.command_runner,
+        "run_command",
+        lambda *a, **k: _FakeResult(ok=True, stdout="", returncode=0),
+    )
     result = tools.set_volume(level=50)
     assert "Volume set to 50%." in result
 
@@ -202,9 +234,14 @@ def test_set_volume_pactl_level(monkeypatch):
 def test_set_volume_wpctl_delta(monkeypatch):
     """CB: set_volume delta + wpctl → wpctl set-volume -l."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/wpctl" if cmd == "wpctl" else None)
-    monkeypatch.setattr(tools.command_runner, "run_command",
-                        lambda *a, **k: _FakeResult(ok=True, stdout="", returncode=0))
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/wpctl" if cmd == "wpctl" else None
+    )
+    monkeypatch.setattr(
+        tools.command_runner,
+        "run_command",
+        lambda *a, **k: _FakeResult(ok=True, stdout="", returncode=0),
+    )
     result = tools.set_volume(delta=10)
     assert "adjusted" in result.lower()
 
@@ -212,9 +249,14 @@ def test_set_volume_wpctl_delta(monkeypatch):
 def test_set_volume_pactl_delta(monkeypatch):
     """CB: set_volume delta + pactl → pactl set-sink-volume."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/pactl" if cmd == "pactl" else None)
-    monkeypatch.setattr(tools.command_runner, "run_command",
-                        lambda *a, **k: _FakeResult(ok=True, stdout="", returncode=0))
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/pactl" if cmd == "pactl" else None
+    )
+    monkeypatch.setattr(
+        tools.command_runner,
+        "run_command",
+        lambda *a, **k: _FakeResult(ok=True, stdout="", returncode=0),
+    )
     result = tools.set_volume(delta=-5)
     assert "adjusted" in result.lower()
 

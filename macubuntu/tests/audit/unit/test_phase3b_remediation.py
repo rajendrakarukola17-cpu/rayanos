@@ -29,7 +29,14 @@ import pytest
 
 def test_os_shim_no_shell_true():
     """Assert no shell=True exists anywhere in plugins/os_shim.py."""
-    shim_path = Path(__file__).resolve().parents[3] / "features" / "celina" / "celina_pkg" / "plugins" / "os_shim.py"
+    shim_path = (
+        Path(__file__).resolve().parents[3]
+        / "features"
+        / "celina"
+        / "celina_pkg"
+        / "plugins"
+        / "os_shim.py"
+    )
     src = shim_path.read_text(encoding="utf-8")
     assert "shell=True" not in src, "shell=True found in os_shim.py"
 
@@ -161,7 +168,9 @@ def test_controlled_computer_use_password_field_refusal():
     from celina_pkg.controlled_computer_use import ControlledScope, ControlledAction
 
     scope = ControlledScope(blocked_actions=["type"])
-    action = ControlledAction(action="type", target='input[type="password"]', args={"text": "secret"})
+    action = ControlledAction(
+        action="type", target='input[type="password"]', args={"text": "secret"}
+    )
     # blocked_actions contains "type"
     assert "type" in scope.blocked_actions
 

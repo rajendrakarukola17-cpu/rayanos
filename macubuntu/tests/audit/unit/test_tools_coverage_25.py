@@ -37,6 +37,7 @@ class _FakeResult:
 # run_python_sandbox
 # ---------------------------------------------------------------------------
 
+
 def test_run_python_sandbox_empty(monkeypatch):
     """CB: run_python_sandbox empty code → error."""
     result = tools.run_python_sandbox("")
@@ -61,8 +62,11 @@ def test_run_python_sandbox_bwrap_success(monkeypatch):
     monkeypatch.setattr(tools, "_can_use_bwrap", lambda: True)
     monkeypatch.setattr(tools.approval, "request_bound_approval", lambda *a, **k: ("token", None))
     monkeypatch.setattr(tools.approval, "verify_and_consume", lambda token, name, args: (True, ""))
-    monkeypatch.setattr(tools.command_runner, "run_command",
-                        lambda *a, **k: _FakeResult(ok=True, stdout="hello", returncode=0, timed_out=False))
+    monkeypatch.setattr(
+        tools.command_runner,
+        "run_command",
+        lambda *a, **k: _FakeResult(ok=True, stdout="hello", returncode=0, timed_out=False),
+    )
 
     result = tools.run_python_sandbox("print(1)", approval_cb=lambda t, d: True)
     assert "Verified OK" in result or "bwrap-python" in result
@@ -73,8 +77,11 @@ def test_run_python_sandbox_bwrap_timeout(monkeypatch):
     monkeypatch.setattr(tools, "_can_use_bwrap", lambda: True)
     monkeypatch.setattr(tools.approval, "request_bound_approval", lambda *a, **k: ("token", None))
     monkeypatch.setattr(tools.approval, "verify_and_consume", lambda token, name, args: (True, ""))
-    monkeypatch.setattr(tools.command_runner, "run_command",
-                        lambda *a, **k: _FakeResult(ok=False, stdout="", stderr="", timed_out=True, returncode=1))
+    monkeypatch.setattr(
+        tools.command_runner,
+        "run_command",
+        lambda *a, **k: _FakeResult(ok=False, stdout="", stderr="", timed_out=True, returncode=1),
+    )
 
     result = tools.run_python_sandbox("print(1)", approval_cb=lambda t, d: True)
     assert "timed out" in result.lower()
@@ -85,8 +92,13 @@ def test_run_python_sandbox_bwrap_failure(monkeypatch):
     monkeypatch.setattr(tools, "_can_use_bwrap", lambda: True)
     monkeypatch.setattr(tools.approval, "request_bound_approval", lambda *a, **k: ("token", None))
     monkeypatch.setattr(tools.approval, "verify_and_consume", lambda token, name, args: (True, ""))
-    monkeypatch.setattr(tools.command_runner, "run_command",
-                        lambda *a, **k: _FakeResult(ok=False, stdout="", stderr="error", timed_out=False, returncode=1))
+    monkeypatch.setattr(
+        tools.command_runner,
+        "run_command",
+        lambda *a, **k: _FakeResult(
+            ok=False, stdout="", stderr="error", timed_out=False, returncode=1
+        ),
+    )
 
     result = tools.run_python_sandbox("print(1)", approval_cb=lambda t, d: True)
     assert "Error" in result and "exit" in result
@@ -97,14 +109,18 @@ def test_run_python_sandbox_unsandboxed_success(monkeypatch):
     monkeypatch.setattr(tools, "_can_use_bwrap", lambda: False)
 
     call_count = [0]
+
     def fake_request(*a, **k):
         call_count[0] += 1
         return ("token", None)
 
     monkeypatch.setattr(tools.approval, "request_bound_approval", fake_request)
     monkeypatch.setattr(tools.approval, "verify_and_consume", lambda token, name, args: (True, ""))
-    monkeypatch.setattr(tools.command_runner, "run_command",
-                        lambda *a, **k: _FakeResult(ok=True, stdout="hello", returncode=0, timed_out=False))
+    monkeypatch.setattr(
+        tools.command_runner,
+        "run_command",
+        lambda *a, **k: _FakeResult(ok=True, stdout="hello", returncode=0, timed_out=False),
+    )
 
     result = tools.run_python_sandbox("print(1)", approval_cb=lambda t, d: True)
     assert result is not None
@@ -116,8 +132,11 @@ def test_run_python_sandbox_unsandboxed_timeout(monkeypatch):
     monkeypatch.setattr(tools, "_can_use_bwrap", lambda: False)
     monkeypatch.setattr(tools.approval, "request_bound_approval", lambda *a, **k: ("token", None))
     monkeypatch.setattr(tools.approval, "verify_and_consume", lambda token, name, args: (True, ""))
-    monkeypatch.setattr(tools.command_runner, "run_command",
-                        lambda *a, **k: _FakeResult(ok=False, stdout="", stderr="", timed_out=True, returncode=1))
+    monkeypatch.setattr(
+        tools.command_runner,
+        "run_command",
+        lambda *a, **k: _FakeResult(ok=False, stdout="", stderr="", timed_out=True, returncode=1),
+    )
 
     result = tools.run_python_sandbox("print(1)", approval_cb=lambda t, d: True)
     assert "timed out" in result.lower()
