@@ -45,8 +45,53 @@ decision or a change outside this layer.
 | F-19 | medium | apt | `stages/40:47` installs `scrcpy` whenever `ENABLE_ANDROID_MIRROR` is on, but `99-verify` treats scrcpy as an *Android* mirror while the deploy plan calls the feature `iphone-mirror`. Naming implies iPhone support that scrcpy does not provide (iOS devices are handled by libimobiledevice/ifuse instead). | Keep the registry name `iphone-mirror` (deploy-plan compatibility) but document: scrcpy = Android, ifuse/libimobiledevice = iPhone. | `ops/features.registry.json` (`notes`) | **fixed** (documented) |
 
 | F-25 | high | Missing modules | `celina_pkg/security/` and `celina_pkg/plugins/` have **no `__init__.py`** (namespace packages), yet 5 modules do `from .security import mcp_guard` and `router.py:82` does `from .plugins import …`. Stale `__pycache__/` masks this in a developer checkout; a clean install (and any non-cached run) raises `ModuleNotFoundError`. | Add `celina_pkg/security/__init__.py` and `celina_pkg/plugins/__init__.py` (empty, docstring only). Low risk: every import is of a submodule, never of a re-exported name. | `celina_pkg/security/`, `celina_pkg/plugins/` | **open** — one-line fix, withheld on purpose (below) |
-| F-26 | high | Broken imports | `celina_pkg/llm/lifecycle_router.py:380` imports `.evidence` (resolves to `celina_pkg.llm.evidence`) and `celina_pkg/tools/visual_intelligence.py:30` imports `.vision_tools`; **neither module exists** in the tree. **Correction to the original row:** neither import is at module scope — both sit inside a `try:` (the first inside `except Exception: pass`, the second inside `except ImportError`), so neither raises at import time. The real damage is silent: the first makes every cloud-escalation audit receipt a no-op while `cloud_escalation` still executes, and the second disables visual analysis while the tool reports success. | Implement the two modules, or delete the imports and their call sites if the features were dropped. Cannot be guessed safely from the call sites alone. | `celina_pkg/llm/lifecycle_router.py`, `celina_pkg/tools/visual_intelligence.py` | **open** |
+| F-26 | high | Broken imports | `celina_pkg/llm/lifecycle_router.py:380` imports `.evidence` (resolves to `celina_pkg.llm.evidence`) and `celina_pkg/tools/visual_intelligence.py:30` imports `.vision_tools`; **neither module exists** in the tree. **Correction to the original row:** neither import is at module scope — both sit inside a `try:` (the first inside `except Exception: pass`, the second inside `except ImportError`), so neither raises at import time. The real damage is silent: the first makes every cloud-escalation audit receipt a no-op while `cloud_escalation` still executes, and the second disables visual analysis while the tool reports success. | Implement the two modules, or delete the imports and their call sites if the features were dropped. Cannot be guessed safely from the call sites alone. | `celina_pkg/llm/lifecycle_router.py`, `celina_pkg/tools/visual_intelligence.py` | **fixed** — 1 renamed/retargeted, 1 dead code deleted (classification above) |
 | F-27 | medium | CI blind spot | `macubuntu/.github/workflows/ci.yml` ran `compileall` (syntax) and a handful of selected imports, but never resolved the package's *own* import graph, so F-25/F-26 could not fail CI. | Added `ops/bin/check_imports.py` — **tier 1** resolves every celina-internal import with `ast` against the tree (no third-party deps, needs py3.12 for the six PEP 701 files; never allowlistable, since a missing `celina_pkg.*` is always a repo defect) and **tier 2** (`--runtime`) sweeps real imports, excusing a module only when `ops/import_allowlist.txt` names the exact dependency that is *actually* missing **and** that dependency is genuinely absent. Wired into `verify_layer.sh` and the root `ops-layer` workflow. Landed **red** on purpose: it names F-26's two sites and nothing else, and goes green only when they are fixed. | `ops/bin/check_imports.py`, `ops/import_allowlist.txt`, `ops/bin/verify_layer.sh`, `.github/workflows/ops-layer.yml` | **fixed — landed red** (2 broken internal imports reported) |
+
+### F-26 — classification (recorded before the fix commit)
+
+Each site gets exactly one verdict, with the evidence that decided it.
+
+**1. `llm/lifecycle_router.py:380` — `.evidence` → `celina_pkg.llm.evidence`:
+RENAMED (retarget the path).**
+
+`celina_pkg/evidence.py` exists at the package root and is precisely the module
+the surrounding code names: the section header at line 361 reads "Patch 3 —
+Egress Audit Receipts (evidence.py integration)", and the docstring at 376 says
+"Log every cloud escalation into evidence.py". The author intended `.evidence`
+to mean that module; the extra `llm.` is the typo. No `llm/evidence.py` has ever
+existed in any commit.
+
+Retarget verified against the real API before editing, not assumed:
+
+```
+$ record_execution(tool_name=..., arguments=..., result_text=...,
+                   why_reasoning=..., tier="tier2")
+record_execution OK -> dict
+```
+
+Every keyword the call site passes is accepted by
+`EvidenceLedger.record_execution` (evidence.py:321). So the retarget makes the
+call work; it does not merely make it importable.
+
+**2. `tools/visual_intelligence.py:30` — `.vision_tools` → `celina_pkg.tools.vision_tools:
+DEAD CODE (delete the import and its caller).**
+
+`analyze_screenshot` has never existed in this repository — `git log --all
+--diff-filter=A -- '*vision_tools*'` is empty, so this is not a rename of
+anything. Its only caller is the `if HAS_VISION_TOOLS:` block in the same file,
+and the module that contains it, `tools/visual_intelligence.py`, is imported by
+nothing: `grep -rn visual_intelligence` finds only an unrelated MCP capability
+(`mcp/os_desktop_server.capture_visual_intelligence`) and a UI toggle. Deleting
+the import and the branch removes a claim that image analysis happens without
+touching the screenshot/approval logic that does work.
+
+Not stub-shaped: nothing is created to satisfy the import. The reference goes
+away because there is no implementation behind it and none was ever written.
+
+**Consequence worth stating plainly:** with fix 1 applied, cloud escalation
+starts writing the audit receipts it always claimed to write. Nothing else in
+this commit adds capability. Fix 2 removes a silent no-op.
 
 ### Correction: the F-25 failure mode as originally written was wrong
 
