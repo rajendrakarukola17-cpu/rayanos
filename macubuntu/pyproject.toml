@@ -8,6 +8,26 @@ requires-python = ">=3.12"
 # Default: exclude obvious false-positive zones from strict rules
 line-length = 100
 src = ["features/celina"]
+# Hash-pinned security modules (selfimprove/protected_hashes.json) must not be
+# touched by `ruff format`: reformatting changes their sha256 and silently
+# invalidates the L7 protection pins. Restoring them afterwards is churn; the
+# real fix is to never rewrite them. Lint still COVERS these files (see the
+# strict per-file-ignores below) -- only the formatter skips them, because lint
+# does not change bytes.
+
+[tool.ruff.format]
+# Hash-pinned security modules (selfimprove/protected_hashes.json) must never be
+# rewritten by the formatter: any reformat changes their sha256 and silently
+# invalidates the L7 protection pins. `exclude` here is formatter-scoped, so
+# `ruff check` still covers these files (lint does not change bytes).
+exclude = [
+    "features/celina/celina_pkg/approval.py",
+    "features/celina/celina_pkg/config.py",
+    "features/celina/celina_pkg/connectors/base.py",
+    "features/celina/celina_pkg/evidence.py",
+    "features/celina/celina_pkg/landlock_policy.py",
+    "features/celina/celina_pkg/net_policy.py",
+]
 
 [tool.ruff.lint]
 # Select all rules by default, then override per-module below
