@@ -28,7 +28,7 @@ decision or a change outside this layer.
 | F-07 | high | Units | `celina-npu@.service` and `celina-web-watch@.service` ran `/usr/bin/python3` (PEP 668, no pinned deps) and resolved `celina_pkg` from a **repo checkout path** (`/home/%i/macubuntu`, `WorkingDirectory=`), which does not exist on a host that installed from a `.deb`. | Both run the Celina venv and resolve `celina_pkg` from `%i/.local/share/celina/app` (`PYTHONPATH`/`WorkingDirectory`), matching every other Celina unit. `Documentation=` updated too. | both units | **fixed** |
 | F-08 | high | Installed unit | `celina-voice.service:19` passes `--voice-daemon`, but `island_ui.py:1825-1832` only understands `--toggle/--voice/--quit/--auth-anim`. The flag is silently ignored. | Implement `--voice-daemon` or change the unit to `--voice`. | `system/systemd/celina-voice.service`, `celina_pkg/island_ui.py` | **fixed** |
 | F-09 | high | Consistency | Two independent switches for the same features: `ENABLE_*` in `core/common.sh:245-300` (stages) and the new `ops` registry. Enabling a feature in one place leaves the other unaware → real drift risk. | Make stage 40 read `ops/features.registry.json` for its package lists, or generate the `ENABLE_*` defaults *from* the registry. | `core/common.sh`, `stages/40-continuity-audio.sh` | **open** (documented in `ops/README.md`) |
-| F-10 | **high** | Silent failure | `stages/40-continuity-audio.sh:122` installs `libimobiledevice-utils ifuse usbmuxd v4l2loopback-dkms …` with `\|\| true`. A total apt failure is swallowed and stage 40 still exits 0. | Route through `record_manual`/`record_fail` so a failed install is visible in the run summary. | `stages/40-continuity-audio.sh:115-132` | **open — confirmed, and the mechanism is broader than stated**: `record_fail()` (core/common.sh:513) only appends to `$FAILED_FILE`; nothing reads that file to set an exit code, so a stage that records failures still exits 0. Any stage using `apt_install_each` inherits this, not just stage 40 |
+| ~~F-10~~ | ~~high~~ | **CLOSED (mechanism corrected)** | `stages/40-continuity-audio.sh:122` installs `libimobiledevice-utils ifuse usbmuxd v4l2loopback-dkms …` with `\|\| true`. A total apt failure is swallowed and stage 40 still exits 0. | Route through `record_manual`/`record_fail` so a failed install is visible in the run summary. | `stages/40-continuity-audio.sh:115-132` | **CLOSED** — the recorded mechanism was wrong: `install.sh:299` exports `FAILED_FILE` and `install.sh:524` exits 1 on it (verified; a test already asserted this). Real defect: `apt_install_each` returned 0 on total failure, so `if ! apt_install_each` at :119 and every `|| record_manual` fallback were dead. Fixed + regression test |
 | F-11 | high | Embedded HTTP | `celina_pkg/embeddings.py` issued raw `requests.post` with **no retry and no backoff** (`_embed_via_ollama`, `offload`). A single 503 or timeout silently degraded the backend for the whole 120 s cooldown. | Bounded retry (3 attempts) on 408/425/429/5xx, bounded jittered backoff (≤1.3 s, verified), timeout retried once with a 1.5× budget, 404 never retried, cooldown set only on true exhaustion. `offload()` retries once and never raises. | `celina_pkg/embeddings.py`, `tests/test_embeddings_http_retry.py` (12 tests) | **fixed** |
 | F-12 | high | Advisory | The Celina spec in the deploy plan described `uvicorn celina_pkg.api:app`, FastAPI and pydantic as core. Celina is a D-Bus daemon; there is no `api.py`. Following that spec would add an unauthenticated HTTP surface. | Kept D-Bus. `ops/bin/health_check.sh` now **fails** if `fastapi/uvicorn/pydantic/starlette` ever appear in the registry or manifest. | `ops/features.registry.json`, `ops/bin/health_check.sh` | **fixed** |
 
@@ -220,17 +220,37 @@ tracked. Neither is a defect — both described a tree that no longer exists.
 **One row was already fixed and was still marked open.** F-08's `--voice-daemon`
 mismatch is gone: the unit now runs `-P -m celina_pkg.voice --worker`.
 
-**F-10 is real and understated.** The row said stage 40 swallows apt failures.
-The mechanism is broader: `record_fail()` (`core/common.sh:513`) appends to
-`$FAILED_FILE` and nothing reads that file to set an exit code, so *any* stage
-using `apt_install_each` exits 0 after a total failure. That is an installer
-reporting success on a machine where nothing installed.
+**F-10 was real but the recorded mechanism was wrong, and has been corrected.**
+The row's "understated" diagnosis claimed `record_fail()` appends to
+`$FAILED_FILE` and "nothing reads that file to set an exit code". That is false.
+`install.sh:299` calls `init_runtime_state` and exports `FAILED_FILE` before any
+stage runs, and `install.sh:524` reads it and `exit 1`s. `tests/
+test_apt_failure_visibility.py` already drove stage 40 end to end with a failing
+`apt-get` and asserted `returncode == 1` — and it was passing before any change.
+
+The actual defect is narrower, and only shows up if you test the guard rather
+than the exit code: `apt_install_each` ended on the `done` of its loop, so it
+returned **0 even when every package failed**. Consequences:
+
+  * the `if ! apt_install_each ... then record_fail ... fi` guard at
+    `stages/40-continuity-audio.sh:119` was unreachable — the stage never emitted
+    its specific "apt_install_each failed for continuity/audio packages" entry,
+    only the per-package `apt: <pkg>` lines;
+  * every `apt_install_each ... || record_manual "Install X manually"` fallback
+    (stages 40, 55) was dead code — a package that genuinely could not be
+    installed never produced its actionable manual-install note.
+
+Fixed in `core/common.sh` by returning a real status while keeping the
+per-package `record_fail` behaviour. `apt_install_each` is now `0` on all-ok, `1`
+on partial or total failure. Regression test:
+`test_apt_install_each_reports_failure_instead_of_always_succeeding`, verified
+non-vacuous (old code prints `all_fail=0 … guard=dead`; new code `1 … fires`).
 
 Remaining open, by severity:
 
 | Row | Severity | Why it survives the read |
 | --- | --- | --- |
-| F-10 | high | Installer exits 0 after failures; mechanism broader than documented |
+| ~~F-10~~ | ~~high~~ | **CLOSED** — installer exit code was always correct; the real defect was `apt_install_each` always returning 0, which killed the manual-install fallbacks. Fixed in `core/common.sh` + regression test |
 | F-09 | high | 102 `ENABLE_*` flags in `core/common.sh` vs 5 entries in the registry — genuine dual source of truth |
 | F-17 | medium | 98 `.log` files tracked at the repo root |
 | F-18 | medium | `celina-web-watch@.service` + `.timer` pair — template unit needs verification against its timer |
