@@ -179,7 +179,9 @@ def test_default_off_in_fresh_process_unset_or_zero(tmp_path: Path, master: str 
     assert not state.exists()
 
 
-def test_l6_runtime_optimizer_promotion_rollback_and_replay(tmp_path: Path) -> None:
+def test_l6_runtime_optimizer_promotion_rollback_and_replay(
+    tmp_path: Path, test_broker: object,
+) -> None:
     """A genuine bound token promotes once despite reconstruction after rollback."""
     state = tmp_path / "state"
     state.mkdir(mode=0o700)
@@ -197,6 +199,7 @@ def test_l6_runtime_optimizer_promotion_rollback_and_replay(tmp_path: Path) -> N
     token = issue("selfimprove_l6_promotion", promotion_arguments(outcome.proposal))
     assert token is not None
     duplicate = clone(token)
+    test_broker.register(duplicate)  # type: ignore[attr-defined]
     promoter = ArtifactPromoter(
         L6_FLAGS, registry,
         approval_gate=PromotionApprovalAdapter(token, TokenSpendStore(state / "approvals")),
@@ -212,7 +215,9 @@ def test_l6_runtime_optimizer_promotion_rollback_and_replay(tmp_path: Path) -> N
     assert registry.active("main").version == 1
 
 
-def test_l7_runtime_real_worktree_approval_and_replay(tmp_path: Path) -> None:
+def test_l7_runtime_real_worktree_approval_and_replay(
+    tmp_path: Path, test_broker: object,
+) -> None:
     """Protected paths invoke zero Git; clean review uses a bundle-bound token once."""
     root, repo = tmp_path / "state", tmp_path / "repo"
     root.mkdir(mode=0o700)
@@ -254,6 +259,7 @@ def test_l7_runtime_real_worktree_approval_and_replay(tmp_path: Path) -> None:
     token = issue("selfimprove_l7_patch", patch_arguments(proposal, digest))
     assert token is not None
     duplicate = clone(token)
+    test_broker.register(duplicate)  # type: ignore[attr-defined]
     patcher.approval_gate = PatchApprovalAdapter(token, TokenSpendStore(root / "approvals"))
     result = runtime.patch(patcher, proposal, TASK)
     assert result.status == "bundle_ready"

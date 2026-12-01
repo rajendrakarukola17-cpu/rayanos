@@ -207,23 +207,35 @@ def test_mcp_loader_live_stdio_and_http_roundtrip(tmp_path: Path):
         assert loader.route_capability("actuation") == "computer-use-linux"
         assert loader.route_capability("isolated_execution") == "ghostdesk"
 
-        # Live stdio JSON-RPC tools/list & domain execution
+        # Live stdio JSON-RPC tools/list & low-level RPC roundtrips
         tlist = loader.list_tools("computer-use-linux")
         assert len(tlist) == 1 and tlist[0]["name"] == "click"
 
+        rpc_stdio = loader._stdio_rpc(
+            "computer-use-linux",
+            "tools/call",
+            {"name": "click", "arguments": {"selector": "Submit"}},
+        )
+        assert rpc_stdio["content"][0]["text"] == "clicked:Submit"
+
+        rpc_http = loader._http_rpc(
+            "ghostdesk",
+            "tools/call",
+            {"name": "click", "arguments": {"selector": "Save"}},
+        )
+        assert rpc_http["content"][0]["text"] == "ghostdesk_clicked:Save"
+
+        # High-level domain tool execution fails closed until a trusted MCP broker is wired
         rec_stdio = loader.execute_domain_tool("computer_click", {"selector": "Submit"})
-        assert rec_stdio.ok is True
+        assert rec_stdio.ok is False
         assert rec_stdio.server == "computer-use-linux"
-        assert rec_stdio.mcp_transport == "stdio"
-        assert "clicked:Submit" in rec_stdio.output
+        assert "trusted MCP broker dispatch is unavailable" in rec_stdio.error
         assert len(rec_stdio.arguments_hash) == 16
 
-        # Streamable HTTP (GhostDesk) execution
         rec_http = loader.execute_domain_tool("ghostdesk_click", {"selector": "Save"})
-        assert rec_http.ok is True
+        assert rec_http.ok is False
         assert rec_http.server == "ghostdesk"
-        assert rec_http.mcp_transport == "http"
-        assert "ghostdesk_clicked:Save" in rec_http.output
+        assert "trusted MCP broker dispatch is unavailable" in rec_http.error
     finally:
         loader.stop_all()
 

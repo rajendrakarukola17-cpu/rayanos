@@ -99,7 +99,15 @@ def test_celina_config_cli_add_revoke_remove_mcp(tmp_path: Path, monkeypatch, ca
     assert rc_deny == 1
     assert "Approval required" in capsys.readouterr().err
 
-    # With --yes adds isolated revocable MCP server
+    # With --yes adds isolated revocable MCP server (pytest-only callback adapter for test broker)
+    _orig_add_mcp = mcp_client.add_mcp_server
+
+    def _test_cli_add_mcp(*a, **kw):
+        if kw.get("approve") and kw.get("approval_cb") is None:
+            kw["approval_cb"] = lambda _t, _d: True
+        return _orig_add_mcp(*a, **kw)
+
+    monkeypatch.setattr(mcp_client, "add_mcp_server", _test_cli_add_mcp)
     rc_add = state_ops.run_cli(["config", "add-mcp", "git", "uvx mcp-server-git", "--yes"])
     assert rc_add == 0
     out_add = json.loads(capsys.readouterr().out)

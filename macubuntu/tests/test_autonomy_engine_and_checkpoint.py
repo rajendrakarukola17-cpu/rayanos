@@ -291,7 +291,7 @@ def test_checkpoint_corrupt_meta_json(tmp_path: Path):
 # ---------------------------------------------------------------------------
 # Test 6: AgentFuse Retry Cap
 # ---------------------------------------------------------------------------
-def test_agentfuse_retry_cap_stops_at_max_attempts(tmp_path: Path, monkeypatch):
+def test_agentfuse_retry_cap_stops_at_max_attempts(tmp_path: Path, monkeypatch, test_broker):
     """A repeatedly tripping AgentFuse stops at max_attempts — task becomes
     'blocked', not 'pending' forever (no infinite retry loop)."""
     from celina_pkg.autonomy.reliability import RecoveryRung
@@ -366,7 +366,7 @@ def test_agentfuse_retry_cap_stops_at_max_attempts(tmp_path: Path, monkeypatch):
 # ---------------------------------------------------------------------------
 # Test 7: Stuck-running prevention on @reliable timeout
 # ---------------------------------------------------------------------------
-def test_no_stuck_running_on_timeout(tmp_path: Path, monkeypatch):
+def test_no_stuck_running_on_timeout(tmp_path: Path, monkeypatch, test_broker):
     """If @reliable times out (CircuitBreakerTripped), the task transitions
     out of 'running' — never stuck in tasks.db."""
     from celina_pkg.autonomy.reliability import CircuitBreakerTripped

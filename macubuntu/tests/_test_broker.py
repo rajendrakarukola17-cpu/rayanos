@@ -243,6 +243,48 @@ def install_test_broker(monkeypatch: Any) -> TestOnlyApprovalIssuer:
             return None
         return entry.get("action")
 
+    def _approval_engine_request_sync(
+        self: approval.ApprovalEngine,
+        *,
+        tool: str,
+        arguments_hash: str,
+        context: str,
+        timeout: int = 300,
+    ) -> bool:
+        _assert_inside_pytest()
+        if not tool or not arguments_hash or self._approval_cb is None:
+            return False
+        risk = approval.TOOL_RISK_MAP.get(tool, approval.RiskLevel.SECURITY_SENSITIVE)
+        ttl = max(5.0, min(300.0, float(timeout)))
+        token = approval.ApprovalToken(
+            tool=tool,
+            target=f"autonomy:{tool}",
+            arguments_hash=arguments_hash,
+            risk=risk,
+            expires_at=time.time() + ttl,
+            expires_at_monotonic=time.monotonic() + ttl,
+            single_use=True,
+        )
+        self._pending[arguments_hash] = token
+        title = f"Autonomy approval ({risk.value}): {tool}"
+        details = (
+            f"Tool:     {tool}\n"
+            f"Risk:     {risk.value}\n"
+            f"ArgsHash: {arguments_hash[:16]}\n"
+            f"Timeout:  {int(timeout)}s\n"
+            f"Goal:     {context[:280]}"
+        )
+        try:
+            approved = bool(self._approval_cb(title, details))
+        except Exception:
+            self._pending.pop(arguments_hash, None)
+            return False
+        stored = self._pending.pop(arguments_hash, None)
+        if not approved or stored is None or stored.arguments_hash != arguments_hash:
+            return False
+        issuer.register(stored)
+        return True
+
     orig_request = approval.request_bound_approval
     monkeypatch.setattr(approval, "request_bound_approval", _request_bound_approval)
     # Rebind modules that imported `from celina_pkg.approval import request_bound_approval`.
@@ -253,6 +295,7 @@ def install_test_broker(monkeypatch: Any) -> TestOnlyApprovalIssuer:
             monkeypatch.setattr(mod, "request_bound_approval", _request_bound_approval)
 
     monkeypatch.setattr(approval.ApprovalToken, "verify_for", _verify_for)
+    monkeypatch.setattr(approval.ApprovalEngine, "request_sync", _approval_engine_request_sync)
     monkeypatch.setattr(connector_base.AllowDenyGate, "request_approval", _gate_request_approval)
     monkeypatch.setattr(connector_base.AllowDenyGate, "resolve_pending", _gate_resolve_pending)
 

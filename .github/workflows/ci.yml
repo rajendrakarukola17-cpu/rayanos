@@ -227,7 +227,7 @@ jobs:
           PYTHONPATH=features/celina pytest -q -W ignore --cov=celina_pkg --cov-branch \
             --cov-report=json:coverage.json \
             --cov-report=html:coverage_html \
-            tests/ tests/audit/unit/
+            tests/
 
       - name: "Verify coverage floors per security-critical module"
         run: |
