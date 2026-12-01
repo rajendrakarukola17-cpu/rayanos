@@ -27,6 +27,7 @@ import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from .sqlite_utils import init_production_db
 
 JOURNALCTL_CMD = ["journalctl", "-p", "err", "-o", "json", "-f", "--no-pager"]
 
@@ -110,7 +111,7 @@ class SelfHealState:
 
     def conn(self) -> sqlite3.Connection:
         if self._conn is None:
-            self._conn = sqlite3.connect(str(self.db_path))
+            self._conn = init_production_db(self.db_path)
             self._conn.execute(
                 """CREATE TABLE IF NOT EXISTS heal_events (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,

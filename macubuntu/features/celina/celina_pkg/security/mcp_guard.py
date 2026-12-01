@@ -31,6 +31,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from ..sqlite_utils import init_production_db
 
 LOCK_FILE_NAME = "mcp_tools.lock.json"
 DEFAULT_SOURCE_TRUST = "untrusted_web"  # fail-closed default
@@ -339,7 +340,7 @@ class McpGuard:
     def _init_db(self) -> None:
         """Create/migrate the drift-log database idempotently (cache.py pattern)."""
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(str(self.db_path))
+        conn = init_production_db(self.db_path)
         try:
             conn.execute(
                 """CREATE TABLE IF NOT EXISTS mcp_drift (
@@ -364,7 +365,7 @@ class McpGuard:
     def record_drift(self, *, drift: PinDrift) -> None:
         """Persist a drift event to SQLite (fail-closed: never raises)."""
         try:
-            conn = sqlite3.connect(str(self.db_path))
+            conn = init_production_db(self.db_path)
             conn.execute(
                 "INSERT INTO mcp_drift (ts, tool, reason, live_sha256, locked_sha256, source_trust) "
                 "VALUES (?, ?, ?, ?, ?, ?)",

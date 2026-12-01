@@ -6,13 +6,13 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import sqlite3
 import stat
 import time
 from contextlib import closing
 from pathlib import Path
 
 from celina_pkg.approval import ApprovalToken, RiskLevel, verify_and_consume
+from ...sqlite_utils import init_production_db
 
 _PRIVATE_DIR = 0o700
 _PRIVATE_FILE = 0o600
@@ -86,7 +86,7 @@ class TokenSpendStore:
     def _commit(self, token: ApprovalToken, tool: str, arguments: dict[str, object]) -> bool:
         path = _db_file(self.state_dir)
         fingerprint = _fingerprint(token)
-        with closing(sqlite3.connect(path, timeout=10.0)) as db:
+        with closing(init_production_db(path, timeout=10.0)) as db:
             db.execute("BEGIN IMMEDIATE")
             db.execute("CREATE TABLE IF NOT EXISTS spends (fingerprint TEXT PRIMARY KEY)")
             db.execute("INSERT INTO spends (fingerprint) VALUES (?)", (fingerprint,))

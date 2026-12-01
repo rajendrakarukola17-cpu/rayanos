@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from . import config
+from .sqlite_utils import init_production_db
 
 EXPORT_FORMAT_VERSION = "1.0"
 CELINA_STATE_VERSION = "4.4.0"
@@ -90,7 +91,7 @@ def _safe_sqlite_online_backup(src_db: Path, dst_db: Path) -> bool:
 
     uri = f"file:{quote(str(src_db), safe='/')}?mode=ro"
     src_conn = sqlite3.connect(uri, uri=True, timeout=5.0)
-    dst_conn = sqlite3.connect(str(dst_db), timeout=5.0)
+    dst_conn = init_production_db(dst_db, timeout=5.0)
     try:
         src_conn.backup(dst_conn)
         dst_conn.commit()
