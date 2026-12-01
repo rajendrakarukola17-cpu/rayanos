@@ -496,7 +496,9 @@ def trusted_broker(request, monkeypatch):
         yield issuer
         return
 
-    monkeypatch.setattr(tools, "_trusted_fast_intent_dispatch_available", lambda: True, raising=False)
+    monkeypatch.setattr(
+        tools, "_trusted_fast_intent_dispatch_available", lambda: True, raising=False
+    )
 
     # --- autonomy engine dispatch ---
     try:

@@ -65,7 +65,6 @@ def clone(token: ApprovalToken) -> ApprovalToken:
     return duplicated
 
 
-
 def test_l5_real_token_binds_full_task_and_mutation(tmp_path: Path) -> None:
     """A changed mutation or task is refused; the exact approved action succeeds once."""
     args = mutation_arguments(TASK, MUTATION)

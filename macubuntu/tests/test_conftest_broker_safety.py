@@ -373,7 +373,10 @@ def test_connector_gate_denies_under_the_opt_out(trusted_broker) -> None:
     from celina_pkg.connectors.base import RiskLevel
 
     assert trusted_broker is None
-    assert _gate(True).request_approval("send_email", "conn", RiskLevel.SECURITY_SENSITIVE, {}) is False
+    assert (
+        _gate(True).request_approval("send_email", "conn", RiskLevel.SECURITY_SENSITIVE, {})
+        is False
+    )
 
 
 @pytest.mark.real_fail_closed
