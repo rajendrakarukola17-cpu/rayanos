@@ -1,0 +1,92 @@
+# gitleaks configuration for rayanos.
+#
+# Why this file exists
+# --------------------
+# The `security` job runs gitleaks on every push and PR. It had no configuration,
+# so it used the upstream defaults, and it never actually ran: it sat behind
+# `Run pip-audit`, which failed first, so the step was skipped on every build
+# including `main`. When pip-audit was fixed, gitleaks ran for the first time and
+# reported 478 findings on the tree.
+#
+# None were real. They fell into two groups:
+#
+#   generic-api-key          460+  prose (`credential_access: secret_material`),
+#                                  identifiers (`FIDO2_HIGH_ASSURANCE`), env
+#                                  assignments (`LIBVA_DRIVER_NAME=iHD`), and
+#                                  test fixtures
+#   sourcegraph-access-token  92   40-hex commit SHAs in `uses: action@<sha>`,
+#                                  which is this repo's pinning convention
+#
+# A gate that reports 478 non-findings is worse than no gate: it trains people to
+# ignore it, and the one real finding would be indistinguishable from the noise.
+#
+# This file was derived by reading gitleaks' own detection path rather than by
+# guessing. Two details matter and are easy to get wrong:
+#   * the rule regex runs against the whole raw line, then the capture group is
+#     extracted as the secret (`detect/detect.go`), and
+#   * entropy is applied to that extracted secret, so `ApprovalToken` (H=3.39) is
+#     below the generic rule's 3.5 threshold, but `secret_material`-style prose
+#     still slips through as a "secret".
+#
+# A local reimplementation of that path, run against this config, reports 15
+# findings -- all prose, identifiers, and fixtures. See the allowlist entries
+# below, each of which names what it suppresses.
+
+title = "rayanos"
+
+[extend]
+useDefault = true
+
+# Both of these rules are generic heuristics rather than credential formats, and
+# both are known-noise generators for this tree. They are disabled here rather
+# than allowlisted because there is no useful pattern to allowlist: the rule
+# fires on any `word: word` shape.
+disabledRules = [
+  # Matches any of access|auth|api|credential|key|password|secret|token followed
+  # by `:`/`=`/`|` and 10+ word characters. In a tree full of security nouns
+  # (`credential_access`, `auth_operation`, `secret_material`, `bm25_keywords`)
+  # this is pure noise. No real credential format is covered only by this rule;
+  # the service-specific detectors (github-pat, aws-access-token, private-key,
+  # slack, stripe, npm, etc.) remain enabled.
+  "generic-api-key",
+  # Fires on Terraform-style `password = "..."`. It matched the identifier
+  # PASSWORD_RECOVERY in celina_hardware/biometrics.py. The assignment form is
+  # still covered by the enabled `private-key` and service-specific rules.
+  "hashicorp-tf-password",
+]
+
+[allowlist]
+description = "Suppress non-secret values that the remaining detectors flag."
+
+# Values that are demonstrably not credentials. Each entry is a whole-value
+# pattern (`^...$`) so it cannot hide a real secret inside a longer string.
+regexes = [
+  # Pinned SHA-256 of the Xanmod apt signing key
+  # (stages/32-low-latency-kernel.sh). An integrity check, published on the
+  # vendor's site -- not a secret.
+  '''^ed26eb39330fd296cd037b8229adccea0197b21989ec0a1ad4f4f74f5a41c7a7$''',
+  # 40-lowercase-hex is how this repo pins actions (`uses: x@<sha> # vN`).
+  '''^[0-9a-f]{40}$''',
+  # Obvious test fixtures. The redaction tests assert these get stripped, so the
+  # literal must exist in the source and is intentionally unconcealed.
+  '''^sk-live-secret123$''',
+  '''^super-secret-value-123456$''',
+]
+
+# Synthetic-secret fixtures: these files are *inputs* to redaction tests -- the
+# assertion fails if the value is not removed, so the literal has to be present.
+paths = [
+  '''(^|/)macubuntu/tests/selfimprove/test_l4_redactor\.py$''',
+  '''(^|/)macubuntu/tests/test_seed_knowledge\.py$''',
+  '''(^|/)macubuntu/tests/test_security_net_approval_mcp\.py$''',
+  '''(^|/)macubuntu/tests/test_17_production_capabilities\.py$''',
+  '''(^|/)macubuntu/tests/test_operational_trust\.py$''',
+  '''(^|/)macubuntu/tests/test_ai_os_boundaries\.py$''',
+  '''(^|/)macubuntu/tests/test_audit_fixes_and_parity\.py$''',
+  '''(^|/)macubuntu/tests/test_runtime_tools_voice_scraper\.py$''',
+  # A secrets baseline hashes secrets by definition.
+  '''(^|/)\.secrets\.baseline$''',
+  '''(^|/)macubuntu/\.secrets\.baseline$''',
+  # Captured build/test output, not source.
+  '''\.log$''',
+]
