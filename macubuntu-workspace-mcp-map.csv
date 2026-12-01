@@ -1,0 +1,31 @@
+catalog,name,enabled_in_repo_config,role,transport,command_or_url,sandbox_declared,integrity,notes
+mcpServers,computer-use-linux,False,actuation,,computer-use-linux,bwrap_unshare_net,,declared configuration only; no server launched
+mcpServers,shadow-vision,False,perception,,uvx,bwrap_loopback_only,sha256:2384ab65ea7c597fcd637699df99e76c798b1d0d3270b844132bea4c27ac3781,declared configuration only; no server launched
+mcpServers,ghostdesk,False,isolated_execution,,http://localhost:3000/mcp,docker_loopback_http,,declared configuration only; no server launched
+mcpServers,eye2byte,False,verification,,eye2byte,bwrap_unshare_net,,declared configuration only; no server launched
+mcpServers,uacc,False,fallback_actuation,,uacc,bwrap_unshare_net,,declared configuration only; no server launched
+mcpServers,deskwright,False,headless_desktop,,deskwright,bwrap_unshare_net,,declared configuration only; no server launched
+mcpServers,n8n,False,cloud_workflow,,http://localhost:5678/mcp,opt_in_net_allowlist,,declared configuration only; no server launched
+mcpServers,kwin-mcp,False,isolated_kde_desktop,,uvx,bwrap_unshare_net,sha256:105d14641a423d1f613861397eba78757b6efa6e237e498fb92b9b6b2d061976,declared configuration only; no server launched
+mcpServers,linux-system-mcp,False,system_bridge,,npx,bwrap_unshare_net,sha256:86de583a95390b99cc78e308ac7408d77e87a7e09e1e5803bd37f5409dfefc4e,declared configuration only; no server launched
+mcpServers,vadgr-computer-use,False,accessibility_fallback,,vadgr-computer-use,bwrap_unshare_net,,declared configuration only; no server launched
+mcpServers,swadb-memory,False,memory_graph,,celina-memory-mcp,,,declared configuration only; no server launched
+mcpServers,mcp-filesystem,False,file_access,,npx,bwrap_unshare_net,sha256:placeholder-verify-before-enable,floating_latest; placeholder_integrity; declared configuration only; no server launched
+mcpServers,mcp-memory,False,knowledge_graph,,npx,bwrap_unshare_net,sha256:placeholder-verify-before-enable,floating_latest; placeholder_integrity; declared configuration only; no server launched
+mcpServers,mcp-sequential-thinking,False,reasoning,,npx,bwrap_unshare_net,sha256:placeholder-verify-before-enable,floating_latest; placeholder_integrity; declared configuration only; no server launched
+mcpServers,mcp-git,False,version_control,,npx,bwrap_unshare_net,sha256:placeholder-verify-before-enable,floating_latest; placeholder_integrity; declared configuration only; no server launched
+mcpServers,mcp-fetch,False,web_access,,npx,bwrap_unshare_net,sha256:placeholder-verify-before-enable,floating_latest; placeholder_integrity; declared configuration only; no server launched
+mcpServers,mcp-time,False,scheduling,,npx,bwrap_unshare_net,sha256:placeholder-verify-before-enable,floating_latest; placeholder_integrity; declared configuration only; no server launched
+mcpServers,mcp-dbus-desktop,False,desktop_bridge,,celina-mcp-dbus-desktop,bwrap_unshare_net,,declared configuration only; no server launched
+mcpServers,mcp-proactive-observer,False,anticipatory,,celina-mcp-proactive-observer,bwrap_unshare_net,,declared configuration only; no server launched
+mcpServers,mcp-media-ondemand,False,media_on_demand,,celina-mcp-media-ondemand,bwrap_unshare_net,,declared configuration only; no server launched
+servers,git,False,,stdio,uvx --from mcp-server-git==2026.11.18 mcp-server-git --repository ${HOME},,sha256:4a1b5ee4edbc657eddec4b3ba809e458b50a03150f0295c3eaad426c8a19ffc2,declared configuration only; no server launched
+servers,sqlite,False,,stdio,uvx --from mcp-server-sqlite==2025.4.25 mcp-server-sqlite --db-path ${HOME}/.local/share/celina/memory.db,,sha256:5ba5706aa29d249a3cde8226577e021c07792d3198e9db40fd005578d2a0801d,declared configuration only; no server launched
+servers,playwright,False,,stdio,npx -y @playwright/mcp@0.0.86 --headless,,sha256:a72b824664ebf803f3ae57ad9500a50ede12af44203482e74bcc64f9149d6ea1,declared configuration only; no server launched
+servers,context7,False,,stdio,npx -y @upstash/context7-mcp@4.7.3,,sha256:ffa998e5c835fc5eff2ae59770531340e4d7ed42be00740c52893097425548af,declared configuration only; no server launched
+servers,time,False,,stdio,uvx --from mcp-server-time==2026.11.18 mcp-server-time,,sha256:acb3ba2e0faf812ce49989fbe74d363501cf7720c8d7a103debef9815e838a34,declared configuration only; no server launched
+servers,github,False,,http,https://api.githubcopilot.com/mcp/,,,declared configuration only; no server launched
+servers,linear,False,,http,https://mcp.linear.app/mcp,,,declared configuration only; no server launched
+servers,notion,False,,http,https://mcp.notion.com/mcp,,,declared configuration only; no server launched
+servers,activitywatch,False,,stdio,npx -y @activitywatch/mcp-server@latest,,sha256:placeholder-verify-before-enable,floating_latest; placeholder_integrity; declared configuration only; no server launched
+servers,homeassistant,False,,stdio,npx -y home-assistant-mcp-server@latest,,sha256:placeholder-verify-before-enable,floating_latest; placeholder_integrity; declared configuration only; no server launched

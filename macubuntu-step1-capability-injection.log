@@ -1,0 +1,39 @@
+=== Parity Gate Injection Test ===
+  Manifest:  /tmp/p1.0S9m/r/features/celina/config/celina-capabilities.json
+  Checksum:  /tmp/p1.0S9m/r/features/celina/config/celina-capabilities.sha256
+  Schema:     /tmp/p1.0S9m/r/features/celina/config/neural-schema.json
+  Preflight:  /tmp/p1.0S9m/r/stages/00-preflight.sh
+
+--- Phase 1: Clean preflight (should pass) ---
+  ✅ Preflight passes on clean state
+
+--- Phase 2: Inject missing auth_operation ---
+  Injected: removed auth_operation from 'approve_quarantined_skill'
+  Gate caught: ❌ PARITY GATE FAILURE: auth_operation coverage: approve_quarantined_skill missing auth_operation
+  ✅ Preflight caught phase 2: inject missing auth_operation
+
+--- Phase 3: Inject proc_sys_ro fs_scope ---
+  Injected: set fs_scope='proc_sys_ro' on 'approve_quarantined_skill'
+  Gate caught: ❌ PARITY GATE FAILURE: approve_quarantined_skill: invalid fs_scope 'proc_sys_ro'
+  Gate caught: ❌ PARITY GATE FAILURE: fs_scope vocabulary: approve_quarantined_skill uses removed 'proc_sys_ro' scope
+  Gate caught: ❌ PARITY GATE FAILURE: fs_scope vocabulary: approve_quarantined_skill invalid fs_scope 'proc_sys_ro'
+  ✅ Preflight caught phase 3: inject proc_sys_ro fs_scope
+
+--- Phase 4: Inject tier1/tier2 overlap ---
+  Injected: added 'get_system_stats' to both tier1 and tier2
+  Gate caught: ❌ PARITY GATE FAILURE: get_system_stats: tier mismatch (manifest=tier1, schema=tier2)
+  Gate caught: ❌ PARITY GATE FAILURE: Tier string parity: tools in BOTH tier1 and tier2: ['get_system_stats']
+  ✅ Preflight caught phase 4: inject tier1/tier2 overlap
+
+--- Phase 5: Inject trailing whitespace ---
+  Injected: trailing space on tier1 entry 'get_system_stats '
+  Gate caught: ❌ PARITY GATE FAILURE: config.TIER1|TIER2 mismatch: missing=['get_system_stats'], extra=['get_system_stats ']
+  Gate caught: ❌ PARITY GATE FAILURE: neural-schema.json mismatch: missing=['get_system_stats'], extra=['get_system_stats ']
+  Gate caught: ❌ PARITY GATE FAILURE: Capability manifest missing tools: ['get_system_stats ']
+  Gate caught: ❌ PARITY GATE FAILURE: Capability manifest has undeclared extra tools: ['get_system_stats']
+  Gate caught: ❌ PARITY GATE FAILURE: Tier string parity: tier1_auto_tools has trailing/leading whitespace entries: ['get_system_stats ']
+  Gate caught: ❌ PARITY GATE FAILURE: Tier string parity: manifest tools not in any tier: ['get_system_stats']
+  Gate caught: ❌ PARITY GATE FAILURE: Tier string parity: tier tools not in manifest: ['get_system_stats ']
+  ✅ Preflight caught phase 5: inject trailing whitespace
+
+=== All injection tests passed — parity gate catches every violation ===
