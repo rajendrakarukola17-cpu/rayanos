@@ -112,9 +112,6 @@ jobs:
           PY
 
       - name: "P2 Privilege dropping: run_as_user uses target user, not root"
-        # TEMPORARY PROBE: continue-on-error lets the remaining 11 gates run so
-        # their real status is visible. Revert once the CI-only failure is fixed.
-        continue-on-error: true
         run: |
           python3 -m pytest tests/test_privilege_dropping.py -v
 
