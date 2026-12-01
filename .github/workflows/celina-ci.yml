@@ -70,7 +70,17 @@ jobs:
   security:
     runs-on: ubuntu-latest
     steps:
+      # fetch-depth: 0 is required by gitleaks, not an optimisation. The action
+      # runs `gitleaks detect` in history mode with
+      # `--log-opts=--no-merges --first-parent <base>^..<head>`, which needs the
+      # full commit graph. A default (depth 1) checkout only has the merge
+      # commit, so that revision range does not resolve and gitleaks exits 1 --
+      # which the action reports as "ERROR: Unexpected exit code [1]". Exit 1 is
+      # a gitleaks *error*; 2 means leaks were found. The distinction matters:
+      # with depth 1 this step can never pass, no matter what it finds.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.13"
