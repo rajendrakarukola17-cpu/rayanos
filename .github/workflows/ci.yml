@@ -115,6 +115,14 @@ jobs:
         run: |
           python3 -m pytest tests/test_privilege_dropping.py -v --capture=no
 
+      - name: Upload privilege-drop diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: privdrop-diag
+          path: /tmp/privdrop-diag.txt
+          if-no-files-found: warn
+
       - name: Bash syntax check (bash -n) on all shell scripts
         run: |
           find . -name '*.sh' -print0 | xargs -0 -n1 bash -n
