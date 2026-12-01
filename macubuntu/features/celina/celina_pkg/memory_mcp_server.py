@@ -209,14 +209,20 @@ class CelinaMemoryMCPServer:
                         "content": memory_tiers.sanitize_memory_snippet(str(nr["content"])),
                         "priority": float(nr["priority"]),
                     }
-        return {"start_node_id": start_node_id, "nodes": list(nodes_found.values()), "edges": edges_found}
+        return {
+            "start_node_id": start_node_id,
+            "nodes": list(nodes_found.values()),
+            "edges": edges_found,
+        }
 
     def _dispatch_tool(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         ft = self.four_tier
         idx = ft.priority_index
 
         if name == "memory_store_fact":
-            nid = ft.store_fact(str(args["key"]), str(args["value"]), priority=float(args.get("priority", 1.0)))
+            nid = ft.store_fact(
+                str(args["key"]), str(args["value"]), priority=float(args.get("priority", 1.0))
+            )
             return {"ok": True, "node_id": nid}
 
         if name == "memory_store_episode":
@@ -247,7 +253,10 @@ class CelinaMemoryMCPServer:
             return {"ok": True, "edge_type": str(args["edge_type"])}
 
         if name == "memory_traverse_graph":
-            return {"ok": True, **self._traverse_graph(str(args["start_node_id"]), int(args.get("max_hops", 2)))}
+            return {
+                "ok": True,
+                **self._traverse_graph(str(args["start_node_id"]), int(args.get("max_hops", 2))),
+            }
 
         if name == "memory_retrieve_9stage":
             items, stats = idx.retrieve_9stage(
@@ -349,7 +358,9 @@ class CelinaMemoryMCPServer:
                     "jsonrpc": "2.0",
                     "id": req_id,
                     "result": {
-                        "content": [{"type": "text", "text": json.dumps({"ok": False, "error": str(exc)})}],
+                        "content": [
+                            {"type": "text", "text": json.dumps({"ok": False, "error": str(exc)})}
+                        ],
                         "isError": True,
                     },
                 }
@@ -371,7 +382,11 @@ class CelinaMemoryMCPServer:
                 try:
                     req = json.loads(line)
                 except json.JSONDecodeError as exc:
-                    err = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": str(exc)}}
+                    err = {
+                        "jsonrpc": "2.0",
+                        "id": None,
+                        "error": {"code": -32700, "message": str(exc)},
+                    }
                     out_s.write(json.dumps(err) + "\n")
                     out_s.flush()
                     continue

@@ -56,6 +56,7 @@ def _sleep_backoff(attempt: int) -> None:
     base = min(1.0, 0.15 * (2 ** max(0, attempt - 1)))
     time.sleep(base * (0.75 + 0.5 * random.random()))
 
+
 _BLOB_MAGIC_F16 = b"CF16"
 _BLOB_MAGIC_F32 = b"CF32"
 
@@ -253,7 +254,9 @@ class EmbeddingEngine:
         self._tls = threading.local()
         # Bounded ~16 KB per-turn LRU/TTL micro-cache: eliminates duplicate embeds across
         # cache.get -> memory.recall -> kg.recall -> semantic_tool_router -> cache.set!
-        self._one_cache: collections.OrderedDict[str, tuple[float, list[float]]] = collections.OrderedDict()
+        self._one_cache: collections.OrderedDict[str, tuple[float, list[float]]] = (
+            collections.OrderedDict()
+        )
         self._one_cache_max = 32
         self._one_cache_ttl = 120.0
 
@@ -292,7 +295,10 @@ class EmbeddingEngine:
                 vecs = self._m2v_instance.encode(texts)
                 self._m2v_last_used = time.time()
                 self._active_backend = f"model2vec:{self.model2vec_model}"
-                return [l2_normalize(v.tolist() if hasattr(v, "tolist") else list(v), self.dim) for v in vecs]
+                return [
+                    l2_normalize(v.tolist() if hasattr(v, "tolist") else list(v), self.dim)
+                    for v in vecs
+                ]
             except Exception:
                 return None
 
@@ -316,7 +322,12 @@ class EmbeddingEngine:
                 if r.status_code == 200:
                     data = r.json()
                     embs = data.get("embeddings")
-                    if isinstance(embs, list) and len(embs) == len(texts) and embs and isinstance(embs[0], list):
+                    if (
+                        isinstance(embs, list)
+                        and len(embs) == len(texts)
+                        and embs
+                        and isinstance(embs[0], list)
+                    ):
                         self._active_backend = f"ollama:{self.model}"
                         return [l2_normalize(v, self.dim) for v in embs]
                     # 200 but malformed -> treat as unavailable, do not retry.
@@ -346,7 +357,9 @@ class EmbeddingEngine:
         self._ollama_down_until = now + self._unavailable_cooldown
         return None
 
-    def embed_texts(self, texts: Iterable[str], *, timeout: float = 8.0) -> list[list[float]] | None:
+    def embed_texts(
+        self, texts: Iterable[str], *, timeout: float = 8.0
+    ) -> list[list[float]] | None:
         """Embeds a batch of strings into L2-normalized vectors of length `<= self.dim`.
         Returns None cleanly when disabled or no backend is ready.
         """

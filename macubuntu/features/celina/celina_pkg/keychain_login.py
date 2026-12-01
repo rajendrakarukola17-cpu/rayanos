@@ -99,9 +99,15 @@ def save_login_to_keyring(service: str, username: str, secret: str) -> tuple[boo
         return False, _keychain_denied()
     svc = normalize_service_name(service)
     if not _SAFE_SERVICE_RE.fullmatch(svc):
-        return False, f"Invalid service name '{service}'. Use letters/digits/hyphens (e.g. spotify, github)."
+        return (
+            False,
+            f"Invalid service name '{service}'. Use letters/digits/hyphens (e.g. spotify, github).",
+        )
     if not shutil.which("secret-tool"):
-        return False, "GNOME Keyring CLI `secret-tool` is not installed. Run: sudo apt-get install -y libsecret-tools"
+        return (
+            False,
+            "GNOME Keyring CLI `secret-tool` is not installed. Run: sudo apt-get install -y libsecret-tools",
+        )
     if not secret:
         return False, "Password cannot be empty."
 
@@ -123,8 +129,14 @@ def save_login_to_keyring(service: str, username: str, secret: str) -> tuple[boo
         timeout=10.0,
     )
     if proc.returncode != 0:
-        return False, f"Failed to save to GNOME Keyring: {(proc.stderr or 'unknown error').strip()[:200]}"
-    return True, f"🔐 Saved '{svc}' login (user: {username.strip() or '(password-only)'}) securely in GNOME Keyring."
+        return (
+            False,
+            f"Failed to save to GNOME Keyring: {(proc.stderr or 'unknown error').strip()[:200]}",
+        )
+    return (
+        True,
+        f"🔐 Saved '{svc}' login (user: {username.strip() or '(password-only)'}) securely in GNOME Keyring.",
+    )
 
 
 def fill_saved_login(
@@ -155,7 +167,9 @@ def fill_saved_login(
         return _keychain_denied()
     username, secret = lookup_saved_login(svc)
     if not secret:
-        opened = tools.open_url_safe(login_url) if login_url else tools.open_application(f"{svc} in web")
+        opened = (
+            tools.open_url_safe(login_url) if login_url else tools.open_application(f"{svc} in web")
+        )
         return (
             f"🔐 {opened}\n"
             f"• No saved GNOME Keyring login found for '{svc}' yet.\n"
@@ -211,10 +225,18 @@ def fill_saved_login(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Save service logins safely into GNOME Keyring for Celina auto-login (never exposed to AI).")
-    parser.add_argument("service", nargs="?", help="Service name (e.g. spotify, github, gmail, notion)")
-    parser.add_argument("--username", "-u", default="", help="Username or email (prompted if omitted)")
-    parser.add_argument("--list", action="store_true", help="List saved service names (never shows passwords)")
+    parser = argparse.ArgumentParser(
+        description="Save service logins safely into GNOME Keyring for Celina auto-login (never exposed to AI)."
+    )
+    parser.add_argument(
+        "service", nargs="?", help="Service name (e.g. spotify, github, gmail, notion)"
+    )
+    parser.add_argument(
+        "--username", "-u", default="", help="Username or email (prompted if omitted)"
+    )
+    parser.add_argument(
+        "--list", action="store_true", help="List saved service names (never shows passwords)"
+    )
     args = parser.parse_args(argv)
 
     if not _broker_owned_keychain_executor_available():
@@ -235,7 +257,10 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     svc = normalize_service_name(args.service)
-    usr = args.username.strip() or input(f"Username / Email for '{svc}' (press Enter to skip): ").strip()
+    usr = (
+        args.username.strip()
+        or input(f"Username / Email for '{svc}' (press Enter to skip): ").strip()
+    )
     pw = getpass.getpass(f"Password for '{svc}' (hidden, stored only in GNOME Keyring): ")
     ok, msg = save_login_to_keyring(svc, usr, pw)
     pw = ""

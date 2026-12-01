@@ -19,7 +19,9 @@ from . import approval, config
 
 ApprovalCallback = Callable[[str, str], bool]
 
-EVOLUTION_DEFAULT_ICS = config.HOME / ".local" / "share" / "evolution" / "calendar" / "system" / "calendar.ics"
+EVOLUTION_DEFAULT_ICS = (
+    config.HOME / ".local" / "share" / "evolution" / "calendar" / "system" / "calendar.ics"
+)
 CELINA_FALLBACK_ICS = config.BASE_DIR / "calendar.ics"
 
 
@@ -65,6 +67,7 @@ def _unescape_ics(val: str) -> str:
             decoded.append(val[i])
             i += 1
     return "".join(decoded).strip()
+
 
 def _escape_ics(val: str) -> str:
     return (
@@ -115,6 +118,7 @@ def _parse_ics_datetime(raw_val: str, tzid: str = "") -> datetime.datetime | Non
             elif tzid:
                 try:
                     from zoneinfo import ZoneInfo
+
                     dt = dt.replace(tzinfo=ZoneInfo(tzid)).astimezone().replace(tzinfo=None)
                 except Exception:
                     pass  # unknown TZ -> keep naive (documented tradeoff)
@@ -138,7 +142,8 @@ def parse_ics_events(raw_ics: str) -> list[CalendarEvent]:
         if upper == "END:VEVENT":
             if in_event:
                 dt_start = _parse_ics_datetime(
-                    cur.get("DTSTART", ""), tzid=cur.get("_DTSTART_TZID", ""),
+                    cur.get("DTSTART", ""),
+                    tzid=cur.get("_DTSTART_TZID", ""),
                 )
                 if dt_start is not None:
                     events.append(
@@ -147,7 +152,8 @@ def parse_ics_events(raw_ics: str) -> list[CalendarEvent]:
                             summary=_unescape_ics(cur.get("SUMMARY", "(Untitled Event)")),
                             start=dt_start,
                             end=_parse_ics_datetime(
-                                cur.get("DTEND", ""), tzid=cur.get("_DTEND_TZID", ""),
+                                cur.get("DTEND", ""),
+                                tzid=cur.get("_DTEND_TZID", ""),
                             ),
                             location=_unescape_ics(cur.get("LOCATION", "")),
                             description=_unescape_ics(cur.get("DESCRIPTION", "")),
@@ -198,7 +204,8 @@ def load_upcoming_events(
     ref = now or datetime.datetime.now()
     horizon = ref + datetime.timedelta(days=max(1, min(90, int(days))))
     return [
-        e for e in parse_ics_events(raw)
+        e
+        for e in parse_ics_events(raw)
         if _event_end_or_default(e) >= ref - datetime.timedelta(minutes=15) and e.start <= horizon
     ]
 

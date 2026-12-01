@@ -205,6 +205,7 @@ def _substitute_params(obj: Any, params: dict[str, str]) -> Any:
     if not params:
         return obj
     if isinstance(obj, str):
+
         def _repl(match: re.Match) -> str:
             key = match.group(1).strip()
             return str(params.get(key, match.group(0)))
@@ -220,6 +221,7 @@ def _substitute_params(obj: Any, params: dict[str, str]) -> Any:
 # ============================================================================
 # Tier 1: Skill Learning & Management Tools
 # ============================================================================
+
 
 def learn_skill(
     name: str,
@@ -396,6 +398,7 @@ def forget_skill(name: str) -> str:
 # Tier 2: Safe Approval-Gated Skill Replay Engine
 # ============================================================================
 
+
 def _broker_owned_skill_executor_available() -> bool:
     """No authenticated broker-owned skill executor is wired here yet."""
     return False
@@ -464,7 +467,9 @@ def run_skill(
     total = len(resolved_steps)
     for idx, step in enumerate(resolved_steps, 1):
         if automation.is_stop_requested():
-            store.record_skill_run(skill["name"], "cancelled", f"Stopped before step {idx}/{total}.")
+            store.record_skill_run(
+                skill["name"], "cancelled", f"Stopped before step {idx}/{total}."
+            )
             outputs.append(f"Step {idx}/{total}: Stopped by user (Esc).")
             return "\n".join(outputs)
 
@@ -485,16 +490,24 @@ def run_skill(
 
         res = executor(tname, targs, approval_cb)
         # Smart resilience: if OCR text wasn't visible yet right after launching an app, retry once!
-        if tname == "click_on_text" and "Could not find" in res and not automation.is_stop_requested():
+        if (
+            tname == "click_on_text"
+            and "Could not find" in res
+            and not automation.is_stop_requested()
+        ):
             time.sleep(1.0)
             if automation.is_stop_requested():
-                store.record_skill_run(skill["name"], "cancelled", f"Stopped before retry of step {idx}/{total}.")
+                store.record_skill_run(
+                    skill["name"], "cancelled", f"Stopped before retry of step {idx}/{total}."
+                )
                 outputs.append(f"Step {idx}/{total}: Stopped by user (Esc).")
                 return "\n".join(outputs)
             res = executor(tname, targs, approval_cb)
 
         outputs.append(f"{idx}. {tname}: {res}")
-        if res.startswith(("Error:", "Blocked:", "Denied:", "Could not find", "Automation stopped")):
+        if res.startswith(
+            ("Error:", "Blocked:", "Denied:", "Could not find", "Automation stopped")
+        ):
             store.record_skill_run(skill["name"], "failed", f"Failed at step {idx}: {res}")
             recorder.record_failed_skill(skill["name"], idx, res)
             return f"Skill '{skill['title']}' paused at step {idx}/{total}:\n" + "\n".join(outputs)
@@ -538,7 +551,13 @@ BUILTIN_STARTER_SKILLS: list[dict[str, Any]] = [
         "triggers": ["start focus", "pomodoro", "ఫోకస్ మోడ్", "फोकस मोड"],
         "steps": [
             {"tool": "set_volume", "args": {"level": 25}},
-            {"tool": "set_timer", "args": {"seconds": 1500, "message": "Focus Pomodoro complete! Take a 5-min break."}},
+            {
+                "tool": "set_timer",
+                "args": {
+                    "seconds": 1500,
+                    "message": "Focus Pomodoro complete! Take a 5-min break.",
+                },
+            },
         ],
     },
     {
@@ -583,7 +602,10 @@ BUILTIN_STARTER_SKILLS: list[dict[str, Any]] = [
         "triggers": ["privacy audit", "check connections", "security check"],
         "steps": [
             {"tool": "list_running_apps", "args": {}},
-            {"tool": "run_shell_command", "args": {"command": "ss -tunap 2>/dev/null | head -n 25"}},
+            {
+                "tool": "run_shell_command",
+                "args": {"command": "ss -tunap 2>/dev/null | head -n 25"},
+            },
         ],
     },
     {
@@ -649,7 +671,11 @@ def _parse_skill_markdown(md_path: Path) -> dict[str, Any] | None:
                     description = v
                 elif k == "triggers":
                     cleaned = v.strip("[]")
-                    triggers = [t.strip().strip('"').strip("'").lower() for t in cleaned.split(",") if t.strip()]
+                    triggers = [
+                        t.strip().strip('"').strip("'").lower()
+                        for t in cleaned.split(",")
+                        if t.strip()
+                    ]
 
     if not triggers:
         triggers = [name.lower().replace("-", " "), name.lower()]
@@ -712,7 +738,9 @@ def format_skill_as_untrusted_reference(skill: dict[str, Any]) -> str:
     )
 
 
-def match_markdown_skill(prompt: str, skills_dir: Path = config.SKILLS_DIR) -> dict[str, Any] | None:
+def match_markdown_skill(
+    prompt: str, skills_dir: Path = config.SKILLS_DIR
+) -> dict[str, Any] | None:
     """Returns the single best matching TRUSTED SKILL.md playbook ONLY when triggered by the prompt."""
     low = prompt.strip().lower()
     if not low:
@@ -821,7 +849,9 @@ def install_community_skill(
     # cannot forge a consistent pair — the key lives outside quarantine/.
     _integrity_key = _get_skill_integrity_key()
     meta["hmac_sha256"] = hmac.new(
-        _integrity_key, sha256_hex.encode("utf-8"), hashlib.sha256,
+        _integrity_key,
+        sha256_hex.encode("utf-8"),
+        hashlib.sha256,
     ).hexdigest()
     config.atomic_write_private_text(md_dest, content)
     config.atomic_write_private_text(meta_dest, json.dumps(meta, indent=2) + "\n")
@@ -901,7 +931,9 @@ def approve_quarantined_skill(
             )
         if recorded_hmac:
             expected_hmac = hmac.new(
-                _get_skill_integrity_key(), recorded_sha.encode("utf-8"), hashlib.sha256,
+                _get_skill_integrity_key(),
+                recorded_sha.encode("utf-8"),
+                hashlib.sha256,
             ).hexdigest()
             if not hmac.compare_digest(recorded_hmac, expected_hmac):
                 return (
@@ -915,7 +947,11 @@ def approve_quarantined_skill(
             f"quarantined skill '{clean_slug}' ('{actual_sha[:12]}')."
         )
 
-    args = {"slug": clean_slug, "sha256": actual_sha, "source_url": meta.get("source_url", "unknown")}
+    args = {
+        "slug": clean_slug,
+        "sha256": actual_sha,
+        "source_url": meta.get("source_url", "unknown"),
+    }
     token, deny_err = approval.request_bound_approval(
         "approve_quarantined_skill",
         args,

@@ -167,8 +167,12 @@ _TRACEBACK_RE = re.compile(
     r"Exception in thread|panic:|fatal error:)",
     re.IGNORECASE,
 )
-_STACK_LINE_RE = re.compile(r'(File "[^"]+", line \d+|\bat\s+\S+:\d+|\bline\s+\d+\b|^\s+\^+\s*$)', re.MULTILINE)
-_PUBLIC_URL_RE = re.compile(r"^https?://(?!(?:127\.|localhost|0\.0\.0\.0|10\.|192\.168\.))[^\s<>\"']{4,500}$", re.IGNORECASE)
+_STACK_LINE_RE = re.compile(
+    r'(File "[^"]+", line \d+|\bat\s+\S+:\d+|\bline\s+\d+\b|^\s+\^+\s*$)', re.MULTILINE
+)
+_PUBLIC_URL_RE = re.compile(
+    r"^https?://(?!(?:127\.|localhost|0\.0\.0\.0|10\.|192\.168\.))[^\s<>\"']{4,500}$", re.IGNORECASE
+)
 
 
 def _inspect_clipboard_suggestion(clip_text: str) -> tuple[str, str] | None:
@@ -348,7 +352,9 @@ class DynamicIsland(Gtk.Window):
         provider = Gtk.CssProvider()
         provider.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(
-            screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
+            screen,
+            provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
         )
 
         # Main Pill Container (with Apple Intelligence Cairo halo overlay)
@@ -547,7 +553,9 @@ class DynamicIsland(Gtk.Window):
 
         why_btn = Gtk.Button(label="ⓘ Why")
         why_btn.get_style_context().add_class("pill-btn")
-        why_btn.set_tooltip_text("Glass-Box Explainability: inspect gear, pruned tools, recalled memory & latency (/why)")
+        why_btn.set_tooltip_text(
+            "Glass-Box Explainability: inspect gear, pruned tools, recalled memory & latency (/why)"
+        )
         why_btn.connect("clicked", self._show_why_receipt)
         actions.pack_end(why_btn, False, False, 0)
         self.drawer.pack_start(actions, False, False, 0)
@@ -556,19 +564,30 @@ class DynamicIsland(Gtk.Window):
         cc_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self.focus_btn = Gtk.Button(label="🎯 Focus")
         self.focus_btn.get_style_context().add_class("pill-btn")
-        self.focus_btn.set_tooltip_text("Cycle macOS Focus Mode (default -> work -> coding -> presentation -> sleep)")
+        self.focus_btn.set_tooltip_text(
+            "Cycle macOS Focus Mode (default -> work -> coding -> presentation -> sleep)"
+        )
         self.focus_btn.connect("clicked", self._cycle_focus_mode)
         cc_bar.pack_start(self.focus_btn, False, False, 0)
 
         write_btn = Gtk.Button(label="✍️ Write")
         write_btn.get_style_context().add_class("pill-btn")
-        write_btn.set_tooltip_text("Apple Intelligence Writing Tools: proofread highlighted text locally (Super+Shift+W)")
-        write_btn.connect("clicked", lambda _: self._submit_prompt("proofread my selected text using writing_tool_transform"))
+        write_btn.set_tooltip_text(
+            "Apple Intelligence Writing Tools: proofread highlighted text locally (Super+Shift+W)"
+        )
+        write_btn.connect(
+            "clicked",
+            lambda _: self._submit_prompt(
+                "proofread my selected text using writing_tool_transform"
+            ),
+        )
         cc_bar.pack_start(write_btn, False, False, 0)
 
         ocr_btn = Gtk.Button(label="🔍 LiveText")
         ocr_btn.get_style_context().add_class("pill-btn")
-        ocr_btn.set_tooltip_text("macOS Live Text: snip screen region -> OCR -> clipboard (Super+Shift+T)")
+        ocr_btn.set_tooltip_text(
+            "macOS Live Text: snip screen region -> OCR -> clipboard (Super+Shift+T)"
+        )
         ocr_btn.connect("clicked", self._trigger_live_text)
         cc_bar.pack_start(ocr_btn, False, False, 0)
 
@@ -631,7 +650,9 @@ class DynamicIsland(Gtk.Window):
         if self._has_pending_reminders:
             self._ensure_reminder_timer()
         # 3. Infrequent timely offload & OS heap trim
-        GLib.timeout_add_seconds(max(60, config.CACHE_OFFLOAD_INTERVAL_SEC), self._run_timely_offload)
+        GLib.timeout_add_seconds(
+            max(60, config.CACHE_OFFLOAD_INTERVAL_SEC), self._run_timely_offload
+        )
         # 4. Event-driven OS Privacy Dots + Focus Badge file monitor (0 polling timers!)
         self._os_events_monitor = None
         self._init_os_events_monitor()
@@ -692,16 +713,20 @@ class DynamicIsland(Gtk.Window):
             extra_tip.append("Vault: Locked")
         if failed_svcs:
             extra_tip.append(f"Failed service: {', '.join(str(u) for u in failed_svcs[:3])}")
-            self._apply_clipboard_chip((
-                f"🔧 {failed_svcs[0]} failed — Diagnose",
-                f"Diagnose failed systemd service {failed_svcs[0]}",
-            ))
+            self._apply_clipboard_chip(
+                (
+                    f"🔧 {failed_svcs[0]} failed — Diagnose",
+                    f"Diagnose failed systemd service {failed_svcs[0]}",
+                )
+            )
         elif isinstance(usb_alert, dict) and usb_alert.get("banner"):
             extra_tip.append(str(usb_alert["banner"]))
-            self._apply_clipboard_chip((
-                str(usb_alert["banner"])[:54],
-                "Open Nautilus Files or Pika Backup for my connected USB drive",
-            ))
+            self._apply_clipboard_chip(
+                (
+                    str(usb_alert["banner"])[:54],
+                    "Open Nautilus Files or Pika Backup for my connected USB drive",
+                )
+            )
         self.os_badge_label.set_tooltip_text(" | ".join(extra_tip))
         return False
 
@@ -735,7 +760,9 @@ class DynamicIsland(Gtk.Window):
                 from . import ios_ancs
 
                 res = ios_ancs.perform_ios_notification_action(positive=positive)
-                GLib.idle_add(self.title_label.set_text, f"📱 {'Accepted' if positive else 'Dismissed'}")
+                GLib.idle_add(
+                    self.title_label.set_text, f"📱 {'Accepted' if positive else 'Dismissed'}"
+                )
                 if self.expanded:
                     GLib.idle_add(self.response_label.set_text, res)
             except Exception:
@@ -852,11 +879,16 @@ class DynamicIsland(Gtk.Window):
             from . import biometric_anim
 
             obs = biometric_anim.BiometricDBusObserver(
-                on_start=lambda kind, lbl: GLib.idle_add(self.trigger_biometric_anim, kind, None, lbl),
+                on_start=lambda kind, lbl: GLib.idle_add(
+                    self.trigger_biometric_anim, kind, None, lbl
+                ),
                 on_resolve=lambda ok, lbl: GLib.idle_add(self.resolve_biometric_anim, ok, lbl),
                 on_retry=lambda lbl: GLib.idle_add(self._bio_state.pulse_retry, lbl),
                 on_unlock_welcome=lambda kind: GLib.idle_add(
-                    self.trigger_biometric_anim, kind, True, "Face ID" if kind == "face" else "Touch ID",
+                    self.trigger_biometric_anim,
+                    kind,
+                    True,
+                    "Face ID" if kind == "face" else "Touch ID",
                 ),
             )
             obs.start()
@@ -912,7 +944,9 @@ class DynamicIsland(Gtk.Window):
         from . import biometric_anim
 
         alloc = widget.get_allocation()
-        biometric_anim.render_biometric_cairo(cr, float(alloc.width), float(alloc.height), self._bio_state)
+        biometric_anim.render_biometric_cairo(
+            cr, float(alloc.width), float(alloc.height), self._bio_state
+        )
         return False
 
     def _ready_label(self) -> str:
@@ -939,7 +973,8 @@ class DynamicIsland(Gtk.Window):
 
             self._router = router_mod.CelinaRouter()
             automation.register_capture_overlay_hook(
-                self._hide_for_screenshot, self._restore_after_screenshot,
+                self._hide_for_screenshot,
+                self._restore_after_screenshot,
             )
         return self._router
 
@@ -978,6 +1013,7 @@ class DynamicIsland(Gtk.Window):
     # --- Timely Offload + OS Heap Purge (malloc_trim) ---
     def _run_timely_offload(self) -> bool:
         """Periodically offloads idle hot RAM cache, stops idle MCP/Whisper, and trims OS heap."""
+
         def worker() -> None:
             try:
                 if self._router is not None:
@@ -1113,7 +1149,11 @@ class DynamicIsland(Gtk.Window):
 
     def _tick_pill_glow(self) -> bool:
         now = time.monotonic()
-        dt = max(0.001, min(0.05, now - self._pill_glow_last_ts)) if self._pill_glow_last_ts > 0 else 0.016
+        dt = (
+            max(0.001, min(0.05, now - self._pill_glow_last_ts))
+            if self._pill_glow_last_ts > 0
+            else 0.016
+        )
         self._pill_glow_last_ts = now
 
         # Native 60 FPS frame-rate-independent halo phase & alpha interpolation
@@ -1265,6 +1305,7 @@ class DynamicIsland(Gtk.Window):
 
     def _refresh_clipboard_chip(self) -> None:
         """Async 0-polling clipboard watchdog check executed ONLY when the drawer opens."""
+
         def worker() -> None:
             clip = _read_clipboard_nonblocking()
             suggestion = _inspect_clipboard_suggestion(clip)
@@ -1514,7 +1555,9 @@ class DynamicIsland(Gtk.Window):
         if self._wake_listener and not self._busy:
             self._wake_listener.resume()
 
-    def _submit_prompt(self, prompt: str, keep_status: bool = False, from_voice: bool = False) -> None:
+    def _submit_prompt(
+        self, prompt: str, keep_status: bool = False, from_voice: bool = False
+    ) -> None:
         if self._busy or not prompt:
             return
         self._busy = True
@@ -1549,7 +1592,11 @@ class DynamicIsland(Gtk.Window):
             from . import voice
 
             def _after_speech() -> None:
-                if from_voice and os.environ.get("CELINA_VOICE_FOLLOWUP", "1") in {"1", "true", "yes"}:
+                if from_voice and os.environ.get("CELINA_VOICE_FOLLOWUP", "1") in {
+                    "1",
+                    "true",
+                    "yes",
+                }:
                     # Siri-style 5s hands-free follow-up window
                     follow, _ = voice.listen_followup_window(timeout_sec=5.0, language=self.lang)
                     if follow:
@@ -1867,7 +1914,12 @@ def main() -> None:
         if auth_anim == "fail":
             GLib.idle_add(win.trigger_biometric_anim, "face", False, "Face ID")
         else:
-            GLib.idle_add(win.trigger_biometric_anim, auth_anim, True, "Face ID" if auth_anim == "face" else "Touch ID")
+            GLib.idle_add(
+                win.trigger_biometric_anim,
+                auth_anim,
+                True,
+                "Face ID" if auth_anim == "face" else "Touch ID",
+            )
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, lambda: (win.destroy(), False)[1])
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: (win.destroy(), False)[1])
     Gtk.main()

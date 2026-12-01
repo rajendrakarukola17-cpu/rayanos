@@ -6,6 +6,7 @@ not a service-state check. A batch is not transactional and races or a crash can
 leave published databases that require manual review. Never use this as proof of
 secure or complete migration without an independent cutover review.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -29,8 +30,11 @@ def _checked_path(path: Path) -> Path:
     return path
 
 
-def plan(source_dirs: list[Path], destination_dir: Path,
-         name_mappings: list[tuple[str, str]] | None = None) -> dict[str, Any]:
+def plan(
+    source_dirs: list[Path],
+    destination_dir: Path,
+    name_mappings: list[tuple[str, str]] | None = None,
+) -> dict[str, Any]:
     """Read-only inventory of direct ``*.db`` children, with conflict checks."""
     if not source_dirs:
         raise ValueError("at least one source directory is required")
@@ -49,13 +53,20 @@ def plan(source_dirs: list[Path], destination_dir: Path,
     mappings: dict[Path, str] = {}
     for raw_source, name in name_mappings or []:
         mapped_source = _checked_path(Path(raw_source))
-        if (not name.endswith(".db") or name == ".db" or Path(name).name != name
-                or "\\x00" in name or "/" in name):
+        if (
+            not name.endswith(".db")
+            or name == ".db"
+            or Path(name).name != name
+            or "\\x00" in name
+            or "/" in name
+        ):
             raise ValueError(f"invalid mapped database name: {name!r}")
         if mapped_source in mappings:
             raise ValueError(f"duplicate source name mapping: {mapped_source}")
         if mapped_source.parent not in sources:
-            raise ValueError(f"mapped source is not in an explicit source directory: {mapped_source}")
+            raise ValueError(
+                f"mapped source is not in an explicit source directory: {mapped_source}"
+            )
         mappings[mapped_source] = name
 
     conflicts: list[dict[str, str]] = []
@@ -95,7 +106,9 @@ def plan(source_dirs: list[Path], destination_dir: Path,
         if len(candidates) != 1:
             for item in candidates:
                 conflicts.append({"kind": "duplicate-source-name", "path": str(item)})
-                entries.append({"source": str(item), "destination": str(target), "status": "conflict"})
+                entries.append(
+                    {"source": str(item), "destination": str(target), "status": "conflict"}
+                )
             continue
         source = candidates[0]
         receipt = target.with_name(target.name + ".cutover.json")
@@ -115,15 +128,33 @@ def plan(source_dirs: list[Path], destination_dir: Path,
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source-dir", action="append", type=Path, required=True,
-                        help="explicit legacy directory; repeat for every relevant source")
-    parser.add_argument("--destination-dir", type=Path, required=True,
-                        help="explicit destination database directory")
-    parser.add_argument("--map-name", nargs=2, action="append", default=[], metavar=("SOURCE_DB", "TARGET_NAME"),
-                        help="map an inventoried absolute source to a distinct .db filename; repeat as needed")
+    parser.add_argument(
+        "--source-dir",
+        action="append",
+        type=Path,
+        required=True,
+        help="explicit legacy directory; repeat for every relevant source",
+    )
+    parser.add_argument(
+        "--destination-dir",
+        type=Path,
+        required=True,
+        help="explicit destination database directory",
+    )
+    parser.add_argument(
+        "--map-name",
+        nargs=2,
+        action="append",
+        default=[],
+        metavar=("SOURCE_DB", "TARGET_NAME"),
+        help="map an inventoried absolute source to a distinct .db filename; repeat as needed",
+    )
     parser.add_argument("--apply", action="store_true", help="copy after conflict checks")
-    parser.add_argument("--writers-stopped", action="store_true",
-                        help="assert all legacy writers are stopped (not automatically verified)")
+    parser.add_argument(
+        "--writers-stopped",
+        action="store_true",
+        help="assert all legacy writers are stopped (not automatically verified)",
+    )
     args = parser.parse_args(argv)
     if args.apply and not args.writers_stopped:
         parser.error("--apply requires --writers-stopped (stop all legacy writers first)")
@@ -144,11 +175,15 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             try:
                 status = db_migration.complete_cutover(
-                    Path(entry["source"]), Path(entry["destination"]), writers_stopped=True,
+                    Path(entry["source"]),
+                    Path(entry["destination"]),
+                    writers_stopped=True,
                 )
             except (OSError, ValueError, sqlite3.Error, TimeoutError) as exc:
                 entry["status"] = "error"
-                result["conflicts"].append({"kind": "copy-error", "path": entry["source"], "detail": str(exc)})
+                result["conflicts"].append(
+                    {"kind": "copy-error", "path": entry["source"], "detail": str(exc)}
+                )
                 break
             entry["status"] = status
             if status not in {"copied", "already-completed"}:

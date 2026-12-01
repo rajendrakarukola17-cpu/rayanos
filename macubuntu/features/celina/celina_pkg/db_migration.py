@@ -4,6 +4,7 @@ A snapshot is not a live synchronization mechanism. Stop legacy writers before
 switching applications to a copied database; this helper does not perform that
 switch or migrate files merely by being imported.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -17,8 +18,10 @@ from pathlib import Path
 
 
 def _has_destination_sidecars(destination: Path) -> bool:
-    return any(os.path.lexists(destination.with_name(destination.name + suffix))
-               for suffix in ("-wal", "-shm", "-journal"))
+    return any(
+        os.path.lexists(destination.with_name(destination.name + suffix))
+        for suffix in ("-wal", "-shm", "-journal")
+    )
 
 
 def _validate_source_sidecars(source: Path) -> None:
@@ -41,8 +44,11 @@ def copy_sqlite_database(source: Path, destination: Path) -> str:
     an existing destination is the one it intended to use. The source remains.
     """
     source, destination = Path(source), Path(destination)
-    if (os.path.lexists(destination) or os.path.lexists(_receipt_path(destination))
-            or _has_destination_sidecars(destination)):
+    if (
+        os.path.lexists(destination)
+        or os.path.lexists(_receipt_path(destination))
+        or _has_destination_sidecars(destination)
+    ):
         return "destination-exists"
     if source.is_symlink():
         raise ValueError("Refusing symlink SQLite source")
@@ -53,7 +59,9 @@ def copy_sqlite_database(source: Path, destination: Path) -> str:
     _validate_source_sidecars(source)
 
     destination.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
-    fd, name = tempfile.mkstemp(prefix=f".{destination.name}.", suffix=".tmp", dir=destination.parent)
+    fd, name = tempfile.mkstemp(
+        prefix=f".{destination.name}.", suffix=".tmp", dir=destination.parent
+    )
     os.close(fd)
     temporary = Path(name)
     try:
@@ -107,14 +115,20 @@ def _source_state(source: Path) -> list[list[int | str] | None]:
         except FileNotFoundError:
             state.append(None)
         else:
-            state.append([info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns, digest])
+            state.append(
+                [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns, digest]
+            )
     return state
 
 
 def _receipt_matches(source: Path, destination: Path) -> bool:
     receipt = _receipt_path(destination)
-    if (receipt.is_symlink() or destination.is_symlink()
-            or not receipt.is_file() or not destination.is_file()):
+    if (
+        receipt.is_symlink()
+        or destination.is_symlink()
+        or not receipt.is_file()
+        or not destination.is_file()
+    ):
         return False
     try:
         stat = destination.stat()
@@ -146,7 +160,9 @@ def resolve_database_path(source: Path, destination: Path) -> Path:
         if os.path.lexists(_receipt_path(destination)):
             raise PermissionError("Database cutover has orphan receipt")
     if os.path.lexists(source) and not _receipt_matches(source, destination):
-        raise PermissionError("Database cutover required; stop legacy writers and migrate explicitly")
+        raise PermissionError(
+            "Database cutover required; stop legacy writers and migrate explicitly"
+        )
     return destination
 
 

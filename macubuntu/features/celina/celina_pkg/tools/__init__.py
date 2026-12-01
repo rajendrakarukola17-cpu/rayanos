@@ -64,13 +64,15 @@ from ..approval_broker import ApprovalProtocolError, canonical_payload
 log = logging.getLogger("celina.tools")
 
 TOOL_METADATA: dict[str, dict[str, Any]] = {}
-OPT_IN_TOOLS: frozenset[str] = frozenset({
-    "get_weather",
-    "get_news_headlines",
-    "get_current_time_zone",
-    "fetch_url_text",
-    "fetch_webpage",
-})
+OPT_IN_TOOLS: frozenset[str] = frozenset(
+    {
+        "get_weather",
+        "get_news_headlines",
+        "get_current_time_zone",
+        "fetch_url_text",
+        "fetch_webpage",
+    }
+)
 
 
 def tool(
@@ -81,6 +83,7 @@ def tool(
     opt_in: bool = False,
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """Declarative tool metadata decorator (tier, domain, opt_in)."""
+
     def _decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
         meta = {"name": name, "tier": int(tier), "domain": domain, "opt_in": bool(opt_in)}
         TOOL_METADATA[name] = meta
@@ -92,7 +95,9 @@ def tool(
         typed_fn.domain = domain
         typed_fn.opt_in = bool(opt_in)
         return fn
+
     return _decorator
+
 
 # Register code_sandbox tool metadata (defined in code_sandbox.py, imported above)
 TOOL_METADATA["code_sandbox"] = {
@@ -111,6 +116,7 @@ from types import ModuleType
 _celina_hardware: ModuleType | None = None
 try:
     import celina_hardware as _celina_hardware_mod
+
     _celina_hardware = _celina_hardware_mod
 except Exception:
     pass
@@ -136,15 +142,17 @@ _SENSITIVE_PARTS = {
     ".ai-env",
 } | set(config.PROTECTED_PATHS)
 
-_SENSITIVE_FILENAMES = frozenset({
-    ".ai-env",
-    "borg.env",
-    "env",
-    "id_rsa",
-    "id_ed25519",
-    ".netrc",
-    ".git-credentials",
-})
+_SENSITIVE_FILENAMES = frozenset(
+    {
+        ".ai-env",
+        "borg.env",
+        "env",
+        "id_rsa",
+        "id_ed25519",
+        ".netrc",
+        ".git-credentials",
+    }
+)
 
 _SKIP_SEARCH_DIRS = {
     ".git",
@@ -196,7 +204,9 @@ _CATASTROPHIC_SHELL_PATTERNS = [
     re.compile(r"\bshred\b"),
     re.compile(r"\bformat\s+"),
     re.compile(r">\s*/dev/(fd|hd|hd[a-z]|sd[a-z]|nvme[0-9]|vd[a-z]|mmcblk|ram)"),
-    re.compile(r"\b(curl|wget|fetch|python|perl|ruby|php|node|deno|bun|go|rust|cargo|npm|pip|apt|dpkg|yum|dnf|pacman|apk|xbps|emerge|snap|flatpak|brew|port|pkg|choco|scoop|winget)\b[^|]*\|\s*(sudo\s+)?(ba)?sh\b"),
+    re.compile(
+        r"\b(curl|wget|fetch|python|perl|ruby|php|node|deno|bun|go|rust|cargo|npm|pip|apt|dpkg|yum|dnf|pacman|apk|xbps|emerge|snap|flatpak|brew|port|pkg|choco|scoop|winget)\b[^|]*\|\s*(sudo\s+)?(ba)?sh\b"
+    ),
     re.compile(r"\$\(.*rm.*\)"),
     re.compile(r"\`.*rm.*\`"),
 ]
@@ -325,6 +335,7 @@ def send_notification(title: str, body: str) -> None:
 # Tier 1: Auto-Execute OS, Fast Search, Apps, Web, Timer & Memory Tools
 # ============================================================================
 
+
 def get_system_stats() -> str:
     """Returns uptime, RAM, ZRAM, battery, and top 5 CPU processes."""
     uptime = run_capture(["uptime", "-p"])
@@ -383,10 +394,14 @@ def route_app_audio(app_name: str, output_device: str) -> str:
 
 
 def set_volume(
-    level: int | None = None, delta: int | None = None, mute: bool | None = None,
+    level: int | None = None,
+    delta: int | None = None,
+    mute: bool | None = None,
 ) -> str:
     """Controls system audio volume/mute via celina_hardware PipeWire adapter with read-after-write verification."""
-    if (level is not None or delta is not None or mute is not None) and not _broker_owned_system_executor_available():
+    if (
+        level is not None or delta is not None or mute is not None
+    ) and not _broker_owned_system_executor_available():
         return _system_executor_denied()
     if _celina_hardware is not None:
         hw = _celina_hardware.get_hardware()
@@ -401,14 +416,18 @@ def set_volume(
     messages: list[str] = []
     if mute is not None:
         if shutil.which("wpctl"):
-            r = command_runner.run_command(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "1" if mute else "0"])
+            r = command_runner.run_command(
+                ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "1" if mute else "0"]
+            )
             if not r.ok:
-                return f"Error: {getattr(r, "error", None) or r.stderr}"
+                return f"Error: {getattr(r, 'error', None) or r.stderr}"
             messages.append("Audio muted." if mute else "Audio unmuted.")
         elif shutil.which("pactl"):
-            r = command_runner.run_command(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "1" if mute else "0"])
+            r = command_runner.run_command(
+                ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "1" if mute else "0"]
+            )
             if not r.ok:
-                return f"Error: {getattr(r, "error", None) or r.stderr}"
+                return f"Error: {getattr(r, 'error', None) or r.stderr}"
             messages.append("Audio muted." if mute else "Audio unmuted.")
         else:
             return "Error: No supported audio mixer found (wpctl/pactl)."
@@ -416,14 +435,18 @@ def set_volume(
     if level is not None:
         clamped = max(0, min(100, int(level)))
         if shutil.which("wpctl"):
-            r = command_runner.run_command(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{clamped}%"])
+            r = command_runner.run_command(
+                ["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{clamped}%"]
+            )
             if not r.ok:
-                return f"Error: {getattr(r, "error", None) or r.stderr}"
+                return f"Error: {getattr(r, 'error', None) or r.stderr}"
             messages.append(f"Volume set to {clamped}%.")
         elif shutil.which("pactl"):
-            r = command_runner.run_command(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{clamped}%"])
+            r = command_runner.run_command(
+                ["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{clamped}%"]
+            )
             if not r.ok:
-                return f"Error: {getattr(r, "error", None) or r.stderr}"
+                return f"Error: {getattr(r, 'error', None) or r.stderr}"
             messages.append(f"Volume set to {clamped}%.")
         else:
             return "Error: No supported audio mixer found."
@@ -432,14 +455,18 @@ def set_volume(
         sign = "+" if step >= 0 else "-"
         mag = abs(step)
         if shutil.which("wpctl"):
-            r = command_runner.run_command(["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", f"{mag}%{sign}"])
+            r = command_runner.run_command(
+                ["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", f"{mag}%{sign}"]
+            )
             if not r.ok:
-                return f"Error: {getattr(r, "error", None) or r.stderr}"
+                return f"Error: {getattr(r, 'error', None) or r.stderr}"
             messages.append(f"Volume adjusted by {sign}{mag}%.")
         elif shutil.which("pactl"):
-            r = command_runner.run_command(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{sign}{mag}%"])
+            r = command_runner.run_command(
+                ["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{sign}{mag}%"]
+            )
             if not r.ok:
-                return f"Error: {getattr(r, "error", None) or r.stderr}"
+                return f"Error: {getattr(r, 'error', None) or r.stderr}"
             messages.append(f"Volume adjusted by {sign}{mag}%.")
         else:
             return "Error: No supported audio mixer found."
@@ -458,7 +485,13 @@ def set_brightness(level: int) -> str:
     clamped = max(5, min(100, int(level)))
     res = command_runner.run_command(["brightnessctl", "set", f"{clamped}%"], timeout=5.0)
     if not res.ok:
-        err_txt = getattr(res, "error", None) or res.stderr or res.stdout or getattr(res, "error", None) or res.stderr
+        err_txt = (
+            getattr(res, "error", None)
+            or res.stderr
+            or res.stdout
+            or getattr(res, "error", None)
+            or res.stderr
+        )
         if "Permission denied" in err_txt:
             return "Error: Brightness permission denied. Reboot once so the 'video' group change takes effect."
         return f"Error: Failed to set brightness ({err_txt})."
@@ -532,7 +565,13 @@ def _mpris_dbus_control(act: str) -> tuple[bool, str]:
         # Prefer browser players (firefox/chromium/chrome/brave) and paused/stopped players for 'play'
         def _rank(pbus: str) -> tuple[int, int]:
             low = pbus.lower()
-            is_browser = 0 if any(b in low for b in ("firefox", "chromium", "chrome", "brave", "vivaldi", "edge")) else 1
+            is_browser = (
+                0
+                if any(
+                    b in low for b in ("firefox", "chromium", "chrome", "brave", "vivaldi", "edge")
+                )
+                else 1
+            )
             st = _get_status(pbus).lower()
             if act == "play":
                 want = 0 if st in {"paused", "stopped"} else 1
@@ -677,7 +716,9 @@ def get_media_title() -> str:
                     "/org/mpris/MediaPlayer2",
                     "org.freedesktop.DBus.Properties",
                     "Get",
-                    gi.repository.GLib.Variant("(ss)", ("org.mpris.MediaPlayer2.Player", "Metadata")),
+                    gi.repository.GLib.Variant(
+                        "(ss)", ("org.mpris.MediaPlayer2.Player", "Metadata")
+                    ),
                     None,
                     Gio.DBusCallFlags.NONE,
                     500,
@@ -709,14 +750,48 @@ def get_media_title() -> str:
     return ""
 
 
-_APP_NAP_EXCLUDED: frozenset[str] = frozenset({
-    "systemd", "gnome-shell", "gnome-session", "mutter", "xwayland", "dbus-daemon", "dbus-broker",
-    "pipewire", "wireplumber", "polkitd", "polkit-gnome-authentication-agent-1",
-    "celina", "celly", "python3", "bash", "zsh", "sh", "fish",
-    "gnome-terminal", "gnome-terminal-server", "ptyxis", "kgx", "kitty", "alacritty", "konsole", "foot", "wezterm",
-    "keepassxc", "bitwarden", "1password", "seahorse", "gpg-agent", "ssh-agent",
-    "systemd-logind", "networkmanager", "bluetoothd", "upowerd", "fprintd",
-})
+_APP_NAP_EXCLUDED: frozenset[str] = frozenset(
+    {
+        "systemd",
+        "gnome-shell",
+        "gnome-session",
+        "mutter",
+        "xwayland",
+        "dbus-daemon",
+        "dbus-broker",
+        "pipewire",
+        "wireplumber",
+        "polkitd",
+        "polkit-gnome-authentication-agent-1",
+        "celina",
+        "celly",
+        "python3",
+        "bash",
+        "zsh",
+        "sh",
+        "fish",
+        "gnome-terminal",
+        "gnome-terminal-server",
+        "ptyxis",
+        "kgx",
+        "kitty",
+        "alacritty",
+        "konsole",
+        "foot",
+        "wezterm",
+        "keepassxc",
+        "bitwarden",
+        "1password",
+        "seahorse",
+        "gpg-agent",
+        "ssh-agent",
+        "systemd-logind",
+        "networkmanager",
+        "bluetoothd",
+        "upowerd",
+        "fprintd",
+    }
+)
 
 
 class AppNapController:
@@ -794,7 +869,21 @@ class AppNapController:
         low = app_name.strip().lower()
         if not low or low in _APP_NAP_EXCLUDED or low in _PROTECTED_PROCESSES:
             return True
-        if any(tok in low for tok in ("celina", "celly", "gnome-shell", "systemd", "dbus", "polkit", "terminal", "keepass", "bitwarden", "1password")):
+        if any(
+            tok in low
+            for tok in (
+                "celina",
+                "celly",
+                "gnome-shell",
+                "systemd",
+                "dbus",
+                "polkit",
+                "terminal",
+                "keepass",
+                "bitwarden",
+                "1password",
+            )
+        ):
             return True
         return False
 
@@ -934,10 +1023,12 @@ def control_connectivity(target: str, action: str) -> str:
         if not shutil.which("nmcli"):
             return "Error: nmcli not installed."
         if act == "status":
-            r = command_runner.run_command(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "dev"])
-            return r.stdout if r.ok else f"Error: {getattr(r, "error", None) or r.stderr}"
+            r = command_runner.run_command(
+                ["nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "dev"]
+            )
+            return r.stdout if r.ok else f"Error: {getattr(r, 'error', None) or r.stderr}"
         r = command_runner.run_command(["nmcli", "radio", "wifi", act])
-        return f"Wi-Fi turned {act}." if r.ok else f"Error: {getattr(r, "error", None) or r.stderr}"
+        return f"Wi-Fi turned {act}." if r.ok else f"Error: {getattr(r, 'error', None) or r.stderr}"
 
     if tgt == "bluetooth":
         if _celina_hardware is not None:
@@ -952,9 +1043,13 @@ def control_connectivity(target: str, action: str) -> str:
             return "Error: bluetoothctl not installed."
         if act == "status":
             r = command_runner.run_command(["bluetoothctl", "show"])
-            return r.stdout if r.ok else f"Error: {getattr(r, "error", None) or r.stderr}"
+            return r.stdout if r.ok else f"Error: {getattr(r, 'error', None) or r.stderr}"
         r = command_runner.run_command(["bluetoothctl", "power", act])
-        return f"Bluetooth turned {act}." if r.ok else f"Error: {getattr(r, "error", None) or r.stderr}"
+        return (
+            f"Bluetooth turned {act}."
+            if r.ok
+            else f"Error: {getattr(r, 'error', None) or r.stderr}"
+        )
 
     return "Target must be 'wifi' or 'bluetooth'."
 
@@ -1149,10 +1244,26 @@ _MEDIA_NOISE_TAIL_RE = re.compile(
     r"(?:\s+(?:right\s+now|now|immediately|please|pls|plz|bro|man|yaar|celina|celly|stupid|idiot|dumb|useless|fast|quickly|already))+$",
     re.IGNORECASE,
 )
-_PLAY_RESUME_ONLY_WORDS: frozenset[str] = frozenset({
-    "now", "right now", "it", "this", "that", "again", "please", "pls",
-    "music", "song", "video", "media", "spotify", "youtube", "yt", "on",
-})
+_PLAY_RESUME_ONLY_WORDS: frozenset[str] = frozenset(
+    {
+        "now",
+        "right now",
+        "it",
+        "this",
+        "that",
+        "again",
+        "please",
+        "pls",
+        "music",
+        "song",
+        "video",
+        "media",
+        "spotify",
+        "youtube",
+        "yt",
+        "on",
+    }
+)
 
 
 def _resolve_youtube_direct_watch_url(query: str) -> str:
@@ -1188,7 +1299,11 @@ def _resolve_youtube_direct_watch_url(query: str) -> str:
                 ["yt-dlp", "--no-playlist", "--get-id", f"ytsearch1:{query}"],
                 timeout=6.0,
             )
-            vid = (r.stdout or "").strip().splitlines()[0].strip() if r.ok and r.stdout.strip() else ""
+            vid = (
+                (r.stdout or "").strip().splitlines()[0].strip()
+                if r.ok and r.stdout.strip()
+                else ""
+            )
             if re.fullmatch(r"[A-Za-z0-9_-]{11}", vid):
                 return f"https://www.youtube.com/watch?v={vid}"
         except (OSError, IndexError, ValueError):
@@ -1372,18 +1487,26 @@ def open_application(app_name: str) -> str:
                 continue
             for entry in d.glob("*.desktop"):
                 stem = entry.stem.lower()
-                if key == stem or stem.endswith(f".{key}") or wb_re.search(stem) or (len(key) >= 4 and key in stem):
+                if (
+                    key == stem
+                    or stem.endswith(f".{key}")
+                    or wb_re.search(stem)
+                    or (len(key) >= 4 and key in stem)
+                ):
                     if launch_detached(["gtk-launch", entry.name]):
                         return f"Launched {entry.stem}."
                 else:
                     try:
                         txt = entry.read_text(encoding="utf-8", errors="ignore")[:1200].lower()
-                        if f"\nname={key}\n" in f"\n{txt}\n" or (len(key) >= 4 and f"\nname={key}" in f"\n{txt}"):
+                        if f"\nname={key}\n" in f"\n{txt}\n" or (
+                            len(key) >= 4 and f"\nname={key}" in f"\n{txt}"
+                        ):
                             if launch_detached(["gtk-launch", entry.name]):
                                 return f"Launched {entry.stem}."
-                        if fallback_match is None and len(key) >= 4 and (
-                            f"\ngenericname={key}" in f"\n{txt}"
-                            or f";{key};" in txt
+                        if (
+                            fallback_match is None
+                            and len(key) >= 4
+                            and (f"\ngenericname={key}" in f"\n{txt}" or f";{key};" in txt)
                         ):
                             fallback_match = entry
                     except OSError:
@@ -1409,8 +1532,7 @@ def list_running_apps() -> str:
 
 
 def search_files(query: str, directory: str = "~", extension: str = "") -> str:
-    """Ultra-fast file search inside $HOME (<50ms via fd-find/fd, with bounded os.walk fallback).
-    """
+    """Ultra-fast file search inside $HOME (<50ms via fd-find/fd, with bounded os.walk fallback)."""
     base = Path(directory).expanduser().resolve()
     if not _is_within_home(base) or not base.exists():
         return "Error: Search directory must exist inside your home folder."
@@ -1489,12 +1611,20 @@ def search_in_files(text: str, directory: str = "~") -> str:
         dirs[:] = [d for d in dirs if d not in _SKIP_SEARCH_DIRS and not d.startswith(".")]
         for fname in files:
             fpath = Path(root) / fname
-            if _is_sensitive_path(fpath) or fpath.suffix.lower() in {".png", ".jpg", ".pdf", ".zip", ".onnx"}:
+            if _is_sensitive_path(fpath) or fpath.suffix.lower() in {
+                ".png",
+                ".jpg",
+                ".pdf",
+                ".zip",
+                ".onnx",
+            }:
                 continue
             try:
                 if fpath.stat().st_size > 512_000:
                     continue
-                for idx, line in enumerate(fpath.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+                for idx, line in enumerate(
+                    fpath.read_text(encoding="utf-8", errors="ignore").splitlines(), 1
+                ):
                     if low_q in line.lower():
                         hits.append(f"{fpath}:{idx}: {line.strip()[:120]}")
                         if len(hits) >= 25:
@@ -1539,6 +1669,7 @@ def list_files(path: str, pattern: str = "*") -> str:
         return f"Error: Not a directory: {base}"
     try:
         import fnmatch
+
         entries: list[str] = []
         count = 0
         for child in sorted(base.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower())):
@@ -1586,18 +1717,21 @@ def read_function_signatures(file: str) -> str:
         )
     try:
         import ast as _ast
+
         src = target.read_text(encoding="utf-8", errors="replace")
         tree = _ast.parse(src)
         lines: list[str] = []
         for node in tree.body:
             if isinstance(node, _ast.FunctionDef):
                 args = ", ".join(a.arg for a in node.args.args)
-                ret = f" -> {node.returns.id}" if node.returns and isinstance(node.returns, _ast.Name) else ""
+                ret = (
+                    f" -> {node.returns.id}"
+                    if node.returns and isinstance(node.returns, _ast.Name)
+                    else ""
+                )
                 lines.append(f"def {node.name}({args}){ret}")
             elif isinstance(node, _ast.ClassDef):
-                bases = ", ".join(
-                    b.id if isinstance(b, _ast.Name) else str(b) for b in node.bases
-                )
+                bases = ", ".join(b.id if isinstance(b, _ast.Name) else str(b) for b in node.bases)
                 lines.append(f"class {node.name}({bases})")
         if not lines:
             return f"No functions or classes found in {target.name}."
@@ -1683,6 +1817,7 @@ def grep_code(pattern: str, path: str = "~", file_glob: str = "*.py") -> str:
             return "\n".join(lines) if lines else f"No matches for '{needle}' in {base}."
         # Python fallback
         import fnmatch as _fnmatch
+
         low_q = needle.lower()
         hits: list[str] = []
         count = 0
@@ -1698,7 +1833,8 @@ def grep_code(pattern: str, path: str = "~", file_glob: str = "*.py") -> str:
                     if fpath.stat().st_size > 1_000_000:
                         continue
                     for idx, line in enumerate(
-                        fpath.read_text(encoding="utf-8", errors="ignore").splitlines(), 1,
+                        fpath.read_text(encoding="utf-8", errors="ignore").splitlines(),
+                        1,
                     ):
                         if low_q in line.lower():
                             hits.append(f"{fpath}:{idx}: {line.strip()[:140]}")
@@ -1849,7 +1985,12 @@ def _search_ddg_html(q: str) -> list[dict[str, str]]:
             )
             body = resp.text or ""
             low = body.lower()
-            if resp.status_code != 200 or "anomaly-modal" in low or "challenge-form" in low or "botnet" in low:
+            if (
+                resp.status_code != 200
+                or "anomaly-modal" in low
+                or "challenge-form" in low
+                or "botnet" in low
+            ):
                 continue
             parser = _DDGParser()
             parser.feed(body)
@@ -1881,7 +2022,13 @@ def _search_fallback_apis(q: str) -> list[dict[str, str]]:
             if isinstance(data, list) and len(data) >= 4:
                 titles, descs, urls = data[1], data[2], data[3]
                 for title, desc, url in zip(titles, descs, urls, strict=False):  # noqa: B905  # zip of JSON array slices may differ in length; intentional non-strict zip
-                    results.append({"title": f"{title} (Wikipedia)", "url": str(url), "snippet": str(desc or "")})
+                    results.append(
+                        {
+                            "title": f"{title} (Wikipedia)",
+                            "url": str(url),
+                            "snippet": str(desc or ""),
+                        }
+                    )
     except Exception:  # noqa: S110  # Intentional: catch-and-swallow for optional dependency; failure is non-fatal
         pass
 
@@ -1899,7 +2046,10 @@ def _search_fallback_apis(q: str) -> list[dict[str, str]]:
         if r.status_code == 200:
             for hit in (r.json().get("hits") or [])[:3]:
                 title = (hit.get("title") or "").strip()
-                url = (hit.get("url") or f"https://news.ycombinator.com/item?id={hit.get('objectID', '')}").strip()
+                url = (
+                    hit.get("url")
+                    or f"https://news.ycombinator.com/item?id={hit.get('objectID', '')}"
+                ).strip()
                 if title:
                     results.append(
                         {
@@ -1929,7 +2079,8 @@ def web_search(query: str) -> str:
         if not top:
             return f"No web results found for '{q}'."
         result = "\n".join(
-            f"{idx}. {r['title']}\n   URL: {r['url']}\n   {r['snippet']}" for idx, r in enumerate(top, 1)
+            f"{idx}. {r['title']}\n   URL: {r['url']}\n   {r['snippet']}"
+            for idx, r in enumerate(top, 1)
         )
         sc.set("web_search", q, result)
         return result
@@ -1956,7 +2107,13 @@ def fetch_webpage(url: str, resolver: net_policy.ResolverFn | None = None) -> st
             max_redirects=3,
             max_bytes=512_000,
             timeout=(5.0, 10.0),
-            allowed_content_types={"text/html", "text/plain", "application/xhtml+xml", "application/json", "text/markdown"},
+            allowed_content_types={
+                "text/html",
+                "text/plain",
+                "application/xhtml+xml",
+                "application/json",
+                "text/markdown",
+            },
             headers={"User-Agent": _BROWSER_UA},
             resolver=resolver,
         )
@@ -2008,7 +2165,11 @@ def get_weather(city: str, resolver: net_policy.ResolverFn | None = None) -> str
         hum = cur.get("humidity", "?")
         wind = cur.get("windspeedKmph", "?")
         desc_list = cur.get("weatherDesc") or [{}]
-        desc = desc_list[0].get("value", "Unknown") if isinstance(desc_list[0], dict) else str(desc_list[0])
+        desc = (
+            desc_list[0].get("value", "Unknown")
+            if isinstance(desc_list[0], dict)
+            else str(desc_list[0])
+        )
         return f"Weather in {clean_city}: {desc}, {temp_c}°C (feels like {feels_c}°C), humidity {hum}%, wind {wind} km/h."
     except net_policy.URLPolicyError as exc:
         return f"Blocked by network policy: {exc}"
@@ -2029,7 +2190,12 @@ def get_news_headlines(topic: str = "world", resolver: net_policy.ResolverFn | N
             max_redirects=2,
             max_bytes=512_000,
             timeout=(5.0, 10.0),
-            allowed_content_types={"application/rss+xml", "application/xml", "text/xml", "text/html"},
+            allowed_content_types={
+                "application/rss+xml",
+                "application/xml",
+                "text/xml",
+                "text/html",
+            },
             headers={"User-Agent": _BROWSER_UA},
             resolver=resolver,
         )
@@ -2094,7 +2260,9 @@ def get_current_time_zone(city: str, resolver: net_policy.ResolverFn | None = No
         )
         if resp.status_code < 400:
             data = resp.json()
-            dt_str = data.get("dateTime") or f"{data.get('date', '')} {data.get('time', '')}".strip()
+            dt_str = (
+                data.get("dateTime") or f"{data.get('date', '')} {data.get('time', '')}".strip()
+            )
             resolved_tz = data.get("timeZone") or tz_name
             return f"Current time in {clean_city} ({resolved_tz}): {dt_str}"
     except net_policy.URLPolicyError as exc:
@@ -2161,10 +2329,15 @@ def remember_fact(key: str, value: str) -> str:
 
 
 def link_knowledge(
-    subject: str = "", predicate: str = "", obj: str = "", query_entity: str = "",
+    subject: str = "",
+    predicate: str = "",
+    obj: str = "",
+    query_entity: str = "",
 ) -> str:
     """Adds a Semantic Knowledge Graph triple (Subject -> Predicate -> Object) or queries 2-hop links."""
-    read_only_query = bool(query_entity.strip() and not (subject.strip() and predicate.strip() and obj.strip()))
+    read_only_query = bool(
+        query_entity.strip() and not (subject.strip() and predicate.strip() and obj.strip())
+    )
     if not read_only_query and not _broker_owned_system_executor_available():
         return _system_executor_denied()
     db = memory.get_db()
@@ -2172,7 +2345,10 @@ def link_knowledge(
         links = db.query_knowledge_graph(query_entity.strip(), hops=2, limit=12, cloud_only=False)
         if not links:
             return f"No Knowledge Graph links found for '{query_entity.strip()}'."
-        lines = [f"- [hop {r['hop']}] {r['subject']} --[{r['predicate']}]--> {r['object']}" for r in links]
+        lines = [
+            f"- [hop {r['hop']}] {r['subject']} --[{r['predicate']}]--> {r['object']}"
+            for r in links
+        ]
         return f"Knowledge Graph links for '{query_entity.strip()}':\n" + "\n".join(lines)
 
     if not (subject.strip() and predicate.strip() and obj.strip()):
@@ -2230,12 +2406,16 @@ def manage_goal(
 
 def search_memory(query: str) -> str:
     db = memory.get_db()
-    recalled_facts, recalled_eps = db.recall_relevant(query, max_facts=6, max_episodes=4, cloud_only=False)
+    recalled_facts, recalled_eps = db.recall_relevant(
+        query, max_facts=6, max_episodes=4, cloud_only=False
+    )
     kg_hits = db.recall_knowledge_triples(query, limit=6, cloud_only=False)
     history = db.search_history(query, limit=6)
     parts: list[str] = []
     if recalled_facts:
-        parts.append("Matching facts (FTS5 BM25):\n" + "\n".join(f"- {k}: {v}" for k, v in recalled_facts))
+        parts.append(
+            "Matching facts (FTS5 BM25):\n" + "\n".join(f"- {k}: {v}" for k, v in recalled_facts)
+        )
     if kg_hits:
         parts.append("Matching Knowledge Graph links:\n" + "\n".join(f"- {k}" for k in kg_hits))
     if recalled_eps:
@@ -2251,6 +2431,7 @@ def search_memory(query: str) -> str:
 # ============================================================================
 # Tier 2: Approval-Gated Full Control (Files, Apps, Messaging, Sandboxed Shell, IoT)
 # ============================================================================
+
 
 def is_catastrophic_command(command: str) -> bool:
     return any(pat.search(command) for pat in _CATASTROPHIC_SHELL_PATTERNS)
@@ -2277,23 +2458,41 @@ def _build_bwrap_command(
     home_resolved = config.HOME.resolve()
     bwrap_args = [
         "bwrap",
-        "--ro-bind", "/", "/",
-        "--tmpfs", str(home_resolved),
-        "--tmpfs", "/tmp",  # nosec B108 — bwrap sandbox tmpfs mount, not temp file creation  # noqa: S108  # Intentional: bwrap sandbox /tmp mount reference, not temp file creation
-        "--tmpfs", "/run",
-        "--bind", str(scoped_work), "/work",
-        "--chdir", "/work",
-        "--dev", "/dev",
-        "--proc", "/proc",
+        "--ro-bind",
+        "/",
+        "/",
+        "--tmpfs",
+        str(home_resolved),
+        "--tmpfs",
+        "/tmp",  # nosec B108 — bwrap sandbox tmpfs mount, not temp file creation  # noqa: S108  # Intentional: bwrap sandbox /tmp mount reference, not temp file creation
+        "--tmpfs",
+        "/run",
+        "--bind",
+        str(scoped_work),
+        "/work",
+        "--chdir",
+        "/work",
+        "--dev",
+        "/dev",
+        "--proc",
+        "/proc",
         "--unshare-pid",
         "--unshare-ipc",
         "--unshare-uts",
         "--die-with-parent",
         "--clearenv",
-        "--setenv", "PATH", "/usr/local/bin:/usr/bin:/bin",
-        "--setenv", "HOME", "/work",
-        "--setenv", "LANG", "C.UTF-8",
-        "--setenv", "TERM", "xterm",
+        "--setenv",
+        "PATH",
+        "/usr/local/bin:/usr/bin:/bin",
+        "--setenv",
+        "HOME",
+        "/work",
+        "--setenv",
+        "LANG",
+        "C.UTF-8",
+        "--setenv",
+        "TERM",
+        "xterm",
     ]
     if not allow_network:
         bwrap_args.append("--unshare-net")
@@ -2321,11 +2520,17 @@ def _can_use_bwrap() -> bool:
         probe = subprocess.run(  # noqa: S603  # shell=False; bwrap is allowlisted sandbox utility; validated via shutil.which
             [  # noqa: S607  # Intentional: executable validated via shutil.which before subprocess call
                 "bwrap",
-                "--ro-bind", "/", "/",
-                "--tmpfs", str(home_resolved),
-                "--tmpfs", "/tmp",  # nosec B108 — bwrap sandbox tmpfs mount, not temp file creation  # noqa: S108  # Intentional: bwrap sandbox /tmp mount reference, not temp file creation
-                "--dev", "/dev",
-                "--proc", "/proc",
+                "--ro-bind",
+                "/",
+                "/",
+                "--tmpfs",
+                str(home_resolved),
+                "--tmpfs",
+                "/tmp",  # nosec B108 — bwrap sandbox tmpfs mount, not temp file creation  # noqa: S108  # Intentional: bwrap sandbox /tmp mount reference, not temp file creation
+                "--dev",
+                "/dev",
+                "--proc",
+                "/proc",
                 "--unshare-pid",
                 "--unshare-ipc",
                 "--unshare-uts",
@@ -2370,19 +2575,32 @@ def run_shell_command(
             args,
             approval_cb,
             title="Approve Sandboxed Shell Command (Bubblewrap)?",
-            target="bwrap(/work, no-home, no-dbus" + (", net-on" if allow_network else ", net-off") + ")",
+            target="bwrap(/work, no-home, no-dbus"
+            + (", net-on" if allow_network else ", net-off")
+            + ")",
         )
         if deny_err:
-            return deny_err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
+            return (
+                deny_err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
+            )
         ok, err = approval.verify_and_consume(token, "run_shell_command", args)
         if not ok:
             return err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
 
         with tempfile.TemporaryDirectory(prefix="celina_sandbox_") as tmp_work:
             os.chmod(tmp_work, 0o700)
-            exec_cmd = _build_bwrap_command(cmd, allow_network=allow_network, work_dir=Path(tmp_work))
+            exec_cmd = _build_bwrap_command(
+                cmd, allow_network=allow_network, work_dir=Path(tmp_work)
+            )
             res = command_runner.run_command(exec_cmd, timeout=20.0)
-        out = ((res.stdout or "") + (f"\nSTDERR:\n{getattr(res, "error", None) or res.stderr}" if getattr(res, "error", None) or res.stderr else "")).strip() or "(No output)"
+        out = (
+            (res.stdout or "")
+            + (
+                f"\nSTDERR:\n{getattr(res, 'error', None) or res.stderr}"
+                if getattr(res, "error", None) or res.stderr
+                else ""
+            )
+        ).strip() or "(No output)"
         if len(out) > 3000:
             out = out[:3000] + "\n...[truncated]"
         if res.timed_out:
@@ -2427,7 +2645,14 @@ def run_shell_command(
     res = command_runner.run_command(["bash", "-lc", cmd], timeout=20.0)
     if res.timed_out:
         return "Error: Host shell command timed out after 20s."
-    out = ((res.stdout or "") + (f"\nSTDERR:\n{getattr(res, "error", None) or res.stderr}" if getattr(res, "error", None) or res.stderr else "")).strip() or "(No output)"
+    out = (
+        (res.stdout or "")
+        + (
+            f"\nSTDERR:\n{getattr(res, 'error', None) or res.stderr}"
+            if getattr(res, "error", None) or res.stderr
+            else ""
+        )
+    ).strip() or "(No output)"
     if len(out) > 3000:
         out = out[:3000] + "\n...[truncated]"
     return f"[UNSANDBOXED HOST SHELL] Exit code: {res.returncode}\n{out}"
@@ -2467,7 +2692,9 @@ def run_python_sandbox(
             target="bwrap(python3 -I, no-net, no-home)",
         )
         if deny_err:
-            return deny_err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
+            return (
+                deny_err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
+            )
         ok, err = approval.verify_and_consume(token, "run_python_sandbox", args)
         if not ok:
             return err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
@@ -2480,25 +2707,45 @@ def run_python_sandbox(
             sandbox_py = shutil.which("python3", path="/usr/bin:/bin") or "/usr/bin/python3"
             cmd = [
                 "bwrap",
-                "--ro-bind", "/", "/",
-                "--tmpfs", str(home_resolved),
-                "--tmpfs", "/tmp",  # nosec B108 — bwrap sandbox tmpfs mount, not temp file creation  # noqa: S108  # Intentional: bwrap sandbox /tmp mount reference, not temp file creation
-                "--tmpfs", "/run",
-                "--bind", str(work_path), "/tmp/work",  # nosec B108 — bwrap sandbox bind mount, not temp file creation  # noqa: S108  # Intentional: bwrap sandbox /tmp mount reference, not temp file creation
-                "--chdir", "/tmp/work",  # nosec B108 — bwrap sandbox chdir target, not temp file creation  # noqa: S108  # Intentional: bwrap sandbox /tmp mount reference, not temp file creation
-                "--dev", "/dev",
-                "--proc", "/proc",
+                "--ro-bind",
+                "/",
+                "/",
+                "--tmpfs",
+                str(home_resolved),
+                "--tmpfs",
+                "/tmp",  # nosec B108 — bwrap sandbox tmpfs mount, not temp file creation  # noqa: S108  # Intentional: bwrap sandbox /tmp mount reference, not temp file creation
+                "--tmpfs",
+                "/run",
+                "--bind",
+                str(work_path),
+                "/tmp/work",  # nosec B108 — bwrap sandbox bind mount, not temp file creation  # noqa: S108  # Intentional: bwrap sandbox /tmp mount reference, not temp file creation
+                "--chdir",
+                "/tmp/work",  # nosec B108 — bwrap sandbox chdir target, not temp file creation  # noqa: S108  # Intentional: bwrap sandbox /tmp mount reference, not temp file creation
+                "--dev",
+                "/dev",
+                "--proc",
+                "/proc",
                 "--unshare-net",
                 "--unshare-pid",
                 "--unshare-ipc",
                 "--unshare-uts",
                 "--die-with-parent",
                 "--clearenv",
-                "--setenv", "PATH", "/usr/local/bin:/usr/bin:/bin",
-                "--setenv", "HOME", "/tmp/work",  # nosec B108 — bwrap sandbox env var, not temp file creation  # noqa: S108  # Intentional: bwrap sandbox /tmp mount reference, not temp file creation
-                "--setenv", "PYTHONDONTWRITEBYTECODE", "1",
-                "--setenv", "LANG", "C.UTF-8",
-                sandbox_py, "-I", "/tmp/work/snippet.py",  # nosec B108 — bwrap sandbox script path, not temp file creation  # noqa: S108  # Intentional: bwrap sandbox /tmp mount reference, not temp file creation
+                "--setenv",
+                "PATH",
+                "/usr/local/bin:/usr/bin:/bin",
+                "--setenv",
+                "HOME",
+                "/tmp/work",  # nosec B108 — bwrap sandbox env var, not temp file creation  # noqa: S108  # Intentional: bwrap sandbox /tmp mount reference, not temp file creation
+                "--setenv",
+                "PYTHONDONTWRITEBYTECODE",
+                "1",
+                "--setenv",
+                "LANG",
+                "C.UTF-8",
+                sandbox_py,
+                "-I",
+                "/tmp/work/snippet.py",  # nosec B108 — bwrap sandbox script path, not temp file creation  # noqa: S108  # Intentional: bwrap sandbox /tmp mount reference, not temp file creation
             ]
             res = command_runner.run_command(cmd, timeout=float(sec))
     else:
@@ -2556,7 +2803,14 @@ def run_python_sandbox(
 
     if res.timed_out:
         return f"Error: Python sandbox timed out after {sec}s."
-    combined = ((res.stdout or "") + (f"\nSTDERR:\n{getattr(res, "error", None) or res.stderr}" if getattr(res, "error", None) or res.stderr else "")).strip() or "(No output)"
+    combined = (
+        (res.stdout or "")
+        + (
+            f"\nSTDERR:\n{getattr(res, 'error', None) or res.stderr}"
+            if getattr(res, "error", None) or res.stderr
+            else ""
+        )
+    ).strip() or "(No output)"
     if len(combined) > 3000:
         combined = combined[:3000] + "\n...[truncated]"
     tag = "bwrap-python" if bwrap_ok else "python-isolated"
@@ -2606,11 +2860,15 @@ def set_assistant_identity(name: str, nickname: str | None = None) -> str:
     except ValueError as exc:
         return f"Error: {exc}"
     nick_note = f" (nickname: {new_nick})" if new_nick else ""
-    return f"Identity updated! I am now {new_name}{nick_note}. Saved persistently for future sessions."
+    return (
+        f"Identity updated! I am now {new_name}{nick_note}. Saved persistently for future sessions."
+    )
 
 
 def save_workspace_snapshot(
-    name: str, triggers: str = "", apps: list[str] | None = None,
+    name: str,
+    triggers: str = "",
+    apps: list[str] | None = None,
 ) -> str:
     """Captures currently visible desktop apps + open documents into a named executable skill
     so saying 'Launch my <name> workspace' replays them deterministically in 0 LLM tokens!
@@ -2621,9 +2879,11 @@ def save_workspace_snapshot(
     if not snap_name:
         return "Error: Provide a workspace snapshot name (e.g. 'Exam Prep' or 'Coding')."
 
-    captured = automation.list_visible_workspace_apps() if not apps else [
-        {"app": str(a).strip(), "title": "", "doc_path": ""} for a in apps if str(a).strip()
-    ]
+    captured = (
+        automation.list_visible_workspace_apps()
+        if not apps
+        else [{"app": str(a).strip(), "title": "", "doc_path": ""} for a in apps if str(a).strip()]
+    )
     if not captured:
         return (
             "No visible desktop applications were detected via AT-SPI2. "
@@ -2725,14 +2985,20 @@ def trigger_iot_webhook(
         )
         msg = f"IoT webhook HTTP {resp.status_code}: {(resp.text or 'OK').strip()[:400]}"
         api_actuators._record_api_evidence(
-            "trigger_iot_webhook", {"url": raw_url, "method": http_method}, "ok", msg,
+            "trigger_iot_webhook",
+            {"url": raw_url, "method": http_method},
+            "ok",
+            msg,
         )
         return msg
     except net_policy.URLPolicyError as exc:
         return f"Blocked by IoT network policy: {exc}"
     except Exception as exc:
         api_actuators._record_api_evidence(
-            "trigger_iot_webhook", {"url": raw_url, "method": http_method}, "error", str(exc),
+            "trigger_iot_webhook",
+            {"url": raw_url, "method": http_method},
+            "error",
+            str(exc),
         )
         return f"IoT webhook error: {exc}"
 
@@ -2769,6 +3035,7 @@ def _open_tmp_nosymlink(parent: Path, prefix: str) -> tuple[int, str]:
     Returns (fd, path).
     """
     import tempfile as _tempfile
+
     parent_str = str(parent)
     try:
         # O_NOFOLLOW: fail if parent is a symlink; O_DIRECTORY: must be a dir
@@ -2802,7 +3069,6 @@ def _open_tmp_nosymlink(parent: Path, prefix: str) -> tuple[int, str]:
             # Fall through to mkstemp
 
     return _tempfile.mkstemp(prefix=prefix, dir=parent_str)
-
 
 
 def _workspace_write_target(path: str) -> tuple[Path, Path]:
@@ -2847,7 +3113,11 @@ def write_file(path: str, content: str, approval_cb: ApprovalCallback | None = N
         "sha256_prefix": approval.compute_arguments_hash("write_file", {"content": content})[:16],
     }
     token, deny_err = approval.request_bound_approval(
-        "write_file", args, approval_cb, title="Approve File Write?", target=str(target),
+        "write_file",
+        args,
+        approval_cb,
+        title="Approve File Write?",
+        target=str(target),
     )
     if deny_err:
         return deny_err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
@@ -2902,7 +3172,10 @@ _MAX_EDIT_FILE_BYTES = 50 * 1024 * 1024  # 50 MB cap to prevent OOM on multi-GB 
 
 
 def edit_file(
-    path: str, old_text: str, new_text: str, approval_cb: ApprovalCallback | None = None,
+    path: str,
+    old_text: str,
+    new_text: str,
+    approval_cb: ApprovalCallback | None = None,
 ) -> str:
     """Surgically replaces text in an existing file inside ~ with automatic backup + bound approval."""
     target = Path(path).expanduser().resolve()
@@ -2929,7 +3202,11 @@ def edit_file(
 
     args = {"path": str(target), "old_text": old_text, "new_text": new_text}
     token, deny_err = approval.request_bound_approval(
-        "edit_file", args, approval_cb, title="Approve File Edit?", target=str(target),
+        "edit_file",
+        args,
+        approval_cb,
+        title="Approve File Edit?",
+        target=str(target),
     )
     if deny_err:
         return deny_err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
@@ -3050,7 +3327,11 @@ def move_file(src: str, dst: str, approval_cb: ApprovalCallback | None = None) -
         "dst_exists": dst_exists,
     }
     token, deny_err = approval.request_bound_approval(
-        "move_file", args, approval_cb, title="Approve Move / Rename?", target=f"{src_p} -> {dst_p}",
+        "move_file",
+        args,
+        approval_cb,
+        title="Approve Move / Rename?",
+        target=f"{src_p} -> {dst_p}",
     )
     if deny_err:
         return deny_err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
@@ -3089,7 +3370,11 @@ def trash_file(path: str, approval_cb: ApprovalCallback | None = None) -> str:
 
     args = {"path": str(target)}
     token, deny_err = approval.request_bound_approval(
-        "trash_file", args, approval_cb, title="Move File to Ubuntu Trash?", target=str(target),
+        "trash_file",
+        args,
+        approval_cb,
+        title="Move File to Ubuntu Trash?",
+        target=str(target),
     )
     if deny_err:
         return deny_err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
@@ -3108,7 +3393,7 @@ def trash_file(path: str, approval_cb: ApprovalCallback | None = None) -> str:
             state_ops.get_undo_journal().finalize_mutation(aid, succeeded=True)
             return f"Moved '{target.name}' to Trash (recoverable). [undo: {aid}]"
         state_ops.get_undo_journal().finalize_mutation(aid, succeeded=False)
-        return f"Error: {getattr(res, "error", None) or res.stderr}"
+        return f"Error: {getattr(res, 'error', None) or res.stderr}"
     return "Error: 'gio' utility not available for safe Trash deletion."
 
 
@@ -3120,7 +3405,11 @@ def close_application(app_name: str, approval_cb: ApprovalCallback | None = None
 
     args = {"app_name": proc}
     token, deny_err = approval.request_bound_approval(
-        "close_application", args, approval_cb, title="Approve Closing Application?", target=proc,
+        "close_application",
+        args,
+        approval_cb,
+        title="Approve Closing Application?",
+        target=proc,
     )
     if deny_err:
         return deny_err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
@@ -3130,8 +3419,14 @@ def close_application(app_name: str, approval_cb: ApprovalCallback | None = None
 
     if not shutil.which("pkill"):
         return "Error: pkill not available."
-    res = command_runner.run_command(["pkill", "--", "-TERM", "-u", str(os.getuid()), "-i", "-x", proc], timeout=5.0)
-    return f"Sent close signal to '{proc}'." if res.ok else f"No running user process matching exact name '{proc}'."
+    res = command_runner.run_command(
+        ["pkill", "--", "-TERM", "-u", str(os.getuid()), "-i", "-x", proc], timeout=5.0
+    )
+    return (
+        f"Sent close signal to '{proc}'."
+        if res.ok
+        else f"No running user process matching exact name '{proc}'."
+    )
 
 
 def compose_message(
@@ -3141,12 +3436,15 @@ def compose_message(
     subject: str = "",
     approval_cb: ApprovalCallback | None = None,
 ) -> str:
-    """Wayland-safe messaging composer with exact argument-bound user approval.
-    """
+    """Wayland-safe messaging composer with exact argument-bound user approval."""
     ch = channel.lower().strip()
     args = {"channel": ch, "recipient": recipient, "subject": subject, "text": text}
     token, deny_err = approval.request_bound_approval(
-        "compose_message", args, approval_cb, title="Approve Composing External Message?", target=f"{ch}:{recipient or 'clipboard'}",
+        "compose_message",
+        args,
+        approval_cb,
+        title="Approve Composing External Message?",
+        target=f"{ch}:{recipient or 'clipboard'}",
     )
     if deny_err:
         return deny_err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
@@ -3205,8 +3503,14 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                 "type": "object",
                 "properties": {
                     "level": {"type": "integer", "description": "Absolute volume percentage 0-100"},
-                    "delta": {"type": "integer", "description": "Relative volume change (e.g. +10 or -10)"},
-                    "mute": {"type": "boolean", "description": "True to mute audio, False to unmute"},
+                    "delta": {
+                        "type": "integer",
+                        "description": "Relative volume change (e.g. +10 or -10)",
+                    },
+                    "mute": {
+                        "type": "boolean",
+                        "description": "True to mute audio, False to unmute",
+                    },
                 },
             },
         },
@@ -3218,7 +3522,12 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "description": "Set screen brightness percentage (5 to 100).",
             "parameters": {
                 "type": "object",
-                "properties": {"level": {"type": "integer", "description": "Target screen brightness percentage 5-100"}},
+                "properties": {
+                    "level": {
+                        "type": "integer",
+                        "description": "Target screen brightness percentage 5-100",
+                    }
+                },
                 "required": ["level"],
             },
         },
@@ -3249,8 +3558,16 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "target": {"type": "string", "enum": ["wifi", "bluetooth"], "description": "Radio interface"},
-                    "action": {"type": "string", "enum": ["status", "on", "off"], "description": "Radio action"},
+                    "target": {
+                        "type": "string",
+                        "enum": ["wifi", "bluetooth"],
+                        "description": "Radio interface",
+                    },
+                    "action": {
+                        "type": "string",
+                        "enum": ["status", "on", "off"],
+                        "description": "Radio action",
+                    },
                 },
                 "required": ["target", "action"],
             },
@@ -3263,7 +3580,12 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "description": "Launch ANY installed desktop app, GNOME Settings panel (e.g. 'wifi settings'), website, login page, or full URL/search URL (e.g. 'https://open.spotify.com/search/telugu%20songs', 'https://www.youtube.com/results?search_query=lofi', 'spotify web', 'youtube', 'gmail', 'firefox', 'terminal').",
             "parameters": {
                 "type": "object",
-                "properties": {"app_name": {"type": "string", "description": "Desktop app name, GNOME settings panel, website name, or full http(s) URL (including search/login/media URLs)"}},
+                "properties": {
+                    "app_name": {
+                        "type": "string",
+                        "description": "Desktop app name, GNOME settings panel, website name, or full http(s) URL (including search/login/media URLs)",
+                    }
+                },
                 "required": ["app_name"],
             },
         },
@@ -3276,8 +3598,15 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "app_name": {"type": "string", "description": "User application process name (e.g. 'firefox', 'chrome', 'code')."},
-                    "action": {"type": "string", "enum": ["nap", "wake"], "description": "'nap' to pause/freeze or 'wake' to resume."},
+                    "app_name": {
+                        "type": "string",
+                        "description": "User application process name (e.g. 'firefox', 'chrome', 'code').",
+                    },
+                    "action": {
+                        "type": "string",
+                        "enum": ["nap", "wake"],
+                        "description": "'nap' to pause/freeze or 'wake' to resume.",
+                    },
                 },
                 "required": ["app_name"],
             },
@@ -3313,7 +3642,10 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                 "properties": {
                     "query": {"type": "string"},
                     "directory": {"type": "string"},
-                    "extension": {"type": "string", "description": "Optional extension like docx, pdf, odt, xlsx."},
+                    "extension": {
+                        "type": "string",
+                        "description": "Optional extension like docx, pdf, odt, xlsx.",
+                    },
                 },
                 "required": ["query"],
             },
@@ -3355,7 +3687,10 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                 "type": "object",
                 "properties": {
                     "path": {"type": "string", "description": "Directory path (default ~)"},
-                    "pattern": {"type": "string", "description": "Filename glob pattern (default '*')"},
+                    "pattern": {
+                        "type": "string",
+                        "description": "Filename glob pattern (default '*')",
+                    },
                 },
                 "required": [],
             },
@@ -3368,7 +3703,9 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "description": "Extract function/class signatures from a .py file via AST (~5% of file size). ReAct navigation without dumping whole files.",
             "parameters": {
                 "type": "object",
-                "properties": {"file": {"type": "string", "description": "Path to a .py file inside home"}},
+                "properties": {
+                    "file": {"type": "string", "description": "Path to a .py file inside home"}
+                },
                 "required": ["file"],
             },
         },
@@ -3399,7 +3736,10 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                 "properties": {
                     "pattern": {"type": "string", "description": "Search pattern (literal string)"},
                     "path": {"type": "string", "description": "Directory to search (default ~)"},
-                    "file_glob": {"type": "string", "description": "File glob pattern (default '*.py')"},
+                    "file_glob": {
+                        "type": "string",
+                        "description": "File glob pattern (default '*.py')",
+                    },
                 },
                 "required": ["pattern"],
             },
@@ -3462,7 +3802,10 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                 "type": "object",
                 "properties": {
                     "path": {"type": "string"},
-                    "target_format": {"type": "string", "enum": ["pdf", "docx", "odt", "xlsx", "ods", "pptx", "txt"]},
+                    "target_format": {
+                        "type": "string",
+                        "enum": ["pdf", "docx", "odt", "xlsx", "ods", "pptx", "txt"],
+                    },
                 },
                 "required": ["path", "target_format"],
             },
@@ -3628,8 +3971,14 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "channel": {"type": "string", "enum": ["whatsapp", "email", "telegram", "clipboard"]},
-                    "recipient": {"type": "string", "description": "Phone number, email, username, or app name."},
+                    "channel": {
+                        "type": "string",
+                        "enum": ["whatsapp", "email", "telegram", "clipboard"],
+                    },
+                    "recipient": {
+                        "type": "string",
+                        "description": "Phone number, email, username, or app name.",
+                    },
                     "text": {"type": "string"},
                     "subject": {"type": "string"},
                 },
@@ -3646,7 +3995,10 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                 "type": "object",
                 "properties": {
                     "command": {"type": "string"},
-                    "sandbox": {"type": "boolean", "description": "Default true (runs inside bwrap sandbox). Set false only if system-wide host mutation is strictly required."},
+                    "sandbox": {
+                        "type": "boolean",
+                        "description": "Default true (runs inside bwrap sandbox). Set false only if system-wide host mutation is strictly required.",
+                    },
                 },
                 "required": ["command"],
             },
@@ -3660,8 +4012,14 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "webhook_url": {"type": "string", "description": "Full http:// or https:// webhook URL."},
-                    "payload_json": {"type": "string", "description": "Optional JSON object string to send."},
+                    "webhook_url": {
+                        "type": "string",
+                        "description": "Full http:// or https:// webhook URL.",
+                    },
+                    "payload_json": {
+                        "type": "string",
+                        "description": "Optional JSON object string to send.",
+                    },
                     "method": {"type": "string", "enum": ["POST", "PUT", "GET"]},
                 },
                 "required": ["webhook_url"],
@@ -3678,7 +4036,10 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                 "type": "object",
                 "properties": {
                     "max_chars": {"type": "integer"},
-                    "active_window_only": {"type": "boolean", "description": "Crop OCR to only the active focused window for faster CPU execution."},
+                    "active_window_only": {
+                        "type": "boolean",
+                        "description": "Crop OCR to only the active focused window for faster CPU execution.",
+                    },
                 },
             },
         },
@@ -3706,7 +4067,10 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                     "target_text": {"type": "string"},
                     "button": {"type": "string", "enum": ["left", "right", "middle"]},
                     "double_click": {"type": "boolean"},
-                    "occurrence": {"type": "integer", "description": "1-based match index if text appears multiple times."},
+                    "occurrence": {
+                        "type": "integer",
+                        "description": "1-based match index if text appears multiple times.",
+                    },
                 },
                 "required": ["target_text"],
             },
@@ -3873,7 +4237,10 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                 "type": "object",
                 "properties": {
                     "name": {"type": "string"},
-                    "params": {"type": "object", "description": "Optional key/value replacements for {{placeholders}}."},
+                    "params": {
+                        "type": "object",
+                        "description": "Optional key/value replacements for {{placeholders}}.",
+                    },
                 },
                 "required": ["name"],
             },
@@ -4001,9 +4368,15 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "goal": {"type": "string", "description": "High-level human computer task to complete."},
+                    "goal": {
+                        "type": "string",
+                        "description": "High-level human computer task to complete.",
+                    },
                     "max_steps": {"type": "integer"},
-                    "use_vision": {"type": "boolean", "description": "Set true only if visual non-text icons/images require cloud vision (privacy-gated)."},
+                    "use_vision": {
+                        "type": "boolean",
+                        "description": "Set true only if visual non-text icons/images require cloud vision (privacy-gated).",
+                    },
                 },
                 "required": ["goal"],
             },
@@ -4020,7 +4393,10 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                     "subject": {"type": "string"},
                     "predicate": {"type": "string"},
                     "obj": {"type": "string"},
-                    "query_entity": {"type": "string", "description": "Optional entity name to query 1-hop & 2-hop links."},
+                    "query_entity": {
+                        "type": "string",
+                        "description": "Optional entity name to query 1-hop & 2-hop links.",
+                    },
                 },
             },
         },
@@ -4036,7 +4412,10 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                     "action": {"type": "string", "enum": ["upsert", "list", "complete"]},
                     "goal_id": {"type": "string"},
                     "title": {"type": "string"},
-                    "status": {"type": "string", "enum": ["active", "completed", "paused", "cancelled", "all"]},
+                    "status": {
+                        "type": "string",
+                        "enum": ["active", "completed", "paused", "cancelled", "all"],
+                    },
                     "sub_tasks": {"type": "array", "items": {"type": "string"}},
                     "deadline": {"type": "string"},
                 },
@@ -4051,8 +4430,14 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "name": {"type": "string", "description": "Workspace name (e.g. 'Exam Prep', 'Coding')"},
-                    "triggers": {"type": "string", "description": "Optional extra comma-separated trigger phrases"},
+                    "name": {
+                        "type": "string",
+                        "description": "Workspace name (e.g. 'Exam Prep', 'Coding')",
+                    },
+                    "triggers": {
+                        "type": "string",
+                        "description": "Optional extra comma-separated trigger phrases",
+                    },
                     "apps": {
                         "type": "array",
                         "items": {"type": "string"},
@@ -4071,8 +4456,14 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "name": {"type": "string", "description": "New primary assistant name (e.g. 'Celina', 'Aria', 'Nova')"},
-                    "nickname": {"type": "string", "description": "Optional nickname (e.g. 'Celly', 'Ari'). Pass empty string to clear."},
+                    "name": {
+                        "type": "string",
+                        "description": "New primary assistant name (e.g. 'Celina', 'Aria', 'Nova')",
+                    },
+                    "nickname": {
+                        "type": "string",
+                        "description": "Optional nickname (e.g. 'Celly', 'Ari'). Pass empty string to clear.",
+                    },
                 },
                 "required": ["name"],
             },
@@ -4103,7 +4494,10 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                 "type": "object",
                 "properties": {
                     "slug": {"type": "string", "description": "Quarantined skill slug"},
-                    "expected_sha256": {"type": "string", "description": "Optional expected SHA-256 hex digest to verify"},
+                    "expected_sha256": {
+                        "type": "string",
+                        "description": "Optional expected SHA-256 hex digest to verify",
+                    },
                 },
                 "required": ["slug"],
             },
@@ -4129,8 +4523,14 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "goal": {"type": "string", "description": "High-level multi-step goal to decompose and queue."},
-                    "priority": {"type": "integer", "description": "Task priority (1=highest, 10=lowest, default 5)."},
+                    "goal": {
+                        "type": "string",
+                        "description": "High-level multi-step goal to decompose and queue.",
+                    },
+                    "priority": {
+                        "type": "integer",
+                        "description": "Task priority (1=highest, 10=lowest, default 5).",
+                    },
                 },
                 "required": ["goal"],
             },
@@ -4145,10 +4545,16 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "selector": {"type": "string", "description": "Semantic UI selector or accessibility label to click."},
+                    "selector": {
+                        "type": "string",
+                        "description": "Semantic UI selector or accessibility label to click.",
+                    },
                     "x": {"type": "integer", "description": "Optional screen X coordinate."},
                     "y": {"type": "integer", "description": "Optional screen Y coordinate."},
-                    "button": {"type": "string", "description": "Mouse button (left, right, middle; default left)."},
+                    "button": {
+                        "type": "string",
+                        "description": "Mouse button (left, right, middle; default left).",
+                    },
                 },
                 "required": ["selector"],
             },
@@ -4163,8 +4569,14 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                 "type": "object",
                 "properties": {
                     "text": {"type": "string", "description": "Text to type."},
-                    "selector": {"type": "string", "description": "Optional target selector to focus before typing."},
-                    "submit": {"type": "boolean", "description": "Press Enter after typing (default false)."},
+                    "selector": {
+                        "type": "string",
+                        "description": "Optional target selector to focus before typing.",
+                    },
+                    "submit": {
+                        "type": "boolean",
+                        "description": "Press Enter after typing (default false).",
+                    },
                 },
                 "required": ["text"],
             },
@@ -4178,8 +4590,14 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "region": {"type": "string", "description": "Optional screen region ('full', 'active_window', or 'x,y,w,h')."},
-                    "language": {"type": "string", "description": "Optional language hint (e.g. 'en', 'te', 'hi')."},
+                    "region": {
+                        "type": "string",
+                        "description": "Optional screen region ('full', 'active_window', or 'x,y,w,h').",
+                    },
+                    "language": {
+                        "type": "string",
+                        "description": "Optional language hint (e.g. 'en', 'te', 'hi').",
+                    },
                 },
             },
         },
@@ -4192,8 +4610,14 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "prompt": {"type": "string", "description": "Visual perception question or UI elements to locate."},
-                    "region": {"type": "string", "description": "Optional screen region ('full' or 'active_window')."},
+                    "prompt": {
+                        "type": "string",
+                        "description": "Visual perception question or UI elements to locate.",
+                    },
+                    "region": {
+                        "type": "string",
+                        "description": "Optional screen region ('full' or 'active_window').",
+                    },
                 },
                 "required": ["prompt"],
             },
@@ -4207,9 +4631,18 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "selector": {"type": "string", "description": "Semantic selector or element description inside GhostDesk."},
-                    "x": {"type": "integer", "description": "Optional X coordinate in the GhostDesk virtual display."},
-                    "y": {"type": "integer", "description": "Optional Y coordinate in the GhostDesk virtual display."},
+                    "selector": {
+                        "type": "string",
+                        "description": "Semantic selector or element description inside GhostDesk.",
+                    },
+                    "x": {
+                        "type": "integer",
+                        "description": "Optional X coordinate in the GhostDesk virtual display.",
+                    },
+                    "y": {
+                        "type": "integer",
+                        "description": "Optional Y coordinate in the GhostDesk virtual display.",
+                    },
                 },
                 "required": ["selector"],
             },
@@ -4252,8 +4685,14 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "app_name": {"type": "string", "description": "Application or stream name (e.g. 'firefox', 'spotify')"},
-                    "output_device": {"type": "string", "description": "Target sink name substring or ID (e.g. 'bluez', 'hdmi', 'analog')"},
+                    "app_name": {
+                        "type": "string",
+                        "description": "Application or stream name (e.g. 'firefox', 'spotify')",
+                    },
+                    "output_device": {
+                        "type": "string",
+                        "description": "Target sink name substring or ID (e.g. 'bluez', 'hdmi', 'analog')",
+                    },
                 },
                 "required": ["app_name", "output_device"],
             },
@@ -4297,7 +4736,10 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "serial": {"type": "string", "description": "Optional ADB device serial or IP:port"},
+                    "serial": {
+                        "type": "string",
+                        "description": "Optional ADB device serial or IP:port",
+                    },
                     "turn_screen_off": {"type": "boolean"},
                 },
             },
@@ -4327,9 +4769,21 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                 "properties": {
                     "mode": {
                         "type": "string",
-                        "enum": ["proofread", "rewrite", "concise", "friendly", "professional", "summarize", "key_points", "table"],
+                        "enum": [
+                            "proofread",
+                            "rewrite",
+                            "concise",
+                            "friendly",
+                            "professional",
+                            "summarize",
+                            "key_points",
+                            "table",
+                        ],
                     },
-                    "text": {"type": "string", "description": "Optional text; if omitted, reads current Wayland selection/clipboard."},
+                    "text": {
+                        "type": "string",
+                        "description": "Optional text; if omitted, reads current Wayland selection/clipboard.",
+                    },
                     "copy_result": {"type": "boolean"},
                 },
             },
@@ -4344,7 +4798,10 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                 "type": "object",
                 "properties": {
                     "copy_to_clipboard": {"type": "boolean"},
-                    "lang": {"type": "string", "description": "Tesseract language code (e.g. 'eng', 'eng+tel', 'eng+hin')"},
+                    "lang": {
+                        "type": "string",
+                        "description": "Tesseract language code (e.g. 'eng', 'eng+tel', 'eng+hin')",
+                    },
                 },
             },
         },
@@ -4356,7 +4813,12 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "description": "Read upcoming events natively from GNOME Calendar / local RFC 5545 (.ics) calendar.",
             "parameters": {
                 "type": "object",
-                "properties": {"days": {"type": "integer", "description": "Number of days ahead to inspect (default 7)"}},
+                "properties": {
+                    "days": {
+                        "type": "integer",
+                        "description": "Number of days ahead to inspect (default 7)",
+                    }
+                },
             },
         },
     },
@@ -4369,7 +4831,10 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                 "type": "object",
                 "properties": {
                     "title": {"type": "string"},
-                    "start_time": {"type": "string", "description": "Start time in 'YYYY-MM-DD HH:MM' format"},
+                    "start_time": {
+                        "type": "string",
+                        "description": "Start time in 'YYYY-MM-DD HH:MM' format",
+                    },
                     "duration_minutes": {"type": "integer"},
                     "location": {"type": "string"},
                     "description": {"type": "string"},
@@ -4417,8 +4882,14 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "query": {"type": "string", "description": "Optional meeting title, person name, or topic filter"},
-                    "days": {"type": "integer", "description": "Days ahead to search calendar (default 7)"},
+                    "query": {
+                        "type": "string",
+                        "description": "Optional meeting title, person name, or topic filter",
+                    },
+                    "days": {
+                        "type": "integer",
+                        "description": "Days ahead to search calendar (default 7)",
+                    },
                 },
             },
         },
@@ -4431,8 +4902,14 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "seconds": {"type": "integer", "description": "Capture duration in seconds (3 to 120, default 30)"},
-                    "lang_hint": {"type": "string", "description": "Optional language hint: 'auto', 'en', 'te', or 'hi'"},
+                    "seconds": {
+                        "type": "integer",
+                        "description": "Capture duration in seconds (3 to 120, default 30)",
+                    },
+                    "lang_hint": {
+                        "type": "string",
+                        "description": "Optional language hint: 'auto', 'en', 'te', or 'hi'",
+                    },
                 },
             },
         },
@@ -4445,8 +4922,14 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "code": {"type": "string", "description": "Python 3 source code to run and verify"},
-                    "timeout": {"type": "integer", "description": "Execution timeout in seconds (1 to 15, default 5)"},
+                    "code": {
+                        "type": "string",
+                        "description": "Python 3 source code to run and verify",
+                    },
+                    "timeout": {
+                        "type": "integer",
+                        "description": "Execution timeout in seconds (1 to 15, default 5)",
+                    },
                 },
                 "required": ["code"],
             },
@@ -4460,8 +4943,14 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "unit_name": {"type": "string", "description": "User service name (e.g. 'uxplay-user.service', 'syncthing.service'); leave empty to list failed units"},
-                    "lines": {"type": "integer", "description": "Number of recent journal lines to inspect (5-60, default 20)"},
+                    "unit_name": {
+                        "type": "string",
+                        "description": "User service name (e.g. 'uxplay-user.service', 'syncthing.service'); leave empty to list failed units",
+                    },
+                    "lines": {
+                        "type": "integer",
+                        "description": "Number of recent journal lines to inspect (5-60, default 20)",
+                    },
                 },
             },
         },
@@ -4474,7 +4963,10 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "unlock": {"type": "boolean", "description": "Set true to trigger the native OS vault unlock prompt if locked"},
+                    "unlock": {
+                        "type": "boolean",
+                        "description": "Set true to trigger the native OS vault unlock prompt if locked",
+                    },
                 },
             },
         },
@@ -4487,9 +4979,19 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "action": {"type": "string", "enum": ["get", "set"], "description": "'get' to inspect current default, 'set' to change it"},
-                    "mime_type": {"type": "string", "description": "MIME type or alias: 'web', 'pdf', 'mail', 'files', 'image', 'video', or 'application/pdf'"},
-                    "desktop_id": {"type": "string", "description": "Target .desktop ID when action='set' (e.g. 'firefox.desktop', 'org.gnome.Evince.desktop')"},
+                    "action": {
+                        "type": "string",
+                        "enum": ["get", "set"],
+                        "description": "'get' to inspect current default, 'set' to change it",
+                    },
+                    "mime_type": {
+                        "type": "string",
+                        "description": "MIME type or alias: 'web', 'pdf', 'mail', 'files', 'image', 'video', or 'application/pdf'",
+                    },
+                    "desktop_id": {
+                        "type": "string",
+                        "description": "Target .desktop ID when action='set' (e.g. 'firefox.desktop', 'org.gnome.Evince.desktop')",
+                    },
                 },
             },
         },
@@ -4502,8 +5004,15 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "action": {"type": "string", "enum": ["status", "mount", "unmount"], "description": "Action to perform"},
-                    "mount_dir": {"type": "string", "description": "Target mount folder inside $HOME (default '~/iPhone')"},
+                    "action": {
+                        "type": "string",
+                        "enum": ["status", "mount", "unmount"],
+                        "description": "Action to perform",
+                    },
+                    "mount_dir": {
+                        "type": "string",
+                        "description": "Target mount folder inside $HOME (default '~/iPhone')",
+                    },
                 },
             },
         },
@@ -4516,8 +5025,15 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "video_device": {"type": "string", "description": "V4L2 loopback webcam node (default '/dev/video10')"},
-                    "action": {"type": "string", "enum": ["start", "stop"], "description": "'start' (default) or 'stop' Continuity Camera"},
+                    "video_device": {
+                        "type": "string",
+                        "description": "V4L2 loopback webcam node (default '/dev/video10')",
+                    },
+                    "action": {
+                        "type": "string",
+                        "enum": ["start", "stop"],
+                        "description": "'start' (default) or 'stop' Continuity Camera",
+                    },
                 },
             },
         },
@@ -4530,8 +5046,15 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "action": {"type": "string", "enum": ["status", "start", "stop"], "description": "Control action"},
-                    "web_port": {"type": "integer", "description": "LAN HTTP port for iPad Safari (default 1701)"},
+                    "action": {
+                        "type": "string",
+                        "enum": ["status", "start", "stop"],
+                        "description": "Control action",
+                    },
+                    "web_port": {
+                        "type": "integer",
+                        "description": "LAN HTTP port for iPad Safari (default 1701)",
+                    },
                 },
             },
         },
@@ -4544,7 +5067,11 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "action": {"type": "string", "enum": ["accept", "dismiss"], "description": "'accept' to answer/accept or 'dismiss' to decline/dismiss"},
+                    "action": {
+                        "type": "string",
+                        "enum": ["accept", "dismiss"],
+                        "description": "'accept' to answer/accept or 'dismiss' to decline/dismiss",
+                    },
                 },
                 "required": ["action"],
             },
@@ -4558,7 +5085,10 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "city": {"type": "string", "description": "City name (e.g. 'Hyderabad', 'London')"},
+                    "city": {
+                        "type": "string",
+                        "description": "City name (e.g. 'Hyderabad', 'London')",
+                    },
                 },
                 "required": ["city"],
             },
@@ -4585,7 +5115,10 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "city": {"type": "string", "description": "City or IANA timezone (e.g. 'Tokyo', 'Asia/Kolkata')"},
+                    "city": {
+                        "type": "string",
+                        "description": "City or IANA timezone (e.g. 'Tokyo', 'Asia/Kolkata')",
+                    },
                 },
                 "required": ["city"],
             },
@@ -4619,7 +5152,10 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                         "enum": ["replace_text", "append_text", "set_cell", "export_pdf"],
                         "description": "Structured LibreOffice edit action",
                     },
-                    "params": {"type": "object", "description": "Action parameters (e.g. find/replace, text, sheet/cell/value, output_path)"},
+                    "params": {
+                        "type": "object",
+                        "description": "Action parameters (e.g. find/replace, text, sheet/cell/value, output_path)",
+                    },
                 },
                 "required": ["path", "action"],
             },
@@ -4894,7 +5430,9 @@ def vision_ocr(
                 pass
             else:
                 mirage_record, mirage_result = _mirage_vision_triage(
-                    Path(tmp_path), lang=language, ram_tier="16gb",
+                    Path(tmp_path),
+                    lang=language,
+                    ram_tier="16gb",
                 )
                 if mirage_record is not None and mirage_result is not None:
                     if not mirage_result.escalate_to_vlm:
@@ -4935,7 +5473,10 @@ def vision_analyze(
                 pass
             else:
                 mirage_record, mirage_result = _mirage_vision_triage(
-                    Path(tmp_path), prompt=prompt, lang="en", ram_tier="16gb",
+                    Path(tmp_path),
+                    prompt=prompt,
+                    lang="en",
+                    ram_tier="16gb",
                 )
                 if mirage_record is not None and mirage_result is not None:
                     if not mirage_result.escalate_to_vlm:
@@ -5022,11 +5563,39 @@ def get_enabled_tool_schemas() -> list[dict[str, Any]]:
 _TOOL_SCHEMA_BY_NAME: dict[str, dict[str, Any]] = {
     t["function"]["name"]: t["function"] for t in TOOL_SCHEMAS
 }
-_LEX_STOPWORDS = frozenset({
-    "the", "and", "for", "with", "that", "this", "from", "your", "have", "what",
-    "can", "you", "please", "tell", "show", "about", "into", "using", "give",
-    "want", "need", "make", "just", "all", "are", "how", "now", "one", "set",
-})
+_LEX_STOPWORDS = frozenset(
+    {
+        "the",
+        "and",
+        "for",
+        "with",
+        "that",
+        "this",
+        "from",
+        "your",
+        "have",
+        "what",
+        "can",
+        "you",
+        "please",
+        "tell",
+        "show",
+        "about",
+        "into",
+        "using",
+        "give",
+        "want",
+        "need",
+        "make",
+        "just",
+        "all",
+        "are",
+        "how",
+        "now",
+        "one",
+        "set",
+    }
+)
 
 
 def _trigger_matches(trigger: str, text_low: str) -> bool:
@@ -5042,7 +5611,8 @@ def _trigger_matches(trigger: str, text_low: str) -> bool:
 def _lexical_rank_tools(prompt: str, schemas: list[dict[str, Any]], top_k: int = 5) -> list[str]:
     """Zero-dependency BM25-like lexical tool retriever over tool names, descriptions & params."""
     tokens = {
-        tok for tok in re.findall(r"[a-z0-9]{3,}", (prompt or "").lower())
+        tok
+        for tok in re.findall(r"[a-z0-9]{3,}", (prompt or "").lower())
         if tok not in _LEX_STOPWORDS
     }
     if not tokens:
@@ -5137,7 +5707,10 @@ class _SemanticToolIndex:
         vecs = eng.embed_texts(texts, timeout=15.0)
         if not vecs or len(vecs) != len(names):
             return []
-        blobs = [(names[i], embeddings.pack_vector(vecs[i], target_dim=config.EMBED_DIM)) for i in range(len(names))]
+        blobs = [
+            (names[i], embeddings.pack_vector(vecs[i], target_dim=config.EMBED_DIM))
+            for i in range(len(names))
+        ]
         with self._lock:
             self._fingerprint = fp
             self._blobs = blobs
@@ -5478,7 +6051,9 @@ class ToolCircuitBreaker:
                     "session_disabled": k in self._session_disabled,
                     "session_disabled_reason": self._session_disabled.get(k, ""),
                     "open_remaining_sec": (
-                        None if k in self._session_disabled else round(max(0.0, self._open_until.get(k, 0.0) - now), 1)
+                        None
+                        if k in self._session_disabled
+                        else round(max(0.0, self._open_until.get(k, 0.0) - now), 1)
                     ),
                 }
                 for k in keys
@@ -5523,15 +6098,21 @@ def execute_tool(
     # protected broker. Snapshot before classification so later caller changes
     # cannot change the arguments reaching the selected handler.
     try:
-        frozen = canonical_payload(name, arguments, "tool-dispatch", "classification", "tool-dispatch")
+        frozen = canonical_payload(
+            name, arguments, "tool-dispatch", "classification", "tool-dispatch"
+        )
         args = json.loads(frozen)["arguments"]
         risk = approval.classify_risk(name, args)
     except (ApprovalProtocolError, TypeError, ValueError, RecursionError):
         return "Denied: invalid or unsupported tool request."
     is_t2 = name in config.TIER2_APPROVAL_TOOLS
-    if (is_t2 or name not in config.TIER1_AUTO_TOOLS or name in _APPROVAL_TOOL_MAP
-            or name in {"run_skill", "autonomous_gui_task"}
-            or risk != approval.RiskLevel.READ_ONLY):
+    if (
+        is_t2
+        or name not in config.TIER1_AUTO_TOOLS
+        or name in _APPROVAL_TOOL_MAP
+        or name in {"run_skill", "autonomous_gui_task"}
+        or risk != approval.RiskLevel.READ_ONLY
+    ):
         return "Denied: this tool requires a trusted approval broker, which is not available."
 
     cap_ok, cap_err = capabilities.check_tool_execution_boundary(name, is_tier2=is_t2)
@@ -5572,12 +6153,15 @@ def execute_tool(
         return result_str
 
     known_tool = (
-        name in _AUTO_TOOL_MAP or name in _APPROVAL_TOOL_MAP
+        name in _AUTO_TOOL_MAP
+        or name in _APPROVAL_TOOL_MAP
         or name in {"run_skill", "autonomous_gui_task"}
     )
     if known_tool:
         names_ok, names_err = guardrails.validate_tool_argument_names(
-            name, args, _TOOL_SCHEMA_BY_NAME,
+            name,
+            args,
+            _TOOL_SCHEMA_BY_NAME,
         )
         if not names_ok:
             return _record_t2(f"Tool argument error ({name}): {names_err}")
@@ -5590,9 +6174,16 @@ def execute_tool(
                         skills.run_skill(
                             name=str(args.get("name", "")),
                             executor=lambda tn, ta, acb: execute_tool(
-                                tn, ta, approval_cb=acb, status_cb=status_cb, consent_cb=consent_cb, task_glow_cb=task_glow_cb,
+                                tn,
+                                ta,
+                                approval_cb=acb,
+                                status_cb=status_cb,
+                                consent_cb=consent_cb,
+                                task_glow_cb=task_glow_cb,
                             ),
-                            params=args.get("params") if isinstance(args.get("params"), dict) else None,
+                            params=args.get("params")
+                            if isinstance(args.get("params"), dict)
+                            else None,
                             approval_cb=approval_cb,
                             status_cb=status_cb,
                         ),
@@ -5604,9 +6195,17 @@ def execute_tool(
                         computer_use.autonomous_gui_task(
                             goal=str(args.get("goal", "")),
                             executor=lambda tn, ta, acb: execute_tool(
-                                tn, ta, approval_cb=acb, status_cb=status_cb, consent_cb=consent_cb,
+                                tn,
+                                ta,
+                                approval_cb=acb,
+                                status_cb=status_cb,
+                                consent_cb=consent_cb,
                             ),
-                            max_steps=int(args.get("max_steps", config.AUTOMATION_CFG.get("astra_max_steps", 10))),
+                            max_steps=int(
+                                args.get(
+                                    "max_steps", config.AUTOMATION_CFG.get("astra_max_steps", 10)
+                                )
+                            ),
                             use_vision=bool(args.get("use_vision", False)),
                             approval_cb=approval_cb,
                             consent_cb=consent_cb,
@@ -5619,7 +6218,9 @@ def execute_tool(
                 target_fn = _APPROVAL_TOOL_MAP[name]
                 clean_args = _coerce_and_filter_tool_args(name, target_fn, args)
                 clean_args.pop("approval_cb", None)
-                val_ok, val_err = guardrails.validate_tool_arguments(name, clean_args, _TOOL_SCHEMA_BY_NAME)
+                val_ok, val_err = guardrails.validate_tool_arguments(
+                    name, clean_args, _TOOL_SCHEMA_BY_NAME
+                )
                 if not val_ok:
                     return _record_t2(f"Tool argument error ({name}): {val_err}")
                 # Only pass approval_cb if the target function accepts it (P1: prevent TypeError crash
@@ -5639,14 +6240,18 @@ def execute_tool(
                 if not fn:
                     return f"Error: Unknown tool '{name}'."
                 clean_args = _coerce_and_filter_tool_args(name, fn, args)
-                val_ok, val_err = guardrails.validate_tool_arguments(name, clean_args, _TOOL_SCHEMA_BY_NAME)
+                val_ok, val_err = guardrails.validate_tool_arguments(
+                    name, clean_args, _TOOL_SCHEMA_BY_NAME
+                )
                 if not val_ok:
                     return _record_t2(f"Tool argument error ({name}): {val_err}")
                 out = str(fn(**clean_args))
 
         if out.startswith(("Error:", "Tool execution error")):
             TOOL_CIRCUIT_BREAKER.record_failure(name, error_text=out)
-        elif not out.startswith(("Blocked:", "Denied:", "Cancelled", "Tool ", "Automation stopped")):
+        elif not out.startswith(
+            ("Blocked:", "Denied:", "Cancelled", "Tool ", "Automation stopped")
+        ):
             TOOL_CIRCUIT_BREAKER.record_success(name)
             # Automatically capture successful actions into the learning trace & active recorder!
             skills.recorder.record_step(name, args)
@@ -5666,6 +6271,7 @@ def execute_tool(
 # Tier 0: Zero-Latency Multilingual Fast-Path Intents (EN / TE / HI)
 # ============================================================================
 
+
 def _trusted_fast_intent_dispatch_available() -> bool:
     """No authenticated fast-intent actuator is wired yet.
 
@@ -5679,9 +6285,18 @@ def handle_fast_intent(text: str, approval_cb: ApprovalCallback | None = None) -
     low = text.lower().strip()
 
     if low in {
-        "time", "what time is it", "what time is it?", "current time",
-        "time entha", "samayam entha", "టైమ్ ఎంత", "సమయం ఎంత",
-        "samay kya hua", "time kya hua", "समय क्या हुआ", "टाइम क्या है",
+        "time",
+        "what time is it",
+        "what time is it?",
+        "current time",
+        "time entha",
+        "samayam entha",
+        "టైమ్ ఎంత",
+        "సమయం ఎంత",
+        "samay kya hua",
+        "time kya hua",
+        "समय क्या हुआ",
+        "टाइम क्या है",
     }:
         now_str = datetime.datetime.now().strftime("%I:%M %p")
         if any("\u0c00" <= c <= "\u0c7f" for c in text):
@@ -5696,13 +6311,25 @@ def handle_fast_intent(text: str, approval_cb: ApprovalCallback | None = None) -
         conv = spotlight_index.convert_units(text)
         if conv:
             return f"🔄 {conv}"
-        if any(ch.isdigit() for ch in text) and any(op in text for op in "+-*/^") and re.fullmatch(r"[0-9a-zA-Z\.\s\+\-\*\/\%\^\(\),]+", text.strip()):
+        if (
+            any(ch.isdigit() for ch in text)
+            and any(op in text for op in "+-*/^")
+            and re.fullmatch(r"[0-9a-zA-Z\.\s\+\-\*\/\%\^\(\),]+", text.strip())
+        ):
             calc = spotlight_index.safe_calculate(text)
             if calc is not None:
                 return f"🧮 {text.strip()} = {calc}"
         return None
 
-    if low in {"unmute", "unmute audio", "unmute volume", "అన్‌మ్యూట్", "అన్మ్యూట్", "अनम्यूट", "आवाज़ चालू करो"}:
+    if low in {
+        "unmute",
+        "unmute audio",
+        "unmute volume",
+        "అన్‌మ్యూట్",
+        "అన్మ్యూట్",
+        "अनम्यूट",
+        "आवाज़ चालू करो",
+    }:
         return set_volume(mute=False)
     if low in {"mute", "mute audio", "mute volume", "మ్యూట్", "आवाज़ बंद करो", "आवाज़ बंद", "म्यूट"}:
         return set_volume(mute=True)
@@ -5710,16 +6337,42 @@ def handle_fast_intent(text: str, approval_cb: ApprovalCallback | None = None) -
     m_vol = re.fullmatch(r"(?:set\s+)?(?:volume|వాల్యూమ్|आवाज़|वॉल्यूम)(?:\s+to)?\s+(\d{1,3})%?", low)
     if m_vol:
         return set_volume(level=int(m_vol.group(1)))
-    if low in {"volume up", "louder", "increase volume", "volume penchu", "వాల్యూమ్ పెంచు", "awaz badhao", "आवाज़ बढ़ाओ"}:
+    if low in {
+        "volume up",
+        "louder",
+        "increase volume",
+        "volume penchu",
+        "వాల్యూమ్ పెంచు",
+        "awaz badhao",
+        "आवाज़ बढ़ाओ",
+    }:
         return set_volume(delta=10)
-    if low in {"volume down", "quieter", "decrease volume", "volume tagginchu", "వాల్యూమ్ తగ్గించు", "awaz kam karo", "आवाज़ कम करो"}:
+    if low in {
+        "volume down",
+        "quieter",
+        "decrease volume",
+        "volume tagginchu",
+        "వాల్యూమ్ తగ్గించు",
+        "awaz kam karo",
+        "आवाज़ कम करो",
+    }:
         return set_volume(delta=-10)
 
     m_bri = re.fullmatch(r"(?:set\s+)?(?:brightness|బ్రైట్‌నెస్|ब्राइटनेस)(?:\s+to)?\s+(\d{1,3})%?", low)
     if m_bri:
         return set_brightness(int(m_bri.group(1)))
 
-    if low in {"pause music", "play music", "toggle media", "play pause", "play/pause", "పాట ఆపు", "పాట ప్లే చేయి", "गाना रोको", "गाना चलाओ"}:
+    if low in {
+        "pause music",
+        "play music",
+        "toggle media",
+        "play pause",
+        "play/pause",
+        "పాట ఆపు",
+        "పాట ప్లే చేయి",
+        "गाना रोको",
+        "गाना चलाओ",
+    }:
         return control_media("play-pause")
     if low in {"next track", "skip song", "next song", "తదుపరి పాట", "अगला गाना"}:
         return control_media("next")
@@ -5738,16 +6391,32 @@ def handle_fast_intent(text: str, approval_cb: ApprovalCallback | None = None) -
     if low in {"focus status", "what focus mode", "current focus mode", "focus mode status"}:
         return os_events.set_focus_mode("status")  # type: ignore[no-any-return]  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
     if low in {
-        "continuity status", "iphone status", "airpods battery",
-        "bluetooth battery", "check airpods battery", "check continuity",
+        "continuity status",
+        "iphone status",
+        "airpods battery",
+        "bluetooth battery",
+        "check airpods battery",
+        "check continuity",
     }:
         return continuity.get_continuity_status()  # type: ignore[no-any-return]  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
     if low in {
-        "upcoming events", "my calendar", "today's schedule", "todays schedule",
-        "calendar events", "check my calendar", "నా క్యాలెండర్", "मेरा कैलेंडर",
+        "upcoming events",
+        "my calendar",
+        "today's schedule",
+        "todays schedule",
+        "calendar events",
+        "check my calendar",
+        "నా క్యాలెండర్",
+        "मेरा कैलेंडर",
     }:
         return calendar_bridge.get_upcoming_events(days=7)  # type: ignore[no-any-return]  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
-    if low in {"privacy audit", "audit app permissions", "check app permissions", "who is using my mic", "who is using my camera"}:
+    if low in {
+        "privacy audit",
+        "audit app permissions",
+        "check app permissions",
+        "who is using my mic",
+        "who is using my camera",
+    }:
         return continuity.audit_app_permissions()  # type: ignore[no-any-return]  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
     if low in {"hardware status", "biometrics status", "touch id status", "face id status"}:
         return get_hardware_capabilities()
@@ -5755,11 +6424,17 @@ def handle_fast_intent(text: str, approval_cb: ApprovalCallback | None = None) -
     # Instant Dark / Light Mode, Lock Screen & Screenshot controls
     if low in {"dark mode", "enable dark mode", "switch to dark mode", "turn on dark mode"}:
         if shutil.which("gsettings"):
-            command_runner.run_command(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", "prefer-dark"], timeout=4.0)
+            command_runner.run_command(
+                ["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", "prefer-dark"],
+                timeout=4.0,
+            )
             return "Switched desktop to Dark Mode."
     if low in {"light mode", "enable light mode", "switch to light mode", "turn on light mode"}:
         if shutil.which("gsettings"):
-            command_runner.run_command(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", "default"], timeout=4.0)
+            command_runner.run_command(
+                ["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", "default"],
+                timeout=4.0,
+            )
             return "Switched desktop to Light Mode."
     if low in {"lock screen", "lock my screen", "lock pc", "lock my pc", "lock laptop"}:
         if shutil.which("loginctl"):
@@ -5777,7 +6452,11 @@ def handle_fast_intent(text: str, approval_cb: ApprovalCallback | None = None) -
     if m_radio:
         act_raw = (m_radio.group(1) or m_radio.group(4) or "status").lower()
         tgt_raw = (m_radio.group(2) or m_radio.group(3) or "wifi").lower().replace("-", "")
-        act = "on" if act_raw in {"on", "enable"} else ("off" if act_raw in {"off", "disable"} else "status")
+        act = (
+            "on"
+            if act_raw in {"on", "enable"}
+            else ("off" if act_raw in {"off", "disable"} else "status")
+        )
         return control_connectivity(tgt_raw, act)
 
     # Instant Universal Web / Site Search ("search google/youtube/spotify/amazon/flipkart/github/wikipedia/maps/flathub/reddit for ...")
@@ -5810,9 +6489,19 @@ def handle_fast_intent(text: str, approval_cb: ApprovalCallback | None = None) -
     # "do login in spotify if alreday login done play dude telugu songs")
     if (
         len(low) <= 180
-        and not re.match(r"^(?:how|what|why|when|where|who|explain|tell\s+me|can\s+you\s+explain|define)\b", low)
+        and not re.match(
+            r"^(?:how|what|why|when|where|who|explain|tell\s+me|can\s+you\s+explain|define)\b", low
+        )
         and not any(
-            bad in low for bad in ("play a game", "play chess", "play with ", "play football", "play cricket", "watch out")
+            bad in low
+            for bad in (
+                "play a game",
+                "play chess",
+                "play with ",
+                "play football",
+                "play cricket",
+                "watch out",
+            )
         )
     ):
         m_play_clause = re.search(r"\b(?:play|watch|listen\s+to)\s+(.+)$", low)
@@ -5826,7 +6515,9 @@ def handle_fast_intent(text: str, approval_cb: ApprovalCallback | None = None) -
                         break
             frustrated = bool(_FRUSTRATION_RE.search(low))
             if not raw_q or raw_q.lower() in _PLAY_RESUME_ONLY_WORDS:
-                return _open_media_play(chosen_plat or _get_preferred_music_platform(), "", frustrated=frustrated)
+                return _open_media_play(
+                    chosen_plat or _get_preferred_music_platform(), "", frustrated=frustrated
+                )
             if not raw_q.startswith(("my file", "the file", "local ", "/")):
                 login_req = bool(re.search(r"\b(?:log\s*in|sign\s*in|signin|login)\b", low))
                 return _open_media_play(
@@ -5870,7 +6561,19 @@ def handle_fast_intent(text: str, approval_cb: ApprovalCallback | None = None) -
         if (
             target
             and len(target) <= 80
-            and not any(tok in f" {target} " for tok in (" and ", " then ", " file ", " document ", " folder ", " pdf ", " docx ", " xlsx "))
+            and not any(
+                tok in f" {target} "
+                for tok in (
+                    " and ",
+                    " then ",
+                    " file ",
+                    " document ",
+                    " folder ",
+                    " pdf ",
+                    " docx ",
+                    " xlsx ",
+                )
+            )
             and not target.startswith(("my ", "the file ", "the document ", "a ", "/", "~/"))
         ):
             res = open_application(target)
@@ -5880,7 +6583,11 @@ def handle_fast_intent(text: str, approval_cb: ApprovalCallback | None = None) -
     conv = spotlight_index.convert_units(text)
     if conv:
         return f"🔄 {conv}"
-    if any(ch.isdigit() for ch in text) and any(op in text for op in "+-*/^") and re.fullmatch(r"[0-9a-zA-Z\.\s\+\-\*\/\%\^\(\),]+", text.strip()):
+    if (
+        any(ch.isdigit() for ch in text)
+        and any(op in text for op in "+-*/^")
+        and re.fullmatch(r"[0-9a-zA-Z\.\s\+\-\*\/\%\^\(\),]+", text.strip())
+    ):
         calc = spotlight_index.safe_calculate(text)
         if calc is not None:
             return f"🧮 {text.strip()} = {calc}"
@@ -5959,7 +6666,23 @@ def handle_fast_install_intent(
     if not m:
         return None
     raw_name = m.group(1).strip()
-    if any(w in raw_name.split() for w in ("and", "then", "file", "video", "song", "mp3", "pdf", "youtube", "pip", "npm", "this", "it")):
+    if any(
+        w in raw_name.split()
+        for w in (
+            "and",
+            "then",
+            "file",
+            "video",
+            "song",
+            "mp3",
+            "pdf",
+            "youtube",
+            "pip",
+            "npm",
+            "this",
+            "it",
+        )
+    ):
         return None
     if not dry_run:
         return "Denied: installation requires a trusted approval broker, which is not available."
@@ -6005,7 +6728,9 @@ def handle_fast_install_intent(
             target=f"flathub:{app_id}",
         )
         if deny_err:
-            return deny_err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
+            return (
+                deny_err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
+            )
         ok, err = approval.verify_and_consume(token, "run_shell_command", args)
         if not ok:
             return err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
@@ -6015,12 +6740,19 @@ def handle_fast_install_intent(
         res = command_runner.run_command(cmd_list, timeout=300.0)
         if res.ok:
             return f"✅ Installed {display_name} ({app_id}). Say 'open {raw_name}' anytime to launch it."
-        err_detail = (getattr(res, "error", None) or res.stderr or res.stdout or "unknown error").strip()[-400:]
+        err_detail = (
+            getattr(res, "error", None) or res.stderr or res.stdout or "unknown error"
+        ).strip()[-400:]
         return f"Failed to install {display_name} ({app_id}): {err_detail}\nManual command: `{cmd_str}`"
 
     # 3. Exact APT package installation path (CLI/system apps like ffmpeg, htop, neovim, mpv, krita...)
     if source == "apt" and apt_pkg is not None:
-        elevator = "pkexec" if (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) and shutil.which("pkexec") else "sudo"
+        elevator = (
+            "pkexec"
+            if (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+            and shutil.which("pkexec")
+            else "sudo"
+        )
         cmd_list = [elevator, "apt-get", "install", "-y", apt_pkg]
         cmd_str = f"sudo apt-get install -y {apt_pkg}"
         if approval_cb is None:
@@ -6035,7 +6767,9 @@ def handle_fast_install_intent(
             target=f"apt:{apt_pkg}",
         )
         if deny_err:
-            return deny_err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
+            return (
+                deny_err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
+            )
         ok, err = approval.verify_and_consume(token, "run_shell_command", args)
         if not ok:
             return err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
@@ -6045,7 +6779,9 @@ def handle_fast_install_intent(
         res = command_runner.run_command(cmd_list, timeout=300.0)
         if res.ok:
             return f"✅ Installed '{apt_pkg}' via APT. Say 'open {raw_name}' or run `{apt_pkg}`."
-        err_detail = (getattr(res, "error", None) or res.stderr or res.stdout or "unknown error").strip()[-400:]
+        err_detail = (
+            getattr(res, "error", None) or res.stderr or res.stdout or "unknown error"
+        ).strip()[-400:]
         return f"Failed to install '{apt_pkg}': {err_detail}\nManual command: `{cmd_str}`"
 
     # 4. Fallback: open Flathub search page immediately

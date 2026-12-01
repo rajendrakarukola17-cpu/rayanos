@@ -11,14 +11,15 @@ import subprocess
 from pathlib import Path
 
 _BACKEND_STATE = Path.home() / ".config" / "celina" / "gear0_dual_backend.json"
-_MIN_RAM_GB = 4   # Edge0-35B-A3B needs ~2-3 GiB active, recommend 4+ GB free
+_MIN_RAM_GB = 4  # Edge0-35B-A3B needs ~2-3 GiB active, recommend 4+ GB free
 _MIN_SSD_GB = 20  # Edge0 model weights need SSD space
 
 
 def _detect_system_ram_gb() -> float:
     try:
         import psutil
-        return psutil.virtual_memory().total / (1024 ** 3)
+
+        return psutil.virtual_memory().total / (1024**3)
     except Exception:
         return 0.0
 
@@ -26,8 +27,9 @@ def _detect_system_ram_gb() -> float:
 def _detect_ssd_free_gb() -> float:
     try:
         import shutil as _sh
+
         total, used, free = _sh.disk_usage("/")
-        return free / (1024 ** 3)
+        return free / (1024**3)
     except Exception:
         return 0.0
 
@@ -45,6 +47,7 @@ def current_backend() -> str:
     """Get the currently configured backend."""
     try:
         import json
+
         if _BACKEND_STATE.exists():
             data = json.loads(_BACKEND_STATE.read_text())
             return data.get("backend", select_backend())
@@ -56,6 +59,7 @@ def current_backend() -> str:
 def set_backend(backend: str) -> str:
     """Manually set the backend."""
     import json
+
     _BACKEND_STATE.parent.mkdir(parents=True, exist_ok=True)
     _BACKEND_STATE.write_text(json.dumps({"backend": backend}, indent=2))
     return f"✓ Backend set to: {backend}"
@@ -67,7 +71,10 @@ def ollama_available() -> bool:
         return False
     try:
         result = subprocess.run(
-            ["ollama", "list"], capture_output=True, text=True, timeout=5,
+            ["ollama", "list"],
+            capture_output=True,
+            text=True,
+            timeout=5,
         )
         return "qwen3:1.7b" in result.stdout
     except Exception:

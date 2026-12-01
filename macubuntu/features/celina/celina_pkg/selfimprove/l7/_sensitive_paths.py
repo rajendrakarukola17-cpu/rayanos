@@ -11,12 +11,14 @@ from ._diff_parser import PolicyViolationError, validate_path
 _ROOT = Path(__file__).resolve().parents[5]
 _INVENTORY = _ROOT / "selfimprove/l7_sensitive_paths.json"
 # Reserved names are deliberately absent from the on-disk inventory.
-_RESERVED = frozenset({
-    ".github/CODEOWNERS",
-    "features/celina/celina_pkg/selfimprove/protected_hashes.json",
-    "features/celina/celina_pkg/tools.py",
-    "system/capabilities/celina-capabilities.json",
-})
+_RESERVED = frozenset(
+    {
+        ".github/CODEOWNERS",
+        "features/celina/celina_pkg/selfimprove/protected_hashes.json",
+        "features/celina/celina_pkg/tools.py",
+        "system/capabilities/celina-capabilities.json",
+    }
+)
 
 
 def _entries(root: Path, raw: object, *, directories: bool) -> frozenset[str]:

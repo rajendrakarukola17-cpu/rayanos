@@ -18,19 +18,21 @@ from typing import Any
 from . import config, embeddings, privacy
 
 # Namespaces & keywords strictly forbidden from ever being cached (Phase 2 privacy hardening)
-_FORBIDDEN_CACHE_NAMESPACES = frozenset({
-    "clipboard",
-    "get_clipboard",
-    "biometric",
-    "biometrics",
-    "fingerprint",
-    "face_unlock",
-    "password",
-    "passwords",
-    "screenshot",
-    "screen_capture",
-    "read_screen",
-})
+_FORBIDDEN_CACHE_NAMESPACES = frozenset(
+    {
+        "clipboard",
+        "get_clipboard",
+        "biometric",
+        "biometrics",
+        "fingerprint",
+        "face_unlock",
+        "password",
+        "passwords",
+        "screenshot",
+        "screen_capture",
+        "read_screen",
+    }
+)
 _FORBIDDEN_CACHE_VALUE_MARKERS = (
     "data:image/",
     "-----begin ",
@@ -83,11 +85,43 @@ UNCACHEABLE_TOOLS = {
 
 # Prompt keywords that imply live / stateful / time-dependent queries -> skip LLM response cache
 _LIVE_PROMPT_KEYWORDS = (
-    "today", "now", "current", "latest", "right now", "weather", "price", "score",
-    "news", "time", "battery", "ram", "cpu", "open ", "click ", "edit ", "create ",
-    "delete ", "trash ", "move ", "send ", "remind", "timer", "volume", "brightness",
-    "screen", "clipboard", "record", "learn", "skill", "run ", "file", "document",
-    "libreoffice", "mcp", "search my", "find my",
+    "today",
+    "now",
+    "current",
+    "latest",
+    "right now",
+    "weather",
+    "price",
+    "score",
+    "news",
+    "time",
+    "battery",
+    "ram",
+    "cpu",
+    "open ",
+    "click ",
+    "edit ",
+    "create ",
+    "delete ",
+    "trash ",
+    "move ",
+    "send ",
+    "remind",
+    "timer",
+    "volume",
+    "brightness",
+    "screen",
+    "clipboard",
+    "record",
+    "learn",
+    "skill",
+    "run ",
+    "file",
+    "document",
+    "libreoffice",
+    "mcp",
+    "search my",
+    "find my",
 )
 
 
@@ -179,11 +213,15 @@ class SmartCache:
                 CREATE INDEX IF NOT EXISTS idx_cache_lru ON cache_entries(last_hit_at);
                 """,
             )
-            cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(cache_entries)").fetchall()}
+            cols = {
+                r["name"] for r in self._conn.execute("PRAGMA table_info(cache_entries)").fetchall()
+            }
             if "prompt_vec" not in cols:
                 self._conn.execute("ALTER TABLE cache_entries ADD COLUMN prompt_vec BLOB")
             if "lang_prefix" not in cols:
-                self._conn.execute("ALTER TABLE cache_entries ADD COLUMN lang_prefix TEXT NOT NULL DEFAULT ''")
+                self._conn.execute(
+                    "ALTER TABLE cache_entries ADD COLUMN lang_prefix TEXT NOT NULL DEFAULT ''"
+                )
 
     @staticmethod
     def _split_lang_prefix(raw_key: str) -> tuple[str, str]:
@@ -210,12 +248,12 @@ class SmartCache:
     def ttl_for(self, category: str) -> int:
         ttls = config.CACHE_CFG.get("ttl_seconds", {})
         defaults = {
-            "llm_fast": 21600,       # 6 hours
-            "llm_tactical": 7200,    # 2 hours
-            "llm_deep": 3600,        # 1 hour
-            "web_search": 900,       # 15 minutes
-            "fetch_webpage": 1800,   # 30 minutes
-            "document": 43200,       # 12 hours (invalidated instantly via mtime!)
+            "llm_fast": 21600,  # 6 hours
+            "llm_tactical": 7200,  # 2 hours
+            "llm_deep": 3600,  # 1 hour
+            "web_search": 900,  # 15 minutes
+            "fetch_webpage": 1800,  # 30 minutes
+            "document": 43200,  # 12 hours (invalidated instantly via mtime!)
         }
         return int(ttls.get(category, defaults.get(category, 1800)))
 
@@ -252,14 +290,22 @@ class SmartCache:
                             "UPDATE cache_entries SET last_hit_at = ?, hit_count = hit_count + 1 WHERE cache_key = ?",
                             (now, key),
                         )
-                        val, meta, exp = str(row["value"]), str(row["meta"]), float(row["expires_at"])
+                        val, meta, exp = (
+                            str(row["value"]),
+                            str(row["meta"]),
+                            float(row["expires_at"]),
+                        )
                         self._put_hot_locked(key, val, exp, meta)
                         self._hits += 1
                         return val, meta
 
         # 3. Privacy-safe Semantic Paraphrase Cache lookup (non-private llm_* prompts only, language-partitioned!)
         lang_prefix, prompt_body = self._split_lang_prefix(raw_key)
-        if config.SEMANTIC_CACHE_ENABLED and namespace.startswith("llm_") and is_cacheable_prompt(prompt_body):
+        if (
+            config.SEMANTIC_CACHE_ENABLED
+            and namespace.startswith("llm_")
+            and is_cacheable_prompt(prompt_body)
+        ):
             q_vec = self._embed_prompt_cached(prompt_body)
             if q_vec:
                 with self._lock:
@@ -283,7 +329,9 @@ class SmartCache:
                         )
                         if best:
                             best_key, best_sim = best[0]
-                            hit_row = next((r for r in rows if str(r["cache_key"]) == best_key), None)
+                            hit_row = next(
+                                (r for r in rows if str(r["cache_key"]) == best_key), None
+                            )
                             if hit_row is not None:
                                 with self._conn:
                                     self._conn.execute(
@@ -293,7 +341,9 @@ class SmartCache:
                                 val = str(hit_row["value"])
                                 base_meta = str(hit_row["meta"])
                                 sem_meta = f"{base_meta} [semantic sim={best_sim:.2f}]".strip()
-                                self._put_hot_locked(key, val, float(hit_row["expires_at"]), sem_meta)
+                                self._put_hot_locked(
+                                    key, val, float(hit_row["expires_at"]), sem_meta
+                                )
                                 self._hits += 1
                                 return val, sem_meta
 
@@ -335,7 +385,11 @@ class SmartCache:
         size_bytes = len(value.encode("utf-8"))
         lang_prefix, prompt_body = self._split_lang_prefix(raw_key)
         prompt_blob: bytes | None = None
-        if config.SEMANTIC_CACHE_ENABLED and namespace.startswith("llm_") and is_cacheable_prompt(prompt_body):
+        if (
+            config.SEMANTIC_CACHE_ENABLED
+            and namespace.startswith("llm_")
+            and is_cacheable_prompt(prompt_body)
+        ):
             q_vec = self._embed_prompt_cached(prompt_body)
             if q_vec:
                 prompt_blob = embeddings.pack_vector(q_vec, target_dim=config.EMBED_DIM)
@@ -357,7 +411,18 @@ class SmartCache:
                         prompt_vec=COALESCE(excluded.prompt_vec, cache_entries.prompt_vec),
                         lang_prefix=excluded.lang_prefix
                     """,
-                    (key, namespace, value, meta, size_bytes, now, now, expires_at, prompt_blob, lang_prefix),
+                    (
+                        key,
+                        namespace,
+                        value,
+                        meta,
+                        size_bytes,
+                        now,
+                        now,
+                        expires_at,
+                        prompt_blob,
+                        lang_prefix,
+                    ),
                 )
             self._put_hot_locked(key, value, expires_at, meta)
 
@@ -412,7 +477,9 @@ class SmartCache:
 
             # Cap total byte footprint (LRU eviction)
             total_bytes = int(
-                self._conn.execute("SELECT COALESCE(SUM(size_bytes), 0) FROM cache_entries").fetchone()[0],
+                self._conn.execute(
+                    "SELECT COALESCE(SUM(size_bytes), 0) FROM cache_entries"
+                ).fetchone()[0],
             )
             if total_bytes > self._max_size_bytes:
                 rows = self._conn.execute(
@@ -431,7 +498,9 @@ class SmartCache:
         # Run incremental_vacuum outside Python self._lock with guaranteed handle close
         if force_vacuum or expired_deleted > 0 or lru_evicted > 0:
             try:
-                with contextlib.closing(sqlite3.connect(str(self.db_path), timeout=4.0)) as vac_conn:
+                with contextlib.closing(
+                    sqlite3.connect(str(self.db_path), timeout=4.0)
+                ) as vac_conn:
                     vac_conn.execute("PRAGMA incremental_vacuum(64);")
             except sqlite3.Error:
                 pass

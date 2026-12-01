@@ -28,13 +28,15 @@ from .base import (
 
 SLACK_API_URL = "https://slack.com/api"
 
-SLACK_READ_ONLY_ACTIONS: frozenset[str] = frozenset({
-    "list_channels",
-    "get_channel",
-    "list_messages",
-    "get_user",
-    "list_users",
-})
+SLACK_READ_ONLY_ACTIONS: frozenset[str] = frozenset(
+    {
+        "list_channels",
+        "get_channel",
+        "list_messages",
+        "get_user",
+        "list_users",
+    }
+)
 
 SLACK_ACTIONS: dict[str, ConnectorAction] = {
     "list_channels": ConnectorAction(
@@ -231,6 +233,7 @@ class SlackConnector(BaseConnector):
 
     def _get(self, path: str, query: dict[str, str] | None = None) -> dict[str, Any]:
         import urllib.parse
+
         url = f"{SLACK_API_URL}{path}"
         if query:
             qs = urllib.parse.urlencode(query)
@@ -265,7 +268,12 @@ class SlackConnector(BaseConnector):
     def _get_channel(self, params: dict[str, Any]) -> ActionResult:
         channel = params["channel"]
         body = self._get("/conversations.info", {"channel": channel})
-        return ActionResult(success=True, data={"channel": body.get("channel", {})}, action="get_channel", connector=self.name)
+        return ActionResult(
+            success=True,
+            data={"channel": body.get("channel", {})},
+            action="get_channel",
+            connector=self.name,
+        )
 
     def _list_messages(self, params: dict[str, Any]) -> ActionResult:
         channel = params["channel"]
@@ -299,7 +307,12 @@ class SlackConnector(BaseConnector):
     def _get_user(self, params: dict[str, Any]) -> ActionResult:
         user = params["user"]
         body = self._get("/users.info", {"user": user})
-        return ActionResult(success=True, data={"user": body.get("user", {})}, action="get_user", connector=self.name)
+        return ActionResult(
+            success=True,
+            data={"user": body.get("user", {})},
+            action="get_user",
+            connector=self.name,
+        )
 
     def _list_users(self, params: dict[str, Any]) -> ActionResult:
         limit = min(int(params.get("limit", 50)), 1000)

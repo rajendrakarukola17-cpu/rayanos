@@ -45,7 +45,9 @@ def probe_ebpf_support(
     bpf_lsm = False
     if lsm_file.is_file():
         try:
-            tokens = [t.strip() for t in lsm_file.read_text(encoding="utf-8", errors="ignore").split(",")]
+            tokens = [
+                t.strip() for t in lsm_file.read_text(encoding="utf-8", errors="ignore").split(",")
+            ]
             bpf_lsm = "bpf" in tokens
         except OSError:
             bpf_lsm = False
@@ -86,7 +88,9 @@ class EbpfEventClient:
     def __init__(self, stream_path: Path = DEFAULT_EBPF_STREAM):
         self.stream_path = Path(stream_path)
 
-    def read_recent_events(self, limit: int = 50, *, uid_filter: int | None = None) -> list[dict[str, Any]]:
+    def read_recent_events(
+        self, limit: int = 50, *, uid_filter: int | None = None
+    ) -> list[dict[str, Any]]:
         if not self.stream_path.is_file():
             return []
         events: list[dict[str, Any]] = []
@@ -180,4 +184,3 @@ def format_prometheus_metrics(total_blocks: int = 0, net_blocks: int = 0) -> str
         "# TYPE celina_ebpf_net_blocks_total counter\n"
         f"celina_ebpf_net_blocks_total {n_val}\n"
     )
-

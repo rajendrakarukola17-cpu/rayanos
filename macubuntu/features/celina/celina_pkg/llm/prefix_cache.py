@@ -39,8 +39,8 @@ class PrefixEntry:
 
     name: str
     text: str
-    tokens: int = 0            # estimated token count (4 chars/token heuristic)
-    sha256: str = ""           # content fingerprint for change detection
+    tokens: int = 0  # estimated token count (4 chars/token heuristic)
+    sha256: str = ""  # content fingerprint for change detection
     pinned_at: str = ""
 
     def __post_init__(self) -> None:
@@ -59,7 +59,7 @@ class ContextBudget:
     ctx_size: int
     used_tokens: int = 0
     prefix_tokens: int = 0
-    compact_threshold: float = 0.65   # compact at 65% of ctx-size
+    compact_threshold: float = 0.65  # compact at 65% of ctx-size
     compactions: int = 0
 
     @property
@@ -219,7 +219,9 @@ class PrefixCacheManager:
             "remaining_pct": round(self.budget.remaining_pct, 3),
             "should_compact": self.budget.should_compact,
             "compactions": self.budget.compactions,
-            "entries": {n: {"tokens": e.tokens, "sha256": e.sha256} for n, e in self.entries.items()},
+            "entries": {
+                n: {"tokens": e.tokens, "sha256": e.sha256} for n, e in self.entries.items()
+            },
             "prefix_sha256": self.prefix_sha256(),
         }
 
@@ -264,7 +266,7 @@ class ContextCompactor:
     def __init__(
         self,
         *,
-        target_reduction: float = 0.5,   # aim to cut text by half
+        target_reduction: float = 0.5,  # aim to cut text by half
         min_keep_sentences: int = 3,
         keywords: list[str] | None = None,
     ) -> None:
@@ -273,9 +275,26 @@ class ContextCompactor:
         self.keywords = set(k.lower() for k in (keywords or []))
         if not self.keywords:
             self.keywords = {
-                "error", "warning", "fail", "success", "total", "date",
-                "file", "path", "url", "http", "json", "result", "output",
-                "command", "exit", "code", "sha", "id", "name", "value",
+                "error",
+                "warning",
+                "fail",
+                "success",
+                "total",
+                "date",
+                "file",
+                "path",
+                "url",
+                "http",
+                "json",
+                "result",
+                "output",
+                "command",
+                "exit",
+                "code",
+                "sha",
+                "id",
+                "name",
+                "value",
             }
 
     def compact(
@@ -318,10 +337,7 @@ class ContextCompactor:
             target_chars = int(len(text) * (1.0 - self.target_reduction))
         target_chars = max(target_chars, self.min_keep_sentences * 40)
 
-        scored = [
-            (_score_sentence(s, self.keywords), i, s)
-            for i, s in enumerate(sentences)
-        ]
+        scored = [(_score_sentence(s, self.keywords), i, s) for i, s in enumerate(sentences)]
         scored.sort(key=lambda x: (-x[0], x[1]))
 
         selected: list[tuple[int, str]] = []
@@ -406,7 +422,6 @@ def manager_for_tier(
 # --------------------------------------------------------------------------- #
 
 if __name__ == "__main__":  # pragma: no cover
-
     mgr = PrefixCacheManager(ctx_size=8192)
     mgr.pin_system_prompt(
         name="system",
@@ -432,7 +447,8 @@ if __name__ == "__main__":  # pragma: no cover
     )
     budget = ContextBudget(ctx_size=8192, used_tokens=6000)
     compacted, freed = ContextCompactor().compact_turn_output(
-        turn_output=verbose, budget=budget,
+        turn_output=verbose,
+        budget=budget,
     )
     print(f"compacted: {len(verbose)} -> {len(compacted)} chars, freed={freed} tokens")
     print(f"should_compact: {budget.should_compact}")

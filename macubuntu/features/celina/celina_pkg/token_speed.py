@@ -115,7 +115,8 @@ class TokenCache:
         try:
             with sqlite3.connect(str(self._db_path), timeout=2.0) as conn:
                 row = conn.execute(
-                    "SELECT response FROM entries WHERE key = ?", (key,),
+                    "SELECT response FROM entries WHERE key = ?",
+                    (key,),
                 ).fetchone()
                 if row:
                     self._hits += 1
@@ -255,7 +256,12 @@ class SpeculativeDecoder:
     Effective speedup of 2-3x when draft model accuracy is high.
     """
 
-    def __init__(self, draft_model: str = "qwen3:0.5b", verify_model: str = "qwen3:1.7b", draft_tokens: int = SPECULATIVE_DRAFT_TOKENS):
+    def __init__(
+        self,
+        draft_model: str = "qwen3:0.5b",
+        verify_model: str = "qwen3:1.7b",
+        draft_tokens: int = SPECULATIVE_DRAFT_TOKENS,
+    ):
         self.draft_model = draft_model
         self.verify_model = verify_model
         self.draft_tokens = draft_tokens
@@ -397,12 +403,15 @@ class TokenSpeedAccelerator:
             result["compressed_prompt_length"] = len(compressed_prompt)
             result["compression_applied"] = compressed_prompt != prompt
             if result["compression_applied"]:
-                result["tokens_saved_pct"] += self.compressor.compression_ratio(prompt, compressed_prompt) * 50
+                result["tokens_saved_pct"] += (
+                    self.compressor.compression_ratio(prompt, compressed_prompt) * 50
+                )
 
         # Step 3: Call LLM
         if llm_call_fn:
             if self.speculative:
                 result["speculative_used"] = True
+
                 # Wire up SpeculativeDecoder: draft_fn proposes a few tokens,
                 # verify_fn confirms them using the full model.
                 def _draft(p: str, max_tokens: int) -> str:
@@ -412,13 +421,17 @@ class TokenSpeedAccelerator:
                     return llm_call_fn(p, model, temperature, speculative=False) or ""
 
                 response = self.speculative.draft_and_verify(
-                    compressed_prompt, draft_fn=_draft, verify_fn=_verify,
+                    compressed_prompt,
+                    draft_fn=_draft,
+                    verify_fn=_verify,
                 )
             else:
                 response = llm_call_fn(compressed_prompt, model, temperature, speculative=False)
             result["response"] = response
         else:
-            result["response"] = f"[No LLM call function provided] Prompt: {compressed_prompt[:100]}..."
+            result["response"] = (
+                f"[No LLM call function provided] Prompt: {compressed_prompt[:100]}..."
+            )
 
         # Step 4: Cache the response
         if self.cache and result["response"]:

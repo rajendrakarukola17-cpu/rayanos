@@ -84,7 +84,8 @@ _VOLUME_RE = re.compile(
     re.IGNORECASE,
 )
 _VOLUME_UP_DOWN_RE = re.compile(
-    r"^(?:please\s+)?volume\s+(?P<direction>up|down)$", re.IGNORECASE,
+    r"^(?:please\s+)?volume\s+(?P<direction>up|down)$",
+    re.IGNORECASE,
 )
 _VOLUME_MUTE_RE = re.compile(
     r"^(?:please\s+)?(?:mute|unmute)\s+(?:the\s+)?(?:mic|microphone|audio|sound)$",
@@ -135,7 +136,8 @@ def _parse_natural_time(text: str) -> datetime.datetime | None:
 
         # Handle specific times: "3 PM", "3:30 PM", "15:00"
         time_match = re.search(
-            r"(\d{1,2}):?(\d{2})?\s*(am|pm)?", text_lower,
+            r"(\d{1,2}):?(\d{2})?\s*(am|pm)?",
+            text_lower,
         )
         if time_match:
             hour = int(time_match.group(1))
@@ -157,7 +159,9 @@ def _parse_natural_time(text: str) -> datetime.datetime | None:
                 target += datetime.timedelta(days=1)
             elif "morning" in text_lower and hour < 12:
                 pass  # already morning
-            elif ("afternoon" in text_lower and hour < 12) or ("evening" in text_lower and hour < 12):
+            elif ("afternoon" in text_lower and hour < 12) or (
+                "evening" in text_lower and hour < 12
+            ):
                 hour += 12
                 target = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
 
@@ -171,6 +175,7 @@ def _parse_natural_time(text: str) -> datetime.datetime | None:
 # Slot-filling intent handlers
 # ---------------------------------------------------------------------------
 
+
 def handle_timer(query: str, dry_run: bool = False) -> str | None:
     """Handle timer requests: 'set a timer for 20 minutes'."""
     m = _TIMER_RE.match(query.strip())
@@ -182,6 +187,7 @@ def handle_timer(query: str, dry_run: bool = False) -> str | None:
         return f"🧪 Dry-Run [Gear 0-Timer]: Would set {secs}s timer ('{msg}')."
     try:
         from . import tools
+
         return tools.set_timer(secs, msg)
     except Exception:
         return f"Timer set for {secs} seconds ({msg})."
@@ -198,6 +204,7 @@ def handle_remind_in(query: str, dry_run: bool = False) -> str | None:
         return f"🧪 Dry-Run [Gear 0-Remind]: Would remind in {secs}s: '{msg}'."
     try:
         from . import tools
+
         return tools.set_timer(secs, msg)
     except Exception:
         return f"Reminder set for {secs} seconds from now ({msg})."
@@ -227,6 +234,7 @@ def handle_remind_at(query: str, dry_run: bool = False) -> str | None:
             return f"🧪 Dry-Run [Gear 0-Remind]: Would remind at {target_time.strftime('%I:%M %p')}: '{msg}'."
         try:
             from . import tools
+
             return tools.set_timer(secs, msg or "Reminder")
         except Exception:
             return f"Reminder set for {target_time.strftime('%I:%M %p')} ({msg})."
@@ -250,10 +258,10 @@ def handle_theme(query: str, dry_run: bool = False) -> str | None:
         # If mode is dark and onoff is "on" -> dark mode
         # If mode is dark and onoff is "off" -> light mode (turning dark OFF)
         if mode == "light":
-            want_dark = (onoff == "off")
+            want_dark = onoff == "off"
     else:
         # No explicit on/off - just set to the named mode
-        want_dark = (mode == "dark")
+        want_dark = mode == "dark"
 
     if dry_run:
         label = "Dark Mode" if want_dark else "Light Mode"
@@ -261,6 +269,7 @@ def handle_theme(query: str, dry_run: bool = False) -> str | None:
 
     try:
         from . import everyday_agents
+
         return everyday_agents.set_desktop_theme("dark" if want_dark else "light", dry_run=False)
     except Exception:
         return f"Switched to {'dark' if want_dark else 'light'} mode."
@@ -283,6 +292,7 @@ def handle_dnd(query: str, dry_run: bool = False) -> str | None:
 
     try:
         from . import everyday_agents
+
         return everyday_agents.set_dnd_mode(enabled, dry_run=False)
     except Exception:
         return f"Do Not Disturb {'enabled' if enabled else 'disabled'}."
@@ -300,10 +310,13 @@ def handle_night_light(query: str, dry_run: bool = False) -> str | None:
         enabled = "off" not in query.strip().lower() and "disable" not in query.strip().lower()
 
     if dry_run:
-        return f"🧪 Dry-Run [Gear 0-NightLight]: Would turn Night Light {'ON' if enabled else 'OFF'}."
+        return (
+            f"🧪 Dry-Run [Gear 0-NightLight]: Would turn Night Light {'ON' if enabled else 'OFF'}."
+        )
 
     try:
         from . import everyday_agents
+
         return everyday_agents.set_night_light(enabled, dry_run=False)
     except Exception:
         return f"Night Light {'enabled' if enabled else 'disabled'}."
@@ -318,6 +331,7 @@ def handle_volume(query: str, dry_run: bool = False) -> str | None:
             return f"🧪 Dry-Run [Gear 0-Volume]: Would set volume to {level}%."
         try:
             from . import tools
+
             return tools.set_volume(level)
         except Exception:
             return f"Volume set to {level}%."
@@ -329,6 +343,7 @@ def handle_volume(query: str, dry_run: bool = False) -> str | None:
             return f"🧪 Dry-Run [Gear 0-Volume]: Would volume {direction}."
         try:
             from . import tools
+
             current = 50  # would need to read current
             new_level = min(100, max(0, current + (10 if direction == "up" else -10)))
             return tools.set_volume(new_level)
@@ -341,6 +356,7 @@ def handle_volume(query: str, dry_run: bool = False) -> str | None:
             return "🧪 Dry-Run [Gear 0-Volume]: Would mute audio."
         try:
             from . import tools
+
             return tools.control_media("mute")
         except Exception:
             return "Audio muted."
@@ -358,6 +374,7 @@ def handle_brightness(query: str, dry_run: bool = False) -> str | None:
         return f"🧪 Dry-Run [Gear 0-Brightness]: Would set brightness to {level}%."
     try:
         from . import tools
+
         return tools.set_brightness(level)
     except Exception:
         return f"Brightness set to {level}%."
@@ -373,6 +390,7 @@ def handle_open_app(query: str, dry_run: bool = False) -> str | None:
         return f"🧪 Dry-Run [Gear 0-OpenApp]: Would open {app}."
     try:
         from . import tools
+
         return tools.open_application(app)
     except Exception:
         return f"Opening {app}."
@@ -381,6 +399,7 @@ def handle_open_app(query: str, dry_run: bool = False) -> str | None:
 # ---------------------------------------------------------------------------
 # Master dispatch: classify Gear 0-Intent request
 # ---------------------------------------------------------------------------
+
 
 def gear0_intent_classify(query: str) -> str | None:
     """Classify query into an intent handler name, or None."""

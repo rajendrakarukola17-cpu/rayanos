@@ -142,7 +142,9 @@ def extract_handlers(tree: ast.AST) -> Dict[str, str]:
 def build_inventory() -> List[ModuleInfo]:
     modules: List[ModuleInfo] = []
     gear0_files = sorted(CELINA_PKG.glob("gear0_*.py"))
-    plugin_files = sorted((CELINA_PKG / "plugins").glob("*.py")) if (CELINA_PKG / "plugins").exists() else []
+    plugin_files = (
+        sorted((CELINA_PKG / "plugins").glob("*.py")) if (CELINA_PKG / "plugins").exists() else []
+    )
     all_files = gear0_files + plugin_files
 
     for path in all_files:
@@ -191,7 +193,7 @@ GOLDEN_MASTER_QUERIES: List[tuple[str, str, str, bool]] = [
     ("gear0_dual", "switch_backend", "switch backend to ollama", False),
     ("gear0_audit", "audit_log", "show audit log", False),
     ("gear0_audit", "storage_status", "what is my disk space", False),
-    ("gear0_contacts", "contact_save", 'save john as +1234567890 contact', False),
+    ("gear0_contacts", "contact_save", "save john as +1234567890 contact", False),
     ("gear0_contacts", "contact_lookup", "lookup john", False),
     ("gear0_lists", "list_add", "add milk to shopping list", False),
     ("gear0_lists", "list_show", "show shopping list", False),
@@ -301,8 +303,7 @@ def invoke_handler(module_name: str, handler_name: str, query: str, dry_run: boo
         error=error,
         latency_ms=round(latency_ms, 3),
         source=source,
-)
-
+    )
 
 
 def capture_golden_master() -> List[HandlerResult]:
@@ -311,7 +312,9 @@ def capture_golden_master() -> List[HandlerResult]:
         res = invoke_handler(module_name, handler_name, query, dry_run)
         results.append(res)
         status = "OK" if res.error is None and res.result is not None else "FAIL"
-        print(f"  [{status}] {module_name}.{handler_name}({query!r}) → {res.result!r} ({res.latency_ms}ms)")
+        print(
+            f"  [{status}] {module_name}.{handler_name}({query!r}) → {res.result!r} ({res.latency_ms}ms)"
+        )
         if res.error:
             print(f"         error: {res.error}")
     return results
@@ -370,6 +373,7 @@ def verify_bugs() -> List[Dict[str, Any]]:
     # Bug 1: Case destruction in gear0_macro
     try:
         from celina_pkg.gear0_macro import gear0_macro_execute, gear0_macro_classify
+
         h = gear0_macro_classify('add macro addr as "123 Main St"')
         if h:
             r = gear0_macro_execute(h, 'add macro addr as "123 Main St"', dry_run=False)
@@ -379,7 +383,9 @@ def verify_bugs() -> List[Dict[str, Any]]:
                     "module": "gear0_macro",
                     "input": 'add macro addr as "123 Main St"',
                     "output": r,
-                    "confirmed_bug": r is not None and "main st" in str(r).lower() and "Main St" not in str(r),
+                    "confirmed_bug": r is not None
+                    and "main st" in str(r).lower()
+                    and "Main St" not in str(r),
                 }
             )
     except Exception as exc:
@@ -388,6 +394,7 @@ def verify_bugs() -> List[Dict[str, Any]]:
     # Bug 2: rm -rf / find -delete / shutil.rmtree in self_heal
     try:
         import ast as _ast
+
         source = (CELINA_PKG / "plugins" / "self_heal.py").read_text()
         tree = _ast.parse(source)
         found_rmtree = any(
@@ -473,7 +480,11 @@ def verify_bugs() -> List[Dict[str, Any]]:
     try:
         tree = ast.parse((CELINA_PKG / "plugins" / "os_shim.py").read_text())
         for node in ast.walk(tree):
-            if isinstance(node, ast.keyword) and node.arg == "shell" and isinstance(node.value, ast.Constant):
+            if (
+                isinstance(node, ast.keyword)
+                and node.arg == "shell"
+                and isinstance(node.value, ast.Constant)
+            ):
                 if node.value.value is True:
                     shell_true_count += 1
     except Exception:
@@ -522,7 +533,9 @@ def main() -> int:
     print("--- Phase 0.3: 102-Tool Contract Snapshot ---")
     contracts = extract_tool_contracts()
     for c in contracts:
-        print(f"  {c.module}.{c.name}({', '.join(c.params)}) -> {c.return_annotation} | classify+execute={c.is_classify_execute}")
+        print(
+            f"  {c.module}.{c.name}({', '.join(c.params)}) -> {c.return_annotation} | classify+execute={c.is_classify_execute}"
+        )
     print(f"Total classify/execute handlers: {len(contracts)}")
     print()
 
@@ -570,7 +583,9 @@ def main() -> int:
     confirmed_bugs = sum(1 for b in bugs if b.get("confirmed_bug") is True)
     failed_handlers = sum(1 for r in handler_results if r.error is not None or r.result is None)
     if confirmed_bugs > 0 or failed_handlers > 0:
-        print(f"\nGATE: {confirmed_bugs} confirmed bugs, {failed_handlers} handler failures — DO NOT PROCEED TO CONSOLIDATION")
+        print(
+            f"\nGATE: {confirmed_bugs} confirmed bugs, {failed_handlers} handler failures — DO NOT PROCEED TO CONSOLIDATION"
+        )
         return 1
     print("\nGATE: No confirmed bugs, all handlers passing — safe to proceed to P0 Safety phase")
     return 0

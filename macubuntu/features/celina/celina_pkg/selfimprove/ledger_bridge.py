@@ -33,7 +33,12 @@ class LedgerSink(Protocol):
 
     def verify(self) -> tuple[bool, str, int]: ...  # noqa: D102  # Protocol describes the interface.
     def record_execution(
-        self, *, tool_name: str, arguments: dict[str, Any], result_text: str, event_type: str,
+        self,
+        *,
+        tool_name: str,
+        arguments: dict[str, Any],
+        result_text: str,
+        event_type: str,
     ) -> dict[str, Any]:
         """Append an event and return its evidence record."""
 
@@ -76,7 +81,11 @@ class LedgerBridge:
         self._ledger = ledger
 
     def record(
-        self, event_type: str, payload: object, *, flags: SelfImproveFlags | None = None,
+        self,
+        event_type: str,
+        payload: object,
+        *,
+        flags: SelfImproveFlags | None = None,
     ) -> dict[str, Any] | None:
         """Record a sanitized event after verifying the ledger; propagate failures."""
         if not _EVENT.fullmatch(event_type):
@@ -87,6 +96,8 @@ class LedgerBridge:
         preview = _preview(payload)
         self._ledger.verify()
         return self._ledger.record_execution(
-            tool_name="selfimprove", arguments={"event_type": event_type},
-            result_text=preview, event_type=event_type,
+            tool_name="selfimprove",
+            arguments={"event_type": event_type},
+            result_text=preview,
+            event_type=event_type,
         )

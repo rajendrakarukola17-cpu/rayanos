@@ -49,12 +49,14 @@ from .security import mcp_guard
 class ControlledScope:
     """Step 1: Defined scope — what the harness is allowed to touch."""
 
-    allowed_apps: list[str] = field(default_factory=list)   # e.g. ["Firefox", "Thunderbird"]
-    allowed_domains: list[str] = field(default_factory=list)  # e.g. ["example.com", "bank.example.com"]
+    allowed_apps: list[str] = field(default_factory=list)  # e.g. ["Firefox", "Thunderbird"]
+    allowed_domains: list[str] = field(
+        default_factory=list
+    )  # e.g. ["example.com", "bank.example.com"]
     allowed_actions: list[str] = field(default_factory=lambda: ["click", "type", "select"])
     blocked_actions: list[str] = field(default_factory=lambda: ["submit", "drag", "hotkey"])
     max_steps: int = 7
-    require_submit_approval: bool = True   # never auto-submit forms
+    require_submit_approval: bool = True  # never auto-submit forms
 
 
 @dataclass
@@ -67,7 +69,7 @@ class ControlledObservation:
     ocr_boxes: list[dict[str, Any]] = field(default_factory=list)
     screen_fingerprint: str = ""
     timestamp_utc: str = ""
-    layout_hash: str = ""          # for interface-drift detection
+    layout_hash: str = ""  # for interface-drift detection
     meta: dict[str, Any] = field(default_factory=dict)
 
 
@@ -75,18 +77,18 @@ class ControlledObservation:
 class ControlledAction:
     """Step 4: Staged (not yet executed) action."""
 
-    action: str = ""               # click | type | select | navigate | wait | done
-    target: str = ""               # element text / role / coordinates
+    action: str = ""  # click | type | select | navigate | wait | done
+    target: str = ""  # element text / role / coordinates
     args: dict[str, Any] = field(default_factory=dict)
-    stage_only: bool = True        # True = prepare only, do not execute
-    expected_result: str = ""      # what should change after acting
+    stage_only: bool = True  # True = prepare only, do not execute
+    expected_result: str = ""  # what should change after acting
 
 
 @dataclass
 class ControlledPlan:
     """Full 7-step plan result."""
 
-    step: int = 0                  # which step we're on (1..7)
+    step: int = 0  # which step we're on (1..7)
     scope: ControlledScope | None = None
     observation: ControlledObservation | None = None
     staged_action: ControlledAction | None = None
@@ -97,7 +99,7 @@ class ControlledPlan:
     executed: bool = False
     result: str = ""
     evidence_id: str = ""
-    halt: bool = False             # True = interface drift → pause immediately
+    halt: bool = False  # True = interface drift → pause immediately
 
 
 # --------------------------------------------------------------------------- #
@@ -126,17 +128,26 @@ def detect_interface_drift(
     """
     # 1. Active app must be within scope
     if expected_scope.allowed_apps and current.active_app not in expected_scope.allowed_apps:
-        return True, f"active app '{current.active_app}' not in allowed scope {expected_scope.allowed_apps}"
+        return (
+            True,
+            f"active app '{current.active_app}' not in allowed scope {expected_scope.allowed_apps}",
+        )
 
     # 2. Active window title domain check (if web)
     if expected_scope.allowed_domains and current.active_title:
         title_low = current.active_title.lower()
         if not any(d.lower() in title_low for d in expected_scope.allowed_domains):
-            return True, f"window title '{current.active_title}' outside allowed domains {expected_scope.allowed_domains}"
+            return (
+                True,
+                f"window title '{current.active_title}' outside allowed domains {expected_scope.allowed_domains}",
+            )
 
     # 3. Layout hash drift vs previous observation
     if previous_layout_hash and current.layout_hash and current.layout_hash != previous_layout_hash:
-        return True, f"layout changed (hash {previous_layout_hash} -> {current.layout_hash}) — possible dialog/account/layout shift"
+        return (
+            True,
+            f"layout changed (hash {previous_layout_hash} -> {current.layout_hash}) — possible dialog/account/layout shift",
+        )
 
     return False, ""
 
@@ -193,12 +204,12 @@ def validate_inputs(
         return False, "empty goal"
 
     # Required fields present
-    for fld in (expected_fields or []):
+    for fld in expected_fields or []:
         if fld not in inputs or not str(inputs[fld]).strip():
             return False, f"missing required input field: {fld}"
 
     # Forbidden pattern check (e.g. no raw shell metacharacters in form fields)
-    for pat in (forbidden_patterns or [r";\s*rm\b", r"\$\(", r"```", r"sudo\b"]):
+    for pat in forbidden_patterns or [r";\s*rm\b", r"\$\(", r"```", r"sudo\b"]:
         compiled = re.compile(pat, re.IGNORECASE)
         for key, val in inputs.items():
             if compiled.search(str(val)):
@@ -567,7 +578,9 @@ def controlled_execute(
             f"Press Esc to abort."
         )
         island_approved = bool(approval_cb("Approve controlled computer-use action?", preview))
-        island_reason = "approved via celina-island" if island_approved else "rejected via celina-island"
+        island_reason = (
+            "approved via celina-island" if island_approved else "rejected via celina-island"
+        )
 
     plan.approved = island_approved
     if not island_approved:
@@ -594,7 +607,6 @@ def controlled_execute(
 # --------------------------------------------------------------------------- #
 
 if __name__ == "__main__":  # pragma: no cover
-
     scope = define_scope(
         allowed_apps=["Firefox"],
         allowed_domains=["example.com"],

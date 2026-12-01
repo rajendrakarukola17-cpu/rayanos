@@ -178,7 +178,9 @@ def parse_notification_source(payload: bytes) -> ANCSNotificationEvent | None:
     """Parses Apple's exact 8-byte Notification Source GATT packet (<BBBBI)."""
     if not isinstance(payload, (bytes, bytearray)) or len(payload) < 8:
         return None
-    event_id, event_flags, category_id, category_count, uid = struct.unpack("<BBBBI", bytes(payload[:8]))
+    event_id, event_flags, category_id, category_count, uid = struct.unpack(
+        "<BBBBI", bytes(payload[:8])
+    )
     return ANCSNotificationEvent(
         event_id=event_id,
         event_flags=event_flags,
@@ -200,21 +202,33 @@ def build_get_notification_attributes_cmd(
     Returns (command_bytes, expected_attribute_ids) so the Data Source assembler knows
     how many TLV tuples to expect across BLE MTU chunks.
     """
-    parts = [struct.pack("<BI", int(ANCSCommandID.GET_NOTIFICATION_ATTRIBUTES), int(uid) & 0xFFFFFFFF)]
-    attrs: list[int] = [int(ANCSAttributeID.APP_IDENTIFIER), int(ANCSAttributeID.TITLE), int(ANCSAttributeID.SUBTITLE)]
+    parts = [
+        struct.pack("<BI", int(ANCSCommandID.GET_NOTIFICATION_ATTRIBUTES), int(uid) & 0xFFFFFFFF)
+    ]
+    attrs: list[int] = [
+        int(ANCSAttributeID.APP_IDENTIFIER),
+        int(ANCSAttributeID.TITLE),
+        int(ANCSAttributeID.SUBTITLE),
+    ]
     parts.append(struct.pack("<B", int(ANCSAttributeID.APP_IDENTIFIER)))
     parts.append(struct.pack("<BH", int(ANCSAttributeID.TITLE), max(1, min(512, int(max_title)))))
-    parts.append(struct.pack("<BH", int(ANCSAttributeID.SUBTITLE), max(1, min(512, int(max_subtitle)))))
+    parts.append(
+        struct.pack("<BH", int(ANCSAttributeID.SUBTITLE), max(1, min(512, int(max_subtitle))))
+    )
     if include_message:
         attrs.append(int(ANCSAttributeID.MESSAGE))
-        parts.append(struct.pack("<BH", int(ANCSAttributeID.MESSAGE), max(1, min(512, int(max_message)))))
+        parts.append(
+            struct.pack("<BH", int(ANCSAttributeID.MESSAGE), max(1, min(512, int(max_message))))
+        )
     return b"".join(parts), tuple(attrs)
 
 
 def build_perform_action_cmd(uid: int, *, positive: bool) -> bytes:
     """Constructs Apple's PerformNotificationAction command (CommandID=2: <BIB)."""
     action = ANCSActionID.POSITIVE if positive else ANCSActionID.NEGATIVE
-    return struct.pack("<BIB", int(ANCSCommandID.PERFORM_NOTIFICATION_ACTION), int(uid) & 0xFFFFFFFF, int(action))
+    return struct.pack(
+        "<BIB", int(ANCSCommandID.PERFORM_NOTIFICATION_ACTION), int(uid) & 0xFFFFFFFF, int(action)
+    )
 
 
 def sanitize_notification_text(text: str, *, redact_body: bool = False) -> str:
@@ -304,7 +318,9 @@ class ANCSDataSourceAssembler:
         return completed
 
 
-def discover_ancs_endpoints(managed_objects: dict[str, dict[str, dict[str, Any]]]) -> list[ANCSEndpoint]:
+def discover_ancs_endpoints(
+    managed_objects: dict[str, dict[str, dict[str, Any]]],
+) -> list[ANCSEndpoint]:
     """Pure discovery helper over BlueZ `org.freedesktop.DBus.ObjectManager.GetManagedObjects()`.
     Returns ONLY BlueZ devices that actually expose Apple's ANCS primary GATT service UUID.
     """
@@ -370,14 +386,29 @@ class BluetoothBatteryInfo:
         return (
             "audio" in ic
             or "head" in ic
-            or any(k in nm for k in ("airpods", "buds", "beats", "headphone", "wh-1000", "wf-1000", "bose", "jabra", "ear"))
+            or any(
+                k in nm
+                for k in (
+                    "airpods",
+                    "buds",
+                    "beats",
+                    "headphone",
+                    "wh-1000",
+                    "wf-1000",
+                    "bose",
+                    "jabra",
+                    "ear",
+                )
+            )
         )
 
 
 BluetoothBatteryCallback = Callable[[str, int, bool], None]
 
 
-def discover_bluetooth_batteries(managed_objects: dict[str, dict[str, dict[str, Any]]]) -> list[BluetoothBatteryInfo]:
+def discover_bluetooth_batteries(
+    managed_objects: dict[str, dict[str, dict[str, Any]]],
+) -> list[BluetoothBatteryInfo]:
     """Extracts Bluetooth battery percentages from BlueZ org.bluez.Battery1 objects."""
     found: list[BluetoothBatteryInfo] = []
     for path, ifaces in managed_objects.items():
@@ -412,7 +443,9 @@ def get_bluetooth_battery_status(bus: Any = None) -> str:
     bats = [b for b in discover_bluetooth_batteries(objs) if b.connected]
     if not bats:
         return "no connected Bluetooth battery devices"
-    return ", ".join(f"{'🎧 ' if b.is_audio else '🔋 '}{b.device_name} ({b.percentage}%)" for b in bats)
+    return ", ".join(
+        f"{'🎧 ' if b.is_audio else '🔋 '}{b.device_name} ({b.percentage}%)" for b in bats
+    )
 
 
 def _get_bluez_managed_objects(bus: Any = None) -> tuple[dict[str, Any] | None, str | None]:
@@ -521,7 +554,9 @@ class IOSAncsBridge:
             endpoints = [ep for ep in discover_ancs_endpoints(objs) if ep.connected]
             self._endpoint = endpoints[0] if endpoints else None
             self._stop_event.clear()
-            self._thread = threading.Thread(target=self._run_dbus_loop, name="celina-ios-ancs", daemon=True)
+            self._thread = threading.Thread(
+                target=self._run_dbus_loop, name="celina-ios-ancs", daemon=True
+            )
             self._thread.start()
             return True
 
@@ -544,7 +579,9 @@ class IOSAncsBridge:
             self._endpoint = None
 
     def _emit_notification(self, app_id: str, title: str, body: str) -> None:
-        safe_title = sanitize_notification_text(title, redact_body=False) or app_id or "iPhone Notification"
+        safe_title = (
+            sanitize_notification_text(title, redact_body=False) or app_id or "iPhone Notification"
+        )
         safe_body = sanitize_notification_text(body, redact_body=self.redact_body)
         if self.on_notification is not None:
             try:
@@ -554,7 +591,13 @@ class IOSAncsBridge:
         if self.desktop_notify and shutil.which("notify-send"):
             try:
                 subprocess.Popen(
-                    ["notify-send", "-a", config.get_assistant_name(), f"iOS • {safe_title}", safe_body or app_id or "New notification"],
+                    [
+                        "notify-send",
+                        "-a",
+                        config.get_assistant_name(),
+                        f"iOS • {safe_title}",
+                        safe_body or app_id or "New notification",
+                    ],
                     stdin=subprocess.DEVNULL,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
@@ -563,7 +606,9 @@ class IOSAncsBridge:
             except Exception:
                 pass
 
-    def handle_notification_source_bytes(self, payload: bytes, *, write_control_point: Callable[[bytes], None] | None = None) -> ANCSNotificationEvent | None:
+    def handle_notification_source_bytes(
+        self, payload: bytes, *, write_control_point: Callable[[bytes], None] | None = None
+    ) -> ANCSNotificationEvent | None:
         """Processes a raw 8-byte ANCS Notification Source packet (usable both live and in tests)."""
         ev = parse_notification_source(payload)
         if ev is None:
@@ -592,7 +637,9 @@ class IOSAncsBridge:
                 self._pending_events.pop(ev.notification_uid, None)
 
         # Fallback if Control Point / Data Source is unavailable: emit category summary safely
-        self._emit_notification("com.apple.ios", ev.category_name, f"New {ev.category_name.lower()} on iPhone")
+        self._emit_notification(
+            "com.apple.ios", ev.category_name, f"New {ev.category_name.lower()} on iPhone"
+        )
         return ev
 
     def handle_data_source_bytes(self, payload: bytes) -> list[ANCSNotificationDetail]:
@@ -701,6 +748,7 @@ class IOSAncsBridge:
 
         def _write_cp_async(ep_ref: ANCSEndpoint, raw: bytes) -> None:
             """Dispatches Control Point writes off the immediate signal callback so BLE RX never stalls."""
+
             def _do_write() -> bool:
                 try:
                     _write_cp_sync(ep_ref, raw)
@@ -714,8 +762,15 @@ class IOSAncsBridge:
             for path in reversed(self._started_notify_paths):
                 try:
                     conn.call_sync(
-                        BLUEZ_BUS, path, BLUEZ_GATT_CHAR_IFACE, "StopNotify",
-                        None, None, Gio.DBusCallFlags.NONE, 1500, None,
+                        BLUEZ_BUS,
+                        path,
+                        BLUEZ_GATT_CHAR_IFACE,
+                        "StopNotify",
+                        None,
+                        None,
+                        Gio.DBusCallFlags.NONE,
+                        1500,
+                        None,
                     )
                 except Exception:
                     pass
@@ -752,7 +807,9 @@ class IOSAncsBridge:
                 except Exception:
                     pass
 
-            watched_paths = [p for p in (ep_ref.data_source_path, ep_ref.notification_source_path) if p]
+            watched_paths = [
+                p for p in (ep_ref.data_source_path, ep_ref.notification_source_path) if p
+            ]
             for path in watched_paths:
                 sid = conn.signal_subscribe(
                     BLUEZ_BUS,
@@ -800,10 +857,17 @@ class IOSAncsBridge:
             try:
                 if signal_name == "InterfacesAdded":
                     _added_path, added_ifaces = params.unpack()
-                    if BLUEZ_GATT_CHAR_IFACE in added_ifaces or BLUEZ_GATT_SVC_IFACE in added_ifaces:
-                        GLib.idle_add(lambda: (_refresh_bluez_devices(announce_audio_battery=False), False)[1])
+                    if (
+                        BLUEZ_GATT_CHAR_IFACE in added_ifaces
+                        or BLUEZ_GATT_SVC_IFACE in added_ifaces
+                    ):
+                        GLib.idle_add(
+                            lambda: (_refresh_bluez_devices(announce_audio_battery=False), False)[1]
+                        )
                     if BLUEZ_BATTERY_IFACE in added_ifaces:
-                        GLib.idle_add(lambda: (_refresh_bluez_devices(announce_audio_battery=True), False)[1])
+                        GLib.idle_add(
+                            lambda: (_refresh_bluez_devices(announce_audio_battery=True), False)[1]
+                        )
                     return
                 if signal_name == "PropertiesChanged":
                     iface_name, changed, _inv = params.unpack()
@@ -811,15 +875,23 @@ class IOSAncsBridge:
                         connected_now = bool(changed["Connected"])
                         if not connected_now:
                             self._last_bt_seen.pop(obj_path, None)
-                            if self._endpoint is not None and self._endpoint.device_path == obj_path:
+                            if (
+                                self._endpoint is not None
+                                and self._endpoint.device_path == obj_path
+                            ):
                                 _detach_gatt()
                         else:
                             GLib.timeout_add(
                                 800,
-                                lambda: (_refresh_bluez_devices(announce_audio_battery=True), False)[1],
+                                lambda: (
+                                    _refresh_bluez_devices(announce_audio_battery=True),
+                                    False,
+                                )[1],
                             )
                     elif iface_name == BLUEZ_BATTERY_IFACE and "Percentage" in changed:
-                        GLib.idle_add(lambda: (_refresh_bluez_devices(announce_audio_battery=True), False)[1])
+                        GLib.idle_add(
+                            lambda: (_refresh_bluez_devices(announce_audio_battery=True), False)[1]
+                        )
             except Exception:
                 pass
 

@@ -30,7 +30,13 @@ class CapabilityRouteTable:
         "search_workspace": ("spotlight_query", "search_files", "search_in_files"),
         "fetch_web": ("fetch_url_text", "fetch_webpage", "web_search"),
         "edit_text_file": ("edit_file", "write_file"),
-        "gui_inspect": ("vision_analyze", "vision_ocr", "inspect_ui_elements", "read_screen", "find_text_on_screen"),
+        "gui_inspect": (
+            "vision_analyze",
+            "vision_ocr",
+            "inspect_ui_elements",
+            "read_screen",
+            "find_text_on_screen",
+        ),
         "gui_actuate": ("computer_click", "ghostdesk_click", "click_on_text", "click_position"),
         "gui_type": ("computer_type", "type_text"),
         "mcp_isolated_desktop": ("ghostdesk", "kwin-mcp", "deskwright"),
@@ -150,17 +156,29 @@ class SagaCoordinator:
                     step.compensated = True
                     step.compensation_result = str(out) if out is not None else "ok"
                     results.append(
-                        {"step_id": step.step_id, "tool": step.tool_name, "ok": True, "detail": step.compensation_result},
+                        {
+                            "step_id": step.step_id,
+                            "tool": step.tool_name,
+                            "ok": True,
+                            "detail": step.compensation_result,
+                        },
                     )
                 except Exception as exc:
                     all_ok = False
                     step.compensation_result = f"error: {exc}"
                     results.append(
-                        {"step_id": step.step_id, "tool": step.tool_name, "ok": False, "detail": str(exc)},
+                        {
+                            "step_id": step.step_id,
+                            "tool": step.tool_name,
+                            "ok": False,
+                            "detail": str(exc),
+                        },
                     )
             span.set_io(outputs={"compensated_count": len(results), "all_ok": all_ok})
 
-        self.state_machine.transition("compensated" if all_ok else "failed", reason=f"compensated:{len(results)}")
+        self.state_machine.transition(
+            "compensated" if all_ok else "failed", reason=f"compensated:{len(results)}"
+        )
         return {
             "saga_id": self.saga_id,
             "state": self.state_machine.state,

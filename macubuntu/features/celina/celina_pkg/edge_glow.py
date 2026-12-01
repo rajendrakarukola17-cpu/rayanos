@@ -32,7 +32,9 @@ EDGE_DIRTY_BORDER_PX = 36
 
 
 def compute_edge_dirty_rects(
-    width: int, height: int, border_px: int = EDGE_DIRTY_BORDER_PX,
+    width: int,
+    height: int,
+    border_px: int = EDGE_DIRTY_BORDER_PX,
 ) -> list[tuple[int, int, int, int]]:
     """Computes 4 non-overlapping edge rectangles (x, y, w, h) covering ONLY the screen perimeter.
     Using queue_draw_area() on these strips cuts fullscreen Cairo/Wayland pixel upload by >90%
@@ -45,13 +47,14 @@ def compute_edge_dirty_rects(
     b = max(1, min(int(border_px), min(w, h) // 2))
     mid_h = max(0, h - 2 * b)
     rects: list[tuple[int, int, int, int]] = [
-        (0, 0, w, b),          # Top strip
-        (0, h - b, w, b),      # Bottom strip
+        (0, 0, w, b),  # Top strip
+        (0, h - b, w, b),  # Bottom strip
     ]
     if mid_h > 0:
-        rects.append((0, b, b, mid_h))          # Left strip (excluding top/bottom corners)
-        rects.append((w - b, b, b, mid_h))      # Right strip (excluding top/bottom corners)
+        rects.append((0, b, b, mid_h))  # Left strip (excluding top/bottom corners)
+        rects.append((w - b, b, b, mid_h))  # Right strip (excluding top/bottom corners)
     return rects
+
 
 # Authentic Apple Intelligence aurora palettes (R, G, B in 0..1)
 _PALETTES: dict[str, list[tuple[float, float, float]]] = {
@@ -104,7 +107,12 @@ def _sample_palette(mode: str, t: float) -> tuple[float, float, float]:
 
 
 def _rounded_rect_path(
-    cr: Any, x: float, y: float, w: float, h: float, r: float,
+    cr: Any,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    r: float,
 ) -> None:
     r = max(0.0, min(r, w / 2.0, h / 2.0))
     cr.new_sub_path()
@@ -116,7 +124,11 @@ def _rounded_rect_path(
 
 
 def _make_orbit_gradient(
-    width: float, height: float, phase: float, mode: str, alpha: float,
+    width: float,
+    height: float,
+    phase: float,
+    mode: str,
+    alpha: float,
 ) -> Any:
     """Creates a smoothly orbiting diagonal linear gradient across the bounding box."""
     cx, cy = width / 2.0, height / 2.0
@@ -161,7 +173,12 @@ def paint_apple_pill_glow(
         cr.set_source(grad)
         cr.set_line_width(stroke_w)
         _rounded_rect_path(
-            cr, inset, inset, width - 2.0 * inset, height - 2.0 * inset, max(6.0, radius - inset),
+            cr,
+            inset,
+            inset,
+            width - 2.0 * inset,
+            height - 2.0 * inset,
+            max(6.0, radius - inset),
         )
         cr.stroke()
 
@@ -363,7 +380,11 @@ class EdgeGlowOverlay(_GTK_WINDOW_BASE):  # type: ignore[misc]
             cr.fill()
 
         # 2. Flowing crisp iridescent perimeter strokes (outer glow + bright rim)
-        for stroke_w, a, inset in ((12.0, 0.24 * eff, 4.0), (5.0, 0.55 * eff, 2.5), (2.2, 0.95 * eff, 1.2)):
+        for stroke_w, a, inset in (
+            (12.0, 0.24 * eff, 4.0),
+            (5.0, 0.55 * eff, 2.5),
+            (2.2, 0.95 * eff, 1.2),
+        ):
             grad = _make_orbit_gradient(w, h, self._phase, self._mode, a)
             cr.set_source(grad)
             cr.set_line_width(stroke_w)

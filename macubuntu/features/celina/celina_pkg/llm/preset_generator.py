@@ -229,9 +229,12 @@ def generate_router_preset(
     sock = str(sock_dir / "llama.sock")
 
     cmd = [
-        "--host", sock,
-        "--models-preset", str(ini_path),
-        "--models-max", str(cfg["models_max"]),
+        "--host",
+        sock,
+        "--models-preset",
+        str(ini_path),
+        "--models-max",
+        str(cfg["models_max"]),
     ]
     return ini_path, cmd
 
@@ -250,6 +253,7 @@ def router_command(
     binary name and shell-quotes all arguments.
     """
     import shlex
+
     _ini_path, cmd = generate_router_preset(
         hw_path=hw_path,
         models_dir=models_dir,
@@ -287,11 +291,11 @@ def npu_workload_routing(
         "npu_vendor": npu_vendor,
         "npu_backend": npu_backend,
         "routing": {
-            "asr": npu_device,          # Whisper ASR -> NPU (always-on, low power)
-            "vad": npu_device,          # Voice activity detection -> NPU
-            "ocr": npu_device,          # OCR / vision -> NPU
-            "embeddings": npu_device,   # Spotlight embeddings -> NPU
-            "llm_chat": "cpu",          # Conversational LLM -> CPU/Vulkan/CUDA (NOT NPU)
+            "asr": npu_device,  # Whisper ASR -> NPU (always-on, low power)
+            "vad": npu_device,  # Voice activity detection -> NPU
+            "ocr": npu_device,  # OCR / vision -> NPU
+            "embeddings": npu_device,  # Spotlight embeddings -> NPU
+            "llm_chat": "cpu",  # Conversational LLM -> CPU/Vulkan/CUDA (NOT NPU)
         },
         "note": (
             "NPU is fixed-shape graph only — unsuitable for per-token LLM KV-cache."
@@ -307,4 +311,5 @@ if __name__ == "__main__":  # pragma: no cover - CLI smoke test
     print()
     print("NPU routing:")
     import json as _json
+
     print(_json.dumps(npu_workload_routing(), indent=2))

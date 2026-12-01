@@ -36,9 +36,14 @@ except ImportError:
     MIRAGE_AVAILABLE = False
 
 _NON_LATIN_LANGS = frozenset({"te", "hi", "tel", "hin", "eng+tel", "eng+hin"})
-_DEFAULT_CACHE_DIR = Path(
-    os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"),
-) / "celina" / "models" / "mirage"
+_DEFAULT_CACHE_DIR = (
+    Path(
+        os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"),
+    )
+    / "celina"
+    / "models"
+    / "mirage"
+)
 MAX_IMAGE_BYTES = 20 * 1024 * 1024  # 20 MiB hard cap against image bombs
 
 
@@ -108,7 +113,10 @@ class Gear051MirageRouter:
         if expected_sha:
             actual = _sha256_file(weights).lower()
             if actual != expected_sha:
-                return False, f"Mirage SHA-256 mismatch (expected={expected_sha[:16]}, actual={actual[:16]})"
+                return (
+                    False,
+                    f"Mirage SHA-256 mismatch (expected={expected_sha[:16]}, actual={actual[:16]})",
+                )
         return True, "verified"
 
     def initialize(self, *, force: bool = False) -> tuple[bool, str]:
@@ -116,7 +124,10 @@ class Gear051MirageRouter:
             if self._initialized and self._model is not None and not force:
                 return True, "ready"
             if not MIRAGE_AVAILABLE or _cactus is None:
-                return False, "cactus-compute not installed (pip install cactus-compute inside Celina venv)"
+                return (
+                    False,
+                    "cactus-compute not installed (pip install cactus-compute inside Celina venv)",
+                )
             ok, reason = self._verify_cached_weights()
             if not ok:
                 return False, reason
@@ -158,7 +169,9 @@ class Gear051MirageRouter:
             return MiragePerceptionResult(ok=False, error=f"Invalid image path: {img}")
         size = img.stat().st_size
         if size <= 0 or size > MAX_IMAGE_BYTES:
-            return MiragePerceptionResult(ok=False, error=f"Image size {size} exceeds {MAX_IMAGE_BYTES} byte cap")
+            return MiragePerceptionResult(
+                ok=False, error=f"Image size {size} exceeds {MAX_IMAGE_BYTES} byte cap"
+            )
 
         init_ok, init_msg = self.initialize()
         if not init_ok:
@@ -187,7 +200,9 @@ class Gear051MirageRouter:
 
         # Tier-aware confidence threshold: 8 GB tolerates slightly lower confidence before loading a 3.5 GB VLM
         threshold = 0.45 if ram_tier == "8gb" else self.min_confidence
-        needs_escalation = (conf > 0.0 and conf < threshold) or (not summary and not objs and not texts)
+        needs_escalation = (conf > 0.0 and conf < threshold) or (
+            not summary and not objs and not texts
+        )
         esc_reason = (
             f"Low Mirage confidence ({conf:.2f} < {threshold:.2f}) on {ram_tier} tier"
             if needs_escalation
@@ -211,14 +226,18 @@ class Gear051MirageRouter:
         )
 
     @staticmethod
-    def _normalize_output(raw: Any) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], float]:
+    def _normalize_output(
+        raw: Any,
+    ) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], float]:
         if isinstance(raw, str):
             return raw.strip(), [], [], [], 0.65 if raw.strip() else 0.0
         if not isinstance(raw, dict):
             txt = str(raw or "").strip()
             return txt, [], [], [], 0.60 if txt else 0.0
 
-        summary = str(raw.get("scene") or raw.get("description") or raw.get("summary") or "").strip()
+        summary = str(
+            raw.get("scene") or raw.get("description") or raw.get("summary") or ""
+        ).strip()
         objects = [o for o in (raw.get("objects") or []) if isinstance(o, dict)]
         texts = [t for t in (raw.get("text") or raw.get("ocr") or []) if isinstance(t, dict)]
         relations = [r for r in (raw.get("relations") or []) if isinstance(r, dict)]
@@ -228,7 +247,11 @@ class Gear051MirageRouter:
             s = item.get("score") or item.get("confidence")
             if isinstance(s, (int, float)):
                 scores.append(float(s))
-        avg_conf = (sum(scores) / len(scores)) if scores else (0.65 if (summary or objects or texts) else 0.0)
+        avg_conf = (
+            (sum(scores) / len(scores))
+            if scores
+            else (0.65 if (summary or objects or texts) else 0.0)
+        )
         return summary, objects, texts, relations, avg_conf
 
 

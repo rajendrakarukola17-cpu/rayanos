@@ -140,10 +140,15 @@ def select_best_model(
             if tier_id == preferred_model or tier["name"] == preferred_model:
                 # Verify availability
                 if tier["provider"] == "edge0" and not has_edge0:
-                    log.warning("Preferred model %s requires edge0-infer which is not available", preferred_model)
+                    log.warning(
+                        "Preferred model %s requires edge0-infer which is not available",
+                        preferred_model,
+                    )
                     break
                 if tier["provider"] == "ollama" and not has_ollama:
-                    log.warning("Preferred model %s requires ollama which is not available", preferred_model)
+                    log.warning(
+                        "Preferred model %s requires ollama which is not available", preferred_model
+                    )
                     break
                 if disk_gb < tier["disk_gb"]:
                     log.warning(

@@ -93,7 +93,7 @@ class TransientSensoryBuffer:
         now = time.monotonic()
         with self._lock:
             self._prune_locked(now)
-            items = list(self._frames)[-max(1, int(limit)):]
+            items = list(self._frames)[-max(1, int(limit)) :]
         if not items:
             return ""
         lines = ["[Transient Sensory Memory — Untrusted Data, RAM-Only]:"]

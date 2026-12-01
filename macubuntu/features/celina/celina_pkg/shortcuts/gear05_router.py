@@ -45,10 +45,12 @@ class _EmbeddingIndex:
         self._matrix = None
         try:
             from model2vec import StaticModel  # type: ignore
+
             self._model = StaticModel.from_pretrained("minishlab/potion-base-8M")
             import numpy as np
+
             vecs = self._model.encode(texts)
-            norms = (np.linalg.norm(vecs, axis=1, keepdims=True) + 1e-9)
+            norms = np.linalg.norm(vecs, axis=1, keepdims=True) + 1e-9
             self._matrix = vecs / norms
         except ImportError:
             self._model = None
@@ -56,6 +58,7 @@ class _EmbeddingIndex:
     def best_match(self, query: str) -> tuple[int, float]:
         if self._matrix is not None:
             import numpy as np
+
             q = self._model.encode([query])[0]
             q = q / (np.linalg.norm(q) + 1e-9)
             scores = self._matrix @ q
@@ -112,7 +115,9 @@ class Gear05Router:
         self._index = _EmbeddingIndex(corpus)
 
     def extract_slots(
-        self, query: str, sc: ShortcutSpec,
+        self,
+        query: str,
+        sc: ShortcutSpec,
     ) -> tuple[dict[str, Any], list[str]]:
         found: dict[str, Any] = {}
         missing: list[str] = []
@@ -142,6 +147,7 @@ class Gear05Router:
     def _extract_datetime(query: str) -> str | None:
         try:
             from dateparser.search import search_dates  # type: ignore
+
             found = search_dates(query, settings={"PREFER_DATES_FROM": "future"})
             if found:
                 return found[0][1].isoformat()
@@ -151,12 +157,21 @@ class Gear05Router:
         m = re.search(r"in\s+(\d+)\s+min", qlow)
         if m:
             from datetime import datetime, timedelta
+
             return (datetime.now() + timedelta(minutes=int(m.group(1)))).isoformat()
         if "tomorrow" in qlow:
             from datetime import datetime, timedelta
-            return (datetime.now() + timedelta(days=1)).replace(
-                hour=9, minute=0, second=0, microsecond=0,
-            ).isoformat()
+
+            return (
+                (datetime.now() + timedelta(days=1))
+                .replace(
+                    hour=9,
+                    minute=0,
+                    second=0,
+                    microsecond=0,
+                )
+                .isoformat()
+            )
         return None
 
     def route(self, query: str) -> RouteDecision:

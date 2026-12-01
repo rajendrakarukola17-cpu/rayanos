@@ -28,14 +28,16 @@ from .base import (
 
 GITHUB_API_URL = "https://api.github.com"
 
-GITHUB_READ_ONLY_ACTIONS: frozenset[str] = frozenset({
-    "list_repos",
-    "get_repo",
-    "list_issues",
-    "get_issue",
-    "list_pull_requests",
-    "get_user",
-})
+GITHUB_READ_ONLY_ACTIONS: frozenset[str] = frozenset(
+    {
+        "list_repos",
+        "get_repo",
+        "list_issues",
+        "get_issue",
+        "list_pull_requests",
+        "get_user",
+    }
+)
 
 GITHUB_ACTIONS: dict[str, ConnectorAction] = {
     "list_repos": ConnectorAction(
@@ -44,7 +46,11 @@ GITHUB_ACTIONS: dict[str, ConnectorAction] = {
         parameters={
             "type": "object",
             "properties": {
-                "visibility": {"type": "string", "description": "all, public, or private", "default": "all"},
+                "visibility": {
+                    "type": "string",
+                    "description": "all, public, or private",
+                    "default": "all",
+                },
                 "limit": {"type": "integer", "description": "Max results", "default": 50},
             },
         },
@@ -71,7 +77,11 @@ GITHUB_ACTIONS: dict[str, ConnectorAction] = {
             "properties": {
                 "owner": {"type": "string", "description": "Repository owner"},
                 "repo": {"type": "string", "description": "Repository name"},
-                "state": {"type": "string", "description": "open, closed, or all", "default": "open"},
+                "state": {
+                    "type": "string",
+                    "description": "open, closed, or all",
+                    "default": "open",
+                },
                 "limit": {"type": "integer", "description": "Max results", "default": 50},
             },
             "required": ["owner", "repo"],
@@ -102,7 +112,11 @@ GITHUB_ACTIONS: dict[str, ConnectorAction] = {
                 "repo": {"type": "string", "description": "Repository name"},
                 "title": {"type": "string", "description": "Issue title"},
                 "body": {"type": "string", "description": "Issue body (Markdown)"},
-                "labels": {"type": "array", "items": {"type": "string"}, "description": "Label names"},
+                "labels": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Label names",
+                },
             },
             "required": ["owner", "repo", "title"],
         },
@@ -116,7 +130,11 @@ GITHUB_ACTIONS: dict[str, ConnectorAction] = {
             "properties": {
                 "owner": {"type": "string", "description": "Repository owner"},
                 "repo": {"type": "string", "description": "Repository name"},
-                "state": {"type": "string", "description": "open, closed, or all", "default": "open"},
+                "state": {
+                    "type": "string",
+                    "description": "open, closed, or all",
+                    "default": "open",
+                },
                 "limit": {"type": "integer", "description": "Max results", "default": 50},
             },
             "required": ["owner", "repo"],
@@ -280,13 +298,20 @@ class GitHubConnector(BaseConnector):
             }
             for r in body
         ]
-        return ActionResult(success=True, data={"repos": repos, "count": len(repos)}, action="list_repos", connector=self.name)
+        return ActionResult(
+            success=True,
+            data={"repos": repos, "count": len(repos)},
+            action="list_repos",
+            connector=self.name,
+        )
 
     def _get_repo(self, params: dict[str, Any]) -> ActionResult:
         owner = params["owner"]
         repo = params["repo"]
         body = self._get(self._build_path("repos", owner, repo))
-        return ActionResult(success=True, data={"repo": body}, action="get_repo", connector=self.name)
+        return ActionResult(
+            success=True, data={"repo": body}, action="get_repo", connector=self.name
+        )
 
     def _list_issues(self, params: dict[str, Any]) -> ActionResult:
         owner = params["owner"]
@@ -294,8 +319,7 @@ class GitHubConnector(BaseConnector):
         state = params.get("state", "open")
         limit = min(int(params.get("limit", 50)), 100)
         body = self._get(
-            self._build_path("repos", owner, repo, "issues")
-            + f"?state={state}&per_page={limit}",
+            self._build_path("repos", owner, repo, "issues") + f"?state={state}&per_page={limit}",
         )
         issues = [
             {
@@ -308,14 +332,21 @@ class GitHubConnector(BaseConnector):
             }
             for i in body
         ]
-        return ActionResult(success=True, data={"issues": issues, "count": len(issues)}, action="list_issues", connector=self.name)
+        return ActionResult(
+            success=True,
+            data={"issues": issues, "count": len(issues)},
+            action="list_issues",
+            connector=self.name,
+        )
 
     def _get_issue(self, params: dict[str, Any]) -> ActionResult:
         owner = params["owner"]
         repo = params["repo"]
         issue_number = params["issue_number"]
         body = self._get(self._build_path("repos", owner, repo, "issues", issue_number))
-        return ActionResult(success=True, data={"issue": body}, action="get_issue", connector=self.name)
+        return ActionResult(
+            success=True, data={"issue": body}, action="get_issue", connector=self.name
+        )
 
     def _create_issue(self, params: dict[str, Any]) -> ActionResult:
         owner = params["owner"]
@@ -328,7 +359,9 @@ class GitHubConnector(BaseConnector):
         if params.get("labels"):
             payload["labels"] = params["labels"]
         body = self._post(self._build_path("repos", owner, repo, "issues"), payload)
-        return ActionResult(success=True, data={"issue": body}, action="create_issue", connector=self.name)
+        return ActionResult(
+            success=True, data={"issue": body}, action="create_issue", connector=self.name
+        )
 
     def _list_pull_requests(self, params: dict[str, Any]) -> ActionResult:
         owner = params["owner"]
@@ -336,8 +369,7 @@ class GitHubConnector(BaseConnector):
         state = params.get("state", "open")
         limit = min(int(params.get("limit", 50)), 100)
         body = self._get(
-            self._build_path("repos", owner, repo, "pulls")
-            + f"?state={state}&per_page={limit}",
+            self._build_path("repos", owner, repo, "pulls") + f"?state={state}&per_page={limit}",
         )
         prs = [
             {
@@ -349,9 +381,16 @@ class GitHubConnector(BaseConnector):
             }
             for p in body
         ]
-        return ActionResult(success=True, data={"pull_requests": prs, "count": len(prs)}, action="list_pull_requests", connector=self.name)
+        return ActionResult(
+            success=True,
+            data={"pull_requests": prs, "count": len(prs)},
+            action="list_pull_requests",
+            connector=self.name,
+        )
 
     def _get_user(self, params: dict[str, Any]) -> ActionResult:
         username = params["username"]
         body = self._get(self._build_path("users", username))
-        return ActionResult(success=True, data={"user": body}, action="get_user", connector=self.name)
+        return ActionResult(
+            success=True, data={"user": body}, action="get_user", connector=self.name
+        )

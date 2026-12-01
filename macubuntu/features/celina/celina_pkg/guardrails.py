@@ -48,7 +48,12 @@ def extract_error_code(error_text: str) -> str:
         return "network_error"
     if "rate limit" in low or "http 429" in low or "too many requests" in low:
         return "rate_limit"
-    if "validation" in low or "argument error" in low or "invalid" in low or "missing required" in low:
+    if (
+        "validation" in low
+        or "argument error" in low
+        or "invalid" in low
+        or "missing required" in low
+    ):
         return "schema_error"
     if "blocked" in low or "denied" in low or "cancelled" in low:
         return "policy_denied"
@@ -117,8 +122,7 @@ class SessionCircuitBreaker:
         error_text: str = "",
         now: float | None = None,
     ) -> bool:
-        """Records a failure. Returns True if circuit opened OR tool was session-disabled.
-        """
+        """Records a failure. Returns True if circuit opened OR tool was session-disabled."""
         ts = time.monotonic() if now is None else now
         code = (error_code or extract_error_code(error_text)).strip().lower()
         with self._lock:
@@ -157,7 +161,9 @@ class SessionCircuitBreaker:
                     "session_disabled": disabled_reason is not None,
                     "session_disabled_reason": disabled_reason or "",
                     "open_remaining_sec": (
-                        None if disabled_reason else round(max(0.0, self._open_until.get(k, 0.0) - ts), 1)
+                        None
+                        if disabled_reason
+                        else round(max(0.0, self._open_until.get(k, 0.0) - ts), 1)
                     ),
                 }
             return out
@@ -261,7 +267,10 @@ class ActionLoopDetector:
         if len(self._history) >= self.max_identical:
             tail = self._history[-self.max_identical :]
             if len(set(tail)) == 1:
-                return True, f"Direct loop detected: '{tool_name}' called {self.max_identical}x with identical arguments."
+                return (
+                    True,
+                    f"Direct loop detected: '{tool_name}' called {self.max_identical}x with identical arguments.",
+                )
         # Check alternating cycle: A, B, A, B
         span = self.max_alternating_pairs * 2
         if len(self._history) >= span:
@@ -324,10 +333,15 @@ def validate_tool_arguments(
     required = list(params.get("required") or [])
 
     for req_key in required:
-        if req_key not in arguments or arguments[req_key] is None or (
-            isinstance(arguments[req_key], str) and not arguments[req_key].strip()
+        if (
+            req_key not in arguments
+            or arguments[req_key] is None
+            or (isinstance(arguments[req_key], str) and not arguments[req_key].strip())
         ):
-            return False, f"Schema validation error ({tool_name}): missing required field '{req_key}'."
+            return (
+                False,
+                f"Schema validation error ({tool_name}): missing required field '{req_key}'.",
+            )
 
     for key, val in arguments.items():
         if val is None:
@@ -336,16 +350,28 @@ def validate_tool_arguments(
         expected_type = p_spec.get("type")
         if expected_type == "integer":
             if isinstance(val, bool) or not isinstance(val, int):
-                return False, f"Schema validation error ({tool_name}.{key}): expected integer, got {type(val).__name__}."
+                return (
+                    False,
+                    f"Schema validation error ({tool_name}.{key}): expected integer, got {type(val).__name__}.",
+                )
         elif expected_type == "number":
             if isinstance(val, bool) or not isinstance(val, (int, float)):
-                return False, f"Schema validation error ({tool_name}.{key}): expected number, got {type(val).__name__}."
+                return (
+                    False,
+                    f"Schema validation error ({tool_name}.{key}): expected number, got {type(val).__name__}.",
+                )
         elif expected_type in _JSON_TYPE_MAP:
             if not isinstance(val, _JSON_TYPE_MAP[expected_type]):
-                return False, f"Schema validation error ({tool_name}.{key}): expected {expected_type}, got {type(val).__name__}."
+                return (
+                    False,
+                    f"Schema validation error ({tool_name}.{key}): expected {expected_type}, got {type(val).__name__}.",
+                )
         allowed_enum = p_spec.get("enum")
         if isinstance(allowed_enum, list) and val not in allowed_enum:
-            return False, f"Schema validation error ({tool_name}.{key}): value {val!r} not in allowed enum {allowed_enum}."
+            return (
+                False,
+                f"Schema validation error ({tool_name}.{key}): value {val!r} not in allowed enum {allowed_enum}.",
+            )
 
     # Optional Pydantic v2 round-trip check when installed
     if _pydantic is not None and hasattr(_pydantic, "TypeAdapter"):
@@ -360,6 +386,7 @@ def validate_tool_arguments(
 # ============================================================================
 # Capability #3: Tool-Agnostic "Forge" Guardrail Stack
 # ============================================================================
+
 
 @dataclasses.dataclass
 class ForgeBudget:
@@ -383,7 +410,9 @@ class ForgeGuardrailStack:
         self.loop_detector = ActionLoopDetector()
 
     def compute_hardware_budget(self, *, avail_ram_mb: int | None = None) -> ForgeBudget:
-        avail = int(avail_ram_mb) if avail_ram_mb is not None else int(config.detect_available_ram_mb())
+        avail = (
+            int(avail_ram_mb) if avail_ram_mb is not None else int(config.detect_available_ram_mb())
+        )
         if avail < 1200:
             return ForgeBudget(
                 max_steps=min(self.base_max_steps, 4),
@@ -432,7 +461,9 @@ class ForgeGuardrailStack:
             "network_error": "Network is unavailable; fall back to local offline tools or cached memory.",
             "permission_denied": "Respect the OS/approval boundary; do not retry privileged paths.",
             "policy_denied": "Do not bypass user approval or security policy; explain the restriction clearly.",
-        }.get(code, "Choose a different tool or smaller step instead of repeating the failing call.")
+        }.get(
+            code, "Choose a different tool or smaller step instead of repeating the failing call."
+        )
         return f"[FORGE RETRY NUDGE attempt={attempt} code={code} tool={tool_name}]: {guidance}"
 
     def compact_messages(

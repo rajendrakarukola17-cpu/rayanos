@@ -57,7 +57,8 @@ _TOOL_ERROR_MARKERS = (
 )
 
 _ANALYSIS_BLOCK_RE = re.compile(
-    r"<(?:analysis|think)>.*?</(?:analysis|think)>\s*", re.DOTALL | re.IGNORECASE,
+    r"<(?:analysis|think)>.*?</(?:analysis|think)>\s*",
+    re.DOTALL | re.IGNORECASE,
 )
 _OPEN_ANALYSIS_RE = re.compile(r"<(?:analysis|think)>[\s\S]*$", re.IGNORECASE)
 _PARTIAL_REDACT_RE = re.compile(
@@ -68,6 +69,7 @@ _PARTIAL_REDACT_RE = re.compile(
 # ---------------------------------------------------------------------------
 # Dataclasses
 # ---------------------------------------------------------------------------
+
 
 @dataclasses.dataclass(frozen=True)
 class OfflineFallback:
@@ -227,8 +229,12 @@ class TurnTrace:
         if self.compression_backend:
             lines.append(
                 f"• Compression: {self.compression_backend} ({self.compression_tier}"
-                 f" | tokens {self.compression_saved_pct:.1f}% saved"
-                + (f" | ccr={','.join(self.compression_ccr_ids)}" if self.compression_ccr_ids else "")
+                f" | tokens {self.compression_saved_pct:.1f}% saved"
+                + (
+                    f" | ccr={','.join(self.compression_ccr_ids)}"
+                    if self.compression_ccr_ids
+                    else ""
+                )
                 + ")",
             )
         if self.self_corrections > 0 or self.cot_used:
@@ -399,9 +405,9 @@ def _is_tool_error(output: str) -> bool:
         return True
     if low.startswith("cancelled by user"):
         return False
-    return any(
-        low.startswith(m) or f"\n{m}" in low for m in _TOOL_ERROR_MARKERS
-    ) or ("not found" in low[:120] and len(low) < 240)
+    return any(low.startswith(m) or f"\n{m}" in low for m in _TOOL_ERROR_MARKERS) or (
+        "not found" in low[:120] and len(low) < 240
+    )
 
 
 def _build_self_correction_hint(fn_name: str, output: str, dup_failures: int) -> str:
@@ -413,9 +419,17 @@ def _build_self_correction_hint(fn_name: str, output: str, dup_failures: int) ->
             "with identical arguments. Do NOT retry the same call. Switch to a different tool/strategy "
             "or concisely explain the blocker to the user."
         )
-    if fn_name in {
-        "read_file", "edit_file", "trash_file", "edit_document", "read_document",
-    } or "no such file" in low:
+    if (
+        fn_name
+        in {
+            "read_file",
+            "edit_file",
+            "trash_file",
+            "edit_document",
+            "read_document",
+        }
+        or "no such file" in low
+    ):
         return (
             "\n[CRITIC VERIFIER — SELF-CORRECTION REQUIRED]: That path failed. "
             "Call search_files first to locate the exact file path before retrying."
@@ -458,15 +472,34 @@ def _detect_implicit_correction(prompt: str) -> tuple[str, str] | None:
 # Action gate
 # ---------------------------------------------------------------------------
 
-_SIDE_EFFECT_TIER1_TOOLS: frozenset[str] = frozenset({
-    "set_volume", "set_brightness", "control_media", "control_connectivity",
-    "open_application", "toggle_app_nap", "open_document", "set_clipboard",
-    "set_timer", "remember_fact", "link_knowledge", "manage_goal",
-    "save_workspace_snapshot", "set_assistant_identity", "set_focus_mode",
-    "route_app_audio", "learn_skill", "save_last_actions_as_skill",
-    "update_skill", "forget_skill", "start_recording", "stop_recording",
-    "reject_quarantined_skill", "clear_cache",
-})
+_SIDE_EFFECT_TIER1_TOOLS: frozenset[str] = frozenset(
+    {
+        "set_volume",
+        "set_brightness",
+        "control_media",
+        "control_connectivity",
+        "open_application",
+        "toggle_app_nap",
+        "open_document",
+        "set_clipboard",
+        "set_timer",
+        "remember_fact",
+        "link_knowledge",
+        "manage_goal",
+        "save_workspace_snapshot",
+        "set_assistant_identity",
+        "set_focus_mode",
+        "route_app_audio",
+        "learn_skill",
+        "save_last_actions_as_skill",
+        "update_skill",
+        "forget_skill",
+        "start_recording",
+        "stop_recording",
+        "reject_quarantined_skill",
+        "clear_cache",
+    }
+)
 
 _INFO_QUESTION_PREFIX_RE = re.compile(
     r"^\s*(?:"

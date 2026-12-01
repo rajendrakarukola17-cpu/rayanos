@@ -79,20 +79,42 @@ _ANCHOR_TEMPLATES: dict[str, str] = {
 
 _OBJECTIVE_KEYWORDS: dict[str, list[str]] = {
     "office_document": [
-        r"\.odt\b", r"\.docx\b", r"\.ods\b", r"\.xlsx\b",
-        r"\blibreoffice\b", r"\bspreadsheet\b", r"\bwriter\b", r"\bcalc\b",
+        r"\.odt\b",
+        r"\.docx\b",
+        r"\.ods\b",
+        r"\.xlsx\b",
+        r"\blibreoffice\b",
+        r"\bspreadsheet\b",
+        r"\bwriter\b",
+        r"\bcalc\b",
     ],
     "file_mutation": [
-        r"\brefactor\b", r"\bpatch\b", r"\bmove\b", r"\brename\b",
-        r"\bdelete\b", r"\btrash\b", r"\bwrite\b", r"\bedit\b",
+        r"\brefactor\b",
+        r"\bpatch\b",
+        r"\bmove\b",
+        r"\brename\b",
+        r"\bdelete\b",
+        r"\btrash\b",
+        r"\bwrite\b",
+        r"\bedit\b",
     ],
     "gui_automation": [
-        r"\bclick\b", r"\bscreen\b", r"\bwindow\b", r"\bgui\b",
-        r"\bform\b", r"\bbutton\b",
+        r"\bclick\b",
+        r"\bscreen\b",
+        r"\bwindow\b",
+        r"\bgui\b",
+        r"\bform\b",
+        r"\bbutton\b",
     ],
     "system_diagnostic": [
-        r"\bstatus\b", r"\bcheck\b", r"\bdiagnose\b", r"\bram\b",
-        r"\bcpu\b", r"\baudit\b", r"\binspect\b", r"\bstats\b",
+        r"\bstatus\b",
+        r"\bcheck\b",
+        r"\bdiagnose\b",
+        r"\bram\b",
+        r"\bcpu\b",
+        r"\baudit\b",
+        r"\binspect\b",
+        r"\bstats\b",
     ],
 }
 
@@ -134,7 +156,13 @@ class LogicalScaffolder:
 
         ws = world_state or {}
 
-        clauses = [c.strip() for c in re.split(r"\b(?:and then|then|after that|;)\b", clean_goal, flags=re.IGNORECASE) if c.strip()]
+        clauses = [
+            c.strip()
+            for c in re.split(
+                r"\b(?:and then|then|after that|;)\b", clean_goal, flags=re.IGNORECASE
+            )
+            if c.strip()
+        ]
         if not clauses:
             clauses = [clean_goal or "Complete objective"]
 

@@ -441,7 +441,11 @@ def collect_os_hardening_report(
 
     scx = detect_sched_ext(sys_root=sys_root)
     psi = read_memory_psi(psi_path=psi_path)
-    cg = read_cgroup_memory_state(cgroup_dir) if cgroup_dir is not None else CgroupMemorySnapshot(False, "", 0, {}, 0.0)
+    cg = (
+        read_cgroup_memory_state(cgroup_dir)
+        if cgroup_dir is not None
+        else CgroupMemorySnapshot(False, "", 0, {}, 0.0)
+    )
     rt = detect_preempt_rt(realtime_path=Path(sys_root) / "kernel" / "realtime")
     tpm = detect_tpm2(dev_root=dev_root)
     iouring = detect_io_uring(sys_path=Path(sys_root) / "kernel" / "io_uring_disabled")

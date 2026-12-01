@@ -86,11 +86,13 @@ class LinuxAppNapController:
             return False
         try:
             out = subprocess.run(
-                ["pw-dump"], capture_output=True, text=True, check=False, timeout=3,
+                ["pw-dump"],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=3,
             ).stdout
-            return any(
-                f'"application.process.id": {pid}' in out for pid in pids
-            )
+            return any(f'"application.process.id": {pid}' in out for pid in pids)
         except (subprocess.TimeoutExpired, OSError):
             return False
 

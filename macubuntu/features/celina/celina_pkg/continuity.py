@@ -37,12 +37,20 @@ def get_continuity_status() -> str:
     # 1. Android mirroring (scrcpy + adb connected devices)
     if shutil.which("scrcpy") and shutil.which("adb"):
         adb_r = command_runner.run_command(["adb", "devices"], timeout=3.0)
-        devs = [
-            ln.split()[0]
-            for ln in adb_r.stdout.splitlines()[1:]
-            if ln.strip() and "\tdevice" in ln
-        ] if adb_r.ok else []
-        checks["android_scrcpy"] = f"ready ({len(devs)} device(s): {', '.join(devs)})" if devs else "installed (connect Android via USB/wireless ADB)"
+        devs = (
+            [
+                ln.split()[0]
+                for ln in adb_r.stdout.splitlines()[1:]
+                if ln.strip() and "\tdevice" in ln
+            ]
+            if adb_r.ok
+            else []
+        )
+        checks["android_scrcpy"] = (
+            f"ready ({len(devs)} device(s): {', '.join(devs)})"
+            if devs
+            else "installed (connect Android via USB/wireless ADB)"
+        )
     else:
         checks["android_scrcpy"] = "not installed (sudo apt install scrcpy adb)"
 
@@ -62,17 +70,27 @@ def get_continuity_status() -> str:
 
     # 3. LocalSend & Deskflow Flatpaks
     if shutil.which("flatpak"):
-        fp_r = command_runner.run_command(["flatpak", "list", "--app", "--columns=application"], timeout=4.0)
+        fp_r = command_runner.run_command(
+            ["flatpak", "list", "--app", "--columns=application"], timeout=4.0
+        )
         installed_fp = set(fp_r.stdout.splitlines()) if fp_r.ok else set()
-        checks["airdrop_localsend"] = "installed" if "org.localsend.localsend_app" in installed_fp else "not installed"
-        checks["universal_control_deskflow"] = "installed" if "org.deskflow.deskflow" in installed_fp else "not installed"
-        checks["privacy_flatseal"] = "installed" if "com.github.tchx84.Flatseal" in installed_fp else "not installed"
+        checks["airdrop_localsend"] = (
+            "installed" if "org.localsend.localsend_app" in installed_fp else "not installed"
+        )
+        checks["universal_control_deskflow"] = (
+            "installed" if "org.deskflow.deskflow" in installed_fp else "not installed"
+        )
+        checks["privacy_flatseal"] = (
+            "installed" if "com.github.tchx84.Flatseal" in installed_fp else "not installed"
+        )
 
     # 4. Sidecar / GNOME Remote Desktop
     if shutil.which("grdctl"):
         grd = command_runner.run_command(["grdctl", "status"], timeout=3.0)
         checks["sidecar_gnome_rdp"] = (
-            "configured/ready" if grd.ok else f"installed ({grd.stderr or grd.output or 'inactive'})"
+            "configured/ready"
+            if grd.ok
+            else f"installed ({grd.stderr or grd.output or 'inactive'})"
         )
     else:
         checks["sidecar_gnome_rdp"] = "not installed (gnome-remote-desktop)"
@@ -85,7 +103,14 @@ def get_continuity_status() -> str:
     checks["ios_usb_sync"] = get_ios_usb_status()
     checks["kdeconnect_ios_gsconnect"] = (
         "GSConnect installed (pair KDE Connect iOS app for 1-tap clipboard, remote trackpad & battery)"
-        if (config.HOME / ".local" / "share" / "gnome-shell" / "extensions" / "gsconnect@andyholmes.github.io").exists()
+        if (
+            config.HOME
+            / ".local"
+            / "share"
+            / "gnome-shell"
+            / "extensions"
+            / "gsconnect@andyholmes.github.io"
+        ).exists()
         or Path("/usr/share/gnome-shell/extensions/gsconnect@andyholmes.github.io").exists()
         else "optional (install GSConnect + KDE Connect iOS app)"
     )
@@ -203,7 +228,9 @@ def launch_android_mirror(
         return f"Error: Could not launch scrcpy: {exc}"
 
 
-def control_airplay_mirror(action: str = "status", approval_cb: ApprovalCallback | None = None) -> str:
+def control_airplay_mirror(
+    action: str = "status", approval_cb: ApprovalCallback | None = None
+) -> str:
     """Starts, stops, or checks AirPlay 2 Video+Audio mirroring receiver (uxplay-user.service)."""
     act = (action or "status").strip().lower()
     if act not in {"status", "start", "stop"}:
@@ -263,12 +290,20 @@ def audit_app_permissions(
             if f.is_file():
                 try:
                     txt = f.read_text(encoding="utf-8", errors="ignore")
-                    risky = [ln.strip() for ln in txt.splitlines() if "filesystem=host" in ln or "device=all" in ln]
-                    ov_items.append(f"{f.name}" + (f" [BROAD: {', '.join(risky)}]" if risky else " [custom override]"))
+                    risky = [
+                        ln.strip()
+                        for ln in txt.splitlines()
+                        if "filesystem=host" in ln or "device=all" in ln
+                    ]
+                    ov_items.append(
+                        f"{f.name}"
+                        + (f" [BROAD: {', '.join(risky)}]" if risky else " [custom override]")
+                    )
                 except OSError:
                     continue
     report.append(
-        "• Flatpak Overrides: " + (", ".join(ov_items[:10]) if ov_items else "none (clean sandbox defaults)"),
+        "• Flatpak Overrides: "
+        + (", ".join(ov_items[:10]) if ov_items else "none (clean sandbox defaults)"),
     )
 
     # 3. Autostart apps
@@ -277,9 +312,12 @@ def audit_app_permissions(
         for f in sorted(autostart_dir.glob("*.desktop")):
             auto_items.append(f.stem)
     report.append(
-        f"• Login Autostart Entries ({len(auto_items)}): " + (", ".join(auto_items[:12]) if auto_items else "none"),
+        f"• Login Autostart Entries ({len(auto_items)}): "
+        + (", ".join(auto_items[:12]) if auto_items else "none"),
     )
-    report.append("Tip: Open Flatseal (`flatpak run com.github.tchx84.Flatseal`) for visual per-app sandbox controls.")
+    report.append(
+        "Tip: Open Flatseal (`flatpak run com.github.tchx84.Flatseal`) for visual per-app sandbox controls."
+    )
     return "\n".join(report)
 
 
@@ -291,9 +329,17 @@ def search_active_app_menus(query: str = "", max_results: int = 15) -> str:
     win_info = automation.get_active_window_info()
     app_label = win_info.get("app") or "active window"
     elements = automation.get_atspi_elements(max_elements=120)
-    menu_roles = {"menu", "menu item", "check menu item", "radio menu item", "push button", "page tab"}
+    menu_roles = {
+        "menu",
+        "menu item",
+        "check menu item",
+        "radio menu item",
+        "push button",
+        "page tab",
+    }
     hits = [
-        el for el in elements
+        el
+        for el in elements
         if el.get("role") in menu_roles and (not q or q in str(el.get("label", "")).lower())
     ][: max(1, min(30, int(max_results)))]
 
@@ -313,6 +359,7 @@ def search_active_app_menus(query: str = "", max_results: int = 15) -> str:
 #   - BLE ANCS Call/Notification Actions (`Accept` / `Dismiss`)
 # ============================================================================
 
+
 def get_ios_usb_status() -> str:
     """Checks for USB/Wi-Fi connected iPhones or iPads via libimobiledevice (idevice_id)."""
     if not shutil.which("idevice_id"):
@@ -324,7 +371,9 @@ def get_ios_usb_status() -> str:
     names: list[str] = []
     if shutil.which("ideviceinfo"):
         for u in udids[:3]:
-            info = command_runner.run_command(["ideviceinfo", "-u", u, "-k", "DeviceName"], timeout=2.5)
+            info = command_runner.run_command(
+                ["ideviceinfo", "-u", u, "-k", "DeviceName"], timeout=2.5
+            )
             names.append(info.stdout.strip() if (info.ok and info.stdout.strip()) else u[:8])
     return f"connected ({len(udids)} iOS device(s): {', '.join(names or udids)})"
 
@@ -460,7 +509,9 @@ def start_ios_continuity_camera(
             stderr=subprocess.DEVNULL,
             start_new_session=True,
         )
-        pause_note = " (paused uxplay-user.service to avoid AirPlay port conflict)" if paused_mirror else ""
+        pause_note = (
+            " (paused uxplay-user.service to avoid AirPlay port conflict)" if paused_mirror else ""
+        )
         return (
             f"Started iPhone Continuity Camera on {dev_path}{pause_note}. "
             f"Select '{cam_name}' in iPhone Screen Mirroring, then pick it as your webcam in Zoom/Meet/OBS."
@@ -566,4 +617,3 @@ def respond_ios_notification(
         return err
 
     return ios_ancs.perform_ios_notification_action(positive=positive)
-

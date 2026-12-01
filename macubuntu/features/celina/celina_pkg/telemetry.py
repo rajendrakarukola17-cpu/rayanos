@@ -62,7 +62,9 @@ class SpanRecord:
     def set_attribute(self, key: str, value: Any) -> None:
         self.attributes[str(key)] = value
 
-    def set_io(self, *, inputs: dict[str, Any] | None = None, outputs: dict[str, Any] | None = None) -> None:
+    def set_io(
+        self, *, inputs: dict[str, Any] | None = None, outputs: dict[str, Any] | None = None
+    ) -> None:
         if inputs is not None:
             self.inputs = dict(inputs)
         if outputs is not None:
@@ -251,7 +253,16 @@ class DurableTraceStore:
                 )
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (rid, trace_id, now, redacted_prev[:160], gear, source, redacted_txt[:4000], receipt_hash),
+                (
+                    rid,
+                    trace_id,
+                    now,
+                    redacted_prev[:160],
+                    gear,
+                    source,
+                    redacted_txt[:4000],
+                    receipt_hash,
+                ),
             )
             self._conn.commit()
         return rid
@@ -284,19 +295,23 @@ class DurableTraceStore:
 
     def get_trace(self, trace_id: str) -> dict[str, Any] | None:
         with self._lock:
-            t_row = self._conn.execute("SELECT * FROM traces WHERE trace_id = ?", (trace_id,)).fetchone()
+            t_row = self._conn.execute(
+                "SELECT * FROM traces WHERE trace_id = ?", (trace_id,)
+            ).fetchone()
             if not t_row:
                 return None
             spans = [
                 dict(r)
                 for r in self._conn.execute(
-                    "SELECT * FROM spans WHERE trace_id = ? ORDER BY start_ns ASC", (trace_id,),
+                    "SELECT * FROM spans WHERE trace_id = ? ORDER BY start_ns ASC",
+                    (trace_id,),
                 ).fetchall()
             ]
             receipts = [
                 dict(r)
                 for r in self._conn.execute(
-                    "SELECT * FROM why_receipts WHERE trace_id = ? ORDER BY created_at ASC", (trace_id,),
+                    "SELECT * FROM why_receipts WHERE trace_id = ? ORDER BY created_at ASC",
+                    (trace_id,),
                 ).fetchall()
             ]
         return {"trace": dict(t_row), "spans": spans, "why_receipts": receipts}
@@ -304,14 +319,16 @@ class DurableTraceStore:
     def list_traces(self, *, limit: int = 20) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._conn.execute(
-                "SELECT * FROM traces ORDER BY started_at DESC LIMIT ?", (max(1, int(limit)),),
+                "SELECT * FROM traces ORDER BY started_at DESC LIMIT ?",
+                (max(1, int(limit)),),
             ).fetchall()
             return [dict(r) for r in rows]
 
     def list_why_receipts(self, *, limit: int = 20) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._conn.execute(
-                "SELECT * FROM why_receipts ORDER BY created_at DESC LIMIT ?", (max(1, int(limit)),),
+                "SELECT * FROM why_receipts ORDER BY created_at DESC LIMIT ?",
+                (max(1, int(limit)),),
             ).fetchall()
             return [dict(r) for r in rows]
 
@@ -358,10 +375,14 @@ class CelinaTracer:
 
         is_root = not stack and trace_id is None
         eff_trace_id = trace_id or (stack[-1].trace_id if stack else new_trace_id())
-        eff_parent = parent_span_id if parent_span_id is not None else (stack[-1].span_id if stack else None)
+        eff_parent = (
+            parent_span_id if parent_span_id is not None else (stack[-1].span_id if stack else None)
+        )
 
         if is_root or not stack:
-            self.store.start_trace(name, trace_id=eff_trace_id, root_goal_id=root_goal_id, meta=attributes)
+            self.store.start_trace(
+                name, trace_id=eff_trace_id, root_goal_id=root_goal_id, meta=attributes
+            )
 
         span = SpanRecord(
             trace_id=eff_trace_id,
@@ -375,7 +396,11 @@ class CelinaTracer:
         )
         stack.append(span)
 
-        otel_cm = self._otel.start_as_current_span(name) if self._otel is not None else contextlib.nullcontext()
+        otel_cm = (
+            self._otel.start_as_current_span(name)
+            if self._otel is not None
+            else contextlib.nullcontext()
+        )
         try:
             with otel_cm:
                 yield span
@@ -415,12 +440,19 @@ class OTLPJsonExporter:
         parsed = urllib.parse.urlparse(str(endpoint or "").strip())
         host = (parsed.hostname or "").strip().lower()
         if parsed.scheme not in {"http", "https"} or host not in {"127.0.0.1", "localhost", "::1"}:
-            raise ValueError(f"OTLP endpoint '{endpoint}' must be loopback-only (127.0.0.1/localhost).")
+            raise ValueError(
+                f"OTLP endpoint '{endpoint}' must be loopback-only (127.0.0.1/localhost)."
+            )
         self.endpoint = str(endpoint)
         self.timeout = float(timeout)
 
-    def format_otlp_payload(self, span: SpanRecord, *, service_name: str = "celina-autonomy") -> dict[str, Any]:
-        attrs = [{"key": str(k), "value": {"stringValue": str(v)}} for k, v in (span.attributes or {}).items()]
+    def format_otlp_payload(
+        self, span: SpanRecord, *, service_name: str = "celina-autonomy"
+    ) -> dict[str, Any]:
+        attrs = [
+            {"key": str(k), "value": {"stringValue": str(v)}}
+            for k, v in (span.attributes or {}).items()
+        ]
         attrs.extend(
             [
                 {"key": "gen_ai.usage.input_tokens", "value": {"intValue": int(span.tokens_in)}},
@@ -432,7 +464,9 @@ class OTLPJsonExporter:
             "resourceSpans": [
                 {
                     "resource": {
-                        "attributes": [{"key": "service.name", "value": {"stringValue": service_name}}],
+                        "attributes": [
+                            {"key": "service.name", "value": {"stringValue": service_name}}
+                        ],
                     },
                     "scopeSpans": [
                         {
@@ -446,7 +480,10 @@ class OTLPJsonExporter:
                                     "startTimeUnixNano": str(span.start_ns),
                                     "endTimeUnixNano": str(span.end_ns or span.start_ns),
                                     "attributes": attrs,
-                                    "status": {"code": 1 if span.status == "ok" else 2, "message": span.status},
+                                    "status": {
+                                        "code": 1 if span.status == "ok" else 2,
+                                        "message": span.status,
+                                    },
                                 },
                             ],
                         },

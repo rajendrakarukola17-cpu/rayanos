@@ -105,10 +105,24 @@ TOOLS = [
 ]
 
 
-def _dbus_call(bus: str, destination: str, path: str, interface: str, member: str, args: list[str] | None = None) -> dict[str, Any]:
+def _dbus_call(
+    bus: str,
+    destination: str,
+    path: str,
+    interface: str,
+    member: str,
+    args: list[str] | None = None,
+) -> dict[str, Any]:
     """Run dbus-send and parse the output."""
     bus_arg = "--session" if bus == "session" else "--system"
-    argv = ["dbus-send", bus_arg, "--dest=" + destination, "--print-reply", path, interface + "." + member]
+    argv = [
+        "dbus-send",
+        bus_arg,
+        "--dest=" + destination,
+        "--print-reply",
+        path,
+        interface + "." + member,
+    ]
     if args:
         argv.extend(args)
     try:
@@ -138,7 +152,9 @@ def _scx_set(scheduler: str) -> dict[str, Any]:
     if not shutil.which("scxctl"):
         return {"error": "scxctl not installed"}
     try:
-        result = subprocess.run(["sudo", "scxctl", "set", scheduler], capture_output=True, text=True, timeout=10)
+        result = subprocess.run(
+            ["sudo", "scxctl", "set", scheduler], capture_output=True, text=True, timeout=10
+        )
         return {"stdout": result.stdout, "stderr": result.stderr, "returncode": result.returncode}
     except Exception as exc:  # pylint: disable=broad-except
         return {"error": str(exc)}
@@ -177,7 +193,11 @@ def handle_tools_call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             arguments["path"],
             arguments["interface"],
             "org.freedesktop.DBus.Properties.Set",
-            ["string:" + arguments["interface"], "string:" + arguments["property"], "variant:string:" + arguments["value"]],
+            [
+                "string:" + arguments["interface"],
+                "string:" + arguments["property"],
+                "variant:string:" + arguments["value"],
+            ],
         )
         return {"content": [{"type": "text", "text": json.dumps(result)}]}
 
@@ -227,12 +247,32 @@ def handle_tools_call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     if name == "gnome_window_placement":
         action = arguments.get("action")
         if action == "list-workspaces":
-            result = subprocess.run(["gsettings", "read", "org.gnome.desktop.wm.preferences.workspace-names"], capture_output=True, text=True, timeout=5)
+            result = subprocess.run(
+                ["gsettings", "read", "org.gnome.desktop.wm.preferences.workspace-names"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
             return {"content": [{"type": "text", "text": result.stdout or result.stderr}]}
         if action == "move-to-workspace":
             ws = arguments.get("workspace", 1)
-            result = subprocess.run(["wmctrl", "-s", str(ws)], capture_output=True, text=True, timeout=5)
-            return {"content": [{"type": "text", "text": json.dumps({"stdout": result.stdout, "stderr": result.stderr, "returncode": result.returncode})}]}
+            result = subprocess.run(
+                ["wmctrl", "-s", str(ws)], capture_output=True, text=True, timeout=5
+            )
+            return {
+                "content": [
+                    {
+                        "type": "text",
+                        "text": json.dumps(
+                            {
+                                "stdout": result.stdout,
+                                "stderr": result.stderr,
+                                "returncode": result.returncode,
+                            }
+                        ),
+                    }
+                ]
+            }
         return {"content": [{"type": "text", "text": json.dumps({"error": "unknown action"})}]}
 
     return {"content": [{"type": "text", "text": json.dumps({"error": f"unknown tool: {name}"})}]}

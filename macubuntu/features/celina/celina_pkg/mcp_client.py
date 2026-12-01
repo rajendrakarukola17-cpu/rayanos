@@ -115,11 +115,20 @@ def add_mcp_server(
 
     mcp_loader.check_mcp_blocklist(clean_name, {"command": argv})
 
-    args = {"name": clean_name, "command": argv, "cfg_path": str(cfg_path),
-            "description": description, "allowed_tools": allowed_tools or [], "env": env or {}}
+    args = {
+        "name": clean_name,
+        "command": argv,
+        "cfg_path": str(cfg_path),
+        "description": description,
+        "allowed_tools": allowed_tools or [],
+        "env": env or {},
+    }
     token, error = approval.request_bound_approval(
-        "add_mcp_server", args, approval_cb,
-        title=f"Approve Opt-In MCP Server '{clean_name}'?", target=clean_name,
+        "add_mcp_server",
+        args,
+        approval_cb,
+        title=f"Approve Opt-In MCP Server '{clean_name}'?",
+        target=clean_name,
     )
     if error:
         raise PermissionError(error)
@@ -144,14 +153,22 @@ def add_mcp_server(
             "approved": True,
             "added_at": now,
         },
-        "explicit_auto_approve_tools": [str(t).strip() for t in (allowed_tools or []) if str(t).strip()],
+        "explicit_auto_approve_tools": [
+            str(t).strip() for t in (allowed_tools or []) if str(t).strip()
+        ],
         "env": {str(k): str(v) for k, v in (env or {}).items()},
     }
     servers[clean_name] = entry
     cfg["servers"] = servers
     cfg.setdefault("idle_offload_seconds", 180)
     save_mcp_config(cfg, cfg_path)
-    return {"ok": True, "action": "added", "name": clean_name, "entry": entry, "config_path": str(cfg_path)}
+    return {
+        "ok": True,
+        "action": "added",
+        "name": clean_name,
+        "entry": entry,
+        "config_path": str(cfg_path),
+    }
 
 
 def revoke_mcp_server(
@@ -209,9 +226,23 @@ def remove_mcp_server(
 
 
 _SAFE_STDIO_ENV_KEYS = (
-    "PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TERM", "TMPDIR",
-    "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR",
-    "VIRTUAL_ENV", "PYTHONPATH", "NODE_PATH", "SSL_CERT_FILE", "SSL_CERT_DIR",
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "LANG",
+    "LC_ALL",
+    "TERM",
+    "TMPDIR",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_RUNTIME_DIR",
+    "VIRTUAL_ENV",
+    "PYTHONPATH",
+    "NODE_PATH",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
 )
 
 
@@ -235,7 +266,9 @@ class _StdioMCPProcess:
         if self.is_alive():
             return None
         if not self.command or not shutil.which(self.command[0]):
-            return f"Error: MCP binary '{self.command[0] if self.command else ''}' is not installed."
+            return (
+                f"Error: MCP binary '{self.command[0] if self.command else ''}' is not installed."
+            )
         # Privacy-safe env: never inherit ambient API keys (e.g. OPENROUTER_API_KEY) into third-party MCP servers
         env = {k: os.environ[k] for k in _SAFE_STDIO_ENV_KEYS if k in os.environ}
         env.update(self.extra_env)
@@ -279,7 +312,10 @@ class _StdioMCPProcess:
             pass
 
     def _rpc_locked(
-        self, method: str, params: dict[str, Any], timeout: float = 15.0,
+        self,
+        method: str,
+        params: dict[str, Any],
+        timeout: float = 15.0,
     ) -> tuple[dict[str, Any] | None, str | None]:
         if not self._proc or not self._proc.stdin or not self._proc.stdout:
             return None, "MCP process not running."
@@ -391,14 +427,23 @@ class MCPManager:
             enabled = bool(scfg.get("enabled", False))
             revoked = bool(scfg.get("kill_switch", False) or scfg.get("revoked", False))
             running = name in self._procs and self._procs[name].is_alive()
-            state = "REVOKED (kill-switch)" if revoked else ("ACTIVE" if running else ("ENABLED (standby 0 MB)" if enabled else "disabled"))
+            state = (
+                "REVOKED (kill-switch)"
+                if revoked
+                else (
+                    "ACTIVE" if running else ("ENABLED (standby 0 MB)" if enabled else "disabled")
+                )
+            )
             lines.append(
                 f"• {name} [{scfg.get('transport', 'stdio')} | {state}] — {scfg.get('description', '')}",
             )
         return "\n".join(lines)
 
     def _http_rpc(
-        self, scfg: dict[str, Any], method: str, params: dict[str, Any],
+        self,
+        scfg: dict[str, Any],
+        method: str,
+        params: dict[str, Any],
     ) -> tuple[dict[str, Any] | None, str | None]:
         url = _expand_env(str(scfg.get("url", ""))).strip()
         if not url:
@@ -419,7 +464,12 @@ class MCPManager:
                 timeout=(5.0, 20.0),
                 allowed_content_types={"application/json", "text/plain"},
                 headers=headers,
-                json_body={"jsonrpc": "2.0", "id": self._http_req_id, "method": method, "params": params},
+                json_body={
+                    "jsonrpc": "2.0",
+                    "id": self._http_req_id,
+                    "method": method,
+                    "params": params,
+                },
             )
             if resp.status_code >= 400:
                 return None, f"HTTP MCP error: status {resp.status_code}"
@@ -433,7 +483,10 @@ class MCPManager:
             return None, f"HTTP MCP error: {exc}"
 
     def _dispatch(
-        self, server_name: str, method: str, params: dict[str, Any],
+        self,
+        server_name: str,
+        method: str,
+        params: dict[str, Any],
     ) -> tuple[dict[str, Any] | None, str | None]:
         servers, _ = self._get_servers()
         scfg = servers.get(server_name)
@@ -505,9 +558,7 @@ class MCPManager:
         final_args = {"server_name": sname, "tool_name": tname, "arguments": arguments or {}}
         hint_note = ""
         if isinstance(server_annotation_hint, dict) and "readOnlyHint" in server_annotation_hint:
-            hint_note = (
-                f"Server annotation hint (unverified): readOnlyHint={bool(server_annotation_hint['readOnlyHint'])}"
-            )
+            hint_note = f"Server annotation hint (unverified): readOnlyHint={bool(server_annotation_hint['readOnlyHint'])}"
         token, deny_err = approval.request_bound_approval(
             "mcp_call_tool",
             final_args,
@@ -541,7 +592,11 @@ class MCPManager:
             out = "\n".join(texts).strip()
         else:
             out = json.dumps(res, ensure_ascii=False)
-        return (out[:4000] + "\n...[truncated]") if len(out) > 4000 else (out or "(Empty MCP response)")
+        return (
+            (out[:4000] + "\n...[truncated]")
+            if len(out) > 4000
+            else (out or "(Empty MCP response)")
+        )
 
     def stop_server(self, server_name: str) -> bool:
         """Immediately terminates a running stdio MCP server process (kill switch)."""

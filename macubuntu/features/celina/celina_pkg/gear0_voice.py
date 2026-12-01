@@ -20,6 +20,7 @@ from pathlib import Path
 # Voice component availability
 try:
     import pvporcupine  # type: ignore
+
     _HAS_PORCUPINE = True
 except Exception:
     _HAS_PORCUPINE = False
@@ -31,18 +32,21 @@ except Exception:
 
 try:
     import whisper  # type: ignore
+
     _HAS_WHISPER = True
 except Exception:
     _HAS_WHISPER = False
 
 try:
     import piper  # type: ignore
+
     _HAS_PIPER = True
 except Exception:
     _HAS_PIPER = False
 
 try:
     import vosk  # type: ignore
+
     _HAS_VOSK = True
 except Exception:
     _HAS_VOSK = False
@@ -106,6 +110,7 @@ class VADDetector:
             return False
         try:
             import onnxruntime as ort
+
             self._session = ort.InferenceSession(str(self.model_path))
             self._initialized = True
             return True
@@ -118,9 +123,12 @@ class VADDetector:
             return True  # Default: assume speech if VAD unavailable
         try:
             import numpy as np
+
             input_tensor = np.array(audio_samples, dtype=np.float32).reshape(1, -1)
             # Silero VAD expects specific input shape
-            result = self._session.run(None, {"input": input_tensor, "sr": np.array([sample_rate], dtype=np.int64)})
+            result = self._session.run(
+                None, {"input": input_tensor, "sr": np.array([sample_rate], dtype=np.int64)}
+            )
             return float(result[0][0]) > 0.5
         except Exception:
             return True
@@ -160,6 +168,7 @@ class STTEngine:
         if self._whisper is not None:
             try:
                 import numpy as np
+
                 audio = np.frombuffer(audio_data, dtype=np.int16).astype(np.float32) / 32768.0
                 result = self._whisper.transcribe(audio, fp16=False)
                 return str(result.get("text", "")).strip()
@@ -171,6 +180,7 @@ class STTEngine:
                 rec.AcceptWaveform(audio_data)
                 result = rec.FinalResult()
                 import json as _json
+
                 parsed = _json.loads(result)
                 return str(parsed.get("text", "")).strip()
             except Exception:
@@ -213,9 +223,7 @@ class TTSEngine:
         try:
             if not self._model_candidates:
                 return False
-            model_file = next(
-                (p for p in self._model_candidates if p.exists()), None
-            )
+            model_file = next((p for p in self._model_candidates if p.exists()), None)
             if model_file is None:
                 return False
             # piper-tts >= 1.6 loads the voice config adjacent to the model by

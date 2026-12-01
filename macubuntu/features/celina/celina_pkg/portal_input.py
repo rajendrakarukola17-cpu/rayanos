@@ -186,10 +186,12 @@ class RemoteDesktopPortalClient:
                     "CreateSession",
                     GLib.Variant(
                         "(a{sv})",
-                        ({
-                            "handle_token": GLib.Variant("s", tok1),
-                            "session_handle_token": GLib.Variant("s", ses_tok),
-                        },),
+                        (
+                            {
+                                "handle_token": GLib.Variant("s", tok1),
+                                "session_handle_token": GLib.Variant("s", ses_tok),
+                            },
+                        ),
                     ),
                 )
                 if code != 0 or "session_handle" not in res:
@@ -258,7 +260,9 @@ class RemoteDesktopPortalClient:
             except Exception as exc:
                 return False, f"RemoteDesktop portal unavailable: {exc}"
 
-    def click(self, x: int, y: int, button: str = "left", double_click: bool = False) -> PortalActionResult:
+    def click(
+        self, x: int, y: int, button: str = "left", double_click: bool = False
+    ) -> PortalActionResult:
         if not _broker_owned_portal_executor_available():
             return _portal_input_unavailable()
         btn_code = _BUTTON_MAP.get(button.lower().strip())
@@ -268,7 +272,11 @@ class RemoteDesktopPortalClient:
         if not ok:
             return PortalActionResult(False, handle_or_err, portal_active=False)
         if self._stream_node_id <= 0:
-            return PortalActionResult(False, "Portal session has no ScreenCast stream for absolute coordinates.", portal_active=True)
+            return PortalActionResult(
+                False,
+                "Portal session has no ScreenCast stream for absolute coordinates.",
+                portal_active=True,
+            )
 
         bus = self._get_bus()
         try:
@@ -279,7 +287,9 @@ class RemoteDesktopPortalClient:
                 PORTAL_PATH,
                 PORTAL_RD_IFACE,
                 "NotifyPointerMotionAbsolute",
-                GLib.Variant("(oa{sv}udd)", (handle_or_err, {}, self._stream_node_id, float(x), float(y))),
+                GLib.Variant(
+                    "(oa{sv}udd)", (handle_or_err, {}, self._stream_node_id, float(x), float(y))
+                ),
                 None,
                 Gio.DBusCallFlags.NONE,
                 2000,
@@ -334,7 +344,9 @@ class RemoteDesktopPortalClient:
                     PORTAL_PATH,
                     PORTAL_RD_IFACE,
                     "NotifyPointerMotionAbsolute",
-                    GLib.Variant("(oa{sv}udd)", (handle_or_err, {}, self._stream_node_id, float(x), float(y))),
+                    GLib.Variant(
+                        "(oa{sv}udd)", (handle_or_err, {}, self._stream_node_id, float(x), float(y))
+                    ),
                     None,
                     Gio.DBusCallFlags.NONE,
                     2000,
@@ -351,7 +363,9 @@ class RemoteDesktopPortalClient:
                 2000,
                 None,
             )
-            return PortalActionResult(True, f"Scrolled ({dx}, {dy}) via GNOME RemoteDesktop Portal.", portal_active=True)
+            return PortalActionResult(
+                True, f"Scrolled ({dx}, {dy}) via GNOME RemoteDesktop Portal.", portal_active=True
+            )
         except Exception as exc:
             self.close()
             return PortalActionResult(False, f"Portal scroll error: {exc}", portal_active=False)
@@ -363,7 +377,11 @@ class RemoteDesktopPortalClient:
         if not ok:
             return PortalActionResult(False, handle_or_err, portal_active=False)
         if self._stream_node_id <= 0:
-            return PortalActionResult(False, "Portal session has no ScreenCast stream for absolute drag.", portal_active=True)
+            return PortalActionResult(
+                False,
+                "Portal session has no ScreenCast stream for absolute drag.",
+                portal_active=True,
+            )
         bus = self._get_bus()
         try:
             import time as _time
@@ -385,19 +403,35 @@ class RemoteDesktopPortalClient:
 
             _move(float(x1), float(y1))
             bus.call_sync(
-                PORTAL_BUS, PORTAL_PATH, PORTAL_RD_IFACE, "NotifyPointerButton",
+                PORTAL_BUS,
+                PORTAL_PATH,
+                PORTAL_RD_IFACE,
+                "NotifyPointerButton",
                 GLib.Variant("(oa{sv}iu)", (handle_or_err, {}, BTN_LEFT, 1)),
-                None, Gio.DBusCallFlags.NONE, 2000, None,
+                None,
+                Gio.DBusCallFlags.NONE,
+                2000,
+                None,
             )
             for frac in (0.25, 0.5, 0.75, 1.0):
                 _time.sleep(0.05)
                 _move(x1 + (x2 - x1) * frac, y1 + (y2 - y1) * frac)
             bus.call_sync(
-                PORTAL_BUS, PORTAL_PATH, PORTAL_RD_IFACE, "NotifyPointerButton",
+                PORTAL_BUS,
+                PORTAL_PATH,
+                PORTAL_RD_IFACE,
+                "NotifyPointerButton",
                 GLib.Variant("(oa{sv}iu)", (handle_or_err, {}, BTN_LEFT, 0)),
-                None, Gio.DBusCallFlags.NONE, 2000, None,
+                None,
+                Gio.DBusCallFlags.NONE,
+                2000,
+                None,
             )
-            return PortalActionResult(True, f"Dragged from ({x1}, {y1}) to ({x2}, {y2}) via GNOME RemoteDesktop Portal.", portal_active=True)
+            return PortalActionResult(
+                True,
+                f"Dragged from ({x1}, {y1}) to ({x2}, {y2}) via GNOME RemoteDesktop Portal.",
+                portal_active=True,
+            )
         except Exception as exc:
             self.close()
             return PortalActionResult(False, f"Portal drag error: {exc}", portal_active=False)
@@ -426,7 +460,11 @@ class RemoteDesktopPortalClient:
                     2000,
                     None,
                 )
-            return PortalActionResult(True, "Dispatched keyboard sequence via GNOME RemoteDesktop Portal.", portal_active=True)
+            return PortalActionResult(
+                True,
+                "Dispatched keyboard sequence via GNOME RemoteDesktop Portal.",
+                portal_active=True,
+            )
         except Exception as exc:
             self.close()
             return PortalActionResult(False, f"Portal keyboard error: {exc}", portal_active=False)

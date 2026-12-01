@@ -55,5 +55,4 @@ def main(argv: Sequence[str] | None = None, *, env: Mapping[str, str] | None = N
 
 
 if __name__ == "__main__":
-
     raise SystemExit(main())

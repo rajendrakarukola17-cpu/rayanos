@@ -5,6 +5,7 @@ so no production model is accepted. A test key is not a release trust root.
 This protects digest selection only; same-UID code modification and races
 between verification and a third-party path-based loader remain out of scope.
 """
+
 from __future__ import annotations
 
 import base64
@@ -72,10 +73,24 @@ def _verify_signature(payload: bytes, signature: bytes, key: bytes) -> None:
             os.lseek(fd, 0, os.SEEK_SET)
         paths = [f"/proc/self/fd/{fd}" for fd in descriptors]
         result = subprocess.run(
-            [_OPENSSL, "pkeyutl", "-verify", "-pubin", "-inkey", paths[2],
-             "-rawin", "-in", paths[0], "-sigfile", paths[1]],
-            pass_fds=tuple(descriptors), capture_output=True, timeout=10,
-            env={"PATH": "/usr/bin:/bin", "LANG": "C"}, check=False,
+            [
+                _OPENSSL,
+                "pkeyutl",
+                "-verify",
+                "-pubin",
+                "-inkey",
+                paths[2],
+                "-rawin",
+                "-in",
+                paths[0],
+                "-sigfile",
+                paths[1],
+            ],
+            pass_fds=tuple(descriptors),
+            capture_output=True,
+            timeout=10,
+            env={"PATH": "/usr/bin:/bin", "LANG": "C"},
+            check=False,
         )
         if result.returncode:
             raise ModelIntegrityError("invalid manifest signature")
@@ -109,8 +124,8 @@ def _signed_digests() -> dict[str, object]:
     except (ValueError, UnicodeError) as exc:
         raise ModelIntegrityError("invalid signed manifest") from exc
     if not isinstance(data, dict) or any(
-        not isinstance(k, str) or not isinstance(v, str)
-        or not re.fullmatch(r"[0-9a-f]{64}", v) for k, v in data.items()
+        not isinstance(k, str) or not isinstance(v, str) or not re.fullmatch(r"[0-9a-f]{64}", v)
+        for k, v in data.items()
     ):
         raise ModelIntegrityError("invalid digest entries")
     return data
@@ -133,8 +148,11 @@ def _hash_regular(path: Path) -> str:
 
 
 def verify_model_hash_strict(
-    model_path: str | Path, *, lock_id: str | None = None,
-    expected_sha256: str | None = None, env_var: str | None = None,
+    model_path: str | Path,
+    *,
+    lock_id: str | None = None,
+    expected_sha256: str | None = None,
+    env_var: str | None = None,
 ) -> bool:
     """Require signed membership and a matching file; raise on verification failure."""
     digests = _signed_digests()
@@ -150,13 +168,19 @@ def verify_model_hash_strict(
 
 
 def verify_model_hash(
-    model_path: str | Path, *, lock_id: str | None = None,
-    expected_sha256: str | None = None, env_var: str | None = None,
+    model_path: str | Path,
+    *,
+    lock_id: str | None = None,
+    expected_sha256: str | None = None,
+    env_var: str | None = None,
 ) -> bool:
     """Boolean-compatible fail-closed interface for existing model consumers."""
     try:
         return verify_model_hash_strict(
-            model_path, lock_id=lock_id, expected_sha256=expected_sha256, env_var=env_var,
+            model_path,
+            lock_id=lock_id,
+            expected_sha256=expected_sha256,
+            env_var=env_var,
         )
     except ModelIntegrityError:
         return False

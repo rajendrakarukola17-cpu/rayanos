@@ -229,7 +229,8 @@ class OfflineOptimizer:
     ) -> OptimizationResult:
         try:
             self._event(
-                "selfimprove.optimize.complete", {"status": status, "candidates": len(evaluations)},
+                "selfimprove.optimize.complete",
+                {"status": status, "candidates": len(evaluations)},
             )
         except Exception:
             return self._outcome(status, evaluations, dimension=dimension)

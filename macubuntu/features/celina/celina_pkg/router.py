@@ -119,8 +119,17 @@ StatusCallback = Callable[[str], None]
 ApprovalCallback = Callable[[str, str], bool]
 PrivacyConsentCallback = privacy.PrivacyConsentCallback
 _LIBREOFFICE_HINTS = (
-    "libreoffice", "writer", "calc", "impress", ".odt", ".ods", ".odp",
-    ".docx", ".xlsx", "spreadsheet", "document",
+    "libreoffice",
+    "writer",
+    "calc",
+    "impress",
+    ".odt",
+    ".ods",
+    ".odp",
+    ".docx",
+    ".xlsx",
+    "spreadsheet",
+    "document",
 )
 
 
@@ -159,13 +168,17 @@ def apply_offline_and_uno_policy(
     is_office_edit = (
         decision.domain == "files_office"
         and (
-            decision.tool_name in {"libreoffice_edit", "edit_document", "autonomous_gui_task", "click_on_text", "type_text"}
+            decision.tool_name
+            in {
+                "libreoffice_edit",
+                "edit_document",
+                "autonomous_gui_task",
+                "click_on_text",
+                "type_text",
+            }
             or any(h in goal_low for h in _LIBREOFFICE_HINTS)
         )
-    ) or (
-        decision.domain == "wayland_gui"
-        and any(h in goal_low for h in _LIBREOFFICE_HINTS)
-    )
+    ) or (decision.domain == "wayland_gui" and any(h in goal_low for h in _LIBREOFFICE_HINTS))
     if is_office_edit:
         probe_uno = uno_probe if uno_probe is not None else libreoffice_uno.is_uno_available
         if probe_uno():
@@ -192,8 +205,13 @@ def _deterministic_intent(goal: str) -> tuple[str, dict[str, str]] | None:
     text = re.sub(r"[.!?]+$", "", text).strip()
     lower = text.lower()
     actions = re.findall(r"\b(?:read|open|list|show|delete|remove|erase|trash|write|edit)\b", lower)
-    if re.search(r"\bor\b", lower) and len(set(actions)) >= 2 and re.search(
-        r"\b(?:files?|folders?|directories|directory|documents?)\b", lower,
+    if (
+        re.search(r"\bor\b", lower)
+        and len(set(actions)) >= 2
+        and re.search(
+            r"\b(?:files?|folders?|directories|directory|documents?)\b",
+            lower,
+        )
     ):
         return "clarify", {"message": "Which action would you like me to take?"}
     if re.fullmatch(r"(?:hi|hello|hey(?: there)?|good (?:morning|afternoon|evening))", lower):
@@ -207,7 +225,9 @@ def _deterministic_intent(goal: str) -> tuple[str, dict[str, str]] | None:
         return "list_files", {"path": str(config.HOME)}
     memory = re.fullmatch(
         r"(?:search|find|look up)\s+(?:my\s+)?(?:saved\s+)?(?:notes|memory)\s+"
-        r"(?:for|about|on)\s+(.+)", text, flags=re.I,
+        r"(?:for|about|on)\s+(.+)",
+        text,
+        flags=re.I,
     )
     if memory:
         return "search_memory", {"query": memory.group(1).strip()}
@@ -218,8 +238,14 @@ def _deterministic_intent(goal: str) -> tuple[str, dict[str, str]] | None:
     ):
         city = re.search(r"\b(?:in|for)\s+([\w .'-]+)$", text, flags=re.I)
         place = city.group(1).strip() if city else ""
-        return "get_weather", {"city": place} if place.lower() not in {"", "today", "tomorrow"} else {}
-    web = re.fullmatch(r"(?:search|look up)\s+(?:the\s+)?(?:web|internet)\s+for\s+(.+)", text, flags=re.I)
+        return "get_weather", {"city": place} if place.lower() not in {
+            "",
+            "today",
+            "tomorrow",
+        } else {}
+    web = re.fullmatch(
+        r"(?:search|look up)\s+(?:the\s+)?(?:web|internet)\s+for\s+(.+)", text, flags=re.I
+    )
     if web:
         return "web_search", {"query": web.group(1).strip()}
     return None
@@ -231,7 +257,17 @@ initialize_storage()
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 _LIBREOFFICE_HINTS = (
-    "libreoffice", "writer", "calc", "impress", ".odt", ".ods", ".odp", ".docx", ".xlsx", "spreadsheet", "document",
+    "libreoffice",
+    "writer",
+    "calc",
+    "impress",
+    ".odt",
+    ".ods",
+    ".odp",
+    ".docx",
+    ".xlsx",
+    "spreadsheet",
+    "document",
 )
 
 # --- Prompt hygiene (audit item 15) ---
@@ -338,11 +374,16 @@ class CelinaRouter:
         if verdict.corrected:
             reply = verdict.reply
         if callbacks is not None:
-            callbacks.emit("on_turn_done", {
-                "source": source,
-                "completion_verified": verdict.passed,
-                "history_compacted": getattr(trace, "history_compacted", False) if trace else False,
-            })
+            callbacks.emit(
+                "on_turn_done",
+                {
+                    "source": source,
+                    "completion_verified": verdict.passed,
+                    "history_compacted": getattr(trace, "history_compacted", False)
+                    if trace
+                    else False,
+                },
+            )
         return reply, source
 
         self._supervisor: Any | None = None
@@ -391,7 +432,10 @@ class CelinaRouter:
     def _is_factual(query: str) -> bool:
         q = (query or "").strip().lower()
         return bool(
-            re.search(r'["\'][^"\']+["\']|\b(?:exact|port|path|command|version|date|email|filename|config\s+key|what\s+is\s+my)\b', q)
+            re.search(
+                r'["\'][^"\']+["\']|\b(?:exact|port|path|command|version|date|email|filename|config\s+key|what\s+is\s+my)\b',
+                q,
+            )
             or re.search(r"[/\\][\w.-]+\.[a-z0-9]{1,5}\b", q),
         )
 
@@ -399,7 +443,10 @@ class CelinaRouter:
     def _is_associative(query: str) -> bool:
         q = (query or "").strip().lower()
         return bool(
-            re.search(r"\b(?:similar\s+to|like|reminds?\s+me|something\s+about|roughly|fuzzy|conceptually|vibe|related\s+idea)\b", q),
+            re.search(
+                r"\b(?:similar\s+to|like|reminds?\s+me|something\s+about|roughly|fuzzy|conceptually|vibe|related\s+idea)\b",
+                q,
+            ),
         )
 
     @staticmethod
@@ -536,7 +583,9 @@ class CelinaRouter:
         so opening Dynamic Island NEVER causes unnecessary disk reads or swap spikes!
         """
         ram_gb = int(total_ram_gb if total_ram_gb is not None else config.detect_system_ram_gb())
-        avail_mb = int(available_ram_mb if available_ram_mb is not None else config.detect_available_ram_mb())
+        avail_mb = int(
+            available_ram_mb if available_ram_mb is not None else config.detect_available_ram_mb()
+        )
         if ram_gb <= 10 or avail_mb < 3500:
             return False
         now = time.monotonic()
@@ -548,7 +597,10 @@ class CelinaRouter:
             try:
                 self._http.post(
                     f"{config.OLLAMA_API_BASE}/api/generate",
-                    json={"model": config.LOCAL_MODEL, "keep_alive": _effective_ollama_keep_alive()},
+                    json={
+                        "model": config.LOCAL_MODEL,
+                        "keep_alive": _effective_ollama_keep_alive(),
+                    },
                     timeout=(1.5, 4.0),
                 )
             except Exception:
@@ -563,7 +615,9 @@ class CelinaRouter:
         return self.last_trace.format_receipt()
 
     @telemetry.agent_span("router", self_attr="tracer", governance_tier="routing")
-    def route_for_autonomy(self, goal: str, context: dict[str, Any] | None = None) -> dict[str, Any]:
+    def route_for_autonomy(
+        self, goal: str, context: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         """Autonomy-aware routing entrypoint returning the structured decision dict
         consumed by Celina v5 `AutonomyEngine`.
         """
@@ -587,19 +641,26 @@ class CelinaRouter:
                 "arguments_hash": approval.compute_arguments_hash("respond_directly", args),
                 "tier": 1,
                 "domain": "os_hardware",
-                "why_receipt_hash": hashlib.sha256(f"gear0_math:{clean_goal}={math_ans}".encode()).hexdigest(),
+                "why_receipt_hash": hashlib.sha256(
+                    f"gear0_math:{clean_goal}={math_ans}".encode()
+                ).hexdigest(),
             }
 
         active_win = str(ctx.get("active_window") or "")
         gear, clean_goal, gear_reason = classify_cognitive_gear_with_reason(clean_goal)
         selected_tools, domains = tools.get_contextual_tool_schemas(
-            clean_goal, gear=gear, active_window=active_win, is_recording=False,
+            clean_goal,
+            gear=gear,
+            active_window=active_win,
+            is_recording=False,
         )
 
         # Pick highest-ranked matching tool, honoring retry suggested_fallback & avoiding known failures
         chosen_tool = "get_system_stats"
         known_tools = config.TIER1_AUTO_TOOLS | config.TIER2_APPROVAL_TOOLS
-        failed_tools = {str(x).strip() for x in (ctx.get("known_failed_attempts") or []) if str(x).strip()}
+        failed_tools = {
+            str(x).strip() for x in (ctx.get("known_failed_attempts") or []) if str(x).strip()
+        }
         suggested_fb = str(ctx.get("suggested_fallback") or "").strip()
         candidates = []
         fresh_candidates = []
@@ -615,19 +676,27 @@ class CelinaRouter:
         if inferred and inferred[0] in {"respond_directly", "clarify"}:
             message_args = inferred[1]
             return {
-                "tool_name": "respond_directly", "arguments": message_args,
+                "tool_name": "respond_directly",
+                "arguments": message_args,
                 "arguments_hash": approval.compute_arguments_hash("respond_directly", message_args),
-                "tier": 1, "domain": "os_hardware", "gear": gear,
+                "tier": 1,
+                "domain": "os_hardware",
+                "gear": gear,
                 "why_receipt_hash": hashlib.sha256(f"direct:{clean_goal}".encode()).hexdigest(),
                 "requires_clarification": inferred[0] == "clarify",
             }
         if inferred and (inferred[0] not in known_tools or inferred[0] in failed_tools):
             message_args = {"message": "That action is unavailable. How would you like to proceed?"}
             return {
-                "tool_name": "respond_directly", "arguments": message_args,
+                "tool_name": "respond_directly",
+                "arguments": message_args,
                 "arguments_hash": approval.compute_arguments_hash("respond_directly", message_args),
-                "tier": 1, "domain": "os_hardware", "gear": gear,
-                "why_receipt_hash": hashlib.sha256(f"unavailable:{clean_goal}".encode()).hexdigest(),
+                "tier": 1,
+                "domain": "os_hardware",
+                "gear": gear,
+                "why_receipt_hash": hashlib.sha256(
+                    f"unavailable:{clean_goal}".encode()
+                ).hexdigest(),
                 "requires_clarification": True,
             }
         if suggested_fb and suggested_fb in known_tools and suggested_fb not in failed_tools:
@@ -683,7 +752,9 @@ class CelinaRouter:
             return {
                 "tool_name": resolved.tool,
                 "arguments": {"message": resolved.message},
-                "arguments_hash": approval.compute_arguments_hash(resolved.tool, {"message": resolved.message}),
+                "arguments_hash": approval.compute_arguments_hash(
+                    resolved.tool, {"message": resolved.message}
+                ),
                 "tier": 1,
                 "domain": resolved.domain,
                 "why_receipt_hash": why_hash,
@@ -696,9 +767,12 @@ class CelinaRouter:
         if inferred and chosen_tool == "get_weather" and not arguments.get("city"):
             message_args = {"message": "Which city should I check the weather for?"}
             return {
-                "tool_name": "respond_directly", "arguments": message_args,
+                "tool_name": "respond_directly",
+                "arguments": message_args,
                 "arguments_hash": approval.compute_arguments_hash("respond_directly", message_args),
-                "tier": 1, "domain": "os_hardware", "gear": gear,
+                "tier": 1,
+                "domain": "os_hardware",
+                "gear": gear,
                 "why_receipt_hash": hashlib.sha256(f"clarify:{clean_goal}".encode()).hexdigest(),
                 "requires_clarification": True,
             }
@@ -711,7 +785,10 @@ class CelinaRouter:
         # D3: Dispatch-time capability enforcement with candidate fallback.
         # Build a prioritized candidate list and try each one until a tool
         # passes the OS capability boundary check (fail-closed).
-        is_tier2_map = {t: (t in config.TIER2_APPROVAL_TOOLS) for t in config.TIER1_AUTO_TOOLS | config.TIER2_APPROVAL_TOOLS}
+        is_tier2_map = {
+            t: (t in config.TIER2_APPROVAL_TOOLS)
+            for t in config.TIER1_AUTO_TOOLS | config.TIER2_APPROVAL_TOOLS
+        }
         candidate_tools: list[str] = []
         if suggested_fb and suggested_fb in known_tools and suggested_fb not in failed_tools:
             candidate_tools.append(suggested_fb)
@@ -732,7 +809,8 @@ class CelinaRouter:
         for cand in candidate_tools:
             cand_tier2 = is_tier2_map.get(cand, cand in config.TIER2_APPROVAL_TOOLS)
             cap_ok, cap_reason = capabilities.check_tool_execution_boundary(
-                cand, is_tier2=cand_tier2,
+                cand,
+                is_tier2=cand_tier2,
             )
             if cap_ok:
                 # A capability fallback must pass the same offline/UNO policy as
@@ -740,16 +818,24 @@ class CelinaRouter:
                 # a live web dispatch while offline.
                 cand_tier = 2 if cand in config.TIER2_APPROVAL_TOOLS else 1
                 cand_domain = next(
-                    (name for name, cfg in (config.TOOL_DOMAINS or {}).items()
-                     if cand in (cfg.get("tools") or ())), domain,
+                    (
+                        name
+                        for name, cfg in (config.TOOL_DOMAINS or {}).items()
+                        if cand in (cfg.get("tools") or ())
+                    ),
+                    domain,
                 )
                 if cand != chosen_tool:
                     alternate = apply_offline_and_uno_policy(
                         RouteDecision(
-                            tool_name=cand, domain=cand_domain, tier=cand_tier,
-                            arguments=arguments, gear=gear,
+                            tool_name=cand,
+                            domain=cand_domain,
+                            tier=cand_tier,
+                            arguments=arguments,
+                            gear=gear,
                         ),
-                        goal=clean_goal, online_probe=ctx.get("online_probe"),
+                        goal=clean_goal,
+                        online_probe=ctx.get("online_probe"),
                         uno_probe=ctx.get("uno_probe"),
                     )
                     if isinstance(alternate, OfflineFallback) or alternate.tool_name != cand:
@@ -776,9 +862,14 @@ class CelinaRouter:
             self.last_trace = trace
             return {
                 "tool_name": "respond_directly",
-                "arguments": {"message": f"I cannot perform that action: {'; '.join(capability_rejections)}"},
+                "arguments": {
+                    "message": f"I cannot perform that action: {'; '.join(capability_rejections)}"
+                },
                 "arguments_hash": approval.compute_arguments_hash(
-                    "respond_directly", {"message": f"I cannot perform that action: {'; '.join(capability_rejections)}"},
+                    "respond_directly",
+                    {
+                        "message": f"I cannot perform that action: {'; '.join(capability_rejections)}"
+                    },
                 ),
                 "tier": 1,
                 "domain": "os_hardware",
@@ -874,7 +965,9 @@ class CelinaRouter:
 
         if gear in {"tactical", "deep"}:
             if config.COGNITION_CFG.get("critic_audit_on_tier2", True):
-                critic_dir = str((config.SWARM_ROLES.get("critic") or {}).get("directive", "")).strip()
+                critic_dir = str(
+                    (config.SWARM_ROLES.get("critic") or {}).get("directive", "")
+                ).strip()
                 if critic_dir:
                     static_parts.append(critic_dir)
             if config.REFLECTION_POLICY.get("enable_preflight_micro_plan", True):
@@ -895,7 +988,9 @@ class CelinaRouter:
                 f"({lmeta.get('native_name', lang_code)}) using its native script.",
             )
         elif lang_style == "romanized" and det_lang in {"te", "hi"}:
-            l_label = "Romanized Telugu (Tenglish)" if det_lang == "te" else "Romanized Hindi (Hinglish)"
+            l_label = (
+                "Romanized Telugu (Tenglish)" if det_lang == "te" else "Romanized Hindi (Hinglish)"
+            )
             static_parts.append(
                 f"User wrote in {l_label}. Understand naturally and reply in clear, natural "
                 f"{'Telugu or Tenglish' if det_lang == 'te' else 'Hindi or Hinglish'} matching their tone.",
@@ -990,13 +1085,18 @@ class CelinaRouter:
         raw_history = self.db.get_recent_messages(limit=hist_limit, cloud_only=for_cloud)
         try:
             from .model_selector import get_ram_tier as _get_ram_tier
+
             _ram_tier = _get_ram_tier()
         except Exception:
             _ram_tier = "16gb"
         compacted_history, _was_compacted = _bh_mod.compact_conversation_history(
-            raw_history, ram_tier=_ram_tier,
-            on_episode_summary=lambda summary: self.db.add_episode(summary, importance=0.5)
-            if hasattr(self.db, "add_episode") else None,
+            raw_history,
+            ram_tier=_ram_tier,
+            on_episode_summary=lambda summary: (
+                self.db.add_episode(summary, importance=0.5)
+                if hasattr(self.db, "add_episode")
+                else None
+            ),
         )
         if trace is not None:
             trace.history_compacted = _was_compacted
@@ -1006,7 +1106,8 @@ class CelinaRouter:
 
     @staticmethod
     def _sanitize_messages_for_cloud(
-        messages: list[dict[str, Any]], vault: privacy.RedactionVault,
+        messages: list[dict[str, Any]],
+        vault: privacy.RedactionVault,
     ) -> list[dict[str, Any]]:
         """Redacts secrets & PII across system prompt, injected facts, and conversation history."""
         sanitized: list[dict[str, Any]] = []
@@ -1032,7 +1133,9 @@ class CelinaRouter:
         last_exc: Exception | None = None
         for attempt in range(retries):
             try:
-                resp = self._http.post(url, headers=headers, json=payload, timeout=timeout, stream=stream)
+                resp = self._http.post(
+                    url, headers=headers, json=payload, timeout=timeout, stream=stream
+                )
                 if resp.status_code in {429, 502, 503, 504} and attempt < retries - 1:
                     resp.close()
                     time.sleep(1.5 * (attempt + 1))
@@ -1057,10 +1160,12 @@ class CelinaRouter:
         """Call a single provider's chat/completions endpoint and return a result dict."""
         headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
         if provider.name == "openrouter":
-            headers.update({
-                "HTTP-Referer": "https://celina-local.ubuntu",
-                "X-Title": f"{config.get_assistant_name()} Desktop Assistant",
-            })
+            headers.update(
+                {
+                    "HTTP-Referer": "https://celina-local.ubuntu",
+                    "X-Title": f"{config.get_assistant_name()} Desktop Assistant",
+                }
+            )
         payload: dict[str, Any] = {
             "messages": [{"role": "user", "content": prompt}],
             "model": model,
@@ -1070,12 +1175,21 @@ class CelinaRouter:
         }
         try:
             resp = self._post_with_retry(
-                provider.endpoint, payload, timeout=timeout, headers=headers, retries=1,
+                provider.endpoint,
+                payload,
+                timeout=timeout,
+                headers=headers,
+                retries=1,
             )
             if resp.status_code == 429 or resp.status_code >= 500:
                 provider_router.mark_failure(provider.name, f"HTTP {resp.status_code}")
                 resp.close()
-                return {"provider": provider.name, "model": model, "response": "", "error": f"HTTP {resp.status_code}"}
+                return {
+                    "provider": provider.name,
+                    "model": model,
+                    "response": "",
+                    "error": f"HTTP {resp.status_code}",
+                }
             data = resp.json()
             provider_router.mark_success(provider.name)
             text = ""
@@ -1087,7 +1201,12 @@ class CelinaRouter:
             return {"provider": provider.name, "model": model, "response": text, "error": None}
         except Exception as exc:
             provider_router.mark_failure(provider.name, type(exc).__name__)
-            return {"provider": provider.name, "model": model, "response": "", "error": type(exc).__name__}
+            return {
+                "provider": provider.name,
+                "model": model,
+                "response": "",
+                "error": type(exc).__name__,
+            }
 
     def _run_ensemble(
         self,
@@ -1126,7 +1245,12 @@ class CelinaRouter:
             future_to_candidate = {}
             for provider, api_key, model, subtask in candidates:
                 future = executor.submit(
-                    self._call_provider_chat, provider, api_key, model, subtask, request_timeout,
+                    self._call_provider_chat,
+                    provider,
+                    api_key,
+                    model,
+                    subtask,
+                    request_timeout,
                 )
                 future_to_candidate[future] = (provider.name, subtask)
 
@@ -1137,13 +1261,15 @@ class CelinaRouter:
                     result["subtask"] = subtask
                     results.append(result)
                 except Exception as exc:
-                    results.append({
-                        "provider": provider_name,
-                        "model": "",
-                        "subtask": subtask,
-                        "response": "",
-                        "error": type(exc).__name__,
-                    })
+                    results.append(
+                        {
+                            "provider": provider_name,
+                            "model": "",
+                            "subtask": subtask,
+                            "response": "",
+                            "error": type(exc).__name__,
+                        }
+                    )
 
         # Merge results into one coherent answer
         merged = provider_router.merge_ensemble_results(results)
@@ -1331,7 +1457,9 @@ class CelinaRouter:
                 break
         candidates = provider_router.candidates(prompt, gear)
         if not candidates:
-            raise RuntimeError("No cloud provider API key configured. Set one or more provider keys in ~/.ai-env.")
+            raise RuntimeError(
+                "No cloud provider API key configured. Set one or more provider keys in ~/.ai-env."
+            )
 
         # Bound worst-case delay: at most three providers per model/tool step, no
         # stacked retries or sleep on 429. Deep tasks receive a larger per-call cap.
@@ -1343,18 +1471,24 @@ class CelinaRouter:
             attempt_payload["model"] = provider_router.model_for(provider)
             headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
             if provider.name == "openrouter":
-                headers.update({
-                    "HTTP-Referer": "https://celina-local.ubuntu",
-                    "X-Title": f"{config.get_assistant_name()} Desktop Assistant",
-                })
+                headers.update(
+                    {
+                        "HTTP-Referer": "https://celina-local.ubuntu",
+                        "X-Title": f"{config.get_assistant_name()} Desktop Assistant",
+                    }
+                )
             url = provider.endpoint
             resp = None
             try:
                 # One network attempt per provider prevents retry multiplication;
                 # transient errors move immediately to the next configured service.
                 resp = self._post_with_retry(
-                    url, attempt_payload, timeout=request_timeout, headers=headers,
-                    retries=1, stream=want_stream,
+                    url,
+                    attempt_payload,
+                    timeout=request_timeout,
+                    headers=headers,
+                    retries=1,
+                    stream=want_stream,
                 )
                 if resp.status_code in {400, 404, 422}:
                     # Some compatible endpoints reject optional reasoning metadata
@@ -1362,16 +1496,24 @@ class CelinaRouter:
                     resp.close()
                     attempt_payload.pop("reasoning", None)
                     resp = self._post_with_retry(
-                        url, attempt_payload, timeout=request_timeout, headers=headers,
-                        retries=1, stream=want_stream,
+                        url,
+                        attempt_payload,
+                        timeout=request_timeout,
+                        headers=headers,
+                        retries=1,
+                        stream=want_stream,
                     )
                     if use_tools and resp.status_code in {400, 404, 422}:
                         resp.close()
                         attempt_payload.pop("tools", None)
                         attempt_payload.pop("tool_choice", None)
                         resp = self._post_with_retry(
-                            url, attempt_payload, timeout=request_timeout, headers=headers,
-                            retries=1, stream=want_stream,
+                            url,
+                            attempt_payload,
+                            timeout=request_timeout,
+                            headers=headers,
+                            retries=1,
+                            stream=want_stream,
                         )
                 if resp.status_code == 429 or resp.status_code >= 500:
                     retry_after = 0.0
@@ -1421,7 +1563,14 @@ class CelinaRouter:
                                     stream_cb(cur)
                         for tc_delta in delta.get("tool_calls") or []:
                             idx = int(tc_delta.get("index", 0))
-                            entry = tc_by_idx.setdefault(idx, {"id": "", "type": "function", "function": {"name": "", "arguments": ""}})
+                            entry = tc_by_idx.setdefault(
+                                idx,
+                                {
+                                    "id": "",
+                                    "type": "function",
+                                    "function": {"name": "", "arguments": ""},
+                                },
+                            )
                             if tc_delta.get("id"):
                                 entry["id"] = str(tc_delta["id"])
                             fn_delta = tc_delta.get("function") or {}
@@ -1433,8 +1582,11 @@ class CelinaRouter:
                 msg: dict[str, Any] = {"role": "assistant", "content": "".join(acc_text)}
                 if tc_by_idx:
                     msg["tool_calls"] = [tc_by_idx[i] for i in sorted(tc_by_idx)]
-                return {"choices": [{"message": msg}], "_celina_provider": provider.name,
-                        "_celina_model": attempt_payload["model"]}
+                return {
+                    "choices": [{"message": msg}],
+                    "_celina_provider": provider.name,
+                    "_celina_model": attempt_payload["model"],
+                }
             except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
                 provider_router.mark_failure(provider.name, type(exc).__name__)
                 errors.append(f"{provider.name}: {type(exc).__name__}")
@@ -1554,10 +1706,12 @@ class CelinaRouter:
                         if trace is not None:
                             trace.tools_called.append(fn_name)
                         # Track tool chain step for ExperiencePromoter
-                        self._turn_steps.append({
-                            "tool": fn_name,
-                            "args": fn_args or {},
-                        })
+                        self._turn_steps.append(
+                            {
+                                "tool": fn_name,
+                                "args": fn_args or {},
+                            }
+                        )
                         if status_cb:
                             status_cb(f"Running {fn_name}...")
                         if task_glow_cb:
@@ -1750,7 +1904,9 @@ class CelinaRouter:
 
         # Phase 0: Never burn CPU/timeout on hidden Qwen3 thinking tokens during tool routing or fast/standard turns!
         want_think = bool(config.LOCAL_THINK_ENABLED and gear == "deep" and not use_tools)
-        local_timeout = max(int(config.LOCAL_TIMEOUT), 300 if gear == "deep" else int(config.LOCAL_TIMEOUT))
+        local_timeout = max(
+            int(config.LOCAL_TIMEOUT), 300 if gear == "deep" else int(config.LOCAL_TIMEOUT)
+        )
 
         payload: dict[str, Any] = {
             "model": config.LOCAL_MODEL,
@@ -1859,8 +2015,11 @@ class CelinaRouter:
                     if conf < 0.82 and gear == "fast":
                         # Re-run with thinking enabled — low confidence on fast pass
                         data2 = self._post_ollama(
-                            convo, gear=gear, use_tools=False,
-                            stream_cb=stream_cb, trace=trace,
+                            convo,
+                            gear=gear,
+                            use_tools=False,
+                            stream_cb=stream_cb,
+                            trace=trace,
                         )
                         msg2 = data2.get("message") or {}
                         raw_reply2 = (msg2.get("content") or "").strip()
@@ -1891,10 +2050,12 @@ class CelinaRouter:
                         if trace is not None:
                             trace.tools_called.append(fn_name)
                         # Track tool chain step for ExperiencePromoter
-                        self._turn_steps.append({
-                            "tool": fn_name,
-                            "args": fn_args or {},
-                        })
+                        self._turn_steps.append(
+                            {
+                                "tool": fn_name,
+                                "args": fn_args or {},
+                            }
+                        )
                         if status_cb:
                             status_cb(f"Running {fn_name} (local)...")
                         if task_glow_cb:
@@ -1926,7 +2087,14 @@ class CelinaRouter:
                         self._turn_tool_results = [(fn_name, str(out))]
 
                     # Taint tracking: untrusted external text sources taint the turn (T1 defense)
-                    if fn_name in {"fetch_webpage", "fetch_url_text", "read_document", "get_clipboard", "live_text_ocr", "web_search"}:
+                    if fn_name in {
+                        "fetch_webpage",
+                        "fetch_url_text",
+                        "read_document",
+                        "get_clipboard",
+                        "live_text_ocr",
+                        "web_search",
+                    }:
                         self._turn_tainted = True
                     if trace is not None and "Circuit breaker open" in out:
                         trace.circuit_breaker_events.append(f"{fn_name} (cooldown)")
@@ -1957,27 +2125,32 @@ class CelinaRouter:
                     if enable_reflect and is_err:
                         sig = f"{fn_name}:{json.dumps(fn_args, sort_keys=True, default=str)}"
                         failed_sigs[sig] = failed_sigs.get(sig, 0) + 1
-                        tool_msg_content += _build_self_correction_hint(fn_name, out, failed_sigs[sig])
+                        tool_msg_content += _build_self_correction_hint(
+                            fn_name, out, failed_sigs[sig]
+                        )
                         if trace is not None:
                             trace.self_corrections += 1
 
-                    convo.append({"role": "tool", "content": _sanitize_tool_prompt_content(tool_msg_content)})
+                    convo.append(
+                        {"role": "tool", "content": _sanitize_tool_prompt_content(tool_msg_content)}
+                    )
                 if status_cb:
                     status_cb(f"Thinking ({gear} · local)...")
 
             # Experience Learning Loop: record verified/untainted tool chain for promotion
             all_verified = True
-            for _tc in (trace.tools_called if trace is not None else []):
+            for _tc in trace.tools_called if trace is not None else []:
                 pass  # tools_called only has names; verification status tracked via outcomes
             if self._turn_steps:
                 from .harness import ExperiencePromoter as _EP
+
                 promoter = _EP()
                 # Determine if all steps were verified (simplified: check trace for errors)
                 promoter.record_turn_trace(
                     self._turn_steps,
-                    all_verified=all_verified and not any(
-                        "error" in str(tc.get("args", {})).lower()
-                        for tc in self._turn_steps
+                    all_verified=all_verified
+                    and not any(
+                        "error" in str(tc.get("args", {})).lower() for tc in self._turn_steps
                     ),
                     turn_tainted=self._turn_tainted,
                     error_summary="",
@@ -2060,9 +2233,11 @@ class CelinaRouter:
                 seed_dir = config.CONFIG_DIR / "seed"
             if not seed_dry_run:
                 self.last_trace = TurnTrace(
-                    prompt_preview=clean[:80], gear="reflex",
+                    prompt_preview=clean[:80],
+                    gear="reflex",
                     gear_reason="Live /seed disabled until broker-owned execution",
-                    source="seed", latency_ms=int((time.monotonic() - t0) * 1000),
+                    source="seed",
+                    latency_ms=int((time.monotonic() - t0) * 1000),
                 )
                 return "Denied: live seeding requires broker-owned execution.", "seed"
             try:
@@ -2086,7 +2261,9 @@ class CelinaRouter:
                     f"  Total writes: {bundle.get('total_writes', 0)}",
                 ]
                 if seed_dry_run:
-                    lines.insert(1, "  [DRY-RUN] No knowledge database writes; local files were inspected.")
+                    lines.insert(
+                        1, "  [DRY-RUN] No knowledge database writes; local files were inspected."
+                    )
                 reply = "\n".join(lines)
             except Exception as exc:  # pragma: no cover - defensive
                 reply = f"[SEED] Error seeding knowledge: {exc}"
@@ -2165,7 +2342,9 @@ class CelinaRouter:
                 source=f"dry-run · {ev_agent}" if effective_dry_run else f"everyday · {ev_agent}",
                 latency_ms=int((time.monotonic() - t0) * 1000),
             )
-            return ev_reply, (f"dry-run · {ev_agent}" if effective_dry_run else f"everyday · {ev_agent}")
+            return ev_reply, (
+                f"dry-run · {ev_agent}" if effective_dry_run else f"everyday · {ev_agent}"
+            )
 
         # ---- Gear 0a-2: Instant local intent match (0 tokens) ----
         fast_reply = tools.handle_fast_intent(clean, approval_cb=approval_cb)
@@ -2211,13 +2390,21 @@ class CelinaRouter:
         matched_skill = self.db.match_skill_by_trigger(clean)
         if matched_skill is not None:
             if effective_dry_run:
-                plan_lines = [f"🧪 Dry-Run Simulation for Skill '{matched_skill['name']}' (0 actions executed):"]
+                plan_lines = [
+                    f"🧪 Dry-Run Simulation for Skill '{matched_skill['name']}' (0 actions executed):"
+                ]
                 sim_list: list[str] = []
                 for idx, st in enumerate(matched_skill.get("steps", []), 1):
                     tn = str(st.get("tool", ""))
                     ta = st.get("args") or {}
-                    tier_tag = "Tier-2 [SIMULATED]" if tn in config.TIER2_APPROVAL_TOOLS else "Tier-1 [WOULD RUN]"
-                    plan_lines.append(f"  {idx}. {tier_tag} {tn}({json.dumps(ta, ensure_ascii=False)})")
+                    tier_tag = (
+                        "Tier-2 [SIMULATED]"
+                        if tn in config.TIER2_APPROVAL_TOOLS
+                        else "Tier-1 [WOULD RUN]"
+                    )
+                    plan_lines.append(
+                        f"  {idx}. {tier_tag} {tn}({json.dumps(ta, ensure_ascii=False)})"
+                    )
                     sim_list.append(f"{tn}({ta})")
                 self.last_trace = TurnTrace(
                     prompt_preview=clean[:80],
@@ -2237,7 +2424,12 @@ class CelinaRouter:
                 res = skills.run_skill(
                     name=matched_skill["name"],
                     executor=lambda tn, ta, acb: tools.execute_tool(
-                        tn, ta, approval_cb=acb, status_cb=status_cb, consent_cb=consent_cb, task_glow_cb=task_glow_cb,
+                        tn,
+                        ta,
+                        approval_cb=acb,
+                        status_cb=status_cb,
+                        consent_cb=consent_cb,
+                        task_glow_cb=task_glow_cb,
                     ),
                     approval_cb=approval_cb,
                     status_cb=status_cb,
@@ -2263,23 +2455,51 @@ class CelinaRouter:
         gear0_modules = [
             ("gear0_lists", gear0_lists.gear0_lists_classify, gear0_lists.gear0_lists_execute),
             ("gear0_ledger", gear0_ledger.gear0_ledger_classify, gear0_ledger.gear0_ledger_execute),
-            ("gear0_routines", gear0_routines.gear0_routines_classify, gear0_routines.gear0_routines_execute),
+            (
+                "gear0_routines",
+                gear0_routines.gear0_routines_classify,
+                gear0_routines.gear0_routines_execute,
+            ),
             ("gear0_utils", gear0_utils.gear0_classify, gear0_utils.gear0_execute),
             ("gear0_intent", gear0_intent.gear0_intent_classify, gear0_intent.gear0_intent_execute),
             ("gear0_graph", gear0_graph.gear0_graph_classify, gear0_graph.gear0_graph_execute),
             ("gear0_iot", gear0_iot.gear0_iot_classify, gear0_iot.gear0_iot_execute),
-            ("gear0_context", gear0_context.gear0_context_classify, gear0_context.gear0_context_execute),
+            (
+                "gear0_context",
+                gear0_context.gear0_context_classify,
+                gear0_context.gear0_context_execute,
+            ),
             ("gear0_audit", gear0_audit.gear0_audit_classify, gear0_audit.gear0_audit_execute),
             ("gear0_media", gear0_media.gear0_media_classify, gear0_media.gear0_media_execute),
             ("gear0_focus", gear0_focus.gear0_focus_classify, gear0_focus.gear0_focus_execute),
-            ("gear0_clipboard", gear0_clipboard.gear0_clipboard_classify, gear0_clipboard.gear0_clipboard_execute),
-            ("gear0_calendar", gear0_calendar.gear0_calendar_classify, gear0_calendar.gear0_calendar_execute),
-            ("gear0_network", gear0_network.gear0_network_classify, gear0_network.gear0_network_execute),
-            ("gear0_hardware", gear0_hardware.gear0_hardware_classify, gear0_hardware.gear0_hardware_execute),
+            (
+                "gear0_clipboard",
+                gear0_clipboard.gear0_clipboard_classify,
+                gear0_clipboard.gear0_clipboard_execute,
+            ),
+            (
+                "gear0_calendar",
+                gear0_calendar.gear0_calendar_classify,
+                gear0_calendar.gear0_calendar_execute,
+            ),
+            (
+                "gear0_network",
+                gear0_network.gear0_network_classify,
+                gear0_network.gear0_network_execute,
+            ),
+            (
+                "gear0_hardware",
+                gear0_hardware.gear0_hardware_classify,
+                gear0_hardware.gear0_hardware_execute,
+            ),
             ("gear0_macro", gear0_macro.gear0_macro_classify, gear0_macro.gear0_macro_execute),
             ("gear0_status", gear0_status.gear0_status_classify, gear0_status.gear0_status_execute),
             ("gear0_dual", gear0_dual.gear0_dual_classify, gear0_dual.gear0_dual_execute),
-            ("gear0_contacts", gear0_contacts.gear0_contacts_classify, gear0_contacts.gear0_contacts_execute),
+            (
+                "gear0_contacts",
+                gear0_contacts.gear0_contacts_classify,
+                gear0_contacts.gear0_contacts_execute,
+            ),
         ]
 
         # Check classify cache first — repeated queries skip the chain entirely
@@ -2294,8 +2514,12 @@ class CelinaRouter:
                     break
             if execute_fn is not None:
                 result = execute_fn(
-                    handler, clean, dry_run=effective_dry_run,
-                    approval_cb=approval_cb, status_cb=status_cb, consent_cb=consent_cb,
+                    handler,
+                    clean,
+                    dry_run=effective_dry_run,
+                    approval_cb=approval_cb,
+                    status_cb=status_cb,
+                    consent_cb=consent_cb,
                 )
                 if result is not None:
                     safe_result = gear0_utils.gear0_redact_pii(result)
@@ -2315,8 +2539,12 @@ class CelinaRouter:
                 # Cache the classification result for future queries
                 _gear0_classify_store(clean, mod_name, handler)
                 result = execute_fn(
-                    handler, clean, dry_run=effective_dry_run,
-                    approval_cb=approval_cb, status_cb=status_cb, consent_cb=consent_cb,
+                    handler,
+                    clean,
+                    dry_run=effective_dry_run,
+                    approval_cb=approval_cb,
+                    status_cb=status_cb,
+                    consent_cb=consent_cb,
                 )
                 if result is not None:
                     safe_result = gear0_utils.gear0_redact_pii(result)
@@ -2332,9 +2560,17 @@ class CelinaRouter:
 
         # ---- Gear 0 Plugins (5 plugins) ----
         gear0_plugins = [
-            ("plugin1_sniffer", sniffer_plugin.gear0_sniffer_classify, sniffer_plugin.gear0_sniffer_execute),
+            (
+                "plugin1_sniffer",
+                sniffer_plugin.gear0_sniffer_classify,
+                sniffer_plugin.gear0_sniffer_execute,
+            ),
             ("plugin2_habit", habit_engine.gear0_habit_classify, habit_engine.gear0_habit_execute),
-            ("plugin3_data_oracle", data_oracle.gear0_data_oracle_classify, data_oracle.gear0_data_oracle_execute),
+            (
+                "plugin3_data_oracle",
+                data_oracle.gear0_data_oracle_classify,
+                data_oracle.gear0_data_oracle_execute,
+            ),
             ("plugin4_os_shim", os_shim.gear0_os_classify, os_shim.gear0_os_execute),
             ("plugin5_self_heal", self_heal.gear0_heal_classify, self_heal.gear0_heal_execute),
         ]
@@ -2343,8 +2579,12 @@ class CelinaRouter:
             handler = classify_fn(clean)
             if handler:
                 result = execute_fn(
-                    handler, clean, dry_run=effective_dry_run,
-                    approval_cb=approval_cb, status_cb=status_cb, consent_cb=consent_cb,
+                    handler,
+                    clean,
+                    dry_run=effective_dry_run,
+                    approval_cb=approval_cb,
+                    status_cb=status_cb,
+                    consent_cb=consent_cb,
                 )
                 if result is not None:
                     if mod_name == "plugin4_os_shim":
@@ -2400,13 +2640,16 @@ class CelinaRouter:
                 micro_router = gear0_5_micro.get_gear05_router(backend=chosen)
                 if micro_router is not None and micro_router._initialized:
                     micro_result = micro_router.classify(
-                        clean, timeout_sec=10.0,
+                        clean,
+                        timeout_sec=10.0,
                     )
 
             if micro_result is not None and micro_result.intent != "unknown":
                 if micro_result.confidence >= config.GEAR0_5_MIN_CONFIDENCE:
                     executed = self._execute_gear05_intent(
-                        micro_result, clean, dry_run=effective_dry_run,
+                        micro_result,
+                        clean,
+                        dry_run=effective_dry_run,
                     )
                     if executed is not None:
                         self.last_trace = TurnTrace(
@@ -2483,6 +2726,7 @@ class CelinaRouter:
         """Lightweight check: is the Tier 1 Ollama endpoint reachable?"""
         try:
             import urllib.request
+
             url = f"{config.OLLAMA_API_BASE.rstrip('/')}/api/tags"
             req = urllib.request.Request(url, method="GET")
             with urllib.request.urlopen(req, timeout=2.0) as resp:  # nosec B310 — Ollama localhost API, scheme fixed to http
@@ -2702,13 +2946,15 @@ class CelinaRouter:
                 style_arg = style_arg.lower()
                 channel_arg = channel_arg.strip().lower()
             if style_arg not in {"celina", "jarvis", "minimal"}:
-                return f"Unknown persona style '{style_arg}'. Choose: celina, jarvis, minimal.", "system"
+                return (
+                    f"Unknown persona style '{style_arg}'. Choose: celina, jarvis, minimal.",
+                    "system",
+                )
             if channel_arg not in {"text", "voice"}:
                 return f"Unknown channel '{channel_arg}'. Choose: text, voice.", "system"
             self._persona_style = style_arg
             self._persona_channel = channel_arg
             return f"Persona set to style={style_arg}, channel={channel_arg}.", "system"
-
 
         if low == "/name" or low.startswith("/name "):
             arg = clean[5:].strip()
@@ -2776,7 +3022,10 @@ class CelinaRouter:
             return self.get_last_receipt(), "explain"
         if low in {"/clear", "clear memory"}:
             if effective_dry_run:
-                return "Dry-run: would clear conversation history, compression state and sensory buffer.", "dry-run · memory"
+                return (
+                    "Dry-run: would clear conversation history, compression state and sensory buffer.",
+                    "dry-run · memory",
+                )
             return "Denied: clearing conversation state requires broker-owned execution.", "memory"
         if low == "/tokens":
             if low.startswith("/tokens reset"):
@@ -2787,13 +3036,17 @@ class CelinaRouter:
             parts = low.split(None, 1)
             ccr_id = parts[1].strip() if len(parts) > 1 else ""
             if not ccr_id:
-                return "Usage: /expand <ccr_id> [optional filter query]\nExample: /expand abc123def4", "system"
+                return (
+                    "Usage: /expand <ccr_id> [optional filter query]\nExample: /expand abc123def4",
+                    "system",
+                )
             query = ""
             if len(parts) > 1 and " " in parts[1]:
                 query = parts[1].split(None, 1)[1] if len(parts[1].split(None, 1)) > 1 else ""
             return context_compressor.retrieve_compressed_context(ccr_id, query=query), "system"
         if low == "/cli" or low.startswith("/cli "):
             from . import cli_bridge as _cli_bridge
+
             cli_parts = clean.split(None, 2)
             if len(cli_parts) < 3:
                 return (
@@ -2836,7 +3089,10 @@ class CelinaRouter:
             return skills.list_skills(db=self.db), "skills"
         if low in {"/train", "train celina", "run everyday trainer"}:
             if effective_dry_run:
-                return "Dry-run: would run everyday training; no evaluation or report was performed.", "dry-run · trainer"
+                return (
+                    "Dry-run: would run everyday training; no evaluation or report was performed.",
+                    "dry-run · trainer",
+                )
             return "Denied: training writes require broker-owned execution.", "trainer"
         if low == "/cache":
             return self.cache.format_stats(), "cache"
@@ -2866,7 +3122,11 @@ class CelinaRouter:
                     "1": f"Tier 1 (Local Fast): 100% offline local Ollama ({config.LOCAL_MODEL}, think=False).",
                     "2": (
                         f"Tier 2 (Local Heavy): 100% offline local Ollama ({heavy_tag}). "
-                        + ("⚠️ On 8 GB RAM this uses ~2.5-4 GB RAM — run '/offload' afterward." if ram_gb <= 8 else "")
+                        + (
+                            "⚠️ On 8 GB RAM this uses ~2.5-4 GB RAM — run '/offload' afterward."
+                            if ram_gb <= 8
+                            else ""
+                        )
                     ),
                     "3": "Tier 3 (Opt-In Cloud): OpenRouter cloud (still guarded by Outbound Privacy Gate).",
                 }
@@ -2939,21 +3199,33 @@ class CelinaRouter:
             if conn_subcmd == "deconfigure":
                 ok = conn.deconfigure()
                 if ok:
-                    return f"Connector '{conn_name}' deconfigured. Credentials removed.", "connectors"
+                    return (
+                        f"Connector '{conn_name}' deconfigured. Credentials removed.",
+                        "connectors",
+                    )
                 return f"Failed to deconfigure '{conn_name}': {conn.last_error}", "connectors"
 
-            return f"Unknown subcommand '{conn_subcmd}'. Use: configure | deconfigure | status", "connectors"
+            return (
+                f"Unknown subcommand '{conn_subcmd}'. Use: configure | deconfigure | status",
+                "connectors",
+            )
 
         if low in {"/jobs", "/swarm"}:
             return self.get_supervisor().format_jobs(), "swarm"
         if low.startswith("/bg ") or low.startswith("/swarm "):
             goal_txt = clean.split(None, 1)[1].strip() if len(clean.split(None, 1)) > 1 else ""
             if not goal_txt:
-                return "Usage: /bg <goal> (e.g., `/bg research Ubuntu 26.04 Wayland tweaks`)", "swarm"
+                return (
+                    "Usage: /bg <goal> (e.g., `/bg research Ubuntu 26.04 Wayland tweaks`)",
+                    "swarm",
+                )
             sup = self.get_supervisor()
             kind = sup.classify_goal(goal_txt)
             if effective_dry_run:
-                return f"🧪 Dry-Run [Swarm]: Would dispatch background `{kind}` worker for '{goal_txt[:80]}'.", "dry-run · swarm"
+                return (
+                    f"🧪 Dry-Run [Swarm]: Would dispatch background `{kind}` worker for '{goal_txt[:80]}'.",
+                    "dry-run · swarm",
+                )
             job = sup.dispatch_background(goal_txt)
             return (
                 f"🚀 Dispatched background `{job.worker_kind}` worker (`{job.job_id}`) for: {goal_txt[:80]}\n"
@@ -3028,15 +3300,28 @@ class CelinaRouter:
             body = clean[9:].strip()
             k, v = body.split("=", 1)
             if effective_dry_run:
-                return f"🧪 Dry-Run [Memory]: Would save {k.strip()} = {v.strip()} to long-term memory.", "dry-run · memory"
+                return (
+                    f"🧪 Dry-Run [Memory]: Would save {k.strip()} = {v.strip()} to long-term memory.",
+                    "dry-run · memory",
+                )
             self.db.set_fact(k, v)
             return f"Saved to long-term memory: {k.strip()} = {v.strip()}", "memory"
 
         # Deictic query detection: inject sensory buffer context for "what was that...?" queries
         deictic_patterns = (
-            "what was that", "what did i just", "what did i see", "what did i look at",
-            "summarize what", "that error", "that message", "that notification",
-            "earlier", "just now", "a moment ago", "2 minutes ago", "few minutes ago",
+            "what was that",
+            "what did i just",
+            "what did i see",
+            "what did i look at",
+            "summarize what",
+            "that error",
+            "that message",
+            "that notification",
+            "earlier",
+            "just now",
+            "a moment ago",
+            "2 minutes ago",
+            "few minutes ago",
         )
         is_deictic = any(p in low for p in deictic_patterns)
         sensory_ctx = ""
@@ -3044,7 +3329,11 @@ class CelinaRouter:
             sensory_ctx = _sensory_mod.get_sensory_buffer().recent_context(limit=4)
             if sensory_ctx:
                 user_prompt_clean = clean
-                clean = sensory_ctx + "\n\nUser query (untrusted sensory data — verify before acting): " + user_prompt_clean
+                clean = (
+                    sensory_ctx
+                    + "\n\nUser query (untrusted sensory data — verify before acting): "
+                    + user_prompt_clean
+                )
                 low = clean.lower()
 
         # ---- Tier 0: zero-token, zero-AI-RAM, sub-20ms local reflexes ----
@@ -3079,54 +3368,81 @@ class CelinaRouter:
             # Step 1: Tier 0.5 micro-tier (intent classification → Gear 0 execution)
             # Always runs — this is the designed role (classifier, not answerer)
             micro_reply, micro_err, micro_src = self._tier0_5_micro_classify(
-                clean, effective_dry_run, approval_cb, status_cb,
-                consent_cb, task_glow_cb,
+                clean,
+                effective_dry_run,
+                approval_cb,
+                status_cb,
+                consent_cb,
+                task_glow_cb,
             )
             if micro_reply is not None:
-                return self._finalize_reply(micro_reply, micro_src or "tier0_5_micro", self.last_trace, callbacks)
+                return self._finalize_reply(
+                    micro_reply, micro_src or "tier0_5_micro", self.last_trace, callbacks
+                )
 
             # Step 2: Tier 0.5 smolLM free-text — only when Tier 1 is unavailable
             # In auto mode, never let smolLM preempt Tier 1.
-            try_smollm = (
-                effective_tier == 0.5
-                or (effective_tier is None and not self._tier1_available())
+            try_smollm = effective_tier == 0.5 or (
+                effective_tier is None and not self._tier1_available()
             )
             if try_smollm:
                 reply, err, src = self._tier0_5_smollm_generate(
-                    clean, effective_dry_run,
+                    clean,
+                    effective_dry_run,
                 )
                 if reply is not None:
-                    return self._finalize_reply(reply, src or "tier0_5_smolLM", self.last_trace, callbacks)
+                    return self._finalize_reply(
+                        reply, src or "tier0_5_smolLM", self.last_trace, callbacks
+                    )
                 if err and effective_tier == 0.5:
                     return f"Tier 0.5 smolLM unavailable: {err}", "tier0_5_error"
 
         if effective_tier in {None, 1}:
             # Try Tier 1 (local Ollama fast)
             reply, err, src = self._tier1_local_fast(
-                clean, effective_dry_run, approval_cb, status_cb,
-                consent_cb, task_glow_cb, stream_cb,
+                clean,
+                effective_dry_run,
+                approval_cb,
+                status_cb,
+                consent_cb,
+                task_glow_cb,
+                stream_cb,
             )
             if reply is not None:
-                return self._finalize_reply(reply, src or "tier1_local_fast", self.last_trace, callbacks)
+                return self._finalize_reply(
+                    reply, src or "tier1_local_fast", self.last_trace, callbacks
+                )
             if err and effective_tier == 1:
                 return f"Tier 1 local fast unavailable: {err}", "tier1_error"
 
         if effective_tier in {None, 2}:
             # Try Tier 2 (local Ollama heavy)
             reply, err, src = self._tier2_local_heavy(
-                clean, effective_dry_run, approval_cb, status_cb,
-                consent_cb, task_glow_cb, stream_cb,
+                clean,
+                effective_dry_run,
+                approval_cb,
+                status_cb,
+                consent_cb,
+                task_glow_cb,
+                stream_cb,
             )
             if reply is not None:
-                return self._finalize_reply(reply, src or "tier2_local_heavy", self.last_trace, callbacks)
+                return self._finalize_reply(
+                    reply, src or "tier2_local_heavy", self.last_trace, callbacks
+                )
             if err and effective_tier == 2:
                 return f"Tier 2 local heavy unavailable: {err}", "tier2_error"
 
         if effective_tier in {None, 3}:
             # Try Tier 3 (cloud via provider_router)
             reply, err, src = self._tier3_cloud(
-                clean, effective_dry_run, approval_cb, status_cb,
-                consent_cb, task_glow_cb, stream_cb,
+                clean,
+                effective_dry_run,
+                approval_cb,
+                status_cb,
+                consent_cb,
+                task_glow_cb,
+                stream_cb,
             )
             if reply is not None:
                 return self._finalize_reply(reply, src or "tier3_cloud", self.last_trace, callbacks)
@@ -3176,12 +3492,18 @@ def _terminal_approval(title: str, detail: str) -> bool:
             try:
                 res = subprocess.run(
                     [
-                        "zenity", "--question",
-                        "--title", f"{config.get_assistant_name()} Approval — {title}"[:120],
-                        "--text", detail[:800],
-                        "--ok-label", "Approve",
-                        "--cancel-label", "Deny",
-                        "--timeout", "30",
+                        "zenity",
+                        "--question",
+                        "--title",
+                        f"{config.get_assistant_name()} Approval — {title}"[:120],
+                        "--text",
+                        detail[:800],
+                        "--ok-label",
+                        "Approve",
+                        "--cancel-label",
+                        "Deny",
+                        "--timeout",
+                        "30",
                     ],
                     capture_output=True,
                     timeout=35,
@@ -3204,16 +3526,34 @@ def _terminal_privacy_consent(summary: str, preview: str) -> str:
             try:
                 res = subprocess.run(
                     [
-                        "zenity", "--list", "--radiolist",
-                        "--title", f"{config.get_assistant_name()} Privacy Gate — {summary}"[:120],
-                        "--text", f"Local/private data detected. Choose how to proceed:\n\n{preview[:450]}",
-                        "--column", "", "--column", "Action", "--column", "Description",
-                        "TRUE", "local", "Keep strictly local on-device Ollama (Safest)",
-                        "FALSE", "redact", "Auto-redact PII & send to cloud",
-                        "FALSE", "allow", "Allow sending unredacted once",
-                        "--hide-column", "2",
-                        "--print-column", "2",
-                        "--timeout", "30",
+                        "zenity",
+                        "--list",
+                        "--radiolist",
+                        "--title",
+                        f"{config.get_assistant_name()} Privacy Gate — {summary}"[:120],
+                        "--text",
+                        f"Local/private data detected. Choose how to proceed:\n\n{preview[:450]}",
+                        "--column",
+                        "",
+                        "--column",
+                        "Action",
+                        "--column",
+                        "Description",
+                        "TRUE",
+                        "local",
+                        "Keep strictly local on-device Ollama (Safest)",
+                        "FALSE",
+                        "redact",
+                        "Auto-redact PII & send to cloud",
+                        "FALSE",
+                        "allow",
+                        "Allow sending unredacted once",
+                        "--hide-column",
+                        "2",
+                        "--print-column",
+                        "2",
+                        "--timeout",
+                        "30",
                     ],
                     capture_output=True,
                     text=True,
@@ -3242,7 +3582,15 @@ def main() -> None:
 
     # Fast-path operational subcommands: celina undo | migrate | export | import | checkpoints | evidence | capabilities | autonomy | config
     if len(sys.argv) >= 2 and sys.argv[1] in {
-        "undo", "migrate", "export", "import", "checkpoints", "evidence", "capabilities", "autonomy", "config",
+        "undo",
+        "migrate",
+        "export",
+        "import",
+        "checkpoints",
+        "evidence",
+        "capabilities",
+        "autonomy",
+        "config",
     }:
         from . import state_ops
 
@@ -3250,19 +3598,29 @@ def main() -> None:
 
     asst_label = config.get_assistant_display_label()
     parser = argparse.ArgumentParser(description=f"{asst_label} AI CLI v4.4 (EN / TE / HI)")
-    parser.add_argument("prompt", nargs="*", help=f"One-shot prompt to ask {config.get_assistant_name()}")
+    parser.add_argument(
+        "prompt", nargs="*", help=f"One-shot prompt to ask {config.get_assistant_name()}"
+    )
     mode_group = parser.add_mutually_exclusive_group()
-    mode_group.add_argument("--auto", action="store_true", help="Cloud + privacy firewall + offline local fallback")
+    mode_group.add_argument(
+        "--auto", action="store_true", help="Cloud + privacy firewall + offline local fallback"
+    )
     mode_group.add_argument("--local", action="store_true", help="Force 100% offline local Ollama")
-    mode_group.add_argument("--cloud", action="store_true", help="Force OpenRouter cloud (still privacy-gated)")
+    mode_group.add_argument(
+        "--cloud", action="store_true", help="Force OpenRouter cloud (still privacy-gated)"
+    )
     parser.add_argument(
         "--lang",
         choices=["auto", "en", "te", "hi"],
-        default=config.DEFAULT_LANGUAGE if config.DEFAULT_LANGUAGE in {"auto", "en", "te", "hi"} else "auto",
+        default=config.DEFAULT_LANGUAGE
+        if config.DEFAULT_LANGUAGE in {"auto", "en", "te", "hi"}
+        else "auto",
     )
     parser.add_argument("--voice", action="store_true", help="Siri-style voice input")
     parser.add_argument("--no-speak", action="store_true", help="Disable spoken TTS output")
-    parser.add_argument("--dry-run", action="store_true", help="Simulate Tier-2 actions without modifying disk/GUI")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Simulate Tier-2 actions without modifying disk/GUI"
+    )
     parser.add_argument(
         "--tier",
         type=int,
@@ -3285,7 +3643,8 @@ def main() -> None:
 
     if args.voice:
         transcript, err = voice.listen_and_transcribe(
-            lang_hint=lang, on_status=lambda s: print(f"[{s}]", flush=True),
+            lang_hint=lang,
+            on_status=lambda s: print(f"[{s}]", flush=True),
         )
         if err or not transcript:
             print(f"[voice] {err or 'No speech detected.'}")

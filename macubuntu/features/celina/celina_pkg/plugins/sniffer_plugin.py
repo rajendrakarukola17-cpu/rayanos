@@ -26,20 +26,38 @@ from dataclasses import dataclass, field
 # ---------------------------------------------------------------------------
 
 # Apps whose context must never be sniffed (password managers, incognito, etc.)
-SNIFFER_APP_DENYLIST: frozenset[str] = frozenset({
-    "keepassxc", "1password", "bitwarden", "lastpass", "dashlane",
-    "chrome --incognito", "chromium --incognito",
-    "private browsing", "tor",
-})
+SNIFFER_APP_DENYLIST: frozenset[str] = frozenset(
+    {
+        "keepassxc",
+        "1password",
+        "bitwarden",
+        "lastpass",
+        "dashlane",
+        "chrome --incognito",
+        "chromium --incognito",
+        "private browsing",
+        "tor",
+    }
+)
 
 # RAM-only TTL: snapshots expire after this many seconds and are never persisted
 SNIFFER_TTL_SECONDS: int = 30
 
 # Window title patterns whose context must never be sniffed (banking, login, etc.)
-SNIFFER_WINDOW_DENYLIST: frozenset[str] = frozenset({
-    "banking", "bank", "paypal", "credit card", "payment",
-    "login", "sign in", "password", "2fa", "two-factor",
-})
+SNIFFER_WINDOW_DENYLIST: frozenset[str] = frozenset(
+    {
+        "banking",
+        "bank",
+        "paypal",
+        "credit card",
+        "payment",
+        "login",
+        "sign in",
+        "password",
+        "2fa",
+        "two-factor",
+    }
+)
 
 # Minimum cooldown between sniffs to prevent continuous surveillance (keylogger-like)
 SNIFFER_MIN_COOLDOWN_SEC: float = 2.0
@@ -99,6 +117,7 @@ class ContextSniffer:
     @staticmethod
     def _detect_platform() -> str:
         import sys
+
         if sys.platform.startswith("linux"):
             return "linux"
         if sys.platform == "darwin":
@@ -184,6 +203,7 @@ class ContextSniffer:
         # Try pyatspi first
         try:
             import pyatspi  # type: ignore
+
             desktop = pyatspi.Desktop()
             focused = desktop.getFocus()
             if focused:
@@ -212,18 +232,24 @@ class ContextSniffer:
             if shutil.which("xdotool"):
                 title = subprocess.run(
                     ["xdotool", "getactivewindow", "getwindowname"],
-                    capture_output=True, text=True, timeout=2,
+                    capture_output=True,
+                    text=True,
+                    timeout=2,
                 ).stdout.strip()
                 app = subprocess.run(
                     ["xdotool", "getactivewindow", "getwindowpid"],
-                    capture_output=True, text=True, timeout=2,
+                    capture_output=True,
+                    text=True,
+                    timeout=2,
                 ).stdout.strip()
                 # Try to get app name from PID
                 if app and shutil.which("ps"):
                     try:
                         app = subprocess.run(
                             ["ps", "-p", app, "-o", "comm="],
-                            capture_output=True, text=True, timeout=2,
+                            capture_output=True,
+                            text=True,
+                            timeout=2,
                         ).stdout.strip()
                     except Exception:
                         pass
@@ -232,12 +258,16 @@ class ContextSniffer:
                 if shutil.which("xsel"):
                     selected = subprocess.run(
                         ["xsel", "--selection", "--output"],
-                        capture_output=True, text=True, timeout=2,
+                        capture_output=True,
+                        text=True,
+                        timeout=2,
                     ).stdout.strip()
                 elif shutil.which("xclip"):
                     selected = subprocess.run(
                         ["xclip", "-selection", "c", "-o"],
-                        capture_output=True, text=True, timeout=2,
+                        capture_output=True,
+                        text=True,
+                        timeout=2,
                     ).stdout.strip()
                 return title, app, selected, "xdotool"
         except Exception:
@@ -274,7 +304,9 @@ class ContextSniffer:
             """
             result = subprocess.run(
                 ["osascript", "-e", script],
-                capture_output=True, text=True, timeout=3,
+                capture_output=True,
+                text=True,
+                timeout=3,
             )
             output = result.stdout.strip()
             if "|" in output:
@@ -313,7 +345,9 @@ class ContextSniffer:
             )
             result = subprocess.run(
                 ["powershell", "-Command", ps_script],
-                capture_output=True, text=True, timeout=3,
+                capture_output=True,
+                text=True,
+                timeout=3,
             )
             window_title = result.stdout.strip()
 
@@ -324,7 +358,9 @@ class ContextSniffer:
             )
             result_app = subprocess.run(
                 ["powershell", "-Command", ps_app],
-                capture_output=True, text=True, timeout=3,
+                capture_output=True,
+                text=True,
+                timeout=3,
             )
             app_name = result_app.stdout.strip()
 
@@ -401,10 +437,7 @@ def gear0_sniffer_execute(handler: str, query: str, dry_run: bool = False, **kwa
             snapshot = sniff_context()
             # Enforce cooldown — sniff() already enforces it, but double-check here
             if snapshot.source == "cooldown":
-                return (
-                    "👁 Context Sniffer: cooldown active. Wait a moment before "
-                    "sniffing again."
-                )
+                return "👁 Context Sniffer: cooldown active. Wait a moment before sniffing again."
             # Enforce RAM-only TTL — expired snapshots are treated as empty
             if snapshot.is_expired():
                 return (

@@ -26,49 +26,57 @@ from typing import Any
 
 from . import config
 
-VALID_FS_SCOPES = frozenset({
-    "none",
-    "celina_state_only",
-    "home_ro",
-    "home_rw_approval_undo",
-    "bwrap_workdir",
-    # "proc_sys_ro" REMOVED: /proc is a symlink farm bypassing never_exposed_paths
-})
-VALID_NET_SCOPES = frozenset({
-    "none",
-    "loopback_ollama",
-    "https_public_only",
-    "lan_mdns",
-    "iot_allowlist",
-    "mcp_declared",
-})
-VALID_KERNEL_BOUNDARIES = frozenset({
-    "in_process_ro",
-    "dbus_portal_or_atspi",
-    "bwrap_unshare_all",
-    "bwrap_net_allowlist",
-    "approval_plus_undo",
-    "systemd_user_scope",
-})
-VALID_AUTH_OPERATIONS = frozenset({
-    "approve_quarantined_skill",
-    "install_community_skill",
-    "host_shell_override",
-    "credential_export",
-    "key_export",
-    "payment",
-    "account_change",
-    "security_policy_change",
-    "pam_config_change",
-    "password_reset",
-    "disk_encryption_recovery",
-    "luks_recovery",
-    "boot_unlock",
-    "polkit_local",
-    "local_sudo",
-    "assistant_unlock",
-    "screen_unlock",
-})
+VALID_FS_SCOPES = frozenset(
+    {
+        "none",
+        "celina_state_only",
+        "home_ro",
+        "home_rw_approval_undo",
+        "bwrap_workdir",
+        # "proc_sys_ro" REMOVED: /proc is a symlink farm bypassing never_exposed_paths
+    }
+)
+VALID_NET_SCOPES = frozenset(
+    {
+        "none",
+        "loopback_ollama",
+        "https_public_only",
+        "lan_mdns",
+        "iot_allowlist",
+        "mcp_declared",
+    }
+)
+VALID_KERNEL_BOUNDARIES = frozenset(
+    {
+        "in_process_ro",
+        "dbus_portal_or_atspi",
+        "bwrap_unshare_all",
+        "bwrap_net_allowlist",
+        "approval_plus_undo",
+        "systemd_user_scope",
+    }
+)
+VALID_AUTH_OPERATIONS = frozenset(
+    {
+        "approve_quarantined_skill",
+        "install_community_skill",
+        "host_shell_override",
+        "credential_export",
+        "key_export",
+        "payment",
+        "account_change",
+        "security_policy_change",
+        "pam_config_change",
+        "password_reset",
+        "disk_encryption_recovery",
+        "luks_recovery",
+        "boot_unlock",
+        "polkit_local",
+        "local_sudo",
+        "assistant_unlock",
+        "screen_unlock",
+    }
+)
 TIER2_ONLY_FS_SCOPES = frozenset({"home_rw_approval_undo", "bwrap_workdir"})
 
 # Auth tier mapping — must match AuthPolicyEngine in biometrics.py
@@ -151,7 +159,9 @@ def load_manifest(path: Path | None = None, *, force_reload: bool = False) -> di
     return data
 
 
-def get_tool_capability(tool_name: str, manifest: dict[str, Any] | None = None) -> dict[str, Any] | None:
+def get_tool_capability(
+    tool_name: str, manifest: dict[str, Any] | None = None
+) -> dict[str, Any] | None:
     mf = manifest if manifest is not None else load_manifest()
     tools_map = mf.get("tools") or {}
     cap = tools_map.get(tool_name)
@@ -179,9 +189,15 @@ def check_tool_execution_boundary(
 
     cap = tools_map.get(tool_name)
     if not isinstance(cap, dict):
-        return False, f"Blocked by OS capability manifest: tool '{tool_name}' has no capability declaration."
+        return (
+            False,
+            f"Blocked by OS capability manifest: tool '{tool_name}' has no capability declaration.",
+        )
     if cap.get("credential_access", "none") not in ("none", "secret_material"):
-        return False, f"Blocked by OS capability manifest: tool '{tool_name}' illegally requests credential access ({cap.get('credential_access')})."
+        return (
+            False,
+            f"Blocked by OS capability manifest: tool '{tool_name}' illegally requests credential access ({cap.get('credential_access')}).",
+        )
     fs_scope = str(cap.get("fs_scope", ""))
     if not is_tier2 and fs_scope in TIER2_ONLY_FS_SCOPES:
         return (
@@ -206,7 +222,9 @@ def verify_manifest_integrity(manifest: dict[str, Any]) -> list[str]:
 
     default_policy = integrity.get("default_policy")
     if default_policy != "deny":
-        errors.append(f"Manifest integrity default_policy must be 'deny' (got {default_policy!r}) — fail-closed.")
+        errors.append(
+            f"Manifest integrity default_policy must be 'deny' (got {default_policy!r}) — fail-closed."
+        )
 
     expected_sha = integrity.get("sha256")
     if not expected_sha:
@@ -214,7 +232,9 @@ def verify_manifest_integrity(manifest: dict[str, Any]) -> list[str]:
     else:
         # Recompute hash over the canonical manifest without its own integrity block
         canonical = {k: v for k, v in manifest.items() if k != "integrity"}
-        canonical_json = json.dumps(canonical, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+        canonical_json = json.dumps(
+            canonical, sort_keys=True, ensure_ascii=False, separators=(",", ":")
+        )
         actual_sha = hashlib.sha256(canonical_json.encode("utf-8")).hexdigest()
         if actual_sha != expected_sha:
             errors.append(
@@ -313,9 +333,18 @@ def validate_manifest_invariants(
                 errors.append(f"{name}: unknown capability key {key!r}")
         # No whitespace in structural policy fields (free-text _audit_note is exempt)
         STRUCTURAL_KEYS = {
-            "tier", "fs_scope", "network_egress", "kernel_boundary",
-            "dbus_methods", "dbus_buses", "pipewire", "credential_access",
-            "auth_operation", "domain", "mcp_server", "mcp_transport",
+            "tier",
+            "fs_scope",
+            "network_egress",
+            "kernel_boundary",
+            "dbus_methods",
+            "dbus_buses",
+            "pipewire",
+            "credential_access",
+            "auth_operation",
+            "domain",
+            "mcp_server",
+            "mcp_transport",
         }
         for sk in STRUCTURAL_KEYS:
             if sk in cap and _has_whitespace(cap[sk]):
@@ -333,15 +362,21 @@ def validate_manifest_invariants(
         if kb not in VALID_KERNEL_BOUNDARIES:
             errors.append(f"{name}: invalid kernel_boundary '{kb}'")
         if cap.get("credential_access") not in ("none", "secret_material"):
-            errors.append(f"{name}: credential_access must be 'none' or 'secret_material' (got {cap.get('credential_access')})")
+            errors.append(
+                f"{name}: credential_access must be 'none' or 'secret_material' (got {cap.get('credential_access')})"
+            )
         if exp_tier == "tier1" and fs_scope in TIER2_ONLY_FS_SCOPES:
-            errors.append(f"{name}: Shadow-AI violation — Tier-1 tool has mutable fs_scope '{fs_scope}'")
+            errors.append(
+                f"{name}: Shadow-AI violation — Tier-1 tool has mutable fs_scope '{fs_scope}'"
+            )
 
         # Auth operation binding — auth_operation must be in AUTH_OP_TIER_MAP
         auth_op = cap.get("auth_operation")
         if auth_op is not None:
             if not isinstance(auth_op, str):
-                errors.append(f"{name}: auth_operation must be a string (got {type(auth_op).__name__})")
+                errors.append(
+                    f"{name}: auth_operation must be a string (got {type(auth_op).__name__})"
+                )
             elif auth_op not in VALID_AUTH_OPERATIONS:
                 errors.append(f"{name}: unknown auth_operation '{auth_op}'")
 
@@ -349,7 +384,9 @@ def validate_manifest_invariants(
     for sub_tool in ("run_shell_command", "run_python_sandbox"):
         cap = tools_map.get(sub_tool) or {}
         if cap.get("kernel_boundary") != "bwrap_unshare_all" or cap.get("network_egress") != "none":
-            errors.append(f"{sub_tool}: must enforce kernel_boundary=bwrap_unshare_all and network_egress=none")
+            errors.append(
+                f"{sub_tool}: must enforce kernel_boundary=bwrap_unshare_all and network_egress=none"
+            )
 
     return errors
 
@@ -374,7 +411,9 @@ def build_bwrap_command(
     if cap is None:
         raise PermissionError(f"Tool '{tool_name}' is not declared in celina-capabilities.json")
     if cap.get("credential_access", "none") not in ("none", "secret_material"):
-        raise PermissionError(f"Tool '{tool_name}' has invalid credential_access ({cap.get('credential_access')})")
+        raise PermissionError(
+            f"Tool '{tool_name}' has invalid credential_access ({cap.get('credential_access')})"
+        )
 
     resolved_work = Path(workdir).expanduser().resolve()
     home_str = str(config.HOME.resolve())
@@ -387,12 +426,21 @@ def build_bwrap_command(
         "--unshare-ipc",
         "--unshare-uts",
         "--clearenv",
-        "--setenv", "PATH", "/usr/local/bin:/usr/bin:/bin",
-        "--setenv", "HOME", "/work",
-        "--setenv", "LANG", "C.UTF-8",
-        "--proc", "/proc",
-        "--dev", "/dev",
-        "--tmpfs", "/tmp",  # nosec B108 — bwrap sandbox mount point, not temp file creation
+        "--setenv",
+        "PATH",
+        "/usr/local/bin:/usr/bin:/bin",
+        "--setenv",
+        "HOME",
+        "/work",
+        "--setenv",
+        "LANG",
+        "C.UTF-8",
+        "--proc",
+        "/proc",
+        "--dev",
+        "/dev",
+        "--tmpfs",
+        "/tmp",  # nosec B108 — bwrap sandbox mount point, not temp file creation
     ]
 
     if cap.get("network_egress") == "none":
@@ -416,7 +464,9 @@ def build_bwrap_command(
     args.extend(["--tmpfs", home_str])
 
     # Bind ONLY the requested workspace under /work (read-only unless explicitly allowed & permitted)
-    can_write = bool(allow_workdir_write and cap.get("fs_scope") in {"bwrap_workdir", "home_rw_approval_undo"})
+    can_write = bool(
+        allow_workdir_write and cap.get("fs_scope") in {"bwrap_workdir", "home_rw_approval_undo"}
+    )
     bind_flag = "--bind" if can_write else "--ro-bind"
     args.extend([bind_flag, str(resolved_work), "/work", "--chdir", "/work", "--"])
     args.extend(inner_cmd)

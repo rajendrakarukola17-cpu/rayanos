@@ -40,7 +40,8 @@ def _default_cache_dir() -> Path:
 
 
 def _load_wav_16k_mono(
-    wav_path: Path, allowed_roots: tuple[Path, ...],
+    wav_path: Path,
+    allowed_roots: tuple[Path, ...],
 ) -> list[float]:
     """Safely load a bounded 16 kHz mono 16-bit PCM WAV file.
 
@@ -169,20 +170,26 @@ class SingleOwnerNPUWorker:
         }
         try:
             self._pipe = ov_genai.WhisperPipeline(
-                str(self.whisper_model_dir), self.device, **cfg,
+                str(self.whisper_model_dir),
+                self.device,
+                **cfg,
             )
         except RuntimeError:
             # Graceful fallback to CPU if NPU firmware/driver is unavailable
             self.device = "CPU"
             self._pipe = ov_genai.WhisperPipeline(
-                str(self.whisper_model_dir), "CPU", **cfg,
+                str(self.whisper_model_dir),
+                "CPU",
+                **cfg,
             )
         except (OSError, ValueError) as exc:
             raise RuntimeError(f"NPU pipeline init failed: {exc}") from exc
         return self._pipe
 
     async def transcribe_file(
-        self, wav_path: Path, language: str = "<|en|>",
+        self,
+        wav_path: Path,
+        language: str = "<|en|>",
     ) -> dict[str, Any]:
         """Transcribe a WAV file using the single persistent NPU/CPU context.
 
@@ -203,7 +210,9 @@ class SingleOwnerNPUWorker:
             return await asyncio.to_thread(_infer)
 
     async def _handle_client(
-        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter,
+        self,
+        reader: asyncio.StreamReader,
+        writer: asyncio.StreamWriter,
     ) -> None:
         """Handle one MCP-style JSON request over the UDS socket.
 
@@ -292,7 +301,9 @@ class SingleOwnerNPUWorker:
         old_umask = os.umask(0o077)
         try:
             self._server = await asyncio.start_unix_server(
-                self._handle_client, path=str(sock_path), limit=MAX_REQ_BYTES,
+                self._handle_client,
+                path=str(sock_path),
+                limit=MAX_REQ_BYTES,
             )
             os.chmod(sock_path, 0o600)
         finally:

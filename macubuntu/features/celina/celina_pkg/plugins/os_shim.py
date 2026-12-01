@@ -78,7 +78,10 @@ class UniversalOSShim:
             if shutil.which("pmset"):
                 return self._run(["pmset", "sleepnow"], "pmset sleepnow")
         elif self.platform == OSPlatform.WINDOWS:
-            return self._run(["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"], "rundll32 SetSuspendState")
+            return self._run(
+                ["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"],
+                "rundll32 SetSuspendState",
+            )
         return ShimResult(False, "Sleep not supported on this platform.", "none", self.platform)
 
     def shutdown(self) -> ShimResult:
@@ -86,7 +89,9 @@ class UniversalOSShim:
         if self.platform == OSPlatform.LINUX:
             return self._run(["systemctl", "poweroff"], "systemctl poweroff")
         if self.platform == OSPlatform.MACOS:
-            return self._run(["osascript", "-e", 'tell app "System Events" to shut down'], "osascript shutdown")
+            return self._run(
+                ["osascript", "-e", 'tell app "System Events" to shut down'], "osascript shutdown"
+            )
         if self.platform == OSPlatform.WINDOWS:
             return self._run(["shutdown", "/s", "/t", "0"], "shutdown /s /t 0")
         return ShimResult(False, "Shutdown not supported on this platform.", "none", self.platform)
@@ -96,7 +101,9 @@ class UniversalOSShim:
         if self.platform == OSPlatform.LINUX:
             return self._run(["systemctl", "reboot"], "systemctl reboot")
         if self.platform == OSPlatform.MACOS:
-            return self._run(["osascript", "-e", 'tell app "System Events" to restart'], "osascript restart")
+            return self._run(
+                ["osascript", "-e", 'tell app "System Events" to restart'], "osascript restart"
+            )
         if self.platform == OSPlatform.WINDOWS:
             return self._run(["shutdown", "/r", "/t", "0"], "shutdown /r /t 0")
         return ShimResult(False, "Restart not supported on this platform.", "none", self.platform)
@@ -104,14 +111,22 @@ class UniversalOSShim:
     def lock_screen(self) -> ShimResult:
         """Lock the screen."""
         if self.platform == OSPlatform.LINUX:
-            for cmd in [["loginctl", "lock-session"], ["gnome-screensaver-command", "-l"], ["xdg-screensaver", "lock"]]:
+            for cmd in [
+                ["loginctl", "lock-session"],
+                ["gnome-screensaver-command", "-l"],
+                ["xdg-screensaver", "lock"],
+            ]:
                 if shutil.which(cmd[0]):
                     return self._run(cmd, " ".join(cmd))
         elif self.platform == OSPlatform.MACOS:
             return self._run(["pmset", "displaysleepnow"], "pmset displaysleepnow")
         elif self.platform == OSPlatform.WINDOWS:
-            return self._run(["rundll32.exe", "user32.dll,LockWorkStation"], "rundll32 LockWorkStation")
-        return ShimResult(False, "Screen lock not supported on this platform.", "none", self.platform)
+            return self._run(
+                ["rundll32.exe", "user32.dll,LockWorkStation"], "rundll32 LockWorkStation"
+            )
+        return ShimResult(
+            False, "Screen lock not supported on this platform.", "none", self.platform
+        )
 
     # ------------------------------------------------------------------
     # Files & Trash
@@ -130,19 +145,27 @@ class UniversalOSShim:
                     for item in d.iterdir():
                         try:
                             # P0-02: Safe move instead of destructive rmtree/unlink
-                            pending_dir = Path.home() / ".local" / "share" / "Trash" / "files" / "pending"
+                            pending_dir = (
+                                Path.home() / ".local" / "share" / "Trash" / "files" / "pending"
+                            )
                             pending_dir.mkdir(parents=True, exist_ok=True)
                             shutil.move(str(item), str(pending_dir / item.name))
                             removed += 1
                         except Exception:
                             continue
-            return ShimResult(True, f"Emptied trash ({removed} items).", "python shutil", self.platform)
+            return ShimResult(
+                True, f"Emptied trash ({removed} items).", "python shutil", self.platform
+            )
         if self.platform == OSPlatform.MACOS:
-            return self._run(["osascript", "-e", 'tell app "Finder" to empty trash'], "osascript empty trash")
+            return self._run(
+                ["osascript", "-e", 'tell app "Finder" to empty trash'], "osascript empty trash"
+            )
         if self.platform == OSPlatform.WINDOWS:
             ps = "Clear-RecycleBin -Force -ErrorAction SilentlyContinue"
             return self._run(["powershell", "-Command", ps], "powershell Clear-RecycleBin")
-        return ShimResult(False, "Empty trash not supported on this platform.", "none", self.platform)
+        return ShimResult(
+            False, "Empty trash not supported on this platform.", "none", self.platform
+        )
 
     def open_file(self, file_path: str) -> ShimResult:
         """Open a file with the default application."""
@@ -174,7 +197,9 @@ class UniversalOSShim:
                 os.startfile(url)
                 return ShimResult(True, f"Opened URL: {url}", "os.startfile", self.platform)
             except Exception as exc:
-                return ShimResult(False, f"Failed to open URL: {exc}", "os.startfile", self.platform)
+                return ShimResult(
+                    False, f"Failed to open URL: {exc}", "os.startfile", self.platform
+                )
         return ShimResult(False, "Open URL not supported on this platform.", "none", self.platform)
 
     # ------------------------------------------------------------------
@@ -190,7 +215,9 @@ class UniversalOSShim:
         elif self.platform == OSPlatform.MACOS:
             return self._run(["pbpaste"], "pbpaste")
         elif self.platform == OSPlatform.WINDOWS:
-            return self._run(["powershell", "-Command", "Get-Clipboard"], "powershell Get-Clipboard")
+            return self._run(
+                ["powershell", "-Command", "Get-Clipboard"], "powershell Get-Clipboard"
+            )
         return ShimResult(False, "Clipboard read not supported.", "none", self.platform)
 
     def set_clipboard(self, text: str) -> ShimResult:
@@ -221,7 +248,9 @@ class UniversalOSShim:
         elif self.platform == OSPlatform.MACOS:
             return self._run(["bash", "-c", "printf '' | pbcopy"], "pbcopy clear")
         elif self.platform == OSPlatform.WINDOWS:
-            return self._run(["powershell", "-Command", "Clear-Clipboard"], "powershell Clear-Clipboard")
+            return self._run(
+                ["powershell", "-Command", "Clear-Clipboard"], "powershell Clear-Clipboard"
+            )
         return ShimResult(False, "Clipboard clear not supported.", "none", self.platform)
 
     # ------------------------------------------------------------------
@@ -253,14 +282,20 @@ class UniversalOSShim:
             safe_title = _xml_escape(title)
             safe_body = _xml_escape(body)
             ps = (
-                'Add-Type -AssemblyName System.Windows.Forms; '
-                '$toastXml = New-Object Windows.Data.Xml.Dom.XmlDocument; '
-                '$toastXml.LoadXml("<toast><visual><binding template="ToastGeneric"><text>' + safe_title + "</text><text>" + safe_body + '</text></binding></visual></toast>"); '
-                '$toast = New-Object Windows.UI.Notifications.ToastNotification($toastXml); '
+                "Add-Type -AssemblyName System.Windows.Forms; "
+                "$toastXml = New-Object Windows.Data.Xml.Dom.XmlDocument; "
+                '$toastXml.LoadXml("<toast><visual><binding template="ToastGeneric"><text>'
+                + safe_title
+                + "</text><text>"
+                + safe_body
+                + '</text></binding></visual></toast>"); '
+                "$toast = New-Object Windows.UI.Notifications.ToastNotification($toastXml); "
                 '[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier("Celina").Show($toast)'
             )
             return self._run(["powershell", "-Command", ps], "powershell toast notification")
-        return ShimResult(False, "Notification not supported on this platform.", "none", self.platform)
+        return ShimResult(
+            False, "Notification not supported on this platform.", "none", self.platform
+        )
 
     # ------------------------------------------------------------------
     # Screenshot
@@ -270,22 +305,28 @@ class UniversalOSShim:
         """Take a screenshot and save to output_path."""
         out = Path(output_path)
         if self.platform == OSPlatform.LINUX:
-            for cmd in [["gnome-screenshot", "-f", str(out)], ["spectacle", "-b", "-o", str(out)], ["scrot", str(out)]]:
+            for cmd in [
+                ["gnome-screenshot", "-f", str(out)],
+                ["spectacle", "-b", "-o", str(out)],
+                ["scrot", str(out)],
+            ]:
                 if shutil.which(cmd[0]):
                     return self._run(cmd, " ".join(cmd))
         elif self.platform == OSPlatform.MACOS:
             return self._run(["screencapture", str(out)], f"screencapture {output_path}")
         elif self.platform == OSPlatform.WINDOWS:
             ps = (
-                f'Add-Type -AssemblyName System.Windows.Forms; '
-                f'$screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; '
-                f'$bmp = New-Object System.Drawing.Bitmap($screen.Width, $screen.Height); '
-                f'$gfx = [System.Drawing.Graphics]::FromImage($bmp); '
-                f'$gfx.CopyFromScreen(0, 0, 0, 0, $screen.Size); '
+                f"Add-Type -AssemblyName System.Windows.Forms; "
+                f"$screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; "
+                f"$bmp = New-Object System.Drawing.Bitmap($screen.Width, $screen.Height); "
+                f"$gfx = [System.Drawing.Graphics]::FromImage($bmp); "
+                f"$gfx.CopyFromScreen(0, 0, 0, 0, $screen.Size); "
                 f'$bmp.Save("{out}")'
             )
             return self._run(["powershell", "-Command", ps], "powershell screenshot")
-        return ShimResult(False, "Screenshot not supported on this platform.", "none", self.platform)
+        return ShimResult(
+            False, "Screenshot not supported on this platform.", "none", self.platform
+        )
 
     # ------------------------------------------------------------------
     # System Info
@@ -302,19 +343,28 @@ class UniversalOSShim:
         }
         if self.platform == OSPlatform.LINUX:
             try:
-                uname = subprocess.run(["uname", "-a"], capture_output=True, text=True, timeout=3).stdout.strip()
+                uname = subprocess.run(
+                    ["uname", "-a"], capture_output=True, text=True, timeout=3
+                ).stdout.strip()
                 info["uname"] = uname
             except Exception:
                 pass
         elif self.platform == OSPlatform.MACOS:
             try:
-                sw_vers = subprocess.run(["sw_vers"], capture_output=True, text=True, timeout=3).stdout.strip()
+                sw_vers = subprocess.run(
+                    ["sw_vers"], capture_output=True, text=True, timeout=3
+                ).stdout.strip()
                 info["sw_vers"] = sw_vers
             except Exception:
                 pass
         elif self.platform == OSPlatform.WINDOWS:
             try:
-                ver = subprocess.run(["powershell", "-Command", "$PSVersionTable.PSVersion"], capture_output=True, text=True, timeout=3).stdout.strip()
+                ver = subprocess.run(
+                    ["powershell", "-Command", "$PSVersionTable.PSVersion"],
+                    capture_output=True,
+                    text=True,
+                    timeout=3,
+                ).stdout.strip()
                 info["powershell"] = ver
             except Exception:
                 pass
@@ -397,13 +447,15 @@ _OS_QUERY_RE = re.compile(
 
 # Destructive / system-state-changing operations that require ActionGate
 # tier-2 approval. They are refused unless dry_run=True (simulation mode).
-_DESTRUCTIVE_OPS = frozenset({
-    "sleep_computer",
-    "shutdown",
-    "restart",
-    "empty_trash",
-    "lock_screen",
-})
+_DESTRUCTIVE_OPS = frozenset(
+    {
+        "sleep_computer",
+        "shutdown",
+        "restart",
+        "empty_trash",
+        "lock_screen",
+    }
+)
 
 
 def gear0_os_classify(query: str) -> str | None:
@@ -475,4 +527,3 @@ def gear0_os_execute(handler: str, query: str, dry_run: bool = False, **kwargs) 
     except Exception:
         return None
     return None
-

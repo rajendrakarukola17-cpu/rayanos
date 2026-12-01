@@ -93,7 +93,9 @@ def _set_gnome_effects(*, lite: bool) -> list[str]:
     notes: list[str] = []
     if shutil.which("gnome-extensions"):
         action = "disable" if lite else "enable"
-        res = command_runner.run_command(["gnome-extensions", action, "blur-my-shell@aunetx"], timeout=4.0)
+        res = command_runner.run_command(
+            ["gnome-extensions", action, "blur-my-shell@aunetx"], timeout=4.0
+        )
         if res.ok:
             notes.append(f"Blur My Shell {'disabled (GPU smooth)' if lite else 're-enabled'}")
     if shutil.which("gsettings"):
@@ -125,6 +127,7 @@ def enable_turbo_mode(*, dry_run: bool = False, env_path: Path | None = None) ->
     # Offload heavy AI backends: llama-server & Whisper warm worker
     try:
         from .voice import offload_whisper_if_idle
+
         offload_whisper_if_idle(force=True)
         steps.append("Offloaded Whisper warm worker (0 MB idle RAM)")
     except Exception:
@@ -133,6 +136,7 @@ def enable_turbo_mode(*, dry_run: bool = False, env_path: Path | None = None) ->
     # Unload Mirage 22 MB CPU VLM from RAM (reclaim ~22 MB on Turbo activation)
     try:
         from . import gear0_5_1_mirage as _mirage_mod
+
         _m = _mirage_mod.get_gear051_mirage(force=False)
         _m.unload()
         steps.append("Unloaded Mirage 22 MB CPU VLM from RAM (0 MB idle)")
@@ -142,6 +146,7 @@ def enable_turbo_mode(*, dry_run: bool = False, env_path: Path | None = None) ->
     # Clear ephemeral compression CCR cache (reclaim RAM on Turbo activation)
     try:
         from . import context_compressor
+
         cleared = context_compressor.clear_compression_state()
         steps.append(f"Cleared compression CCR cache ({cleared['ccr_cleared']} entries)")
     except Exception:
@@ -150,6 +155,7 @@ def enable_turbo_mode(*, dry_run: bool = False, env_path: Path | None = None) ->
     # Clear transient sensory buffer (RAM-only, zero disk trail)
     try:
         from . import sensory_buffer as _sensory_mod
+
         _sensory_mod.get_sensory_buffer().clear()
         steps.append("Cleared transient sensory buffer (RAM-only)")
     except Exception:
@@ -158,7 +164,10 @@ def enable_turbo_mode(*, dry_run: bool = False, env_path: Path | None = None) ->
     # Stop llama-server systemd service if running (NPU/local inference backend)
     try:
         import subprocess as _sp
-        _sp.run(["systemctl", "--user", "stop", "celina-llama-server"], capture_output=True, timeout=3.0)
+
+        _sp.run(
+            ["systemctl", "--user", "stop", "celina-llama-server"], capture_output=True, timeout=3.0
+        )
         steps.append("Stopped celina-llama-server service (freed NPU/llama.cpp RAM)")
     except Exception:
         pass  # llama-server optional — ignore if absent or not running
@@ -168,6 +177,7 @@ def enable_turbo_mode(*, dry_run: bool = False, env_path: Path | None = None) ->
         vmtouch_ctl = config.HOME / ".local" / "bin" / "celina-vmtouch-ctl"
         if vmtouch_ctl.is_file():
             import subprocess as _sp
+
             _sp.run([str(vmtouch_ctl), "evict"], capture_output=True, timeout=3.0)
             steps.append("Evicted pinned page-cache via celina-vmtouch-ctl (instant RAM headroom)")
     except Exception:
@@ -179,13 +189,16 @@ def enable_turbo_mode(*, dry_run: bool = False, env_path: Path | None = None) ->
             {"CELINA_LITE_MODE": "1", "CELINA_OLLAMA_KEEP_ALIVE": "0"},
             env_path=env_path,
         )
-        steps.append("Saved CELINA_LITE_MODE=1 & CELINA_OLLAMA_KEEP_ALIVE=0 (instant RAM eviction + zero background AT-SPI2)")
+        steps.append(
+            "Saved CELINA_LITE_MODE=1 & CELINA_OLLAMA_KEEP_ALIVE=0 (instant RAM eviction + zero background AT-SPI2)"
+        )
     except OSError as exc:
         steps.append(f"Warning: could not persist env ({exc})")
 
     # Emit LiteModeChanged(True) over session D-Bus so celina-island@macubuntu.org drops blur/shader frames
     try:
         import subprocess as _sp
+
         _sp.run(
             [
                 "dbus-send",
@@ -207,7 +220,9 @@ def enable_turbo_mode(*, dry_run: bool = False, env_path: Path | None = None) ->
 
     gc.collect()
     after_mb = config.detect_available_ram_mb()
-    cloud_active = bool((os.environ.get("OPENROUTER_API_KEY") or config.ENV.get("OPENROUTER_API_KEY") or "").strip())
+    cloud_active = bool(
+        (os.environ.get("OPENROUTER_API_KEY") or config.ENV.get("OPENROUTER_API_KEY") or "").strip()
+    )
     cloud_line = (
         "☁️ Cloud AI Offload: ACTIVE via OPENROUTER_API_KEY (0 MB local RAM for non-private chat!)."
         if cloud_active
@@ -239,7 +254,9 @@ def disable_turbo_mode(*, dry_run: bool = False, env_path: Path | None = None) -
             {"CELINA_LITE_MODE": "0", "CELINA_OLLAMA_KEEP_ALIVE": _keep_alive},
             env_path=env_path,
         )
-        steps.append(f"Restored CELINA_LITE_MODE=0 & CELINA_OLLAMA_KEEP_ALIVE={_keep_alive} (tier={_tier})")
+        steps.append(
+            f"Restored CELINA_LITE_MODE=0 & CELINA_OLLAMA_KEEP_ALIVE={_keep_alive} (tier={_tier})"
+        )
     except OSError as exc:
         steps.append(f"Warning: could not persist env ({exc})")
 
@@ -249,6 +266,7 @@ def disable_turbo_mode(*, dry_run: bool = False, env_path: Path | None = None) -
     # Emit LiteModeChanged(False) over session D-Bus so island restores blur/shader frames
     try:
         import subprocess as _sp
+
         _sp.run(
             [
                 "dbus-send",
@@ -272,7 +290,9 @@ def get_turbo_status() -> str:
     tot = config.detect_system_ram_gb()
     avail = config.detect_available_ram_mb()
     lite = config.is_lite_mode()
-    cloud_active = bool((os.environ.get("OPENROUTER_API_KEY") or config.ENV.get("OPENROUTER_API_KEY") or "").strip())
+    cloud_active = bool(
+        (os.environ.get("OPENROUTER_API_KEY") or config.ENV.get("OPENROUTER_API_KEY") or "").strip()
+    )
     ollama_loaded = "none (0 MB)"
     try:
         r = requests.get(f"{config.OLLAMA_API_BASE}/api/ps", timeout=1.0)
@@ -298,7 +318,7 @@ _AUTOPLAY_START = "// >>> CELINA-AUTOPLAY >>>"
 _AUTOPLAY_END = "// <<< CELINA-AUTOPLAY <<<"
 _AUTOPLAY_BLOCK = (
     f"{_AUTOPLAY_START}\n"
-    '// Allow hands-free YouTube/Spotify playback when Celina opens a song/video\n'
+    "// Allow hands-free YouTube/Spotify playback when Celina opens a song/video\n"
     'user_pref("media.autoplay.default", 0);\n'
     'user_pref("media.autoplay.blocking_policy", 0);\n'
     f"{_AUTOPLAY_END}\n"
@@ -327,7 +347,9 @@ def _discover_firefox_profiles(home: Path | None = None) -> list[Path]:
     return found
 
 
-def configure_firefox_autoplay(*, enable: bool = True, dry_run: bool = False, home: Path | None = None) -> str:
+def configure_firefox_autoplay(
+    *, enable: bool = True, dry_run: bool = False, home: Path | None = None
+) -> str:
     """Safely updates ONLY a delimited Celina block inside Firefox profile user.js
     so YouTube/Spotify tabs opened by Celina start playing with sound automatically
     (instead of Firefox's default 'Block Audio' shield pausing every new tab).
@@ -384,7 +406,9 @@ def main(argv: list[str] | None = None) -> int:
         choices=("on", "off", "status", "autoplay", "autoplay-off"),
         help="on = Zero-Lag mode, off = restore blur/animations, status = RAM/ZRAM diagnostics, autoplay = allow Firefox hands-free media playback",
     )
-    parser.add_argument("--dry-run", action="store_true", help="Preview changes without modifying system settings.")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Preview changes without modifying system settings."
+    )
     args = parser.parse_args(argv)
 
     if args.action == "on":

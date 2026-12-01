@@ -48,12 +48,12 @@ class ScrapeResult:
     url: str
     tier: int
     ok: bool
-    text: str = ""                     # cleaned, token-efficient text
-    raw_html: str = ""                 # only for Tier 1 diff watchers (bounded)
-    changed: bool = False              # Tier 1: diff vs previous snapshot
-    diff: str = ""                     # unified diff snippet
-    sha256: str = ""                   # content fingerprint
-    selector_drift: bool = False       # Tier 1: adaptive selector relocated
+    text: str = ""  # cleaned, token-efficient text
+    raw_html: str = ""  # only for Tier 1 diff watchers (bounded)
+    changed: bool = False  # Tier 1: diff vs previous snapshot
+    diff: str = ""  # unified diff snippet
+    sha256: str = ""  # content fingerprint
+    selector_drift: bool = False  # Tier 1: adaptive selector relocated
     error: str = ""
     meta: dict[str, Any] = field(default_factory=dict)
 
@@ -66,7 +66,7 @@ class WatchEntry:
     name: str
     last_sha256: str = ""
     last_text: str = ""
-    selector: str = ""                 # Tier 1 adaptive selector hint
+    selector: str = ""  # Tier 1 adaptive selector hint
     interval_min: int = 60
     enabled: bool = True
     source_trust: str = mcp_guard.DEFAULT_SOURCE_TRUST
@@ -81,6 +81,7 @@ def _try_import_scrapling():
     """Import Scrapling if available; return None otherwise."""
     try:
         import scrapling  # type: ignore
+
         return scrapling
     except ImportError:
         return None
@@ -239,8 +240,8 @@ def tier1_watch(
         url=url,
         tier=1,
         ok=True,
-        text=text[:2000],          # bounded: watchers need only a summary
-        raw_html="",               # not retained (privacy / size)
+        text=text[:2000],  # bounded: watchers need only a summary
+        raw_html="",  # not retained (privacy / size)
         changed=changed,
         diff=diff,
         sha256=sha,
@@ -257,6 +258,7 @@ def tier1_watch(
 def _try_import_crawl4ai():
     try:
         import crawl4ai  # type: ignore
+
         return crawl4ai
     except ImportError:
         return None
@@ -272,8 +274,18 @@ class _ReadabilityLikeParser(HTMLParser):
         self._chunks: list[str] = []
         self._skip_depth = 0
         self._skip_tags = {
-            "script", "style", "noscript", "header", "footer", "nav",
-            "aside", "form", "button", "input", "iframe", "svg",
+            "script",
+            "style",
+            "noscript",
+            "header",
+            "footer",
+            "nav",
+            "aside",
+            "form",
+            "button",
+            "input",
+            "iframe",
+            "svg",
         }
         self._in_skip = False
 
@@ -302,10 +314,7 @@ class _ReadabilityLikeParser(HTMLParser):
             self._chunks.append(text)
 
     def get_text(self) -> str:
-        joined = "".join(
-            c if c.startswith("\n") or c == "\n" else f"{c} "
-            for c in self._chunks
-        )
+        joined = "".join(c if c.startswith("\n") or c == "\n" else f"{c} " for c in self._chunks)
         lines = [" ".join(ln.split()) for ln in joined.splitlines()]
         return "\n".join(ln for ln in lines if ln).strip()
 
@@ -341,8 +350,11 @@ def _crawl4ai_read(url: str) -> tuple[str, str]:
         max_bytes=512_000,
         timeout=(5.0, 10.0),
         allowed_content_types={
-            "text/html", "text/plain", "application/xhtml+xml",
-            "text/markdown", "application/json",
+            "text/html",
+            "text/plain",
+            "application/xhtml+xml",
+            "text/markdown",
+            "application/json",
         },
         headers={"User-Agent": "macubuntu-celina-webreader/1.0"},
     )
@@ -371,8 +383,11 @@ def _stdlib_read(url: str) -> tuple[str, str]:
         max_bytes=512_000,
         timeout=(5.0, 10.0),
         allowed_content_types={
-            "text/html", "text/plain", "application/xhtml+xml",
-            "text/markdown", "application/json",
+            "text/html",
+            "text/plain",
+            "application/xhtml+xml",
+            "text/markdown",
+            "application/json",
         },
         headers={"User-Agent": "macubuntu-celina-webreader/1.0"},
     )
@@ -431,7 +446,7 @@ def tier2_read(
         url=url,
         tier=2,
         ok=True,
-        text=markdown[:40000],   # bounded for KV cache
+        text=markdown[:40000],  # bounded for KV cache
         raw_html="",
         sha256=sha,
         meta={"keywords": bm25_keywords or []},
@@ -468,6 +483,7 @@ def _bm25_filter(text: str, keywords: list[str]) -> str:
 def _try_import_playwright():
     try:
         import playwright  # type: ignore
+
         return playwright
     except ImportError:
         return None
@@ -540,8 +556,14 @@ def _playwright_atree(url: str, role: str | None = None) -> str:
     html_text = resp.text
 
     # Extract links, buttons, inputs — a lightweight "accessibility tree"
-    links = re.findall(r'<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', html_text, re.IGNORECASE | re.DOTALL)
-    inputs = re.findall(r'<(?:input|button|select)[^>]+(?:name|id|type)="([^"]+)"[^>]*>', html_text, re.IGNORECASE | re.DOTALL)
+    links = re.findall(
+        r'<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', html_text, re.IGNORECASE | re.DOTALL
+    )
+    inputs = re.findall(
+        r'<(?:input|button|select)[^>]+(?:name|id|type)="([^"]+)"[^>]*>',
+        html_text,
+        re.IGNORECASE | re.DOTALL,
+    )
     lines = ["Interactive elements (stdlib fallback):"]
     for href, text in links[:40]:
         clean = _html_to_text(text)[:60]
@@ -583,8 +605,14 @@ def _stdlib_atree_snapshot(url: str) -> str:
     if resp.status_code >= 400:
         return f"HTTP {resp.status_code}"
     # Extract links, buttons, inputs — a lightweight "accessibility tree"
-    links = re.findall(r'<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', resp.text, re.IGNORECASE | re.DOTALL)
-    inputs = re.findall(r'<(?:input|button|select)[^>]+(?:name|id|type)="([^"]+)"[^>]*>', resp.text, re.IGNORECASE | re.DOTALL)
+    links = re.findall(
+        r'<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', resp.text, re.IGNORECASE | re.DOTALL
+    )
+    inputs = re.findall(
+        r'<(?:input|button|select)[^>]+(?:name|id|type)="([^"]+)"[^>]*>',
+        resp.text,
+        re.IGNORECASE | re.DOTALL,
+    )
     lines = ["Interactive elements (stdlib fallback):"]
     for href, text in links[:40]:
         clean = _html_to_text(text)[:60]

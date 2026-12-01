@@ -46,11 +46,11 @@ class CloudEndpoint:
     """A configured cloud escalation endpoint (opt-in, user-configured)."""
 
     name: str
-    base_url: str               # https://api.example.com/v1
-    model: str                  # e.g. "gpt-6.2-astra", "claude-3-opus", "gemini-2.5-pro"
-    api_key_env: str = "FRONTIER_API_KEY"   # env var name for the API key
-    enabled: bool = False       # must be explicitly enabled by user
-    max_tokens: int = 1048576   # 1M-token cross-repo synthesis cap
+    base_url: str  # https://api.example.com/v1
+    model: str  # e.g. "gpt-6.2-astra", "claude-3-opus", "gemini-2.5-pro"
+    api_key_env: str = "FRONTIER_API_KEY"  # env var name for the API key
+    enabled: bool = False  # must be explicitly enabled by user
+    max_tokens: int = 1048576  # 1M-token cross-repo synthesis cap
     requires_approval: bool = True
 
 
@@ -60,11 +60,11 @@ class EscalationRequest:
 
     task_id: str
     goal: str
-    context: str                # sanitized context (already through Quarantined Reader)
-    endpoint: str               # endpoint name
+    context: str  # sanitized context (already through Quarantined Reader)
+    endpoint: str  # endpoint name
     model: str
     estimated_tokens: int
-    reason: str                 # why escalation is needed
+    reason: str  # why escalation is needed
     source_trust: str = mcp_guard.DEFAULT_SOURCE_TRUST
     approved: bool = False
     escalated_at: str | None = None
@@ -147,15 +147,17 @@ def register_endpoint(
         endpoints = []
     # Replace if exists, else append
     endpoints = [e for e in endpoints if e.get("name") != name]
-    endpoints.append({
-        "name": endpoint.name,
-        "base_url": endpoint.base_url,
-        "model": endpoint.model,
-        "api_key_env": endpoint.api_key_env,
-        "enabled": endpoint.enabled,
-        "max_tokens": endpoint.max_tokens,
-        "requires_approval": endpoint.requires_approval,
-    })
+    endpoints.append(
+        {
+            "name": endpoint.name,
+            "base_url": endpoint.base_url,
+            "model": endpoint.model,
+            "api_key_env": endpoint.api_key_env,
+            "enabled": endpoint.enabled,
+            "max_tokens": endpoint.max_tokens,
+            "requires_approval": endpoint.requires_approval,
+        }
+    )
     _save_json(ENDPOINTS_FILE, endpoints)
     return endpoint
 
@@ -167,15 +169,17 @@ def list_endpoints() -> list[CloudEndpoint]:
     endpoints: list[CloudEndpoint] = []
     if isinstance(raw, list):
         for e in raw:
-            endpoints.append(CloudEndpoint(
-                name=str(e.get("name", "")),
-                base_url=str(e.get("base_url", "")),
-                model=str(e.get("model", "")),
-                api_key_env=str(e.get("api_key_env", "FRONTIER_API_KEY")),
-                enabled=bool(e.get("enabled", False)),
-                max_tokens=int(e.get("max_tokens", 1048576)),
-                requires_approval=bool(e.get("requires_approval", True)),
-            ))
+            endpoints.append(
+                CloudEndpoint(
+                    name=str(e.get("name", "")),
+                    base_url=str(e.get("base_url", "")),
+                    model=str(e.get("model", "")),
+                    api_key_env=str(e.get("api_key_env", "FRONTIER_API_KEY")),
+                    enabled=bool(e.get("enabled", False)),
+                    max_tokens=int(e.get("max_tokens", 1048576)),
+                    requires_approval=bool(e.get("requires_approval", True)),
+                )
+            )
     return endpoints
 
 
@@ -263,7 +267,10 @@ def escalate_to_cloud(
     """
     ensure_escalation_dir()
     result = EscalationResult(
-        ok=False, task_id=request.task_id, endpoint=request.endpoint, model=request.model,
+        ok=False,
+        task_id=request.task_id,
+        endpoint=request.endpoint,
+        model=request.model,
     )
 
     # Find endpoint
@@ -290,7 +297,7 @@ def escalate_to_cloud(
         return result
 
     # Size bound: 256 KB max
-    payload_ctx = request.context[:256 * 1024]
+    payload_ctx = request.context[: 256 * 1024]
     if len(request.context) > 256 * 1024:
         payload_ctx = payload_ctx + "\n...[context truncated for cloud escalation]..."
 
@@ -298,8 +305,14 @@ def escalate_to_cloud(
     payload = {
         "model": endpoint.model,
         "messages": [
-            {"role": "system", "content": "You are a frontier assistant responding to a Celina escalation. Be concise, cite sources, and do not request local system access."},
-            {"role": "user", "content": f"Task: {request.goal}\\n\\nReason: {request.reason}\\n\\nContext:\\n{payload_ctx}"},
+            {
+                "role": "system",
+                "content": "You are a frontier assistant responding to a Celina escalation. Be concise, cite sources, and do not request local system access.",
+            },
+            {
+                "role": "user",
+                "content": f"Task: {request.goal}\\n\\nReason: {request.reason}\\n\\nContext:\\n{payload_ctx}",
+            },
         ],
         "max_tokens": min(endpoint.max_tokens, 4096),
         "temperature": 0.2,
@@ -326,7 +339,9 @@ def escalate_to_cloud(
         except Exception:
             data = {"raw": resp.text[:500]}
         result.response = str(data)[:2000]
-        result.tokens_used = int(data.get("usage", {}).get("total_tokens", 0)) if isinstance(data, dict) else 0
+        result.tokens_used = (
+            int(data.get("usage", {}).get("total_tokens", 0)) if isinstance(data, dict) else 0
+        )
         result.ok = True
     except net_policy.URLPolicyError as exc:
         result.error = f"blocked by network policy: {exc}"
@@ -373,6 +388,7 @@ def _log_escalation(
     # Evidence ledger
     try:
         from . import evidence
+
         ledger = evidence.get_evidence_ledger()
         ledger.record_security_event(
             event_type="frontier_escalation",

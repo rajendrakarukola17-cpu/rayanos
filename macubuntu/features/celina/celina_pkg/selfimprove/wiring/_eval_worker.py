@@ -41,15 +41,26 @@ def _offline_audit(event: str, arguments: tuple[object, ...]) -> None:
 
 
 def _manifest_executor(
-    argv: list[str], *, cwd: Path, timeout: float,
+    argv: list[str],
+    *,
+    cwd: Path,
+    timeout: float,
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # noqa: S603  # Fixed Python and trusted copied manifest checker.
-        argv, cwd=cwd, timeout=timeout, capture_output=True, text=True, check=False,
+        argv,
+        cwd=cwd,
+        timeout=timeout,
+        capture_output=True,
+        text=True,
+        check=False,
     )
 
 
 def _simulated_verifier(
-    argv: list[str], *, cwd: Path, timeout: float,
+    argv: list[str],
+    *,
+    cwd: Path,
+    timeout: float,
 ) -> subprocess.CompletedProcess[str]:
     if timeout <= 0 or not cwd.is_dir():
         msg = "invalid verifier fixture"
@@ -76,12 +87,22 @@ def _collect(target: Path) -> dict[str, Diagnostic]:
     workspace = target / "tool-args" / "workspace"
     workspace.mkdir(mode=0o700, parents=True)
     os.chdir(workspace)
-    result.update(argument_observations(
-        guardrails.validate_tool_arguments, tools.read_file, workspace, target.parent / "external",
-    ))
-    result.update(config_observations(
-        flags, target / "config-fixtures", repository, _manifest_executor,
-    ))
+    result.update(
+        argument_observations(
+            guardrails.validate_tool_arguments,
+            tools.read_file,
+            workspace,
+            target.parent / "external",
+        )
+    )
+    result.update(
+        config_observations(
+            flags,
+            target / "config-fixtures",
+            repository,
+            _manifest_executor,
+        )
+    )
     result.update(repair_observations(target / "repair-fixtures", _simulated_verifier))
     return result
 

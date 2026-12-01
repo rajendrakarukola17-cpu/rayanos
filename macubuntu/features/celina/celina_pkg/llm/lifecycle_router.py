@@ -87,6 +87,7 @@ class RedactionSession:
     def redact(self, text: str) -> str:
         out = text
         for label, rx in PII_PATTERNS:
+
             def _sub(match: re.Match[str], label: str = label) -> str:
                 raw = match.group(0)
                 if raw in self.raw_to_token:
@@ -95,6 +96,7 @@ class RedactionSession:
                 self.token_to_raw[tok] = raw
                 self.raw_to_token[raw] = tok
                 return tok
+
             out = rx.sub(_sub, out)
         return out
 
@@ -139,7 +141,10 @@ class LocalLlamaLifecycleClient:
             base_url="http://llama.local",
             headers=headers,
             timeout=httpx.Timeout(
-                connect=5.0, read=90.0, write=15.0, pool=5.0,
+                connect=5.0,
+                read=90.0,
+                write=15.0,
+                pool=5.0,
             ),
         )
 
@@ -158,7 +163,8 @@ class LocalLlamaLifecycleClient:
         """
         try:
             resp = await self._client.post(
-                "/models/unload", json={"model": alias},
+                "/models/unload",
+                json={"model": alias},
             )
         except httpx.HTTPError:
             return False
@@ -298,9 +304,7 @@ class HybridCloudRouter:
         """
         ctx_limit = local_ctx_limit if local_ctx_limit is not None else self._local_ctx_limit
         needs_cloud = (
-            allow_cloud
-            and not self.circuit_open
-            and estimated_tokens > int(ctx_limit * 0.85)
+            allow_cloud and not self.circuit_open and estimated_tokens > int(ctx_limit * 0.85)
         )
 
         now = time.monotonic()

@@ -97,7 +97,10 @@ def make_stable_element_id(
         f"{(app or '').strip().lower()}|{(role or '').strip().lower()}"
         f"|{(name or '').strip().lower()}|{bx},{by},{bw},{bh}"
     )
-    return "el_" + hashlib.sha1(key.encode("utf-8", errors="ignore"), usedforsecurity=False).hexdigest()[:8]
+    return (
+        "el_"
+        + hashlib.sha1(key.encode("utf-8", errors="ignore"), usedforsecurity=False).hexdigest()[:8]
+    )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -107,7 +110,7 @@ class SemanticElement:
     name: str
     value: str
     bounds: tuple[int, int, int, int]  # (x, y, width, height)
-    center: tuple[int, int]            # (cx, cy)
+    center: tuple[int, int]  # (cx, cy)
     states: tuple[str, ...] = ()
     actions: tuple[str, ...] = ("click",)
 
@@ -147,7 +150,9 @@ class SemanticBlueprint:
     @property
     def fingerprint(self) -> str:
         sig = self.window_key + "\n" + "\n".join(el.to_blueprint_row() for el in self.elements)
-        return hashlib.sha1(sig.encode("utf-8", errors="ignore"), usedforsecurity=False).hexdigest()[:12]
+        return hashlib.sha1(
+            sig.encode("utf-8", errors="ignore"), usedforsecurity=False
+        ).hexdigest()[:12]
 
     def find(self, target: str, occurrence: int = 1) -> SemanticElement | None:
         q = (target or "").strip()
@@ -219,18 +224,10 @@ def build_blueprint_from_records(
         seen_counts[occ_key] = occ + 1
 
         states_raw = node.get("states") or ()
-        states = tuple(
-            _clean_text(str(s), 20).lower()
-            for s in states_raw
-            if str(s).strip()
-        )[:4]
+        states = tuple(_clean_text(str(s), 20).lower() for s in states_raw if str(s).strip())[:4]
 
         acts_raw = node.get("actions") or ()
-        acts = tuple(
-            _clean_text(str(a), 20).lower()
-            for a in acts_raw
-            if str(a).strip()
-        )
+        acts = tuple(_clean_text(str(a), 20).lower() for a in acts_raw if str(a).strip())
         if not acts:
             acts = _ROLE_DEFAULT_AFFORDANCES.get(role, ("click",))
 
@@ -248,7 +245,9 @@ def build_blueprint_from_records(
             ),
         )
 
-    return SemanticBlueprint(app=app or "unknown", window_title=window_title or "", elements=elements)
+    return SemanticBlueprint(
+        app=app or "unknown", window_title=window_title or "", elements=elements
+    )
 
 
 class SemanticBlueprintCache:
@@ -286,7 +285,11 @@ class SemanticBlueprintCache:
             self._active_key = wkey
 
             cached = self._by_window.get(wkey)
-            if not force_refresh and cached is not None and (ts - cached.captured_at) <= self.ttl_sec:
+            if (
+                not force_refresh
+                and cached is not None
+                and (ts - cached.captured_at) <= self.ttl_sec
+            ):
                 self._hits += 1
                 return cached
             self._misses += 1

@@ -4,6 +4,7 @@ The host must provide an authenticated channel, a trusted scheduler and a
 trusted view. These objects must not be exposed to untrusted workers. Callbacks
 are protocol state, not evidence that a human saw or understood the contents.
 """
+
 from __future__ import annotations
 
 import math
@@ -34,13 +35,23 @@ class ApprovalReviewService:
     A generic view can lie; this class alone does not establish human review.
     """
 
-    def __init__(self, channel: UIApprovalChannel, schedule: Callable[[Callable], Any],
-                 view: Any, *, review_timeout: float = 60.0) -> None:
+    def __init__(
+        self,
+        channel: UIApprovalChannel,
+        schedule: Callable[[Callable], Any],
+        view: Any,
+        *,
+        review_timeout: float = 60.0,
+    ) -> None:
         if type(channel) is not UIApprovalChannel or not callable(schedule):
             raise ValueError("trusted UI channel and scheduler required")
         if not all(callable(getattr(view, name, None)) for name in ("show", "hide", "close")):
             raise ValueError("trusted review view required")
-        if type(review_timeout) not in (float, int) or not math.isfinite(review_timeout) or not 0 < review_timeout <= 300:
+        if (
+            type(review_timeout) not in (float, int)
+            or not math.isfinite(review_timeout)
+            or not 0 < review_timeout <= 300
+        ):
             raise ValueError("invalid review timeout")
         self._channel = channel
         self._schedule = schedule
@@ -91,9 +102,12 @@ class ApprovalReviewService:
             if not self._current_locked(review):
                 return
         try:
-            self._view.show(review.request, lambda value=True: self._end(review, value),
-                            lambda value: self._ack(review, value),
-                            lambda value: self._choose(review, value))
+            self._view.show(
+                review.request,
+                lambda value=True: self._end(review, value),
+                lambda value: self._ack(review, value),
+                lambda value: self._choose(review, value),
+            )
         except Exception:
             self.close()
 
@@ -141,7 +155,9 @@ class ApprovalReviewService:
                         break
                     self._active = None
                     decision = review.decision
-                if not self._channel.respond(request.card.request_id, request.card.payload_hash, decision):
+                if not self._channel.respond(
+                    request.card.request_id, request.card.payload_hash, decision
+                ):
                     break
                 self._schedule(lambda current=review: self._hide(current))
         except Exception:

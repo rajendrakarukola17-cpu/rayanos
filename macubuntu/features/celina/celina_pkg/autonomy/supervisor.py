@@ -58,8 +58,7 @@ class SwarmJob:
 
 
 class AsyncSupervisor:
-    """Non-blocking Supervisor-Worker dispatcher with single-writer TaskGraph & EvidenceLedger lock.
-    """
+    """Non-blocking Supervisor-Worker dispatcher with single-writer TaskGraph & EvidenceLedger lock."""
 
     def __init__(
         self,
@@ -172,7 +171,9 @@ class AsyncSupervisor:
             job.status = "done"
             job.finished_at = time.time()
             await self._single_writer_commit(job, task_id=task_id, exit_code=0)
-            await self._speak_safe(notify_cb, f"Background {job.worker_kind} finished: {job.goal[:60]}")
+            await self._speak_safe(
+                notify_cb, f"Background {job.worker_kind} finished: {job.goal[:60]}"
+            )
         except Exception as exc:
             job.error = str(exc)
             job.status = "failed"
@@ -227,7 +228,9 @@ class AsyncSupervisor:
     async def wait_all(self, timeout: float = 30.0) -> list[SwarmJob]:
         pending = [t for t in self._tasks.values() if not t.done()]
         if pending:
-            await asyncio.wait_for(asyncio.gather(*pending, return_exceptions=True), timeout=timeout)
+            await asyncio.wait_for(
+                asyncio.gather(*pending, return_exceptions=True), timeout=timeout
+            )
         return list(self._jobs.values())
 
     def list_jobs(self) -> list[dict[str, Any]]:
@@ -349,7 +352,15 @@ class AsyncSupervisor:
             return "No background swarm jobs dispatched yet. Start one anytime with: /bg <goal>"
         lines = ["Background Swarm Jobs (`/bg <goal>`):"]
         for j in jobs[-15:]:
-            icon = {"done": "✅", "running": "⏳", "dispatched": "🚀", "failed": "❌"}.get(j["status"], "•")
-            tail = f" -> {j['result_preview']}" if j["result_preview"] else (f" -> ERROR: {j['error']}" if j["error"] else "")
-            lines.append(f"  {icon} [{j['job_id']}] ({j['worker_kind']}, {j['status']}): {j['goal'][:60]}{tail}")
+            icon = {"done": "✅", "running": "⏳", "dispatched": "🚀", "failed": "❌"}.get(
+                j["status"], "•"
+            )
+            tail = (
+                f" -> {j['result_preview']}"
+                if j["result_preview"]
+                else (f" -> ERROR: {j['error']}" if j["error"] else "")
+            )
+            lines.append(
+                f"  {icon} [{j['job_id']}] ({j['worker_kind']}, {j['status']}): {j['goal'][:60]}{tail}"
+            )
         return "\n".join(lines)

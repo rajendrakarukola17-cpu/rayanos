@@ -37,10 +37,18 @@ DEFAULT_SOURCE_TRUST = "untrusted_web"  # fail-closed default
 
 # MCP tool names that are NEVER auto-pinnable / always require explicit approval
 # (defense-in-depth beyond the pinning check).
-NEVER_AUTO_PIN = frozenset({
-    "write_file", "edit_file", "create_document", "compose_message",
-    "run_skill", "learn_skill", "run_shell_command", "computer_use",
-})
+NEVER_AUTO_PIN = frozenset(
+    {
+        "write_file",
+        "edit_file",
+        "create_document",
+        "compose_message",
+        "run_skill",
+        "learn_skill",
+        "run_shell_command",
+        "computer_use",
+    }
+)
 
 
 @dataclass
@@ -93,8 +101,10 @@ class McpGuard:
     ) -> None:
         self.lock_path = Path(lock_path)
         self.repo_dir = Path(repo_dir) if repo_dir else Path.cwd()
-        self.db_path = Path(db_path) if db_path else (
-            Path.home() / ".local" / "share" / "celina" / "mcp_guard.db"
+        self.db_path = (
+            Path(db_path)
+            if db_path
+            else (Path.home() / ".local" / "share" / "celina" / "mcp_guard.db")
         )
         self._pins: dict[str, ToolPin] = {}
         self._drift_log: list[PinDrift] = []
@@ -200,10 +210,14 @@ class McpGuard:
             if pin is None:
                 drift.append(PinDrift(tool=name, reason="new tool not in lock file (unpinned)"))
             elif pin.sha256 != live_sha:
-                drift.append(PinDrift(
-                    tool=name, reason="SHA-256/schema mismatch (possible tool poisoning)",
-                    live_sha256=live_sha, locked_sha256=pin.sha256,
-                ))
+                drift.append(
+                    PinDrift(
+                        tool=name,
+                        reason="SHA-256/schema mismatch (possible tool poisoning)",
+                        live_sha256=live_sha,
+                        locked_sha256=pin.sha256,
+                    )
+                )
             elif name in NEVER_AUTO_PIN and pin.source_trust == DEFAULT_SOURCE_TRUST:
                 drift.append(PinDrift(tool=name, reason="high-risk tool with untrusted source"))
 
@@ -340,7 +354,9 @@ class McpGuard:
             # Idempotent in-place migration: add source_trust column if missing
             cols = {r[1] for r in conn.execute("PRAGMA table_info(mcp_drift)").fetchall()}
             if "source_trust" not in cols:
-                conn.execute("ALTER TABLE mcp_drift ADD COLUMN source_trust TEXT NOT NULL DEFAULT 'untrusted_web'")
+                conn.execute(
+                    "ALTER TABLE mcp_drift ADD COLUMN source_trust TEXT NOT NULL DEFAULT 'untrusted_web'"
+                )
             conn.commit()
         finally:
             conn.close()

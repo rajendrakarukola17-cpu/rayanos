@@ -15,7 +15,9 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-_DB_PATH = Path(os.environ.get("CELINA_HABIT_DB", Path.home() / ".celina" / "storage" / "shared" / "habits.db"))
+_DB_PATH = Path(
+    os.environ.get("CELINA_HABIT_DB", Path.home() / ".celina" / "storage" / "shared" / "habits.db")
+)
 
 
 def _conn() -> sqlite3.Connection:
@@ -168,14 +170,16 @@ def get_proactive_suggestions() -> list[dict[str, Any]]:
             hour_match = pref_hour is not None and pref_hour == now.hour
             weekday_match = pref_weekday is not None and pref_weekday == now.weekday()
             if hour_match or weekday_match:
-                suggestions.append({
-                    "command": cmd,
-                    "confidence": conf,
-                    "total_count": count,
-                    "preferred_hour": pref_hour,
-                    "preferred_weekday": pref_weekday,
-                    "reason": "time_match" if hour_match else "weekday_match",
-                })
+                suggestions.append(
+                    {
+                        "command": cmd,
+                        "confidence": conf,
+                        "total_count": count,
+                        "preferred_hour": pref_hour,
+                        "preferred_weekday": pref_weekday,
+                        "reason": "time_match" if hour_match else "weekday_match",
+                    }
+                )
         return suggestions
     except Exception:
         return []
@@ -244,10 +248,14 @@ def gear0_habit_execute(handler: str, query: str, dry_run: bool = False, **kwarg
         if handler == "get_all_patterns":
             patterns = get_all_patterns()
             if not patterns:
-                return "No habit patterns learned yet. Keep using Celina and I'll learn your routines."
+                return (
+                    "No habit patterns learned yet. Keep using Celina and I'll learn your routines."
+                )
             lines = ["🧠 Learned Habit Patterns:"]
             for p in patterns[:10]:
-                lines.append(f"  • {p['command']} — {p['total_count']}x (confidence: {p['confidence']:.0%})")
+                lines.append(
+                    f"  • {p['command']} — {p['total_count']}x (confidence: {p['confidence']:.0%})"
+                )
             return "\n".join(lines)
 
         if handler == "get_proactive_suggestions":
@@ -262,4 +270,3 @@ def gear0_habit_execute(handler: str, query: str, dry_run: bool = False, **kwarg
     except Exception:
         return None
     return None
-

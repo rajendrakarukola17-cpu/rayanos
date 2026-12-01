@@ -5,6 +5,7 @@ workers. This view only supplies controls to ApprovalReviewService and does
 not prove a human read, understood, or intended any decision. Approve is
 intentionally disabled: GTK layout and review behavior are not yet verified.
 """
+
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -40,8 +41,13 @@ class GtkApprovalView:
         self._on_close()
         return True
 
-    def show(self, request: ReviewRequest, mark_end: Callable[..., bool],
-             acknowledge: Callable[[bool], bool], choose: Callable[[bool], bool]) -> None:
+    def show(
+        self,
+        request: ReviewRequest,
+        mark_end: Callable[..., bool],
+        acknowledge: Callable[[bool], bool],
+        choose: Callable[[bool], bool],
+    ) -> None:
         if self._closed or type(request) is not ReviewRequest:
             raise ValueError("review view unavailable")
         if request.display_text != validate_card_for_display(request.card):
@@ -58,7 +64,9 @@ class GtkApprovalView:
         self._panel = panel
         self._window.add(panel)
 
-        heading = Gtk.Label(label="Review preview only — approval is unavailable until the trusted UI is verified. You may deny.")
+        heading = Gtk.Label(
+            label="Review preview only — approval is unavailable until the trusted UI is verified. You may deny."
+        )
         heading.set_xalign(0)
         heading.set_line_wrap(True)
         panel.pack_start(heading, False, False, 0)
@@ -98,7 +106,9 @@ class GtkApprovalView:
             value = adjustment.get_value()
             # Zero-sized/unlaid-out views must never unlock approval. Revoke
             # acknowledgement if the viewport moves or content is relaid out.
-            at_end = scroll.get_mapped() and page > 0 and upper >= page and value + page >= upper - 0.5
+            at_end = (
+                scroll.get_mapped() and page > 0 and upper >= page and value + page >= upper - 0.5
+            )
             if at_end and not reached:
                 if mark_end(True) is True:
                     reached = True

@@ -112,6 +112,7 @@ def _get_conn() -> sqlite3.Connection:
 # Habits
 # ---------------------------------------------------------------------------
 
+
 def brain_log_habit(category: str, value: float = 1.0, note: str = "") -> str:
     """Log a habit entry: 'I did 30 pushups' → habits table."""
     try:
@@ -134,6 +135,7 @@ def brain_get_habits(category: str | None = None, days: int = 7) -> list[dict[st
         conn = _get_conn()
         today = datetime.now()
         from datetime import timedelta
+
         start = (today - timedelta(days=days)).strftime("%Y-%m-%d")
 
         if category:
@@ -155,6 +157,7 @@ def brain_get_habits(category: str | None = None, days: int = 7) -> list[dict[st
 # ---------------------------------------------------------------------------
 # Expenses
 # ---------------------------------------------------------------------------
+
 
 def brain_log_expense(amount: float, category: str, note: str = "") -> str:
     """Log an expense: 'Log 15 dollars for coffee' → expenses table."""
@@ -178,6 +181,7 @@ def brain_get_expenses(category: str | None = None, days: int = 30) -> list[dict
         conn = _get_conn()
         today = datetime.now()
         from datetime import timedelta
+
         start = (today - timedelta(days=days)).strftime("%Y-%m-%d")
 
         if category:
@@ -199,6 +203,7 @@ def brain_get_expenses(category: str | None = None, days: int = 30) -> list[dict
 # ---------------------------------------------------------------------------
 # Aliases (shared with gear0_graph but unified in brain)
 # ---------------------------------------------------------------------------
+
 
 def brain_set_alias(name: str, kind: str, value: str) -> str:
     """Store an alias: 'save mom as +1234567890 contact'."""
@@ -242,6 +247,7 @@ def brain_get_alias(name: str) -> dict[str, str] | None:
 # Macros (text expansion templates)
 # ---------------------------------------------------------------------------
 
+
 def brain_set_macro(trigger: str, action_text: str, kind: str = "text") -> str:
     """Save a text expansion macro: 'macro ETA = Hi, running 15 min late'."""
     try:
@@ -284,7 +290,9 @@ def brain_list_macros() -> list[dict[str, str]]:
     """List all saved macros."""
     try:
         conn = _get_conn()
-        rows = conn.execute("SELECT trigger, action_text, kind FROM macros ORDER BY trigger").fetchall()
+        rows = conn.execute(
+            "SELECT trigger, action_text, kind FROM macros ORDER BY trigger"
+        ).fetchall()
         conn.close()
         return [{"trigger": r[0], "action_text": r[1], "kind": r[2]} for r in rows]
     except Exception:
@@ -295,10 +303,12 @@ def brain_list_macros() -> list[dict[str, str]]:
 # Clipboard history
 # ---------------------------------------------------------------------------
 
+
 def brain_clipboard_add(content: str) -> str:
     """Add a clipboard entry (deduplicated by hash)."""
     try:
         import hashlib
+
         content_hash = hashlib.sha256(content.encode("utf-8")).hexdigest()[:16]
 
         conn = _get_conn()
@@ -313,7 +323,9 @@ def brain_clipboard_add(content: str) -> str:
             (datetime.now().isoformat(), content_hash, content),
         )
         # Keep only last 20 entries
-        conn.execute("DELETE FROM clipboard WHERE id NOT IN (SELECT id FROM clipboard ORDER BY id DESC LIMIT 20)")
+        conn.execute(
+            "DELETE FROM clipboard WHERE id NOT IN (SELECT id FROM clipboard ORDER BY id DESC LIMIT 20)"
+        )
         conn.commit()
         conn.close()
         return f"Clipboard entry saved ({len(content)} chars)."
@@ -350,6 +362,7 @@ def brain_clipboard_clear() -> str:
 # ---------------------------------------------------------------------------
 # Triggers (state-based automation)
 # ---------------------------------------------------------------------------
+
 
 def brain_add_trigger(kind: str, condition: dict[str, Any], action: dict[str, Any]) -> str:
     """Register a state-based trigger."""
@@ -392,6 +405,7 @@ def brain_list_triggers() -> list[dict[str, Any]]:
 # Summary
 # ---------------------------------------------------------------------------
 
+
 def brain_summary() -> dict[str, Any]:
     """Return a summary of all brain data for quick status."""
     try:
@@ -405,7 +419,9 @@ def brain_summary() -> dict[str, Any]:
 
         # Today's totals
         today = datetime.now().strftime("%Y-%m-%d")
-        today_expense = conn.execute("SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE date = ?", (today,)).fetchone()[0]
+        today_expense = conn.execute(
+            "SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE date = ?", (today,)
+        ).fetchone()[0]
 
         conn.close()
 

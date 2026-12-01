@@ -115,7 +115,9 @@ def graph_delete(alias: str) -> str:
 # ---------------------------------------------------------------------------
 
 _CALL_RE = re.compile(r"^(?:please\s+)?call\s+(?P<alias>.+)$", re.IGNORECASE)
-_TEXT_RE = re.compile(r"^(?:please\s+)?(?:text|message)\s+(?P<alias>.+?)\s+(?:saying\s+)?(?P<msg>.+)$", re.IGNORECASE)
+_TEXT_RE = re.compile(
+    r"^(?:please\s+)?(?:text|message)\s+(?P<alias>.+?)\s+(?:saying\s+)?(?P<msg>.+)$", re.IGNORECASE
+)
 _OPEN_RE = re.compile(r"^(?:please\s+)?open\s+my\s+(?P<alias>.+)$", re.IGNORECASE)
 
 
@@ -156,6 +158,7 @@ def handle_open_my(alias: str) -> str:
 # ---------------------------------------------------------------------------
 # Master dispatch for graph commands
 # ---------------------------------------------------------------------------
+
 
 def gear0_graph_classify(query: str) -> str | None:
     """Classify query into a graph handler name, or None."""

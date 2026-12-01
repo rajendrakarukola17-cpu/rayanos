@@ -55,7 +55,8 @@ class EvalRun:
     def pass_rate(self) -> float:
         """Return fraction of outcomes that passed, or zero for empty runs."""
         return sum(item.report.status == "pass" for item in self.outcomes) / max(
-            1, len(self.outcomes),
+            1,
+            len(self.outcomes),
         )
 
     @property

@@ -219,8 +219,7 @@ class SelfModel:
                     (action_id, tool, predicted, verified, context_key, ts)
                     VALUES (?, ?, ?, ?, ?, ?)
                     """,
-                    (action_id, tool, predicted_success, int(verified_success),
-                     context_key, ts),
+                    (action_id, tool, predicted_success, int(verified_success), context_key, ts),
                 )
                 conn.commit()
             finally:
@@ -489,7 +488,8 @@ class SelfModel:
         cal = self.get_calibration(tool_name)
         penalty = min(0.30, cal.brier_error * 0.5) if cal.attempts >= 3 else 0.0
         confidence = round(
-            max(0.05, min(0.98, cal.empirical_reliability - penalty)), 3,
+            max(0.05, min(0.98, cal.empirical_reliability - penalty)),
+            3,
         )
 
         if cal.attempts >= 3 and cal.brier_error > POOR_CALIBRATION_BRIER_THRESHOLD:

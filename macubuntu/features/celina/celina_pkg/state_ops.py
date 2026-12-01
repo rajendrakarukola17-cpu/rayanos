@@ -108,6 +108,7 @@ def _safe_sqlite_online_backup(src_db: Path, dst_db: Path) -> bool:
 # 1. Pre-Execution SHA-256 Undo Journal (`celina undo`)
 # ============================================================================
 
+
 class UndoJournal:
     """Lightweight, Celina-owned pre-execution backup & atomic rollback store for
     `files_office` Tier-2 mutation tools. Stored under `~/.local/share/celina/undo/`
@@ -123,7 +124,9 @@ class UndoJournal:
         self.undo_dir = Path(undo_dir) if undo_dir is not None else config.UNDO_DIR
         self.blobs_dir = self.undo_dir / "blobs"
         self.journal_path = self.undo_dir / "journal.json"
-        self.home_root = Path(home_root).resolve() if home_root is not None else config.HOME.resolve()
+        self.home_root = (
+            Path(home_root).resolve() if home_root is not None else config.HOME.resolve()
+        )
         self.max_entries = max(5, int(max_entries))
         self._lock = threading.RLock()
 
@@ -158,7 +161,9 @@ class UndoJournal:
                             pass
         _atomic_write_json(self.journal_path, entries)
 
-    def _snapshot_file(self, src: Path, blob_name: str) -> tuple[str | None, str | None, int | None, int | None]:
+    def _snapshot_file(
+        self, src: Path, blob_name: str
+    ) -> tuple[str | None, str | None, int | None, int | None]:
         """Copies `src` bytes into `blobs_dir/blob_name` (0600) and returns (blob_name, sha256, size, mode)."""
         if not src.is_file():
             return None, None, None, None
@@ -194,7 +199,9 @@ class UndoJournal:
         is_dir = target.is_dir()
 
         if existed and target.is_file():
-            blob_file, pre_sha, size_bytes, orig_mode = self._snapshot_file(target, f"{action_id}.bak")
+            blob_file, pre_sha, size_bytes, orig_mode = self._snapshot_file(
+                target, f"{action_id}.bak"
+            )
 
         dst_existed = bool(dst and dst.exists())
         dst_blob: str | None = None
@@ -230,7 +237,9 @@ class UndoJournal:
             self._save_entries(entries)
         return action_id
 
-    def finalize_mutation(self, action_id: str, *, succeeded: bool = True, final_path: Path | str | None = None) -> None:
+    def finalize_mutation(
+        self, action_id: str, *, succeeded: bool = True, final_path: Path | str | None = None
+    ) -> None:
         """Marks an undo entry committed (recording post-SHA256) or removes it if the mutation failed."""
         with self._lock:
             entries = self._load_entries()
@@ -249,8 +258,12 @@ class UndoJournal:
                                 pass
                     continue
                 item["committed"] = True
-                check_p = Path(final_path).expanduser().resolve() if final_path else Path(
-                    item.get("dst_path") or item["target_path"],
+                check_p = (
+                    Path(final_path).expanduser().resolve()
+                    if final_path
+                    else Path(
+                        item.get("dst_path") or item["target_path"],
+                    )
                 )
                 if check_p.is_file():
                     try:
@@ -267,7 +280,9 @@ class UndoJournal:
                 entries = [e for e in entries if not e.get("undone")]
             return list(reversed(entries[-max(1, int(limit)) :]))
 
-    def _restore_blob_atomically(self, blob_name: str, expected_sha: str | None, dest: Path, mode: int | None) -> None:
+    def _restore_blob_atomically(
+        self, blob_name: str, expected_sha: str | None, dest: Path, mode: int | None
+    ) -> None:
         blob_path = self.blobs_dir / blob_name
         if not blob_path.is_file():
             raise FileNotFoundError(f"Undo snapshot blob missing: {blob_name}")
@@ -319,16 +334,27 @@ class UndoJournal:
             dst = Path(entry["dst_path"]).resolve() if entry.get("dst_path") else None
 
             if not _is_within_root(target, self.home_root) or config.is_hard_blocked_path(target):
-                return False, f"Blocked: Refusing to undo outside home or on protected path ({target})."
-            if dst and (not _is_within_root(dst, self.home_root) or config.is_hard_blocked_path(dst)):
+                return (
+                    False,
+                    f"Blocked: Refusing to undo outside home or on protected path ({target}).",
+                )
+            if dst and (
+                not _is_within_root(dst, self.home_root) or config.is_hard_blocked_path(dst)
+            ):
                 return False, f"Blocked: Refusing to undo move involving protected path ({dst})."
 
             try:
                 if tool_name == "move_file" and dst is not None:
                     if not dst.exists():
-                        return False, f"Error: Moved destination no longer exists at {dst}; cannot reverse move."
+                        return (
+                            False,
+                            f"Error: Moved destination no longer exists at {dst}; cannot reverse move.",
+                        )
                     if target.exists():
-                        return False, f"Error: Cannot undo move; target '{target}' exists. Move it aside first."
+                        return (
+                            False,
+                            f"Error: Cannot undo move; target '{target}' exists. Move it aside first.",
+                        )
                     target.parent.mkdir(parents=True, exist_ok=True)
                     shutil.move(str(dst), str(target))
                     if entry.get("dst_existed_before") and entry.get("dst_blob_file"):
@@ -343,7 +369,9 @@ class UndoJournal:
                     # File was newly created (write_file / create_document / convert_document)
                     if target.is_file():
                         target.unlink()
-                        msg = f"✅ Undid {aid} ({tool_name}): removed newly created file '{target}'."
+                        msg = (
+                            f"✅ Undid {aid} ({tool_name}): removed newly created file '{target}'."
+                        )
                     else:
                         msg = f"✅ Undid {aid} ({tool_name}): '{target}' was already absent."
                 else:
@@ -384,6 +412,7 @@ def get_undo_journal() -> UndoJournal:
 # 2. Tamper-Evident Export & Import (`celina-export` / `celina-import`)
 # ============================================================================
 
+
 def _collect_dir_files(root: Path, arc_prefix: str) -> list[tuple[Path, str]]:
     out: list[tuple[Path, str]] = []
     if not root.is_dir():
@@ -421,7 +450,9 @@ def export_state(
     out_file = (
         Path(output_path).expanduser().resolve()
         if output_path is not None
-        else (src_base / "backups" / f"celina-state-v{CELINA_STATE_VERSION}-{stamp}.tar.gz").resolve()
+        else (
+            src_base / "backups" / f"celina-state-v{CELINA_STATE_VERSION}-{stamp}.tar.gz"
+        ).resolve()
     )
     out_file.parent.mkdir(parents=True, exist_ok=True)
 
@@ -487,7 +518,9 @@ def export_state(
                 },
             )
 
-        canonical_table = json.dumps(manifest_files, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        canonical_table = json.dumps(manifest_files, sort_keys=True, separators=(",", ":")).encode(
+            "utf-8"
+        )
         manifest: dict[str, Any] = {
             "format_version": EXPORT_FORMAT_VERSION,
             "celina_version": CELINA_STATE_VERSION,
@@ -602,14 +635,18 @@ def import_state(
 
         manifest_path = staging / "MANIFEST.json"
         if not manifest_path.is_file():
-            raise ValueError("Archive missing MANIFEST.json — refusing to import unverified archive.")
+            raise ValueError(
+                "Archive missing MANIFEST.json — refusing to import unverified archive."
+            )
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         manifest_files = manifest.get("files")
         if not isinstance(manifest_files, list):
             raise ValueError("Malformed MANIFEST.json: 'files' must be a list.")
 
         # 1. Verify manifest envelope digest
-        canonical_table = json.dumps(manifest_files, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        canonical_table = json.dumps(manifest_files, sort_keys=True, separators=(",", ":")).encode(
+            "utf-8"
+        )
         calc_env = _sha256_bytes(canonical_table)
         if manifest.get("manifest_sha256") != calc_env:
             raise ValueError("MANIFEST.json envelope digest mismatch — archive appears tampered.")
@@ -638,17 +675,19 @@ def import_state(
             else:
                 target = dst_cfg.joinpath(*rel.parts[1:])
             status = "replace" if target.exists() else "create"
-            planned.append({"arcname": aname, "target": str(target), "action": status, "sha256": actual_sha})
+            planned.append(
+                {"arcname": aname, "target": str(target), "action": status, "sha256": actual_sha}
+            )
 
         # Reject unlisted files inside the tarball
         actual_names = {
-            p.relative_to(staging).as_posix()
-            for p in staging.rglob("*")
-            if p.is_file()
+            p.relative_to(staging).as_posix() for p in staging.rglob("*") if p.is_file()
         }
         extra = actual_names - listed_names
         if extra:
-            raise ValueError(f"Archive contains unlisted files not covered by MANIFEST.json: {sorted(extra)}")
+            raise ValueError(
+                f"Archive contains unlisted files not covered by MANIFEST.json: {sorted(extra)}"
+            )
 
         if dry_run:
             return {
@@ -662,7 +701,9 @@ def import_state(
 
         # 3. Create automatic pre-import safety backup if existing state exists
         safety_backup_path: str | None = None
-        if create_safety_backup and ((dst_base / "memory.db").exists() or (dst_cfg / "neural-schema.json").exists()):
+        if create_safety_backup and (
+            (dst_base / "memory.db").exists() or (dst_cfg / "neural-schema.json").exists()
+        ):
             stamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
             sb = dst_base / "backups" / f"pre-import-safety-{stamp}.tar.gz"
             res = export_state(sb, include_secrets=False, base_dir=dst_base, config_dir=dst_cfg)
@@ -697,6 +738,7 @@ def import_state(
 # ============================================================================
 # 3. Schema & Tool Migration (`celina migrate [--dry-run]`)
 # ============================================================================
+
 
 def _extract_tier_map(schema: dict[str, Any]) -> dict[str, str]:
     sp = schema.get("security_policy") or {}
@@ -754,13 +796,17 @@ def migrate_state(
 
     # Build migrated schema in memory (preserving custom persona/routing/user keys,
     # while enforcing fail-closed Tier-2 precedence for promoted tools!)
-    migrated = config._deep_merge(target_schema, current_disk) if existed_on_disk else dict(target_schema)
+    migrated = (
+        config._deep_merge(target_schema, current_disk) if existed_on_disk else dict(target_schema)
+    )
     base_sec = target_schema.get("security_policy") or {}
     merged_sec = dict(migrated.get("security_policy") or {})
     for key in ("tier1_auto_tools", "tier2_approval_tools", "protected_paths"):
         merged_sec[key] = config._union_list(base_sec.get(key), merged_sec.get(key))
     t2_promoted = set(base_sec.get("tier2_approval_tools") or [])
-    merged_sec["tier1_auto_tools"] = [t for t in merged_sec["tier1_auto_tools"] if t not in t2_promoted]
+    merged_sec["tier1_auto_tools"] = [
+        t for t in merged_sec["tier1_auto_tools"] if t not in t2_promoted
+    ]
     migrated["security_policy"] = merged_sec
 
     base_priv = target_schema.get("privacy") or {}
@@ -780,7 +826,9 @@ def migrate_state(
     db_status: dict[str, str] = {}
     for db_name in ("memory.db", "cache.db", "spotlight_index.db"):
         p = data_dir / db_name
-        db_status[db_name] = "exists (would verify WAL + schema)" if p.exists() else "not initialized yet"
+        db_status[db_name] = (
+            "exists (would verify WAL + schema)" if p.exists() else "not initialized yet"
+        )
 
     if not dry_run:
         _atomic_write_json(target_schema_file, migrated)
@@ -826,7 +874,11 @@ def format_migrate_report(rep: dict[str, Any]) -> str:
         f"  Schema file:    {rep['schema_path']}",
         f"  Schema version: {rep['schema_version_before']} -> {rep['schema_version_after']}",
         f"  Tools added:    {len(rep['tools_added'])}"
-        + (f" ({', '.join(rep['tools_added'][:10])}{'...' if len(rep['tools_added']) > 10 else ''})" if rep["tools_added"] else ""),
+        + (
+            f" ({', '.join(rep['tools_added'][:10])}{'...' if len(rep['tools_added']) > 10 else ''})"
+            if rep["tools_added"]
+            else ""
+        ),
         f"  Tools removed:  {len(rep['tools_removed'])}"
         + (f" ({', '.join(rep['tools_removed'][:10])})" if rep["tools_removed"] else ""),
         f"  Tier changes:   {len(rep['tier_changes'])}",
@@ -845,6 +897,7 @@ def format_migrate_report(rep: dict[str, Any]) -> str:
 # 4. CLI Dispatch (`python3 -m celina_pkg.state_ops ...`)
 # ============================================================================
 
+
 def run_cli(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="celina",
@@ -852,7 +905,9 @@ def run_cli(argv: list[str] | None = None) -> int:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_exp = sub.add_parser("export", help="Create a tamper-evident SHA-256 archive of Celina's state")
+    p_exp = sub.add_parser(
+        "export", help="Create a tamper-evident SHA-256 archive of Celina's state"
+    )
     p_exp.add_argument("output", nargs="?", default=None, help="Output .tar.gz path")
     p_exp.add_argument(
         "--include-secrets",
@@ -860,29 +915,56 @@ def run_cli(argv: list[str] | None = None) -> int:
         help="Also include ~/.config/celina/env (API keys) — OFF by default",
     )
 
-    p_imp = sub.add_parser("import", help="Verify SHA-256 manifest and restore a celina-export archive")
+    p_imp = sub.add_parser(
+        "import", help="Verify SHA-256 manifest and restore a celina-export archive"
+    )
     p_imp.add_argument("archive", help="Path to celina-state-*.tar.gz archive")
-    p_imp.add_argument("--profile", default=None, help="Restore into an isolated target profile directory")
-    p_imp.add_argument("--dry-run", action="store_true", help="Verify archive & show restore plan without writing")
-    p_imp.add_argument("--no-safety-backup", action="store_true", help="Skip automatic pre-import backup")
+    p_imp.add_argument(
+        "--profile", default=None, help="Restore into an isolated target profile directory"
+    )
+    p_imp.add_argument(
+        "--dry-run", action="store_true", help="Verify archive & show restore plan without writing"
+    )
+    p_imp.add_argument(
+        "--no-safety-backup", action="store_true", help="Skip automatic pre-import backup"
+    )
 
-    p_undo = sub.add_parser("undo", help="Roll back a files_office Tier-2 mutation using pre-execution SHA-256 backups")
-    p_undo.add_argument("action_id", nargs="?", default=None, help="Specific action ID (omit or use --last for most recent)")
+    p_undo = sub.add_parser(
+        "undo", help="Roll back a files_office Tier-2 mutation using pre-execution SHA-256 backups"
+    )
+    p_undo.add_argument(
+        "action_id",
+        nargs="?",
+        default=None,
+        help="Specific action ID (omit or use --last for most recent)",
+    )
     p_undo.add_argument("--list", action="store_true", help="List recent reversible mutations")
-    p_undo.add_argument("--last", action="store_true", help="Undo the most recent reversible mutation")
+    p_undo.add_argument(
+        "--last", action="store_true", help="Undo the most recent reversible mutation"
+    )
     p_undo.add_argument("--limit", type=int, default=20, help="Max items for --list")
 
-    p_mig = sub.add_parser("migrate", help="Migrate neural-schema.json & SQLite DBs and report tool/tier diffs")
-    p_mig.add_argument("--dry-run", action="store_true", help="Show schema & tool diff without writing")
-    p_mig.add_argument("--template", default=None, help="Optional path to target neural-schema.json template")
+    p_mig = sub.add_parser(
+        "migrate", help="Migrate neural-schema.json & SQLite DBs and report tool/tier diffs"
+    )
+    p_mig.add_argument(
+        "--dry-run", action="store_true", help="Show schema & tool diff without writing"
+    )
+    p_mig.add_argument(
+        "--template", default=None, help="Optional path to target neural-schema.json template"
+    )
     p_mig.add_argument("--json", action="store_true", help="Output structured JSON")
 
     p_chk = sub.add_parser("checkpoints", help="Inspect Project Astra autonomous task checkpoints")
     p_chk.add_argument("--show", default=None, help="Show full step recovery log for a task ID")
     p_chk.add_argument("--limit", type=int, default=15, help="Max checkpoints to list")
 
-    p_ev = sub.add_parser("evidence", help="Verify, inspect, or export Celina's hash-chained Tier-2 evidence ledger")
-    p_ev.add_argument("action", choices=["verify", "export", "list"], help="Evidence ledger operation")
+    p_ev = sub.add_parser(
+        "evidence", help="Verify, inspect, or export Celina's hash-chained Tier-2 evidence ledger"
+    )
+    p_ev.add_argument(
+        "action", choices=["verify", "export", "list"], help="Evidence ledger operation"
+    )
     p_ev.add_argument("output", nargs="?", default=None, help="Output .jsonl path for 'export'")
     p_ev.add_argument("--limit", type=int, default=20, help="Max records for 'list'")
 
@@ -890,37 +972,72 @@ def run_cli(argv: list[str] | None = None) -> int:
     p_cap.add_argument("--tool", default=None, help="Inspect capability profile for one tool")
     p_cap.add_argument("--audit", action="store_true", help="Run Shadow-AI invariant validation")
 
-    p_auto = sub.add_parser("autonomy", help="Inspect or manage Celina v5 Autonomous TaskGraph (tasks.db)")
-    p_auto.add_argument("--status", action="store_true", help="Show TaskGraph summary, counts & evidence chain")
+    p_auto = sub.add_parser(
+        "autonomy", help="Inspect or manage Celina v5 Autonomous TaskGraph (tasks.db)"
+    )
+    p_auto.add_argument(
+        "--status", action="store_true", help="Show TaskGraph summary, counts & evidence chain"
+    )
     p_auto.add_argument("--submit", default=None, help="Submit a new multi-step goal into tasks.db")
     p_auto.add_argument("--cancel", default=None, help="Cancel a task ID and all descendants")
-    p_auto.add_argument("--proposals", action="store_true", help="List overnight self-improvement proposals")
+    p_auto.add_argument(
+        "--proposals", action="store_true", help="List overnight self-improvement proposals"
+    )
 
-    p_cfg = sub.add_parser("config", help="Manage opt-in MCP servers (add-mcp / revoke-mcp / remove-mcp / list-mcp)")
+    p_cfg = sub.add_parser(
+        "config", help="Manage opt-in MCP servers (add-mcp / revoke-mcp / remove-mcp / list-mcp)"
+    )
     cfg_sub = p_cfg.add_subparsers(dest="cfg_action", required=True)
 
-    p_add_mcp = cfg_sub.add_parser("add-mcp", help="Add an isolated, approved, revocable MCP server")
+    p_add_mcp = cfg_sub.add_parser(
+        "add-mcp", help="Add an isolated, approved, revocable MCP server"
+    )
     p_add_mcp.add_argument("name", help="Unique MCP server name")
     p_add_mcp.add_argument("cmd", nargs="+", help="Server executable and arguments")
     p_add_mcp.add_argument("--description", default="", help="Optional description")
-    p_add_mcp.add_argument("--allow-tool", action="append", default=[], help="Optional explicitly auto-approved tool name")
-    p_add_mcp.add_argument("--yes", action="store_true", help="Explicitly confirm approval non-interactively")
+    p_add_mcp.add_argument(
+        "--allow-tool",
+        action="append",
+        default=[],
+        help="Optional explicitly auto-approved tool name",
+    )
+    p_add_mcp.add_argument(
+        "--yes", action="store_true", help="Explicitly confirm approval non-interactively"
+    )
 
-    p_rev_mcp = cfg_sub.add_parser("revoke-mcp", help="Trigger per-server kill switch (revokes & stops MCP server)")
+    p_rev_mcp = cfg_sub.add_parser(
+        "revoke-mcp", help="Trigger per-server kill switch (revokes & stops MCP server)"
+    )
     p_rev_mcp.add_argument("name", help="MCP server name to revoke")
 
-    p_rem_mcp = cfg_sub.add_parser("remove-mcp", help="Stop and remove an MCP server from mcp-servers.json")
+    p_rem_mcp = cfg_sub.add_parser(
+        "remove-mcp", help="Stop and remove an MCP server from mcp-servers.json"
+    )
     p_rem_mcp.add_argument("name", help="MCP server name to remove")
 
     cfg_sub.add_parser("list-mcp", help="List configured MCP servers and kill-switch status")
-    cfg_sub.add_parser("mcp-catalog", help="Show the ordered 7-server MCP perception/actuation catalog & priorities")
-    p_preset = cfg_sub.add_parser("setup-mcp", help="Enable a curated MCP catalog preset (e.g. computer-use-linux, shadow-vision, ghostdesk)")
+    cfg_sub.add_parser(
+        "mcp-catalog",
+        help="Show the ordered 7-server MCP perception/actuation catalog & priorities",
+    )
+    p_preset = cfg_sub.add_parser(
+        "setup-mcp",
+        help="Enable a curated MCP catalog preset (e.g. computer-use-linux, shadow-vision, ghostdesk)",
+    )
     p_preset.add_argument("preset", help="Preset name from `celina config mcp-catalog`")
-    p_preset.add_argument("--yes", action="store_true", help="Confirm opt-in approval non-interactively")
+    p_preset.add_argument(
+        "--yes", action="store_true", help="Confirm opt-in approval non-interactively"
+    )
 
-    p_tr = sub.add_parser("traces", help="Inspect durable OpenTelemetry traces & /why receipts (traces.db)")
-    p_tr.add_argument("--limit", type=int, default=20, help="Number of recent traces/receipts to show")
-    p_tr.add_argument("--why", action="store_true", help="List persisted /why decision receipts instead of traces")
+    p_tr = sub.add_parser(
+        "traces", help="Inspect durable OpenTelemetry traces & /why receipts (traces.db)"
+    )
+    p_tr.add_argument(
+        "--limit", type=int, default=20, help="Number of recent traces/receipts to show"
+    )
+    p_tr.add_argument(
+        "--why", action="store_true", help="List persisted /why decision receipts instead of traces"
+    )
 
     args = parser.parse_args(argv)
 
@@ -930,7 +1047,9 @@ def run_cli(argv: list[str] | None = None) -> int:
         print(f"   Archive:  {res['archive_path']}")
         print(f"   SHA-256:  {res['archive_sha256']}")
         print(f"   Manifest: {res['manifest_sha256']}")
-        print(f"   Secrets:  {'INCLUDED' if res['includes_secrets'] else 'excluded (safe default)'}")
+        print(
+            f"   Secrets:  {'INCLUDED' if res['includes_secrets'] else 'excluded (safe default)'}"
+        )
         return 0
 
     if args.command == "import":
@@ -948,11 +1067,15 @@ def run_cli(argv: list[str] | None = None) -> int:
             print(f"❌ Import failed: {exc}", file=sys.stderr)
             return 1
         if res["dry_run"]:
-            print(f"✅ Verified archive (Celina {res['celina_version']}, {res['file_count']} files) [DRY-RUN]:")
+            print(
+                f"✅ Verified archive (Celina {res['celina_version']}, {res['file_count']} files) [DRY-RUN]:"
+            )
             for p in res["planned"]:
                 print(f"   [{p['action']}] {p['arcname']} -> {p['target']} ({p['sha256'][:12]}...)")
         else:
-            print(f"✅ Verified & imported {res['file_count']} files from Celina {res['celina_version']}")
+            print(
+                f"✅ Verified & imported {res['file_count']} files from Celina {res['celina_version']}"
+            )
             if res.get("safety_backup"):
                 print(f"   Pre-import safety backup: {res['safety_backup']}")
         return 0
@@ -968,7 +1091,9 @@ def run_cli(argv: list[str] | None = None) -> int:
             for it in items:
                 st = "UNDONE" if it.get("undone") else "ACTIVE"
                 sha = (it.get("pre_sha256") or "new-file")[:12]
-                print(f"  {it['action_id']}  [{st:6s}]  {it['tool']:16s}  {it['target_path']}  (pre:{sha})")
+                print(
+                    f"  {it['action_id']}  [{st:6s}]  {it['tool']:16s}  {it['target_path']}  (pre:{sha})"
+                )
             print("\nRun `celina undo <action_id>` or `celina undo --last` to restore.")
             return 0
         ok, msg = journal.undo_action(None if args.last else args.action_id)
@@ -1076,7 +1201,11 @@ def run_cli(argv: list[str] | None = None) -> int:
                 return 0
             if args.cancel:
                 cnt = graph.cancel_task(args.cancel)
-                print(json.dumps({"ok": True, "task_id": args.cancel, "cancelled_count": cnt}, indent=2))
+                print(
+                    json.dumps(
+                        {"ok": True, "task_id": args.cancel, "cancelled_count": cnt}, indent=2
+                    )
+                )
                 return 0
             if args.proposals:
                 imp = SelfImprover(graph, llm=None)
@@ -1096,7 +1225,13 @@ def run_cli(argv: list[str] | None = None) -> int:
             approved = bool(args.yes)
             if not approved and sys.stdin.isatty():
                 try:
-                    ans = input(f"Approve opt-in isolated MCP server '{args.name}' ({cmd_val})? [y/N]: ").strip().lower()
+                    ans = (
+                        input(
+                            f"Approve opt-in isolated MCP server '{args.name}' ({cmd_val})? [y/N]: "
+                        )
+                        .strip()
+                        .lower()
+                    )
                     approved = ans in {"y", "yes"}
                 except (EOFError, KeyboardInterrupt):
                     approved = False
@@ -1163,7 +1298,10 @@ def run_cli(argv: list[str] | None = None) -> int:
             if not args.yes:
                 print(
                     json.dumps(
-                        {"ok": False, "error": f"Approval required: pass --yes to enable MCP preset '{args.preset}'."},
+                        {
+                            "ok": False,
+                            "error": f"Approval required: pass --yes to enable MCP preset '{args.preset}'.",
+                        },
                         indent=2,
                     ),
                     file=sys.stderr,
@@ -1175,7 +1313,12 @@ def run_cli(argv: list[str] | None = None) -> int:
             mcp_srvs[args.preset.strip().lower()] = preset_cfg
             cfg["mcpServers"] = mcp_srvs
             mcp_client.save_mcp_config(cfg, cfg_file)
-            print(json.dumps({"ok": True, "preset": args.preset.strip().lower(), "config": preset_cfg}, indent=2))
+            print(
+                json.dumps(
+                    {"ok": True, "preset": args.preset.strip().lower(), "config": preset_cfg},
+                    indent=2,
+                )
+            )
             return 0
 
     if args.command == "traces":

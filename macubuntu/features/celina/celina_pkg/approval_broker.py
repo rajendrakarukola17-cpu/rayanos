@@ -4,6 +4,7 @@ Only trusted broker/UI code may hold this object. Channel authentication,
 worker confinement and actuator isolation must be provided by a trusted host;
 this module is not wired to production dispatch and cannot establish them.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -32,6 +33,7 @@ class ApprovalCard:
 @dataclass(frozen=True, slots=True)
 class Grant:
     """An opaque random handle; a constructed object has no authority by itself."""
+
     handle: str
 
 
@@ -41,12 +43,14 @@ class DispatchOutcome:
 
     Exceptions raised by an adapter propagate: it may already have had effects.
     """
+
     dispatched: bool
     value: Any = None
 
 
 class _ApprovalSession:
     """In-process lifecycle state, not an authenticated or isolated identity."""
+
     __slots__ = ("owner", "revoked", "peer_alive")
 
     def __init__(self, owner: ApprovalBroker, peer_alive: Callable[[], bool]) -> None:
@@ -58,6 +62,7 @@ class _ApprovalSession:
 @dataclass(frozen=True, slots=True)
 class ActionSpec:
     """Trusted host registration; not supplied by the requesting planner."""
+
     validate: Callable[[dict], dict]
     target: Callable[[dict], str]
     may_display: Callable[[dict], bool]
@@ -111,7 +116,9 @@ def _snapshot(value: Any, depth: int = 0) -> Any:
                 raise ApprovalProtocolError("payload changed while copying") from exc
             if any(type(key) is not str for key, _ in pairs):
                 raise ApprovalProtocolError("invalid object keys")
-            return {copy_value(key, level + 1): copy_value(child, level + 1) for key, child in pairs}
+            return {
+                copy_value(key, level + 1): copy_value(child, level + 1) for key, child in pairs
+            }
         raise ApprovalProtocolError("unsupported payload type")
 
     return copy_value(value, depth)
@@ -123,11 +130,18 @@ def canonical_payload(tool: str, arguments: dict, target: str, risk: str, scope:
         raise ApprovalProtocolError("tool, target, risk and scope must be nonempty strings")
     if type(arguments) is not dict:
         raise ApprovalProtocolError("arguments must be an object")
-    payload = {"version": 1, "tool": tool, "arguments": arguments,
-               "target": target, "risk": risk, "scope": scope}
+    payload = {
+        "version": 1,
+        "tool": tool,
+        "arguments": arguments,
+        "target": target,
+        "risk": risk,
+        "scope": scope,
+    }
     snapshot = _snapshot(payload)
-    raw = json.dumps(snapshot, sort_keys=True, ensure_ascii=True, separators=(",", ":"),
-                     allow_nan=False).encode("ascii")
+    raw = json.dumps(
+        snapshot, sort_keys=True, ensure_ascii=True, separators=(",", ":"), allow_nan=False
+    ).encode("ascii")
     if len(raw) > 16384:
         raise ApprovalProtocolError("payload too large to review completely")
     return raw
@@ -140,14 +154,28 @@ class ApprovalBroker:
     cannot authenticate a UI or enforce an OS security boundary.
     """
 
-    def __init__(self, actions: Mapping[str, ActionSpec], *,
-                 clock: Callable[[], float] = time.monotonic, ttl: float = 60.0) -> None:
+    def __init__(
+        self,
+        actions: Mapping[str, ActionSpec],
+        *,
+        clock: Callable[[], float] = time.monotonic,
+        ttl: float = 60.0,
+    ) -> None:
         if not math.isfinite(ttl) or not 0 < ttl <= 300:
             raise ValueError("invalid broker timeout")
-        if any(type(name) is not str or not name or type(spec) is not ActionSpec
-               or not all(callable(fn) for fn in (spec.validate, spec.target, spec.may_display, spec.execute))
-               or type(spec.risk) is not str or not spec.risk
-               or type(spec.scope) is not str or not spec.scope for name, spec in actions.items()):
+        if any(
+            type(name) is not str
+            or not name
+            or type(spec) is not ActionSpec
+            or not all(
+                callable(fn) for fn in (spec.validate, spec.target, spec.may_display, spec.execute)
+            )
+            or type(spec.risk) is not str
+            or not spec.risk
+            or type(spec.scope) is not str
+            or not spec.scope
+            for name, spec in actions.items()
+        ):
             raise ValueError("invalid trusted action registration")
         self._actions = dict(actions)
         self._clock = clock
@@ -175,8 +203,9 @@ class ApprovalBroker:
         except Exception:
             pass
         session.revoked = True
-        self._grants = {handle: entry for handle, entry in self._grants.items()
-                        if entry[3] is not session}
+        self._grants = {
+            handle: entry for handle, entry in self._grants.items() if entry[3] is not session
+        }
         return False
 
     def _prune(self, now: float) -> None:
@@ -211,12 +240,24 @@ class ApprovalBroker:
             self._pending[card.request_id] = (card, now + self._ttl, principal)
         return card
 
-    def accept_ui_response(self, request_id: str, payload_hash: str, decision: bool, *,
-                           session: _ApprovalSession | None = None) -> Grant | None:
+    def accept_ui_response(
+        self,
+        request_id: str,
+        payload_hash: str,
+        decision: bool,
+        *,
+        session: _ApprovalSession | None = None,
+    ) -> Grant | None:
         """Trusted UI handler only; a session object is NOT peer authentication."""
-        if (type(request_id) is not str or type(payload_hash) is not str
-                or type(decision) is not bool
-                or (session is not None and (type(session) is not _ApprovalSession or session.owner is not self))):
+        if (
+            type(request_id) is not str
+            or type(payload_hash) is not str
+            or type(decision) is not bool
+            or (
+                session is not None
+                and (type(session) is not _ApprovalSession or session.owner is not self)
+            )
+        ):
             return None
         with self._lock:
             now = self._clock()
@@ -225,10 +266,13 @@ class ApprovalBroker:
             if pending is None:
                 return None
             card, deadline, principal = pending
-            if (not decision or len(payload_hash) != 64
-                    or any(c not in "0123456789abcdef" for c in payload_hash)
-                    or not hmac.compare_digest(card.payload_hash, payload_hash)
-                    or not self._session_live_locked(session)):
+            if (
+                not decision
+                or len(payload_hash) != 64
+                or any(c not in "0123456789abcdef" for c in payload_hash)
+                or not hmac.compare_digest(card.payload_hash, payload_hash)
+                or not self._session_live_locked(session)
+            ):
                 return None
             handle = secrets.token_hex(32)
             self._grants[handle] = (card.canonical_bytes, deadline, principal, session)
@@ -245,23 +289,29 @@ class ApprovalBroker:
             raise ValueError("invalid session identity")
         with self._lock:
             session.revoked = True
-            self._grants = {handle: entry for handle, entry in self._grants.items()
-                            if entry[3] is not session}
+            self._grants = {
+                handle: entry for handle, entry in self._grants.items() if entry[3] is not session
+            }
 
     def execute(self, grant: Grant | None, canonical_bytes: bytes, *, principal: str) -> Any:
         """Legacy prototype result: denial and a returned None are ambiguous."""
         return self.execute_checked(grant, canonical_bytes, principal=principal).value
 
-    def execute_checked(self, grant: Grant | None, canonical_bytes: bytes, *,
-                        principal: str) -> DispatchOutcome:
+    def execute_checked(
+        self, grant: Grant | None, canonical_bytes: bytes, *, principal: str
+    ) -> DispatchOutcome:
         """Consume once and report whether the registered adapter returned.
 
         The host must authenticate the principal. A raised adapter exception
         propagates, and must not be interpreted as proof of no side effect.
         """
         denied = DispatchOutcome(False)
-        if (type(grant) is not Grant or type(grant.handle) is not str
-                or type(canonical_bytes) is not bytes or type(principal) is not str):
+        if (
+            type(grant) is not Grant
+            or type(grant.handle) is not str
+            or type(canonical_bytes) is not bytes
+            or type(principal) is not str
+        ):
             return denied
         with self._lock:
             now = self._clock()
@@ -270,8 +320,11 @@ class ApprovalBroker:
             if entry is None:
                 return denied
             raw, deadline, approved_principal, session = entry
-            if (principal != approved_principal or not hmac.compare_digest(raw, canonical_bytes)
-                    or not self._session_live_locked(session)):
+            if (
+                principal != approved_principal
+                or not hmac.compare_digest(raw, canonical_bytes)
+                or not self._session_live_locked(session)
+            ):
                 return denied
         payload = json.loads(raw)
         action = self._actions[payload["tool"]]

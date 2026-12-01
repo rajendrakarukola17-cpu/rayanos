@@ -41,7 +41,10 @@ def _tokens(text: str) -> frozenset[str]:
 
 
 def _score(
-    episode: MemoryEpisode, query: frozenset[str], category: str | None, verifier: str | None,
+    episode: MemoryEpisode,
+    query: frozenset[str],
+    category: str | None,
+    verifier: str | None,
 ) -> int:
     return (
         4 * int(category is not None and episode.category.casefold() == category.casefold())

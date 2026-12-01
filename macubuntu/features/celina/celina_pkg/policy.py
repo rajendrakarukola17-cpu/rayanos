@@ -31,39 +31,45 @@ from . import config
 # ------------------------------------------------------------------
 
 # Path components that, if present anywhere in a path, mark it as protected.
-PROTECTED_PATH_COMPONENTS: frozenset[str] = frozenset({
-    ".ssh",
-    ".gnupg",
-    ".aws",
-    ".kube",
-    ".netrc",
-    ".git-credentials",
-    "keyrings",
-    ".ai-env",
-})
+PROTECTED_PATH_COMPONENTS: frozenset[str] = frozenset(
+    {
+        ".ssh",
+        ".gnupg",
+        ".aws",
+        ".kube",
+        ".netrc",
+        ".git-credentials",
+        "keyrings",
+        ".ai-env",
+    }
+)
 
 # Exact filenames that are sensitive regardless of directory.
-SENSITIVE_FILENAMES: frozenset[str] = frozenset({
-    ".ai-env",
-    "borg.env",
-    "env",
-    "id_rsa",
-    "id_ed25519",
-    ".netrc",
-    ".git-credentials",
-    "Login Data",
-    "cookies.sqlite",
-})
+SENSITIVE_FILENAMES: frozenset[str] = frozenset(
+    {
+        ".ai-env",
+        "borg.env",
+        "env",
+        "id_rsa",
+        "id_ed25519",
+        ".netrc",
+        ".git-credentials",
+        "Login Data",
+        "cookies.sqlite",
+    }
+)
 
 # Sensitive directory names (match on directory component).
-SENSITIVE_DIR_COMPONENTS: frozenset[str] = frozenset({
-    ".ssh",
-    ".gnupg",
-    ".aws",
-    ".kube",
-    "keyrings",
-    ".config/celina",   # matched as a two-part prefix
-})
+SENSITIVE_DIR_COMPONENTS: frozenset[str] = frozenset(
+    {
+        ".ssh",
+        ".gnupg",
+        ".aws",
+        ".kube",
+        "keyrings",
+        ".config/celina",  # matched as a two-part prefix
+    }
+)
 
 
 def is_protected_path(path: str | Path) -> bool:
@@ -122,6 +128,7 @@ def is_sensitive_filename(name: str) -> bool:
 # Risk bands
 # ------------------------------------------------------------------
 
+
 @dataclass(frozen=True)
 class RiskBand:
     name: str
@@ -168,8 +175,8 @@ CANONICAL_PROTECTED_PATHS: tuple[str, ...] = (
     "~/.git-credentials",
     "~/.local/share/keyrings",
     "~/.config/celina/env",
-    "~/Library/Application Support/.../Login Data",   # macOS Chrome/Edge
-    "~/.../Login Data",                                # generic Chrome/Edge
+    "~/Library/Application Support/.../Login Data",  # macOS Chrome/Edge
+    "~/.../Login Data",  # generic Chrome/Edge
 )
 
 __all__ = [
