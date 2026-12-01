@@ -42,8 +42,13 @@ pypdf==7.1.1 \
     --hash=sha256:04c5680d4b4cfa04ab505b09393fc949860c34a4dad6565284d11a2f5c3ce8b1 \
     --hash=sha256:2eff4e2fc5fb22a6d6711e6f1166cdc9ab5765d90cd0d77dfea3f4aa91a27b1d
 
-piper-tts==1.2.0 \
-    --hash=sha256:f3410aea0f8051d8a118050a5b954faeb36f6ac0da6d10fc2f8a043a8eaf27b5
+piper-tts==1.6.0 \
+    --hash=sha256:3120d5cc45e07fb99bdede8feef85116fd45bf488aa1d89c7b1aefb657d38683 \
+    --hash=sha256:876952ba7e206957951943f24f0649415fc8c1c513bc8b7e58f2813bd01adb0a
+
+pathvalidate==3.3.1 \
+    --hash=sha256:b18c07212bfead624345bb8e1d6141cdcf15a39736994ea0b94035ad2b1ba177 \
+    --hash=sha256:5263baab691f8e1af96092fa5137ee17df5bdfbd6cff1fcac4d6ef4bc2e1735f
 
 faster-whisper==1.1.1 \
     --hash=sha256:5808dc334fb64fb4336921450abccfe5e313a859b31ba61def0ac7f639383d90
