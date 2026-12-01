@@ -409,9 +409,7 @@ def _extract_model_ids(payload: Any, provider_name: str) -> list[str]:
     return ids
 
 
-def discover_available_models(
-    provider: Provider, force_refresh: bool = False
-) -> list[str]:
+def discover_available_models(provider: Provider, force_refresh: bool = False) -> list[str]:
     """Query a provider's /models endpoint using just the API key.
     Returns a list of available model IDs, or falls back to the default model.
     Results are cached for DISCOVERY_CACHE_TTL seconds.
