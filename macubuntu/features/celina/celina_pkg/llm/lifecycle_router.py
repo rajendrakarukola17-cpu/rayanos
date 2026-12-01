@@ -381,7 +381,7 @@ def _log_cloud_egress(
     what left the machine. Fail-closed: never raises.
     """
     try:
-        from .evidence import get_evidence_ledger
+        from ..evidence import get_evidence_ledger
 
         ledger = get_evidence_ledger()
         ledger.record_execution(
