@@ -8,10 +8,17 @@ on:
 
 permissions:
   contents: read
+  security-events: write   # required by CodeQL to upload SARIF results
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
+# The Celina feature lives in macubuntu/features/celina — its requirements.txt,
+# celina_pkg/ and tools/ are all relative to that directory.
+defaults:
+  run:
+    working-directory: macubuntu/features/celina
 
 jobs:
   lint:
@@ -30,7 +37,8 @@ jobs:
       - name: Ruff format check
         run: ruff format --check celina_pkg/ tools/
       - name: Bandit security scan
-        run: bandit -c bandit.toml -r celina_pkg/ -q || true
+        # No bandit.toml exists in the tree; use inline config. HIGH severity fails.
+        run: bandit -r celina_pkg/ -lll -q
 
   test:
     runs-on: ubuntu-latest
@@ -59,11 +67,14 @@ jobs:
       - name: Install pip-audit
         run: pip install pip-audit
       - name: Run pip-audit
-        run: pip-audit -r requirements.txt -r requirements-optional.txt || true
+        # Gate on real vulnerabilities; do not mask with `|| true`.
+        run: pip-audit -r requirements.txt -r requirements-optional.txt
       - name: Run gitleaks
         uses: gitleaks/gitleaks-action@22db9906219d55231b0c14a2293134f806522b12 # v2.1.9
-        with:
-          args: --verbose --report-format json --report-path gitleaks-report.json || true
+        env:
+          # v2 requires the token to read the PR/branch context.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: false
       - name: Run CodeQL
         uses: github/codeql-action/init@3a49093b5939eb800a3ccb05590a0d73d7b2f749 # v3.27.0
         with:
@@ -82,17 +93,22 @@ jobs:
           python-version: "3.13"
       - name: Build .deb package
         run: |
-          cd boost/update-20/pkg
-          bash build-deb.sh || true
+          # boost/update-20/pkg has no build-deb.sh; packaging lives in ../../tools.
+          cd ../../ &&
+          bash tools/build-deb.sh --out "$GITHUB_WORKSPACE/dist"
+          ls -l "$GITHUB_WORKSPACE/dist"
       - name: Generate SHA256SUMS
         run: |
-          sha256sum *.deb > SHA256SUMS
+          cd "$GITHUB_WORKSPACE/dist"
+          sha256sum ./*.deb > SHA256SUMS
+          cat SHA256SUMS
       - name: Create release
         uses: softprops/action-gh-release@de230e63110050a67a7f931e996f8421f7c5f9d3 # v2.0.9
         with:
+          # Paths are relative to the workspace root, not working-directory.
           files: |
-            *.deb
-            SHA256SUMS
+            dist/*.deb
+            dist/SHA256SUMS
           tag_name: ${{ github.ref }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
