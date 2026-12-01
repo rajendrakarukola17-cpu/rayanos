@@ -21,12 +21,13 @@ echo "    Mode:         DRY_RUN=$DRY_RUN | Built-in Celina=$ENABLE_CELINA (${CEL
 echo "    Desktop:      DOCK=$DOCK_CHOICE | LAUNCHER=$LAUNCHER_CHOICE | SEARCH=$SEARCH_BACKEND | POWER=$POWER_BACKEND"
 echo "    System:       Ubuntu $UBUNTU_VER | Session=$SESSION_TYPE | RAM ~${RAM_GB}GB | Free Disk ${DISK_FREE_GB}GB"
 # --- Celina requires Python >= 3.12 on the host interpreter ----------------
-# celina_pkg already uses PEP 701 f-strings (3.12+), but that only surfaces as a
-# bare SyntaxError deep inside the parity gate -- which aborts the whole install
-# with an unhelpful traceback. It is also unsatisfiable later: requirements.lock
-# pins numpy 2.5.5 (requires-python >=3.12), while piper-tts 1.2.0 -> piper-phonemize
-# 1.1.0 publishes Linux wheels only for cp39/cp310/cp311. Reporting the exact
-# version found makes that contradiction diagnosable instead of mysterious.
+# celina_pkg uses PEP 701 f-strings (3.12+) and requirements.lock pins numpy
+# 2.5.5 (requires-python >=3.12), so the host must be 3.12 or newer. Without
+# this check an older interpreter surfaces only as a bare SyntaxError deep
+# inside the parity gate, aborting the whole install with a traceback.
+# (piper-tts is now pinned to 1.6.0, which no longer drags in piper-phonemize
+#  -- that package had Linux wheels only for cp39-cp311 and made the whole
+#  requirement set unsatisfiable on 3.12+.)
 if is_true "$ENABLE_CELINA"; then
     if ! command -v python3 >/dev/null 2>&1; then
         echo "❌ Celina requires Python >= 3.12, but python3 was not found on PATH." >&2

@@ -12,6 +12,7 @@ All components are optional — Gear 0 works without them.
 
 from __future__ import annotations
 
+import os
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -188,15 +189,40 @@ class TTSEngine:
         self._piper = None
         self._initialized = False
 
+    @property
+    def _model_candidates(self) -> list[Path]:
+        """Voice models to try, honouring CELINA_TTS_MODEL_PATH.
+
+        The installer provisions piper voices under the Celina cache; CI and
+        tests may point elsewhere. Accepting an explicit override avoids
+        hardcoding one machine's layout.
+        """
+        override = os.environ.get("CELINA_TTS_MODEL_PATH", "").strip()
+        if override:
+            return [Path(override).expanduser()]
+        names = (
+            "en_US-lessac-medium.onnx",
+            "en_US-amy-medium.onnx",
+            "en_GB-alba-medium.onnx",
+        )
+        return [self.model_path / "piper" / n for n in names]
+
     def initialize(self) -> bool:
         if not _HAS_PIPER:
             return False
         try:
-            model_file = self.model_path / "piper" / "en_US-lessac-medium.onnx"
-            if model_file.exists():
-                self._piper = piper.PiperVoice.load(str(model_file))
-                self._initialized = True
-                return True
+            if not self._model_candidates:
+                return False
+            model_file = next(
+                (p for p in self._model_candidates if p.exists()), None
+            )
+            if model_file is None:
+                return False
+            # piper-tts >= 1.6 loads the voice config adjacent to the model by
+            # default (<model>.onnx.json); 1.2 required the same layout.
+            self._piper = piper.PiperVoice.load(str(model_file))
+            self._initialized = True
+            return True
         except Exception:
             self._piper = None
         return False
@@ -206,10 +232,26 @@ class TTSEngine:
         if not self._initialized or self._piper is None:
             return False
         try:
+            import numpy as np  # type: ignore
             import sounddevice as sd  # type: ignore
 
-            audio = self._piper.synthesize(text)
-            sd.play(audio.audio_samples, audio.sample_rate)
+            # piper-tts >= 1.6 returns an Iterable of AudioChunk (one per
+            # sentence), each exposing audio_float_array (numpy, [-1, 1]).
+            # The previous code called synthesize(text) and read
+            # .audio_samples, which never existed on piper-tts 1.2 -- its
+            # synthesize() took a wave.Wave_write and returned None -- so this
+            # path raised AttributeError and was silently swallowed.
+            chunks = list(self._piper.synthesize(text))
+            if not chunks:
+                return False
+            frames, rate = [], None
+            for chunk in chunks:
+                rate = chunk.sample_rate
+                frames.append(np.asarray(chunk.audio_float_array, dtype="float32"))
+            if rate is None:
+                return False
+            audio = frames[0] if len(frames) == 1 else np.concatenate(frames)
+            sd.play(audio, rate)
             sd.wait()
             return True
         except Exception:
