@@ -1,0 +1,29 @@
+# Baseline Measurement — 2026-12-01 (commit 3223b76)
+Environment: Debian GNU/Linux 12 (bookworm), Python 3.11.2
+Missing tools in sandbox: pytest, ruff, mypy, shellcheck, bandit, pip-audit, detect-secrets, systemd-analyze (target host), dpkg/lintian
+
+## verify_layer.sh
+- bash -n (8 shell files): PASS
+- shellcheck: SKIP (not installed)
+- python files compile: PASS
+- JSON (2 files valid): PASS
+- imports: celina_pkg internal resolution (F-27): SKIP (needs python >= 3.12)
+- registry: requires[] all resolve: PASS
+- registry: unit sources exist: PASS
+- secrets: none tracked in git: PASS
+- check_deps.py --required-only: SKIP (not a deployment target: Debian GNU/Linux 12)
+- preflight.sh: SKIP (not a deployment target: Debian GNU/Linux 12)
+- self-test: stubbed install/rollback/health: PASS
+- pytest suites: SKIP (pytest not installed)
+- smoke tests: PASS
+
+## health_check.sh --json
+- healthy: false (1 failure: drift: core is not marked installed; 1 warning: no features installed)
+
+## protected_hashes.json check (macubuntu/selfimprove/protected_hashes.json)
+- MATCH: features/celina/celina_pkg/landlock_policy.py
+- MISMATCH: features/celina/celina_pkg/approval.py
+- MISMATCH: features/celina/celina_pkg/config.py
+- MISMATCH: features/celina/celina_pkg/connectors/base.py
+- MISMATCH: features/celina/celina_pkg/evidence.py
+- MISMATCH: features/celina/celina_pkg/net_policy.py
