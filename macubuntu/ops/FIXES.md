@@ -307,3 +307,35 @@ named team handles that cannot resolve on a user-owned repository. Its 23 rules
 have never been enforced, including for the CI workflows themselves. Fixed by
 adding `/.github/CODEOWNERS`; **the file alone still enforces nothing** until
 branch protection on `main` enables "Require review from Code Owners".
+
+## Process note: a failing gate can be failing for a reason other than its own (2026-12-02)
+
+Three CI gates were red on `main`, and each one's error message pointed at the
+wrong thing. Fixing the first exposed the second; fixing the second exposed the
+third. None of them were ever doing their job.
+
+| Gate | Reported | Actually |
+| --- | --- | --- |
+| `ruff lint` (ci.yml) | exit 1, no findings listed | `ruff` could not parse `pyproject.toml`: `UP045` is newer than the pinned `ruff==0.8.4`. It never linted a file. |
+| `ruff format --check` (celina-ci.yml) | never ran | Job died at the previous step every run. A rule for 3 files, unseen for the life of the job. |
+| `pip-audit` (ci.yml) | exit 1 | `ERROR: package requests has duplicate requirements` -- two `-r` flags merge into one resolution set and reject a pin both files legitimately share. It never scanned anything. |
+
+Three lessons, all cheap to apply and expensive to skip:
+
+1. **A gate that fails must print what it found, not just that it failed.** If the
+   output is a parser/usage error, the gate is not testing the thing it is named
+   after. Verify by running the gate on a file you *know* is clean; "it exits 1"
+   is not evidence that it is working.
+2. **A step that has never executed is not a passing step.** The format check sat
+   below a step that always failed, so its status was invisible. Add an explicit
+   precondition step ("the config must parse") ahead of any gate whose tooling has
+   a config file -- that failure mode is otherwise indistinguishable from a real
+   finding.
+3. **When unblocking one gate, expect the next one to be broken too.** Each of
+   these hid the next. Budget for the chain, and re-run the whole job after each
+   fix rather than assuming green.
+
+Applied here: a "ruff config must parse" step in both workflows, `pip-audit` run
+once per requirements file, and `ruff format --check` now green for the first
+time -- it immediately caught a formatting regression in the very commit that
+unblocked it, which is the strongest evidence yet that it runs.
