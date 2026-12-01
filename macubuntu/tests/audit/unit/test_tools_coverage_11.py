@@ -175,7 +175,11 @@ def test_write_file_undo_finalize_failure(tmp_path, monkeypatch):
     monkeypatch.setattr(state_ops_mod, "get_undo_journal", lambda: FakeJournal())
 
     # Make _open_tmp_nosymlink raise to trigger the except path
-    monkeypatch.setattr(tools_mod, "_open_tmp_nosymlink", lambda *a, **k: (_ for _ in ()).throw(OSError("disk error")))
+    monkeypatch.setattr(
+        tools_mod,
+        "_open_tmp_nosymlink",
+        lambda *a, **k: (_ for _ in ()).throw(OSError("disk error")),
+    )
 
     with patch.object(config, "HOME", tmp_path):
         result = tools.write_file(str(target), "content", approval_cb=lambda *a, **k: True)
@@ -191,23 +195,35 @@ def test_write_file_undo_finalize_failure(tmp_path, monkeypatch):
 def test_edit_file_stat_oserror(tmp_path, monkeypatch):
     """CB: edit_file target.stat().st_size raises OSError inside try block."""
     import celina_pkg.config as config
-    import celina_pkg.tools as tools_mod
 
     target = tmp_path / "stat_err.txt"
     target.write_text("content")
 
-    # Patch os.stat at the tools module level - fail only on the stat().st_size call
-    # (second call), not on is_file() (first call)
-    orig_os_stat = tools_mod.os.stat
-    call_count = [0]
+    orig_exists = Path.exists
+    orig_is_file = Path.is_file
+    orig_stat = Path.stat
 
-    def fake_os_stat(path, *a, **k):
-        call_count[0] += 1
-        if call_count[0] == 2 and str(path).endswith("stat_err.txt"):
+    def _is_target(self: Path, kwargs: dict) -> bool:
+        return self.name == target.name and kwargs.get("follow_symlinks", True)
+
+    def fake_exists(self, *args, **kwargs):
+        if _is_target(self, kwargs):
+            return True
+        return orig_exists(self, *args, **kwargs)
+
+    def fake_is_file(self, *args, **kwargs):
+        if _is_target(self, kwargs):
+            return True
+        return orig_is_file(self, *args, **kwargs)
+
+    def fake_stat(self, *args, **kwargs):
+        if _is_target(self, kwargs):
             raise OSError("Permission denied")
-        return orig_os_stat(path, *a, **k)
+        return orig_stat(self, *args, **kwargs)
 
-    monkeypatch.setattr(tools_mod.os, "stat", fake_os_stat)
+    monkeypatch.setattr(Path, "exists", fake_exists)
+    monkeypatch.setattr(Path, "is_file", fake_is_file)
+    monkeypatch.setattr(Path, "stat", fake_stat)
 
     with patch.object(config, "HOME", tmp_path):
         result = tools.edit_file(str(target), "content", "new", approval_cb=lambda *a, **k: True)
@@ -231,7 +247,9 @@ def test_edit_file_replace_err_toctou(tmp_path, monkeypatch):
     monkeypatch.setattr(tools_mod, "_validate_target_for_write", fake_validate)
 
     with patch.object(config, "HOME", tmp_path):
-        result = tools.edit_file(str(target), "original", "modified", approval_cb=lambda *a, **k: True)
+        result = tools.edit_file(
+            str(target), "original", "modified", approval_cb=lambda *a, **k: True
+        )
         assert "symlink swap" in result or "Error" in result
         assert target.read_text() == "original content"
 
@@ -246,7 +264,11 @@ def test_edit_file_undo_journal_exception(tmp_path, monkeypatch):
     target.write_text("original content")
 
     # Make _open_tmp_nosymlink raise to trigger the except path
-    monkeypatch.setattr(tools_mod, "_open_tmp_nosymlink", lambda *a, **k: (_ for _ in ()).throw(OSError("disk error")))
+    monkeypatch.setattr(
+        tools_mod,
+        "_open_tmp_nosymlink",
+        lambda *a, **k: (_ for _ in ()).throw(OSError("disk error")),
+    )
 
     journal_calls = []
 
@@ -261,7 +283,9 @@ def test_edit_file_undo_journal_exception(tmp_path, monkeypatch):
     monkeypatch.setattr(state_ops_mod, "get_undo_journal", lambda: FakeJournal())
 
     with patch.object(config, "HOME", tmp_path):
-        result = tools.edit_file(str(target), "original", "modified", approval_cb=lambda *a, **k: True)
+        result = tools.edit_file(
+            str(target), "original", "modified", approval_cb=lambda *a, **k: True
+        )
         assert "Failed to edit file" in result or "disk error" in result
         assert any(j[1] is False for j in journal_calls if j[0] == "finalize")
 
@@ -274,10 +298,16 @@ def test_edit_file_write_exception(tmp_path, monkeypatch):
     target = tmp_path / "edit_write_exc.txt"
     target.write_text("original")
 
-    monkeypatch.setattr(tools_mod, "_open_tmp_nosymlink", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")))
+    monkeypatch.setattr(
+        tools_mod,
+        "_open_tmp_nosymlink",
+        lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")),
+    )
 
     with patch.object(config, "HOME", tmp_path):
-        result = tools.edit_file(str(target), "original", "modified", approval_cb=lambda *a, **k: True)
+        result = tools.edit_file(
+            str(target), "original", "modified", approval_cb=lambda *a, **k: True
+        )
         assert "Failed to edit file" in result or "disk full" in result
 
 
@@ -302,7 +332,9 @@ def test_edit_file_undo_finalize_success(tmp_path, monkeypatch):
     monkeypatch.setattr(state_ops_mod, "get_undo_journal", lambda: FakeJournal())
 
     with patch.object(config, "HOME", tmp_path):
-        result = tools.edit_file(str(target), "original", "modified", approval_cb=lambda *a, **k: True)
+        result = tools.edit_file(
+            str(target), "original", "modified", approval_cb=lambda *a, **k: True
+        )
         assert "Edited" in result
         assert any(c[1] is True for c in calls if c[0] == "finalize")
 
