@@ -28,14 +28,40 @@ os.environ["XDG_CONFIG_HOME"] = str(_TEST_XDG_CONFIG)
 os.environ["XDG_DATA_HOME"] = str(_TEST_XDG_DATA)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+TESTS_ROOT = Path(__file__).resolve().parent
 CELINA_ROOT = REPO_ROOT / "features" / "celina"
 if str(CELINA_ROOT) not in sys.path:
     sys.path.insert(0, str(CELINA_ROOT))
+if str(TESTS_ROOT) not in sys.path:
+    sys.path.insert(0, str(TESTS_ROOT))
 
 
 @pytest.fixture
 def repo_root() -> Path:
     return REPO_ROOT
+
+
+@pytest.fixture(autouse=True)
+def _scoped_test_broker(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch):
+    """Install the pytest-only broker ONLY for allowlisted non-security unit tests."""
+    from _test_broker import SCOPED_NON_SECURITY_TEST_MODULES, install_test_broker
+
+    tests_root = Path(__file__).resolve().parent
+    try:
+        rel_path = Path(request.path).resolve().relative_to(tests_root).as_posix()
+    except ValueError:
+        return None
+    if rel_path not in SCOPED_NON_SECURITY_TEST_MODULES:
+        return None
+    return install_test_broker(monkeypatch)
+
+
+@pytest.fixture
+def test_broker(monkeypatch: pytest.MonkeyPatch):
+    """Explicit opt-in fixture for tests that need the pytest-only approval issuer."""
+    from _test_broker import install_test_broker
+
+    return install_test_broker(monkeypatch)
 
 
 @pytest.fixture

@@ -183,7 +183,7 @@ def verify(pubkey: Optional[Path] = None, sig: Optional[Path] = None) -> Tuple[b
                 if result.returncode == 0:
                     messages.append(f"Manifest: Ed25519 signature OK (key={pubkey})")
                 else:
-                    messages.append(f"Manifest: Ed25519 signature verification FAILED")
+                    messages.append("Manifest: Ed25519 signature verification FAILED")
                     ok = False
             except (subprocess.TimeoutExpired, FileNotFoundError, OSError) as exc:
                 messages.append(f"Manifest: could not verify signature: {exc}")

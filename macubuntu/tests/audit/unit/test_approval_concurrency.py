@@ -22,18 +22,17 @@ from celina_pkg.approval import ApprovalToken, RiskLevel
 
 
 def _make_token():
-    from celina_pkg.approval import compute_arguments_hash
-    args_hash = compute_arguments_hash("write_file", None)
-    return ApprovalToken(
-        tool="write_file",
+    from celina_pkg.approval import request_bound_approval
+
+    token, err = request_bound_approval(
+        "write_file",
+        None,
+        lambda _title, _detail: True,
         target="/home/user/test.txt",
-        arguments_hash=args_hash,
-        risk=RiskLevel.FILE_WRITE,
-        expires_at=9999999999.0,
-        expires_at_monotonic=9999999999.0,
-        single_use=True,
-        consumed=False,
+        ttl_seconds=300.0,
     )
+    assert err is None and token is not None
+    return token
 
 
 def test_verify_and_consume_atomic_exactly_one_succeeds():

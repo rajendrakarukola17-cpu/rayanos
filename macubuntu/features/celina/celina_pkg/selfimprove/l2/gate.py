@@ -49,6 +49,24 @@ class VerificationGate:
         self.verifiers = tuple(verifiers)
         self.fail_fast = fail_fast
 
+    def _run_one(self, verifier: VerifierProtocol, task: TaskSpec) -> tuple[VerifierResult, bool]:
+        try:
+            self.budget.check_wall_clock()
+            result = verifier.verify(task)
+            self.budget.check_wall_clock()
+            if not isinstance(result, VerifierResult):
+                result = VerifierResult("verifier", "error", 0.0, "invalid verifier result")
+        except BudgetExceeded as exc:
+            return VerifierResult("budget", "error", 0.0, exc.dimension), True
+        except Exception as exc:
+            try:
+                self.budget.check_wall_clock()
+            except BudgetExceeded as budget_error:
+                return VerifierResult("budget", "error", 0.0, budget_error.dimension), True
+            return VerifierResult("verifier", "error", 0.0, type(exc).__name__), False
+        else:
+            return result, False
+
     def verify(self, task: TaskSpec) -> GateDecision:
         """Pass if and only if every configured verifier completes successfully."""
         if not self.flags.enabled or not self.flags.verifiers:
@@ -57,31 +75,14 @@ class VerificationGate:
             return GateDecision(passed=False, blocked_reason="no_verifiers_configured", results=())
         results: list[VerifierResult] = []
         for verifier in self.verifiers:
-            try:
-                self.budget.check_wall_clock()
-                result = verifier.verify(task)
-                self.budget.check_wall_clock()
-                if not isinstance(result, VerifierResult):
-                    result = VerifierResult("verifier", "error", 0.0, "invalid verifier result")
-            except BudgetExceeded as exc:
-                results.append(VerifierResult("budget", "error", 0.0, exc.dimension))
+            result, budget_hit = self._run_one(verifier, task)
+            results.append(result)
+            if budget_hit:
                 return GateDecision(
                     passed=False,
                     blocked_reason="budget_exceeded",
                     results=tuple(results),
                 )
-            except Exception as exc:
-                try:
-                    self.budget.check_wall_clock()
-                except BudgetExceeded as budget_error:
-                    results.append(VerifierResult("budget", "error", 0.0, budget_error.dimension))
-                    return GateDecision(
-                        passed=False,
-                        blocked_reason="budget_exceeded",
-                        results=tuple(results),
-                    )
-                result = VerifierResult("verifier", "error", 0.0, type(exc).__name__)
-            results.append(result)
             if self.fail_fast and result.status != "pass":
                 return GateDecision(
                     passed=False,

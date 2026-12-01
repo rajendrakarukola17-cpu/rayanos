@@ -23,7 +23,6 @@ def test_missing_dbus_does_not_report_execution(monkeypatch, tmp_path):
 
     monkeypatch.setattr(visual, "capture_portal_screenshot", fake_capture)
     monkeypatch.setattr(visual, "HAS_DBUS_FAST", False)
-    monkeypatch.setattr(visual, "HAS_VISION_TOOLS", False)
     result = asyncio.run(visual.run_visual_intelligence())
     assert result == {"status": "dismissed"}
     assert not screenshot.exists()

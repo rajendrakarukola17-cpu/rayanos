@@ -112,11 +112,16 @@ def test_reconstructed_token_cannot_replay_across_adapter_instances(tmp_path: Pa
     )
 
 
-def test_concurrent_duplicate_tokens_have_exactly_one_winner(tmp_path: Path) -> None:
+def test_concurrent_duplicate_tokens_have_exactly_one_winner(
+    tmp_path: Path,
+    test_broker: object,
+) -> None:
     """Independent token locks cannot race around a shared durable spend store."""
     token = issue("selfimprove_l7_patch", patch_arguments(PATCH, DIGEST))
     assert token is not None
     copies = [clone(token) for _ in range(8)]
+    for item in copies:
+        test_broker.register(item)
     adapters = [PatchApprovalAdapter(item, TokenSpendStore(tmp_path / "state")) for item in copies]
     with ThreadPoolExecutor(max_workers=8) as pool:
         decisions = list(

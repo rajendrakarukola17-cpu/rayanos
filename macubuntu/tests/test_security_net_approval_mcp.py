@@ -193,7 +193,7 @@ class TestIoTAllowlist:
 # ============================================================================
 
 class TestApprovalEngine:
-    def test_argument_binding_tamper_expiry_and_replay_rejection(self):
+    def test_argument_binding_tamper_expiry_and_replay_rejection(self, test_broker):
         args = {"path": "/home/user/demo.txt", "content_len": 12}
         tok, err = approval.request_bound_approval(
             "write_file",

@@ -32,8 +32,7 @@ def _enabled_flags() -> SelfImproveFlags:
     return flags
 
 
-def _run(state: Path) -> dict[str, object]:
-    flags = _enabled_flags()
+def _validate_target_home() -> None:
     target = Path(os.environ.get("TARGET_HOME", ""))
     _target(target / "runtime-check")
     target.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -42,6 +41,11 @@ def _run(state: Path) -> dict[str, object]:
     if target != config.HOME:
         msg = "Celina config target mismatch"
         raise ValueError(msg)
+
+
+def _run(state: Path) -> dict[str, object]:
+    flags = _enabled_flags()
+    _validate_target_home()
     from celina_pkg.evidence import EvidenceLedger  # noqa: PLC0415  # Opt-in and target checked.
 
     budget = BudgetGuard(BudgetLimits(24, 1, 90, 100, 12))

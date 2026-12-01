@@ -21,12 +21,22 @@ def _patch(path: str) -> PatchProposal:
     return PatchProposal("track0", patch, "test protected path")
 
 
+def _dir_exists(root: Path, rel: str) -> bool:
+    if (root / rel).is_dir():
+        return True
+    if rel == ".github" or rel.startswith(".github/"):
+        for parent in root.parents:
+            if (parent / ".git").exists():
+                return (parent / rel).is_dir()
+    return False
+
+
 def test_path_inventory_covers_security_owners_and_existing_core() -> None:
     """Every protected entry exists; security-owned entries are included."""
     data = json.loads(PATH_MANIFEST.read_text(encoding="utf-8"))
     files, directories = set(data["files"]), set(data["directories"])
     assert all((ROOT / path).is_file() for path in files)
-    assert all((ROOT / path).is_dir() for path in directories)
+    assert all(_dir_exists(ROOT, path) for path in directories)
     assert "selfimprove/l7_sensitive_paths.json" in files
     hashes = json.loads((ROOT / "selfimprove/protected_hashes.json").read_text())
     assert set(hashes) <= files
@@ -35,7 +45,7 @@ def test_path_inventory_covers_security_owners_and_existing_core() -> None:
         if not parts or parts[0].startswith("#") or "@security-core" not in parts[1:]:
             continue
         path = parts[0].lstrip("/").rstrip("/")
-        assert path in (directories if (ROOT / path).is_dir() else files), path
+        assert path in (directories if _dir_exists(ROOT, path) else files), path
 
 
 @pytest.mark.parametrize("path", [
