@@ -16,6 +16,17 @@ ROOT = Path(__file__).resolve().parents[2]
 PATH_MANIFEST = ROOT / "selfimprove/l7_sensitive_paths.json"
 
 
+def _resolve(root: Path, path: str) -> Path:
+    """Resolve an inventory entry against the project root or the checkout root."""
+    target = root / path
+    if target.exists():
+        return target
+    for candidate in root.parents:
+        if (candidate / ".git").exists():
+            return candidate / path
+    return target
+
+
 def _patch(path: str) -> PatchProposal:
     patch = f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-old\n+new\n"
     return PatchProposal("track0", patch, "test protected path")
@@ -25,8 +36,8 @@ def test_path_inventory_covers_security_owners_and_existing_core() -> None:
     """Every protected entry exists; security-owned entries are included."""
     data = json.loads(PATH_MANIFEST.read_text(encoding="utf-8"))
     files, directories = set(data["files"]), set(data["directories"])
-    assert all((ROOT / path).is_file() for path in files)
-    assert all((ROOT / path).is_dir() for path in directories)
+    assert all(_resolve(ROOT, path).is_file() for path in files)
+    assert all(_resolve(ROOT, path).is_dir() for path in directories)
     assert "selfimprove/l7_sensitive_paths.json" in files
     hashes = json.loads((ROOT / "selfimprove/protected_hashes.json").read_text())
     assert set(hashes) <= files
@@ -35,7 +46,7 @@ def test_path_inventory_covers_security_owners_and_existing_core() -> None:
         if not parts or parts[0].startswith("#") or "@security-core" not in parts[1:]:
             continue
         path = parts[0].lstrip("/").rstrip("/")
-        assert path in (directories if (ROOT / path).is_dir() else files), path
+        assert path in (directories if _resolve(ROOT, path).is_dir() else files), path
 
 
 @pytest.mark.parametrize("path", [

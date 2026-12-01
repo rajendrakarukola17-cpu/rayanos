@@ -1400,8 +1400,6 @@ def _open_media_play(
 
 def open_url_safe(url: str) -> str:
     """Open a URL only through a trusted broker-owned executor."""
-    if not _broker_owned_system_executor_available():
-        return _system_executor_denied()
     raw = (url or "").strip()
     if not raw:
         return "Error: Empty URL."
@@ -1416,6 +1414,9 @@ def open_url_safe(url: str) -> str:
     parsed = urlparse(raw)
     if parsed.scheme not in {"http", "https"} or not parsed.netloc or "." not in parsed.netloc:
         return f"Blocked: Unsafe or invalid URL '{url}'."
+    # Input is validated; only now consult the trusted broker-owned executor.
+    if not _broker_owned_system_executor_available():
+        return _system_executor_denied()
     if launch_detached(["xdg-open", raw]):
         return f"Opened {raw} in your browser."
     for browser_bin in ("firefox", "google-chrome", "chromium", "brave-browser"):

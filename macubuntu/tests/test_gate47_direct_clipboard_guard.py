@@ -4,6 +4,7 @@ import importlib
 from unittest.mock import MagicMock
 
 import pytest
+pytestmark = pytest.mark.fail_closed_boundary
 
 from celina_pkg import gear0_clipboard as clipboard
 

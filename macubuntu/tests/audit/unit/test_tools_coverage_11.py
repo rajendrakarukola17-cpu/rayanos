@@ -191,23 +191,32 @@ def test_write_file_undo_finalize_failure(tmp_path, monkeypatch):
 def test_edit_file_stat_oserror(tmp_path, monkeypatch):
     """CB: edit_file target.stat().st_size raises OSError inside try block."""
     import celina_pkg.config as config
-    from pathlib import Path
+    import celina_pkg.tools as tools_mod
 
     target = tmp_path / "stat_err.txt"
     target.write_text("content")
 
-    # Patch Path.stat - fail only on the stat().st_size call (after is_file())
-    orig_path_stat = Path.stat
-    call_count = [0]
+    # Fail only the size-check stat() (the second Path.stat on this target),
+    # not the is_file() check that runs first.
+    # Fail the size-check stat() issued directly by edit_file, while letting
+    # resolve()/is_file() pre-checks through (they also stat this target).
+    import inspect
 
-    def fake_path_stat(self, *a, **k):
-        if str(self).endswith("stat_err.txt"):
-            call_count[0] += 1
-            if call_count[0] >= 2:
+    resolved_target = target.resolve()
+    orig_stat = Path.stat
+
+    def fake_stat(self, *a, **k):
+        if self == resolved_target:
+            frame = inspect.currentframe()
+            try:
+                caller = frame.f_back.f_code.co_name if frame.f_back else ""
+            finally:
+                del frame
+            if caller == "edit_file":
                 raise OSError("Permission denied")
-        return orig_path_stat(self, *a, **k)
+        return orig_stat(self, *a, **k)
 
-    monkeypatch.setattr(Path, "stat", fake_path_stat)
+    monkeypatch.setattr(Path, "stat", fake_stat)
 
     with patch.object(config, "HOME", tmp_path):
         result = tools.edit_file(str(target), "content", "new", approval_cb=lambda *a, **k: True)

@@ -1,5 +1,9 @@
 """No unbrokered freeze or desktop-setting changes; thaw recovery remains possible."""
 
+import pytest
+
+pytestmark = pytest.mark.fail_closed_boundary
+
 from pathlib import Path
 
 from celina_pkg import os_events, tools

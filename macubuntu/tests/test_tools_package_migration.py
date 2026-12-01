@@ -1,6 +1,8 @@
 """Regression checks for the dispatcher package conversion; no actuator runs."""
 from pathlib import Path
 
+import pytest
+
 from celina_pkg import tools
 from celina_pkg.selfimprove.l7._sensitive_paths import is_sensitive, load_sensitive_paths
 
@@ -36,6 +38,7 @@ def test_l7_protects_dispatcher_package_and_legacy_module_name():
     assert not is_sensitive("features/celina/celina_pkg/tools-extra/new.py", files, directories)
 
 
+@pytest.mark.fail_closed_boundary
 def test_direct_sensitive_write_remains_denied_without_broker(tmp_path, monkeypatch):
     monkeypatch.setattr(tools.config, "HOME", tmp_path)
     monkeypatch.setenv("CELINA_WORKSPACE_DIR", str(tmp_path))

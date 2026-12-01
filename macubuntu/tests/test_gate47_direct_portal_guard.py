@@ -1,6 +1,7 @@
 """Portal input methods fail closed until broker-owned dispatch is available."""
 
 import pytest
+pytestmark = pytest.mark.fail_closed_boundary
 
 from celina_pkg import portal_input
 

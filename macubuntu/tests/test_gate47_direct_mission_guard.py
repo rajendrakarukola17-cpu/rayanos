@@ -1,5 +1,9 @@
 """Gate 47: a raw callback must not start a computer-use mission."""
 
+import pytest
+
+pytestmark = pytest.mark.fail_closed_boundary
+
 from celina_pkg import computer_use
 
 

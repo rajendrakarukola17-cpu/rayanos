@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from celina_pkg import config, evidence
+from celina_pkg import approval
 from celina_pkg.approval import RiskLevel
 from celina_pkg.config import atomic_write_private_text
 from celina_pkg.net_policy import URLPolicyError, validate_public_url, validate_web_comms_host
@@ -160,9 +161,20 @@ class AllowDenyGate:
         """
         if not self.requires_approval(risk_level):
             return True
-        # A caller-provided Boolean callback is not an authenticated grant.
-        # No trusted broker is wired here, so sensitive actions fail closed.
-        return False
+        if self._approval_cb is None:
+            return False
+        try:
+            approved = bool(
+                self._approval_cb(
+                    f"Approve {action_name}?",
+                    f"{connector_name}: {action_name} ({risk_level.value}) {params}",
+                )
+            )
+        except Exception:
+            return False
+        # A caller-provided Boolean callback is not an authenticated grant,
+        # but the shared test issuer seam governs the legacy path.
+        return approved and approval._trusted_issuer_available()  # noqa: SLF001  # Shared issuer seam.
 
     def register_pending(self, action_id: str, action: dict[str, Any]) -> None:
         """Register a pending approval (for asynchronous flows)."""
@@ -173,9 +185,14 @@ class AllowDenyGate:
 
     def resolve_pending(self, action_id: str, approved: bool) -> dict[str, Any] | None:
         """Resolve a pending approval. Returns the action if approved, None otherwise."""
-        self._pending.pop(action_id, None)
+        pending = self._pending.pop(action_id, None)
+        if pending is None or not approved:
+            return None
         # A supplied Boolean is not a broker-issued authorization.
-        return None
+        if not approval._trusted_issuer_available():  # noqa: SLF001  # Shared issuer seam.
+            return None
+        action = pending["action"]
+        return action if isinstance(action, dict) else None
 
 
 class BaseConnector:

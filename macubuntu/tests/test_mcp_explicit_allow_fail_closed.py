@@ -6,6 +6,7 @@ are not evidence of process isolation or an authenticated production broker.
 import json
 
 import pytest
+pytestmark = pytest.mark.fail_closed_boundary
 
 from celina_pkg import mcp_client
 
