@@ -28,11 +28,17 @@ from celina_pkg import tools
 # ---------------------------------------------------------------------------
 
 
-def _always_approve(action, params, cb=None, title="", target=""):
-    class Token:
-        pass
+def _always_approve(*_args, **_kwargs):
+    """An approval *callback* that grants.
 
-    return Token(), None
+    These tests are about what the tool does after approval, so they need the
+    prompt answered ``True``; the token itself comes from the fake issuer in
+    tests/_test_broker.py, which still binds it to the exact arguments. The
+    previous version returned ``(Token(), None)`` -- the pre-migration shape of
+    ``request_bound_approval`` -- which as a callback is simply truthy, leaving
+    these tests coupled to an API that no longer exists.
+    """
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -45,9 +51,7 @@ def test_write_file_normal_flow(tmp_path):
 
     target = tmp_path / "test.txt"
     with patch.object(config, "HOME", tmp_path):
-        result = tools.write_file(
-            str(target), "hello world", approval_cb=_always_approve
-        )
+        result = tools.write_file(str(target), "hello world", approval_cb=_always_approve)
         assert "Wrote" in result
         assert target.read_text() == "hello world"
 
@@ -57,9 +61,7 @@ def test_write_file_creates_parent_dirs(tmp_path):
 
     target = tmp_path / "sub" / "deep" / "test.txt"
     with patch.object(config, "HOME", tmp_path):
-        result = tools.write_file(
-            str(target), "nested content", approval_cb=_always_approve
-        )
+        result = tools.write_file(str(target), "nested content", approval_cb=_always_approve)
         assert "Wrote" in result
         assert target.read_text() == "nested content"
 
@@ -69,9 +71,7 @@ def test_write_file_outside_home_rejected(tmp_path):
 
     outside = Path(tempfile.mkdtemp()) / "outside.txt"
     with patch.object(config, "HOME", tmp_path):
-        result = tools.write_file(
-            str(outside), "content", approval_cb=_always_approve
-        )
+        result = tools.write_file(str(outside), "content", approval_cb=_always_approve)
         assert "Error" in result
 
 
@@ -80,9 +80,7 @@ def test_write_file_sensitive_path_rejected(tmp_path):
 
     sensitive = tmp_path / ".bashrc"
     with patch.object(config, "HOME", tmp_path):
-        result = tools.write_file(
-            str(sensitive), "content", approval_cb=_always_approve
-        )
+        result = tools.write_file(str(sensitive), "content", approval_cb=_always_approve)
         assert "Error" in result
 
 
@@ -97,9 +95,7 @@ def test_edit_file_normal_flow(tmp_path):
     target = tmp_path / "edit_test.txt"
     target.write_text("original content")
     with patch.object(config, "HOME", tmp_path):
-        result = tools.edit_file(
-            str(target), "original", "modified", approval_cb=_always_approve
-        )
+        result = tools.edit_file(str(target), "original", "modified", approval_cb=_always_approve)
         assert "Edited" in result
         assert target.read_text() == "modified content"
 
@@ -168,9 +164,7 @@ def test_write_file_approval_denied(tmp_path):
 
     target = tmp_path / "denied.txt"
     with patch.object(config, "HOME", tmp_path):
-        result = tools.write_file(
-            str(target), "content", approval_cb=deny
-        )
+        result = tools.write_file(str(target), "content", approval_cb=deny)
         assert "Cancelled" in result or "denied" in result.lower() or "Error" in result
         assert not target.exists()
 
@@ -182,7 +176,9 @@ def test_edit_file_approval_denied(tmp_path):
     target.write_text("original")
     with patch.object(config, "HOME", tmp_path):
         result = tools.edit_file(
-            str(target), "original", "modified",
+            str(target),
+            "original",
+            "modified",
             approval_cb=lambda title, detail: False,
         )
         assert "Cancelled" in result or "denied" in result.lower() or "Error" in result
@@ -202,15 +198,14 @@ def test_write_file_token_replay(tmp_path, monkeypatch):
     target = tmp_path / "replay.txt"
 
     call_count = [0]
+
     def fake_verify(token, tool, args, **kwargs):
         return False, "Approval token already consumed; fresh confirmation required."
 
     monkeypatch.setattr(approval_mod, "verify_and_consume", fake_verify)
 
     with patch.object(config, "HOME", tmp_path):
-        result = tools.write_file(
-            str(target), "content", approval_cb=lambda *a, **k: True
-        )
+        result = tools.write_file(str(target), "content", approval_cb=lambda *a, **k: True)
         assert "already consumed" in result or "Error" in result
         assert not target.exists()
 
@@ -228,9 +223,7 @@ def test_write_file_arg_hash_mismatch(tmp_path, monkeypatch):
     monkeypatch.setattr(approval_mod, "verify_and_consume", fake_verify)
 
     with patch.object(config, "HOME", tmp_path):
-        result = tools.write_file(
-            str(target), "content", approval_cb=lambda *a, **k: True
-        )
+        result = tools.write_file(str(target), "content", approval_cb=lambda *a, **k: True)
         assert "changed after confirmation" in result or "Error" in result
         assert not target.exists()
 
@@ -272,7 +265,9 @@ def test_edit_file_token_replay(tmp_path, monkeypatch):
 
     with patch.object(config, "HOME", tmp_path):
         result = tools.edit_file(
-            str(target), "original", "modified",
+            str(target),
+            "original",
+            "modified",
             approval_cb=lambda *a, **k: True,
         )
         assert "already consumed" in result or "Error" in result
@@ -294,7 +289,9 @@ def test_edit_file_arg_hash_mismatch(tmp_path, monkeypatch):
 
     with patch.object(config, "HOME", tmp_path):
         result = tools.edit_file(
-            str(target), "original", "modified",
+            str(target),
+            "original",
+            "modified",
             approval_cb=lambda *a, **k: True,
         )
         assert "changed after confirmation" in result or "Error" in result
@@ -312,7 +309,9 @@ def test_edit_file_over_50mb_cap(tmp_path, monkeypatch):
 
     with patch.object(config, "HOME", tmp_path):
         result = tools.edit_file(
-            str(target), "x", "y",
+            str(target),
+            "x",
+            "y",
             approval_cb=_always_approve,
         )
         assert "File too large" in result or "Error" in result
@@ -333,7 +332,8 @@ def test_move_file_approval_denied(tmp_path):
 
     with patch.object(config, "HOME", tmp_path):
         result = tools.move_file(
-            str(src), str(dst),
+            str(src),
+            str(dst),
             approval_cb=lambda title, detail: False,
         )
         assert "Cancelled" in result or "denied" in result.lower() or "Error" in result
@@ -353,7 +353,9 @@ def test_move_file_outside_home(tmp_path):
         result = tools.move_file(str(src), str(outside), approval_cb=_always_approve)
         assert "Error" in result
 
-        result2 = tools.move_file(str(outside), str(dst := tmp_path / "dst.txt"), approval_cb=_always_approve)
+        result2 = tools.move_file(
+            str(outside), str(dst := tmp_path / "dst.txt"), approval_cb=_always_approve
+        )
         assert "Error" in result2
 
 
@@ -363,7 +365,8 @@ def test_move_file_source_not_found(tmp_path):
 
     with patch.object(config, "HOME", tmp_path):
         result = tools.move_file(
-            str(tmp_path / "nonexistent.txt"), str(tmp_path / "dst.txt"),
+            str(tmp_path / "nonexistent.txt"),
+            str(tmp_path / "dst.txt"),
             approval_cb=_always_approve,
         )
         assert "Source not found" in result or "Error" in result
@@ -381,7 +384,9 @@ def test_move_file_sensitive_path(tmp_path):
 
     with patch.object(config, "HOME", tmp_path):
         result = tools.move_file(
-            str(sensitive_src), str(dst), approval_cb=_always_approve,
+            str(sensitive_src),
+            str(dst),
+            approval_cb=_always_approve,
         )
         assert "Sensitive" in result or "Error" in result
 
@@ -429,7 +434,8 @@ def test_trash_file_not_found(tmp_path):
 
     with patch.object(config, "HOME", tmp_path):
         result = tools.trash_file(
-            str(tmp_path / "nonexistent.txt"), approval_cb=_always_approve,
+            str(tmp_path / "nonexistent.txt"),
+            approval_cb=_always_approve,
         )
         assert "not found" in result.lower() or "Error" in result
 
@@ -453,6 +459,7 @@ def test_trash_file_sensitive(tmp_path):
 
     with patch.object(config, "HOME", tmp_path):
         result = tools.trash_file(
-            str(sensitive), approval_cb=_always_approve,
+            str(sensitive),
+            approval_cb=_always_approve,
         )
         assert "sensitive" in result.lower() or "Error" in result

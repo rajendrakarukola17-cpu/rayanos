@@ -42,8 +42,11 @@ def temporary_file_issuer(monkeypatch, tmp_path):
         return token, None
 
     def consume(token, tool, args, **_kwargs):
-        return ((True, "") if issued.pop(token, None) ==
-                (tool, tools.approval.compute_arguments_hash(tool, args)) else (False, "Denied"))
+        return (
+            (True, "")
+            if issued.pop(token, None) == (tool, tools.approval.compute_arguments_hash(tool, args))
+            else (False, "Denied")
+        )
 
     def no_action(*_args, **_kwargs):
         pytest.fail("unexpected file actuator or external command")
@@ -63,11 +66,17 @@ def temporary_file_issuer(monkeypatch, tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def _always_approve(action, params, cb=None, title="", target=""):
-    class Token:
-        pass
+def _always_approve(*_args, **_kwargs):
+    """An approval *callback* that grants.
 
-    return Token(), None
+    These tests are about what the tool does after approval, so they need the
+    prompt answered ``True``; the token itself comes from the fake issuer in
+    tests/_test_broker.py, which still binds it to the exact arguments. The
+    previous version returned ``(Token(), None)`` -- the pre-migration shape of
+    ``request_bound_approval`` -- which as a callback is simply truthy, leaving
+    these tests coupled to an API that no longer exists.
+    """
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -114,9 +123,7 @@ def test_write_file_symlinked_parent_outside_home_rejected(tmp_path):
     try:
         with patch.object(config, "HOME", tmp_path):
             target = inside_link / "secret.txt"
-            result = tools.write_file(
-                str(target), "malicious content", approval_cb=_always_approve
-            )
+            result = tools.write_file(str(target), "malicious content", approval_cb=_always_approve)
             assert "Error" in result, (
                 f"Expected error for symlinked parent outside home, got: {result}"
             )
@@ -131,7 +138,9 @@ def test_write_file_symlinked_parent_outside_home_rejected(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_write_file_symlink_swap_before_replace_rejected(tmp_path, monkeypatch, temporary_file_issuer):
+def test_write_file_symlink_swap_before_replace_rejected(
+    tmp_path, monkeypatch, temporary_file_issuer
+):
     """If target is swapped to outside home between mkdir and os.replace,
     the re-validation catches it and aborts."""
     import celina_pkg.config as config
@@ -195,9 +204,7 @@ def test_edit_file_toctou_rejected(tmp_path, monkeypatch, temporary_file_issuer)
 
         monkeypatch.setattr(tools, "_validate_target_for_write", mock_validate)
 
-        result = tools.edit_file(
-            str(target), "original", "modified", approval_cb=_always_approve
-        )
+        result = tools.edit_file(str(target), "original", "modified", approval_cb=_always_approve)
         assert "Error" in result, f"Expected TOCTOU error, got: {result}"
         assert call_count[0] >= 1, "validate_target_for_write should be called at least once"
 

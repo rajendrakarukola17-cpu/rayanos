@@ -21,14 +21,23 @@ import pytest
 from celina_pkg import tools
 
 
-def _always_approve(action, params, cb=None, title="", target=""):
-    class Token:
-        pass
-    return Token(), None
+def _always_approve(*_args, **_kwargs):
+    """An approval *callback* that grants.
+
+    These tests are about what the tool does after approval, so they need the
+    prompt answered ``True``; the token itself comes from the fake issuer in
+    tests/_test_broker.py, which still binds it to the exact arguments. The
+    previous version returned ``(Token(), None)`` -- the pre-migration shape of
+    ``request_bound_approval`` -- which as a callback is simply truthy, leaving
+    these tests coupled to an API that no longer exists.
+    """
+    return True
 
 
 class _FakeResult:
-    def __init__(self, ok=True, stdout="", stderr="", error="", message="", timed_out=False, returncode=0):
+    def __init__(
+        self, ok=True, stdout="", stderr="", error="", message="", timed_out=False, returncode=0
+    ):
         self.ok = ok
         self.stdout = stdout
         self.stderr = stderr
@@ -39,7 +48,15 @@ class _FakeResult:
 
 
 class _FakeNetState:
-    def __init__(self, status, wifi_enabled=False, active_ssid=None, powered=False, controller="default", detail=None):
+    def __init__(
+        self,
+        status,
+        wifi_enabled=False,
+        active_ssid=None,
+        powered=False,
+        controller="default",
+        detail=None,
+    ):
         self.status = status
         self.wifi_enabled = wifi_enabled
         self.active_ssid = active_ssid
@@ -66,7 +83,9 @@ class _FakeNetwork:
 
 class _FakeBluetooth:
     def __init__(self, state=None):
-        self._state = state or _FakeNetState(_FakeCapStatus.HEALTHY, powered=True, controller="hci0")
+        self._state = state or _FakeNetState(
+            _FakeCapStatus.HEALTHY, powered=True, controller="hci0"
+        )
 
     def get_state(self):
         return self._state
@@ -111,7 +130,9 @@ def test_control_connectivity_wifi_hardware_status_healthy(monkeypatch):
 
 def test_control_connectivity_wifi_hardware_status_unhealthy(monkeypatch):
     """CB: control_connectivity wifi hardware status unhealthy."""
-    hw = _FakeHardware(network=_FakeNetwork(state=_FakeNetState(_FakeCapStatus.UNHEALTHY, detail="NM down")))
+    hw = _FakeHardware(
+        network=_FakeNetwork(state=_FakeNetState(_FakeCapStatus.UNHEALTHY, detail="NM down"))
+    )
     monkeypatch.setattr(tools, "_celina_hardware", hw)
     result = tools.control_connectivity("wifi", "status")
     assert "Error" in result and "NM down" in result
@@ -142,7 +163,9 @@ def test_control_connectivity_wifi_nmcli_not_installed(monkeypatch):
 def test_control_connectivity_wifi_nmcli_status(monkeypatch):
     """CB: control_connectivity wifi nmcli status."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/nmcli" if cmd == "nmcli" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/nmcli" if cmd == "nmcli" else None
+    )
     monkeypatch.setattr(
         tools.command_runner,
         "run_command",
@@ -155,7 +178,9 @@ def test_control_connectivity_wifi_nmcli_status(monkeypatch):
 def test_control_connectivity_wifi_nmcli_status_error(monkeypatch):
     """CB: control_connectivity wifi nmcli status error."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/nmcli" if cmd == "nmcli" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/nmcli" if cmd == "nmcli" else None
+    )
     monkeypatch.setattr(
         tools.command_runner,
         "run_command",
@@ -168,7 +193,9 @@ def test_control_connectivity_wifi_nmcli_status_error(monkeypatch):
 def test_control_connectivity_wifi_nmcli_on(monkeypatch):
     """CB: control_connectivity wifi nmcli on."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/nmcli" if cmd == "nmcli" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/nmcli" if cmd == "nmcli" else None
+    )
     monkeypatch.setattr(
         tools.command_runner,
         "run_command",
@@ -181,7 +208,9 @@ def test_control_connectivity_wifi_nmcli_on(monkeypatch):
 def test_control_connectivity_wifi_nmcli_off_error(monkeypatch):
     """CB: control_connectivity wifi nmcli off error."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/nmcli" if cmd == "nmcli" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/nmcli" if cmd == "nmcli" else None
+    )
     monkeypatch.setattr(
         tools.command_runner,
         "run_command",
@@ -200,7 +229,9 @@ def test_control_connectivity_bluetooth_hardware_status(monkeypatch):
 
 def test_control_connectivity_bluetooth_hardware_unhealthy(monkeypatch):
     """CB: control_connectivity bluetooth hardware status unhealthy."""
-    hw = _FakeHardware(bluetooth=_FakeBluetooth(state=_FakeNetState(_FakeCapStatus.UNHEALTHY, detail="BT down")))
+    hw = _FakeHardware(
+        bluetooth=_FakeBluetooth(state=_FakeNetState(_FakeCapStatus.UNHEALTHY, detail="BT down"))
+    )
     monkeypatch.setattr(tools, "_celina_hardware", hw)
     result = tools.control_connectivity("bluetooth", "status")
     assert "Error" in result and "BT down" in result
@@ -224,7 +255,11 @@ def test_control_connectivity_bluetooth_no_btctl(monkeypatch):
 def test_control_connectivity_bluetooth_btctl_status(monkeypatch):
     """CB: control_connectivity bluetooth btctl status."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/bluetoothctl" if cmd == "bluetoothctl" else None)
+    monkeypatch.setattr(
+        tools.shutil,
+        "which",
+        lambda cmd: "/usr/bin/bluetoothctl" if cmd == "bluetoothctl" else None,
+    )
     monkeypatch.setattr(
         tools.command_runner,
         "run_command",
@@ -237,7 +272,11 @@ def test_control_connectivity_bluetooth_btctl_status(monkeypatch):
 def test_control_connectivity_bluetooth_btctl_power_on(monkeypatch):
     """CB: control_connectivity bluetooth btctl power on."""
     monkeypatch.setattr(tools, "_celina_hardware", None)
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/bluetoothctl" if cmd == "bluetoothctl" else None)
+    monkeypatch.setattr(
+        tools.shutil,
+        "which",
+        lambda cmd: "/usr/bin/bluetoothctl" if cmd == "bluetoothctl" else None,
+    )
     monkeypatch.setattr(
         tools.command_runner,
         "run_command",
@@ -287,8 +326,10 @@ def test_web_search_cache_hit(monkeypatch):
 
 def test_web_search_net_policy_blocks(monkeypatch):
     """CB: web_search propagates net policy errors (outside try block)."""
+
     def boom(tool, q):
         raise Exception("blocked")
+
     monkeypatch.setattr(tools.net_policy, "check_web_comms_allowed", boom)
     with pytest.raises(Exception, match="blocked"):
         tools.web_search("test query")
@@ -355,7 +396,9 @@ def test_web_search_exception(monkeypatch):
     fake_cache.get.return_value = None
     monkeypatch.setattr(cache_mod, "get_cache", lambda: fake_cache)
     monkeypatch.setattr(tools.net_policy, "check_web_comms_allowed", lambda tool, q: None)
-    monkeypatch.setattr(tools, "_search_ddg_html", lambda q: (_ for _ in ()).throw(Exception("ddg boom")))
+    monkeypatch.setattr(
+        tools, "_search_ddg_html", lambda q: (_ for _ in ()).throw(Exception("ddg boom"))
+    )
     result = tools.web_search("test query")
     assert "Web search failed: ddg boom" in result
 
@@ -386,14 +429,18 @@ def test_run_shell_command_no_approval_cb():
 def test_run_shell_command_bwrap_sandbox(monkeypatch):
     """CB: run_shell_command uses bwrap sandbox when available."""
     monkeypatch.setattr(tools, "_can_use_bwrap", lambda: True)
-    monkeypatch.setattr(tools, "_build_bwrap_command", lambda cmd, **k: ["bwrap", "--", "bash", "-lc", cmd])
+    monkeypatch.setattr(
+        tools, "_build_bwrap_command", lambda cmd, **k: ["bwrap", "--", "bash", "-lc", cmd]
+    )
     monkeypatch.setattr(
         tools.command_runner,
         "run_command",
         lambda *a, **k: _FakeResult(ok=True, stdout="output", stderr="", returncode=0),
     )
+
     def fake_request(tool, args, cb, title, target, extra_warning=None):
         return MagicMock(), None
+
     monkeypatch.setattr(tools.approval, "request_bound_approval", fake_request)
     monkeypatch.setattr(tools.approval, "verify_and_consume", lambda *a, **k: (True, None))
     result = tools.run_shell_command("ls", approval_cb=lambda *a, **k: True)
@@ -404,9 +451,11 @@ def test_run_shell_command_unsandboxed_bwrap_unavailable(monkeypatch):
     """CB: run_shell_command unsandboxed path when bwrap unavailable."""
     monkeypatch.setattr(tools, "_can_use_bwrap", lambda: False)
     args_capture = {}
+
     def fake_request(tool, args, cb, title, target, extra_warning=None):
         args_capture["args"] = args
         return MagicMock(), None
+
     monkeypatch.setattr(tools.approval, "request_bound_approval", fake_request)
     monkeypatch.setattr(tools.approval, "verify_and_consume", lambda *a, **k: (True, None))
     monkeypatch.setattr(
@@ -421,10 +470,12 @@ def test_run_shell_command_unsandboxed_bwrap_unavailable(monkeypatch):
 def test_run_shell_command_unsandboxed_first_ack_denied(monkeypatch):
     """CB: run_shell_command refuses unsandboxed when first ack denied."""
     monkeypatch.setattr(tools, "_can_use_bwrap", lambda: False)
+
     def fake_request(tool, args, cb, title, target, extra_warning=None):
         if args.get("mode") == "sandbox_unavailable_ack":
             return None, "Refused"
         return MagicMock(), None
+
     monkeypatch.setattr(tools.approval, "request_bound_approval", fake_request)
     monkeypatch.setattr(tools.approval, "verify_and_consume", lambda *a, **k: (True, None))
     result = tools.run_shell_command("ls", approval_cb=lambda *a, **k: True)
@@ -435,14 +486,17 @@ def test_run_shell_command_unsandboxed_second_denied(monkeypatch):
     """CB: run_shell_command refuses unsandboxed when second confirmation denied."""
     monkeypatch.setattr(tools, "_can_use_bwrap", lambda: False)
     call_count = [0]
+
     def fake_request(tool, args, cb, title, target, extra_warning=None):
         call_count[0] += 1
         return MagicMock(), None
+
     def fake_verify(token, tool, args, **kwargs):
         call_count[0] += 1
         if call_count[0] == 2:
             return False, "User cancelled"
         return True, None
+
     monkeypatch.setattr(tools.approval, "request_bound_approval", fake_request)
     monkeypatch.setattr(tools.approval, "verify_and_consume", fake_verify)
     result = tools.run_shell_command("ls", approval_cb=lambda *a, **k: True)
@@ -484,7 +538,9 @@ def test_close_application_no_pkill(monkeypatch):
 
 def test_close_application_pkill_success(monkeypatch):
     """CB: close_application sends pkill successfully."""
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/pkill" if cmd == "pkill" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/pkill" if cmd == "pkill" else None
+    )
     monkeypatch.setattr(
         tools.command_runner,
         "run_command",
@@ -496,7 +552,9 @@ def test_close_application_pkill_success(monkeypatch):
 
 def test_close_application_pkill_not_found(monkeypatch):
     """CB: close_application reports no process when pkill fails."""
-    monkeypatch.setattr(tools.shutil, "which", lambda cmd: "/usr/bin/pkill" if cmd == "pkill" else None)
+    monkeypatch.setattr(
+        tools.shutil, "which", lambda cmd: "/usr/bin/pkill" if cmd == "pkill" else None
+    )
     monkeypatch.setattr(
         tools.command_runner,
         "run_command",
@@ -506,7 +564,14 @@ def test_close_application_pkill_not_found(monkeypatch):
     assert "No running user process" in result
 
 
-def _always_approve(action, params, cb=None, title="", target=""):
-    class Token:
-        pass
-    return Token(), None
+def _always_approve(*_args, **_kwargs):
+    """An approval *callback* that grants.
+
+    These tests are about what the tool does after approval, so they need the
+    prompt answered ``True``; the token itself comes from the fake issuer in
+    tests/_test_broker.py, which still binds it to the exact arguments. The
+    previous version returned ``(Token(), None)`` -- the pre-migration shape of
+    ``request_bound_approval`` -- which as a callback is simply truthy, leaving
+    these tests coupled to an API that no longer exists.
+    """
+    return True
