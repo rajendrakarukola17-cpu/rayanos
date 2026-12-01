@@ -251,6 +251,7 @@ jobs:
             pct = cov.get("files", {}).get(mod, {}).get("summary", {}).get("percent_covered", 0)
             if pct < floor:
               failed.append(f"{mod}: {pct:.1f}% < {floor}% floor")
+              print(f"::error::coverage floor not met: {mod}: {pct:.1f}% < {floor}% floor")
             else:
               print(f"OK {mod}: {pct:.1f}% >= {floor}%")
           if failed:
