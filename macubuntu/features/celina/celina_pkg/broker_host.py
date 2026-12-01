@@ -42,11 +42,15 @@ def create_ui_socketpair(timeout: float = 60.0) -> tuple[BrokerUIChannel, UIAppr
 class BrokerHost:
     """Single-flight trusted host coordinator for ApprovalBroker + BrokerUIChannel."""
 
-    def __init__(self, actions: Mapping[str, ActionSpec], ui_channel: BrokerUIChannel, *, ttl: float = 60.0) -> None:
+    def __init__(
+        self, actions: Mapping[str, ActionSpec], ui_channel: BrokerUIChannel, *, ttl: float = 60.0
+    ) -> None:
         self._broker = ApprovalBroker(actions, ttl=ttl)
         self._ui = ui_channel
 
-    def request_and_execute(self, tool: str, arguments: dict[str, Any], *, principal: str) -> BrokerDispatchResult:
+    def request_and_execute(
+        self, tool: str, arguments: dict[str, Any], *, principal: str
+    ) -> BrokerDispatchResult:
         """Create a canonical request, obtain UI approval, and execute once atomically."""
         try:
             card = self._broker.create_request(tool, arguments, principal=principal)

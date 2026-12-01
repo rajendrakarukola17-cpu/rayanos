@@ -30,34 +30,40 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 
-DEFAULT_ALLOWED_CONTENT_TYPES: frozenset[str] = frozenset({
-    "text/html",
-    "text/plain",
-    "text/markdown",
-    "text/xml",
-    "application/json",
-    "application/xhtml+xml",
-    "application/xml",
-    "application/rss+xml",
-    "application/atom+xml",
-})
+DEFAULT_ALLOWED_CONTENT_TYPES: frozenset[str] = frozenset(
+    {
+        "text/html",
+        "text/plain",
+        "text/markdown",
+        "text/xml",
+        "application/json",
+        "application/xhtml+xml",
+        "application/xml",
+        "application/rss+xml",
+        "application/atom+xml",
+    }
+)
 
 # Cloud metadata & sensitive link-local / CGNAT addresses explicitly denied
-_METADATA_HOSTS: frozenset[str] = frozenset({
-    "metadata.google.internal",
-    "metadata.goog",
-    "metadata",
-    "instance-data",
-    "169.254.169.254",
-    "100.100.100.200",
-    "fd00:ec2::254",
-})
+_METADATA_HOSTS: frozenset[str] = frozenset(
+    {
+        "metadata.google.internal",
+        "metadata.goog",
+        "metadata",
+        "instance-data",
+        "169.254.169.254",
+        "100.100.100.200",
+        "fd00:ec2::254",
+    }
+)
 
-_METADATA_IPS: frozenset[ipaddress.IPv4Address | ipaddress.IPv6Address] = frozenset({
-    ipaddress.ip_address("169.254.169.254"),
-    ipaddress.ip_address("100.100.100.200"),
-    ipaddress.ip_address("fd00:ec2::254"),
-})
+_METADATA_IPS: frozenset[ipaddress.IPv4Address | ipaddress.IPv6Address] = frozenset(
+    {
+        ipaddress.ip_address("169.254.169.254"),
+        ipaddress.ip_address("100.100.100.200"),
+        ipaddress.ip_address("fd00:ec2::254"),
+    }
+)
 
 _CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")
 
@@ -72,15 +78,17 @@ class OfflineError(RuntimeError):
     """Raised when a web_comms tool is invoked while offline or when web_comms.enabled is false."""
 
 
-WEB_COMMS_DEFAULT_TOOLS: frozenset[str] = frozenset({
-    "web_search",
-    "fetch_webpage",
-    "fetch_url_text",
-    "get_weather",
-    "get_news_headlines",
-    "get_current_time_zone",
-    "compose_message",
-})
+WEB_COMMS_DEFAULT_TOOLS: frozenset[str] = frozenset(
+    {
+        "web_search",
+        "fetch_webpage",
+        "fetch_url_text",
+        "get_weather",
+        "get_news_headlines",
+        "get_current_time_zone",
+        "compose_message",
+    }
+)
 
 
 def is_online(host: str = "1.1.1.1", port: int = 443, timeout: float = 2.0) -> bool:
@@ -172,7 +180,12 @@ def guarded_call(
         target_fn = kwargs.pop("fn")
 
     url_hint = kwargs.get("url") if isinstance(kwargs.get("url"), str) else None
-    if not url_hint and call_args and isinstance(call_args[0], str) and call_args[0].strip().startswith(("http://", "https://")):
+    if (
+        not url_hint
+        and call_args
+        and isinstance(call_args[0], str)
+        and call_args[0].strip().startswith(("http://", "https://"))
+    ):
         url_hint = call_args[0].strip()
 
     check_web_comms_allowed(tool_name, url=url_hint, online_probe=online_probe)
@@ -301,7 +314,9 @@ def validate_public_url(
     except ValueError as exc:
         raise URLPolicyError(f"Invalid URL port: {exc}") from exc
     if port != 443:
-        raise URLPolicyError(f"Non-standard port {port} is blocked for public HTTPS requests (443 only).")
+        raise URLPolicyError(
+            f"Non-standard port {port} is blocked for public HTTPS requests (443 only)."
+        )
 
     # Direct IP literal check before DNS
     try:
@@ -342,9 +357,15 @@ def load_iot_allowlist(path: Path) -> dict[str, Any]:
         if not isinstance(loaded, dict):
             return default_cfg
         return {
-            "allowed_hosts": [str(h).strip().lower() for h in (loaded.get("allowed_hosts") or []) if str(h).strip()],
+            "allowed_hosts": [
+                str(h).strip().lower()
+                for h in (loaded.get("allowed_hosts") or [])
+                if str(h).strip()
+            ],
             "allowed_ports": [int(p) for p in (loaded.get("allowed_ports") or [8123, 1880])],
-            "allowed_methods": [str(m).strip().upper() for m in (loaded.get("allowed_methods") or ["POST"])],
+            "allowed_methods": [
+                str(m).strip().upper() for m in (loaded.get("allowed_methods") or ["POST"])
+            ],
         }
     except Exception:
         return default_cfg
@@ -391,7 +412,9 @@ def validate_iot_url(
             f"HTTP method '{http_method}' not in IoT allowlist ({sorted(allowed_methods)}).",
         )
 
-    allowed_hosts = {str(h).strip().lower().rstrip(".") for h in (allowlist.get("allowed_hosts") or [])}
+    allowed_hosts = {
+        str(h).strip().lower().rstrip(".") for h in (allowlist.get("allowed_hosts") or [])
+    }
     if not allowed_hosts or host not in allowed_hosts:
         raise URLPolicyError(
             f"Host '{host}' is not in ~/.config/celina/iot-allowlist.json allowed_hosts.",
@@ -416,7 +439,11 @@ def validate_iot_url(
             ip_obj = ipaddress.ip_address(ip_s.split("%", 1)[0])
         except ValueError as err:
             raise URLPolicyError(f"Invalid resolved IP '{ip_s}'.") from err
-        inner = ip_obj.ipv4_mapped if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped else ip_obj
+        inner = (
+            ip_obj.ipv4_mapped
+            if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped
+            else ip_obj
+        )
         if inner in _METADATA_IPS or inner.is_multicast or inner.is_unspecified:
             raise URLPolicyError(f"Resolved IoT IP '{ip_s}' is forbidden.")
         if inner.is_link_local and str(inner).startswith("169.254."):
@@ -475,7 +502,9 @@ def _check_peer_ip(
     sock = getattr(conn, "sock", None)
     if sock is None or not hasattr(sock, "getpeername"):
         if fail_closed:
-            raise URLPolicyError("Fail-closed peer verification: connected socket peer IP unavailable.")
+            raise URLPolicyError(
+                "Fail-closed peer verification: connected socket peer IP unavailable."
+            )
         return
     try:
         peer = sock.getpeername()
@@ -485,7 +514,9 @@ def _check_peer_ip(
     if is_public:
         bad, reason = is_forbidden_public_ip(peer_ip)
         if bad:
-            raise URLPolicyError(f"DNS rebinding detected: connected to forbidden IP {peer_ip} ({reason}).")
+            raise URLPolicyError(
+                f"DNS rebinding detected: connected to forbidden IP {peer_ip} ({reason})."
+            )
     if allowed_ips and peer_ip not in allowed_ips:
         # Allow canonicalized IPv6 equivalent comparison
         try:
@@ -521,7 +552,9 @@ def safe_request(
     """Executes an HTTP request under strict SSRF, DNS-rebinding, redirect, size,
     timeout, sensitive-data egress, and Content-Type controls.
     """
-    payload_preview = json.dumps(json_body, sort_keys=True, default=str) if json_body is not None else ""
+    payload_preview = (
+        json.dumps(json_body, sort_keys=True, default=str) if json_body is not None else ""
+    )
     enforce_sensitive_egress(
         url,
         payload_text=payload_preview,
@@ -533,7 +566,11 @@ def safe_request(
     if policy == "iot":
         redirects_cap = 0  # Redirects are NEVER followed for IoT webhooks
 
-    allowed_cts = {ct.strip().lower() for ct in allowed_content_types} if allowed_content_types is not None else None
+    allowed_cts = (
+        {ct.strip().lower() for ct in allowed_content_types}
+        if allowed_content_types is not None
+        else None
+    )
     client = session if session is not None else requests
     strict_peer = (session is None) if fail_closed_peer_ip is None else bool(fail_closed_peer_ip)
 
@@ -563,12 +600,16 @@ def safe_request(
             stream=True,
         )
         try:
-            _check_peer_ip(resp, validated.resolved_ips, is_public=(policy != "iot"), fail_closed=strict_peer)
+            _check_peer_ip(
+                resp, validated.resolved_ips, is_public=(policy != "iot"), fail_closed=strict_peer
+            )
 
             if resp.status_code in {301, 302, 303, 307, 308}:
                 location = (resp.headers.get("Location") or "").strip()
                 if not location:
-                    raise URLPolicyError(f"Redirect response ({resp.status_code}) missing Location header.")
+                    raise URLPolicyError(
+                        f"Redirect response ({resp.status_code}) missing Location header."
+                    )
                 if hops >= redirects_cap:
                     raise URLPolicyError(
                         f"Redirects are blocked (status {resp.status_code} -> {location[:120]}).",
@@ -600,7 +641,9 @@ def safe_request(
                     continue
                 buf.extend(chunk)
                 if len(buf) > max_bytes:
-                    raise URLPolicyError(f"Response exceeded maximum allowed size ({max_bytes} bytes).")
+                    raise URLPolicyError(
+                        f"Response exceeded maximum allowed size ({max_bytes} bytes)."
+                    )
 
             return SafeHTTPResponse(
                 url=validated.url,

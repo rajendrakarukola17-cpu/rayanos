@@ -65,9 +65,12 @@ class CelinaOfflineEvaluator:
     def _environment(self, state: Path) -> dict[str, str]:
         package_dir = Path(__file__).resolve().parents[3]
         return {
-            "HOME": str(state / "isolated-home"), "TARGET_HOME": str(state / "target"),
-            "CELINA_STORAGE_DIR": str(state / "storage"), "DRY_RUN": "1",
-            "PATH": os.environ.get("PATH", ""), "PYTHONDONTWRITEBYTECODE": "1",
+            "HOME": str(state / "isolated-home"),
+            "TARGET_HOME": str(state / "target"),
+            "CELINA_STORAGE_DIR": str(state / "storage"),
+            "DRY_RUN": "1",
+            "PATH": os.environ.get("PATH", ""),
+            "PYTHONDONTWRITEBYTECODE": "1",
             "PYTHONPATH": str(package_dir),
             "SELFIMPROVE_ENABLED": os.environ.get("SELFIMPROVE_ENABLED", "0"),
             "SELFIMPROVE_EVAL_HARNESS": os.environ.get("SELFIMPROVE_EVAL_HARNESS", "0"),
@@ -82,8 +85,12 @@ class CelinaOfflineEvaluator:
             timeout = min(60.0, self.budget.snapshot().remaining_wall_seconds)
             result = subprocess.run(  # Fixed interpreter and trusted worker module.
                 [sys.executable, "-m", "celina_pkg.selfimprove.wiring._eval_worker"],
-                env=env, cwd=Path(__file__).resolve().parents[5], timeout=timeout,
-                capture_output=True, text=True, check=False,
+                env=env,
+                cwd=Path(__file__).resolve().parents[5],
+                timeout=timeout,
+                capture_output=True,
+                text=True,
+                check=False,
             )
             self.budget.check_wall_clock()
             if result.returncode != 0 or len(result.stdout) > _MAX_OUTPUT:
@@ -101,9 +108,12 @@ class CelinaOfflineEvaluator:
         result: dict[str, Diagnostic] = {}
         for key, value in data.items():
             if (
-                not isinstance(value, dict) or set(value) != {"passed", "reason", "observed"}
-                or type(value["passed"]) is not bool or not isinstance(value["reason"], str)
-                or not value["reason"] or not isinstance(value["observed"], str)
+                not isinstance(value, dict)
+                or set(value) != {"passed", "reason", "observed"}
+                or type(value["passed"]) is not bool
+                or not isinstance(value["reason"], str)
+                or not value["reason"]
+                or not isinstance(value["observed"], str)
             ):
                 msg = "invalid worker observation"
                 raise ValueError(msg)
@@ -121,5 +131,8 @@ class CelinaOfflineEvaluator:
             self._run()
         outcome = self.diagnostics[task.spec.task_id]
         return EvalReport(
-            task.spec.task_id, "pass" if outcome.passed else "fail", float(outcome.passed), 1,
+            task.spec.task_id,
+            "pass" if outcome.passed else "fail",
+            float(outcome.passed),
+            1,
         )

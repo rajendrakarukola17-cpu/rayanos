@@ -22,8 +22,11 @@ from typing import Any
 log = logging.getLogger(__name__)
 
 from . import config
+from .sqlite_utils import init_production_db
 
-EVOLUTION_CONTACTS_DB = config.HOME / ".local" / "share" / "evolution" / "addressbook" / "system" / "contacts.db"
+EVOLUTION_CONTACTS_DB = (
+    config.HOME / ".local" / "share" / "evolution" / "addressbook" / "system" / "contacts.db"
+)
 CELINA_VCARDS_DIR = config.BASE_DIR / "contacts"
 
 
@@ -108,7 +111,7 @@ def _snapshot_sqlite_wal_safe(db_path: Path, prefix: str, suffix: str) -> tuple[
     tmp_db = tmp_dir / f"snapshot{suffix}"
     try:
         src_conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=3.0)
-        dst_conn = sqlite3.connect(str(tmp_db))
+        dst_conn = init_production_db(tmp_db)
         try:
             src_conn.backup(dst_conn)
         finally:
@@ -135,14 +138,21 @@ def _load_evolution_contacts(db_path: Path) -> list[ContactRecord]:
         return []
     tmp_dir: Path | None = None
     try:
-        tmp_dir, tmp_db = _snapshot_sqlite_wal_safe(db_path, prefix="celina_contacts_", suffix=".db")
-        conn = sqlite3.connect(str(tmp_db), timeout=3.0)
+        tmp_dir, tmp_db = _snapshot_sqlite_wal_safe(
+            db_path, prefix="celina_contacts_", suffix=".db"
+        )
+        conn = init_production_db(tmp_db, timeout=5.0)
         try:
             cur = conn.cursor()
-            tables = {r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            tables = {
+                r[0]
+                for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+            }
             records: list[ContactRecord] = []
             if "folder_id" in tables:
-                for row in cur.execute("SELECT vcard FROM folder_id WHERE vcard IS NOT NULL LIMIT 500").fetchall():
+                for row in cur.execute(
+                    "SELECT vcard FROM folder_id WHERE vcard IS NOT NULL LIMIT 500"
+                ).fetchall():
                     if row and row[0]:
                         records.extend(parse_vcards(str(row[0])))
             return records
@@ -202,7 +212,9 @@ def search_contacts(
     return "\n".join(lines)
 
 
-def _walk_chromium_bookmark_node(node: Any, browser: str, out: list[BookmarkRecord], *, depth: int = 0) -> None:
+def _walk_chromium_bookmark_node(
+    node: Any, browser: str, out: list[BookmarkRecord], *, depth: int = 0
+) -> None:
     if depth > 64:
         return
     if not isinstance(node, dict):
@@ -237,8 +249,10 @@ def _read_firefox_bookmarks(places_sqlite: Path) -> list[BookmarkRecord]:
         return []
     tmp_dir: Path | None = None
     try:
-        tmp_dir, tmp_db = _snapshot_sqlite_wal_safe(places_sqlite, prefix="celina_ff_bm_", suffix=".sqlite")
-        conn = sqlite3.connect(str(tmp_db), timeout=3.0)
+        tmp_dir, tmp_db = _snapshot_sqlite_wal_safe(
+            places_sqlite, prefix="celina_ff_bm_", suffix=".sqlite"
+        )
+        conn = init_production_db(tmp_db, timeout=5.0)
         try:
             rows = conn.execute(
                 """
@@ -249,7 +263,10 @@ def _read_firefox_bookmarks(places_sqlite: Path) -> list[BookmarkRecord]:
                 LIMIT 2000
                 """,
             ).fetchall()
-            return [BookmarkRecord(title=str(r[0] or r[1]), url=str(r[1]), browser="Firefox") for r in rows]
+            return [
+                BookmarkRecord(title=str(r[0] or r[1]), url=str(r[1]), browser="Firefox")
+                for r in rows
+            ]
         finally:
             conn.close()
     except Exception:
@@ -259,14 +276,19 @@ def _read_firefox_bookmarks(places_sqlite: Path) -> list[BookmarkRecord]:
             shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
-def _default_bookmark_sources(home: Path = config.HOME) -> tuple[list[tuple[str, Path]], list[Path]]:
+def _default_bookmark_sources(
+    home: Path = config.HOME,
+) -> tuple[list[tuple[str, Path]], list[Path]]:
     chromium_paths = [
         ("Chrome", home / ".config" / "google-chrome" / "Default" / "Bookmarks"),
         ("Chromium", home / ".config" / "chromium" / "Default" / "Bookmarks"),
         ("Brave", home / ".config" / "BraveSoftware" / "Brave-Browser" / "Default" / "Bookmarks"),
     ]
     firefox_dbs: list[Path] = []
-    for base in (home / ".mozilla" / "firefox", home / "snap" / "firefox" / "common" / ".mozilla" / "firefox"):
+    for base in (
+        home / ".mozilla" / "firefox",
+        home / "snap" / "firefox" / "common" / ".mozilla" / "firefox",
+    ):
         if base.exists():
             firefox_dbs.extend(sorted(base.glob("*/places.sqlite"))[:4])
     return chromium_paths, firefox_dbs
@@ -319,19 +341,52 @@ def search_browser_bookmarks(
 # Compound Cross-App "App Intent" Pipeline (v4.4 — Zero-LLM-Token Meeting Brief)
 # ============================================================================
 
-_MEETING_STOPWORDS = frozenset({
-    "meeting", "sync", "call", "review", "chat", "catchup", "weekly", "daily",
-    "standup", "session", "with", "about", "for", "the", "and", "next", "today",
-    "tomorrow", "team", "project", "update", "prep", "prepare", "notes", "agenda",
-    "zoom", "meet", "google", "teams", "online", "room", "office",
-})
+_MEETING_STOPWORDS = frozenset(
+    {
+        "meeting",
+        "sync",
+        "call",
+        "review",
+        "chat",
+        "catchup",
+        "weekly",
+        "daily",
+        "standup",
+        "session",
+        "with",
+        "about",
+        "for",
+        "the",
+        "and",
+        "next",
+        "today",
+        "tomorrow",
+        "team",
+        "project",
+        "update",
+        "prep",
+        "prepare",
+        "notes",
+        "agenda",
+        "zoom",
+        "meet",
+        "google",
+        "teams",
+        "online",
+        "room",
+        "office",
+    }
+)
 _DOC_EXTENSIONS = frozenset({".docx", ".pdf", ".md", ".txt", ".odt", ".pptx", ".xlsx"})
 
 
 def _extract_meeting_keywords(text: str) -> list[str]:
     import re as _re
 
-    tokens = _re.findall(r"[A-Za-z0-9\u0900-\u097f\u0c00-\u0c7f][A-Za-z0-9._@+\-\u0900-\u097f\u0c00-\u0c7f]{2,}", text or "")
+    tokens = _re.findall(
+        r"[A-Za-z0-9\u0900-\u097f\u0c00-\u0c7f][A-Za-z0-9._@+\-\u0900-\u097f\u0c00-\u0c7f]{2,}",
+        text or "",
+    )
     out: list[str] = []
     seen: set[str] = set()
     for tok in tokens:
@@ -345,7 +400,9 @@ def _extract_meeting_keywords(text: str) -> list[str]:
     return out
 
 
-def _find_matching_local_docs(keywords: list[str], search_dirs: Iterable[Path], limit: int = 5) -> list[Path]:
+def _find_matching_local_docs(
+    keywords: list[str], search_dirs: Iterable[Path], limit: int = 5
+) -> list[Path]:
     if not keywords:
         return []
     low_kws = [k.lower() for k in keywords if len(k) >= 3]
@@ -418,7 +475,8 @@ def prepare_meeting_context(
             target_ev = upcoming[0]
 
     search_seed = " ".join(
-        part for part in [
+        part
+        for part in [
             query,
             target_ev.summary if target_ev else "",
             target_ev.description if target_ev else "",
@@ -465,18 +523,25 @@ def prepare_meeting_context(
     if mem_db is not None and mem_query.strip():
         try:
             recalled_facts, recalled_eps = mem_db.recall_relevant(
-                mem_query, max_facts=4, max_episodes=2, cloud_only=False,
+                mem_query,
+                max_facts=4,
+                max_episodes=2,
+                cloud_only=False,
             )
             kg_hits = mem_db.recall_knowledge_triples(mem_query, limit=4, cloud_only=False)
         except Exception:
             pass
 
     # 3. Matching local documents
-    doc_dirs = list(search_dirs) if search_dirs is not None else [
-        config.HOME / "Documents",
-        config.HOME / "Desktop",
-        config.HOME / "Downloads",
-    ]
+    doc_dirs = (
+        list(search_dirs)
+        if search_dirs is not None
+        else [
+            config.HOME / "Documents",
+            config.HOME / "Desktop",
+            config.HOME / "Downloads",
+        ]
+    )
     matched_docs = _find_matching_local_docs(keywords, doc_dirs, limit=5)
 
     # 4. Assemble unified executive brief
@@ -488,7 +553,9 @@ def prepare_meeting_context(
         if target_ev.description:
             lines.append(f"  Agenda/Notes: {target_ev.description[:220]}")
     elif query:
-        lines.append(f"• Topic Focus: {query} (no matching upcoming calendar event in next {days}d)")
+        lines.append(
+            f"• Topic Focus: {query} (no matching upcoming calendar event in next {days}d)"
+        )
     else:
         lines.append(f"• Calendar: No upcoming events found in the next {days} day(s).")
 

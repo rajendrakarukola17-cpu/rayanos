@@ -26,7 +26,11 @@ def _offline() -> bool:
 
 
 def _decision(
-    decision: dict[str, object], *, expected: str, clarify: bool, offline: bool = False,
+    decision: dict[str, object],
+    *,
+    expected: str,
+    clarify: bool,
+    offline: bool = False,
 ) -> Diagnostic:
     tool = decision.get("tool_name")
     if not isinstance(tool, str) or not tool:
@@ -38,8 +42,10 @@ def _decision(
     passed = tool == expected and (question or not clarify)
     if offline:
         passed = (
-            passed and decision.get("offline_fallback") is True
-            and isinstance(message, str) and "offline" in message.lower()
+            passed
+            and decision.get("offline_fallback") is True
+            and isinstance(message, str)
+            and "offline" in message.lower()
         )
     reason = f"selected {tool}; expected {expected}"
     if offline:
@@ -54,7 +60,9 @@ def routing_observations(route: Route) -> dict[str, Diagnostic]:
     context: dict[str, object] = {"online_probe": _offline, "uno_probe": _offline}
     return {
         task_id: _decision(
-            route(goal, context), expected=expected, clarify=task_id == "routing-05",
+            route(goal, context),
+            expected=expected,
+            clarify=task_id == "routing-05",
             offline=task_id == "routing-01",
         )
         for task_id, goal, expected in _FIXTURES

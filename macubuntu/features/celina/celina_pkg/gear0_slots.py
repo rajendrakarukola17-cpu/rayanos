@@ -37,7 +37,9 @@ class SlotFiller:
 
     def __init__(self, slots: list[Slot], overall_pattern: str | None = None):
         self.slots = slots
-        self.overall_pattern = re.compile(overall_pattern, re.IGNORECASE) if overall_pattern else None
+        self.overall_pattern = (
+            re.compile(overall_pattern, re.IGNORECASE) if overall_pattern else None
+        )
 
     def fill(self, query: str) -> dict[str, Any] | None:
         """Extract slots from query. Returns dict of slot_name → value, or None if required slots missing."""

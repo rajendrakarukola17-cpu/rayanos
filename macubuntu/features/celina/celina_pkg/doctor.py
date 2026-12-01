@@ -139,9 +139,8 @@ def run_doctor() -> dict[str, Any]:
         status = "critical"
         gaps.insert(0, "state.json schema_version != 1.0")
 
-    message = (
-        f"Celina contract: {status}"
-        + (f" — {len(gaps)} gap(s)" if gaps else " — all capabilities verified")
+    message = f"Celina contract: {status}" + (
+        f" — {len(gaps)} gap(s)" if gaps else " — all capabilities verified"
     )
     if warnings:
         message += f" | {len(warnings)} warning(s)"

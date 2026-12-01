@@ -26,7 +26,9 @@ from ..ebpf_sensor import DEFAULT_EBPF_STREAM, EbpfEventClient
 log = logging.getLogger("celina.proactive")
 
 DEFAULT_RULES_PATH = Path(__file__).resolve().parent / "rules.json"
-SAFE_PROACTIVE_ALLOWLIST: frozenset[str] = frozenset({"set_focus_mode", "set_dnd", "set_brightness"})
+SAFE_PROACTIVE_ALLOWLIST: frozenset[str] = frozenset(
+    {"set_focus_mode", "set_dnd", "set_brightness"}
+)
 
 
 @dataclasses.dataclass
@@ -53,7 +55,9 @@ class ProactiveDaemon:
     ):
         raw = json.loads(Path(rules_path).read_text(encoding="utf-8"))
         self.rules: list[dict[str, Any]] = list(raw.get("rules") or [])
-        self.publish = state_publisher or (lambda payload: log.info("Proactive publish: %s", payload))
+        self.publish = state_publisher or (
+            lambda payload: log.info("Proactive publish: %s", payload)
+        )
         self.state = WorldState()
         self._clock = clock
         self._last_fired: dict[str, float] = {}
@@ -159,7 +163,9 @@ class ProactiveDaemon:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Celina v5 Proactive World-Model Daemon")
-    parser.add_argument("--rules", default=str(DEFAULT_RULES_PATH), help="Path to proactive rules.json")
+    parser.add_argument(
+        "--rules", default=str(DEFAULT_RULES_PATH), help="Path to proactive rules.json"
+    )
     parser.add_argument("--once", action="store_true", help="Evaluate one poll cycle and exit")
     parser.add_argument("--interval", type=float, default=5.0, help="Poll interval seconds")
     args = parser.parse_args()

@@ -81,7 +81,22 @@ TRANSLATE_LANG_CODES: dict[str, str] = {
 
 DOWNLOAD_CATEGORIES: dict[str, set[str]] = {
     "Images": {".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".bmp", ".heic", ".ico"},
-    "Documents": {".pdf", ".doc", ".docx", ".odt", ".txt", ".md", ".rtf", ".xls", ".xlsx", ".ods", ".csv", ".ppt", ".pptx", ".odp"},
+    "Documents": {
+        ".pdf",
+        ".doc",
+        ".docx",
+        ".odt",
+        ".txt",
+        ".md",
+        ".rtf",
+        ".xls",
+        ".xlsx",
+        ".ods",
+        ".csv",
+        ".ppt",
+        ".pptx",
+        ".odp",
+    },
     "Videos": {".mp4", ".mkv", ".webm", ".avi", ".mov", ".flv", ".wmv"},
     "Audio": {".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac", ".opus"},
     "Archives": {".zip", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".7z", ".rar"},
@@ -165,12 +180,14 @@ def add_todo(task_text: str, *, dry_run: bool = False, base_dir: Path | None = N
     if not _broker_owned_everyday_executor_available():
         return _everyday_denied()
     store = _load_notes_store(base_dir)
-    store["todos"].append({
-        "id": int(time.time() * 1000) % 10_000_000,
-        "text": clean,
-        "done": False,
-        "created_at": datetime.datetime.now().isoformat(timespec="minutes"),
-    })
+    store["todos"].append(
+        {
+            "id": int(time.time() * 1000) % 10_000_000,
+            "text": clean,
+            "done": False,
+            "created_at": datetime.datetime.now().isoformat(timespec="minutes"),
+        }
+    )
     _save_notes_store(store, base_dir)
     open_cnt = sum(1 for t in store["todos"] if not t.get("done"))
     return f'✅ Added to-do: "{clean}" ({open_cnt} pending task(s)).'
@@ -181,7 +198,9 @@ def list_todos(*, base_dir: Path | None = None) -> str:
     pending = [t for t in store["todos"] if not t.get("done")]
     done_cnt = len(store["todos"]) - len(pending)
     if not pending:
-        return f"📋 Your to-do list is clear ({done_cnt} completed). Say 'add todo <task>' to add one."
+        return (
+            f"📋 Your to-do list is clear ({done_cnt} completed). Say 'add todo <task>' to add one."
+        )
     lines = [f"📋 Pending To-Dos ({len(pending)}):"]
     for idx, item in enumerate(pending, 1):
         lines.append(f"  {idx}. [ ] {item.get('text', '')}")
@@ -215,7 +234,7 @@ def complete_todo(selector: str, *, dry_run: bool = False, base_dir: Path | None
     target["done"] = True
     target["completed_at"] = datetime.datetime.now().isoformat(timespec="minutes")
     _save_notes_store(store, base_dir)
-    return f'✅ Completed to-do: "{target.get('text', '')}".'
+    return f'✅ Completed to-do: "{target.get("text", "")}".'
 
 
 def add_note(note_text: str, *, dry_run: bool = False, base_dir: Path | None = None) -> str:
@@ -227,12 +246,14 @@ def add_note(note_text: str, *, dry_run: bool = False, base_dir: Path | None = N
     if not _broker_owned_everyday_executor_available():
         return _everyday_denied()
     store = _load_notes_store(base_dir)
-    store["notes"].append({
-        "text": clean,
-        "created_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
-    })
+    store["notes"].append(
+        {
+            "text": clean,
+            "created_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
+        }
+    )
     _save_notes_store(store, base_dir)
-    return f'📝 Saved note ({len(store['notes'])} total): "{clean}"'
+    return f'📝 Saved note ({len(store["notes"])} total): "{clean}"'
 
 
 def list_notes(*, base_dir: Path | None = None) -> str:
@@ -293,7 +314,9 @@ def organize_downloads(
     if dry_run:
         return f"🧪 Dry-Run [FilesNotesAgent]: Would ask approval to sort {len(plan)} file(s) in {dl} ({summary})."
     if approval_cb is None:
-        return f"Organizing {len(plan)} file(s) in {dl} ({summary}) requires interactive confirmation."
+        return (
+            f"Organizing {len(plan)} file(s) in {dl} ({summary}) requires interactive confirmation."
+        )
 
     args = {"directory": str(dl), "file_count": len(plan), "categories": counts}
     token, deny_err = approval.request_bound_approval(
@@ -320,15 +343,61 @@ def organize_downloads(
 # ---------------------------------------------------------------------------
 # 3-Stage Full-Home "Where Is My File?" Locator (Stage A Filename + Stage B Content + Stage C Rich Receipt)
 # ---------------------------------------------------------------------------
-_SKIP_LOCATE_DIRS: frozenset[str] = frozenset({
-    ".cache", ".git", ".venv", "venv", "node_modules", "__pycache__",
-    ".npm", ".cargo", ".rustup", ".local", ".mozilla", ".config", "snap", "Trash",
-})
+_SKIP_LOCATE_DIRS: frozenset[str] = frozenset(
+    {
+        ".cache",
+        ".git",
+        ".venv",
+        "venv",
+        "node_modules",
+        "__pycache__",
+        ".npm",
+        ".cargo",
+        ".rustup",
+        ".local",
+        ".mozilla",
+        ".config",
+        "snap",
+        "Trash",
+    }
+)
 _FILE_QUERY_HINTS: tuple[str, ...] = (
-    "file", "folder", "doc", "docx", "pdf", "xlsx", "pptx", "csv", "txt", "md",
-    "py", "sh", "mp4", "mp3", "mkv", "zip", "tar", "gz", "jpg", "jpeg", "png",
-    "resume", "report", "notes", "script", "code", "project", "backup", "invoice",
-    "presentation", "spreadsheet", "photo", "video", "song", "archive", "download",
+    "file",
+    "folder",
+    "doc",
+    "docx",
+    "pdf",
+    "xlsx",
+    "pptx",
+    "csv",
+    "txt",
+    "md",
+    "py",
+    "sh",
+    "mp4",
+    "mp3",
+    "mkv",
+    "zip",
+    "tar",
+    "gz",
+    "jpg",
+    "jpeg",
+    "png",
+    "resume",
+    "report",
+    "notes",
+    "script",
+    "code",
+    "project",
+    "backup",
+    "invoice",
+    "presentation",
+    "spreadsheet",
+    "photo",
+    "video",
+    "song",
+    "archive",
+    "download",
     "my ",
 )
 
@@ -382,7 +451,9 @@ def locate_files_smart(
         raw_q,
         flags=re.IGNORECASE,
     ).strip()
-    clean_q = re.sub(r"\s+(?:file|document|folder)$", "", clean_q, flags=re.IGNORECASE).strip() or raw_q
+    clean_q = (
+        re.sub(r"\s+(?:file|document|folder)$", "", clean_q, flags=re.IGNORECASE).strip() or raw_q
+    )
 
     root = (base_dir or Path.home()).resolve()
     if dry_run:
@@ -397,10 +468,28 @@ def locate_files_smart(
     fd_bin = shutil.which("fdfind") or shutil.which("fd")
     if fd_bin and base_dir is None:
         cmd = [
-            fd_bin, "--type", "f", "--max-depth", "8", "--max-results", str(limit * 3), "--ignore-case",
-            "--exclude", ".cache", "--exclude", "node_modules", "--exclude", ".venv",
-            "--exclude", ".git", "--exclude", "__pycache__", "--exclude", ".local",
-            clean_q, str(root),
+            fd_bin,
+            "--type",
+            "f",
+            "--max-depth",
+            "8",
+            "--max-results",
+            str(limit * 3),
+            "--ignore-case",
+            "--exclude",
+            ".cache",
+            "--exclude",
+            "node_modules",
+            "--exclude",
+            ".venv",
+            "--exclude",
+            ".git",
+            "--exclude",
+            "__pycache__",
+            "--exclude",
+            ".local",
+            clean_q,
+            str(root),
         ]
         res = command_runner.run_command(cmd, timeout=5.0)
         if res.ok and res.stdout:
@@ -412,7 +501,9 @@ def locate_files_smart(
     if len(hits) < limit:
         scanned = 0
         for dirpath, dirnames, filenames in os.walk(root):
-            dirnames[:] = [d for d in dirnames if not d.startswith(".") and d not in _SKIP_LOCATE_DIRS]
+            dirnames[:] = [
+                d for d in dirnames if not d.startswith(".") and d not in _SKIP_LOCATE_DIRS
+            ]
             try:
                 depth = len(Path(dirpath).relative_to(root).parts)
             except ValueError:
@@ -439,10 +530,25 @@ def locate_files_smart(
         rg_bin = shutil.which("rg")
         if rg_bin:
             rg_cmd = [
-                rg_bin, "--files-with-matches", "--ignore-case", "--max-depth", "8", "--max-filesize", "5M",
-                "--glob", "!.cache/**", "--glob", "!node_modules/**", "--glob", "!.venv/**",
-                "--glob", "!.git/**", "--glob", "!.local/**",
-                clean_q, str(root),
+                rg_bin,
+                "--files-with-matches",
+                "--ignore-case",
+                "--max-depth",
+                "8",
+                "--max-filesize",
+                "5M",
+                "--glob",
+                "!.cache/**",
+                "--glob",
+                "!node_modules/**",
+                "--glob",
+                "!.venv/**",
+                "--glob",
+                "!.git/**",
+                "--glob",
+                "!.local/**",
+                clean_q,
+                str(root),
             ]
             rg_res = command_runner.run_command(rg_cmd, timeout=5.0)
             if rg_res.stdout:
@@ -453,10 +559,25 @@ def locate_files_smart(
 
         # Pure-Python text content fallback for small readable text/code files if rg missing
         if not rg_bin and len(hits) < 3:
-            text_exts = {".txt", ".md", ".py", ".sh", ".json", ".yaml", ".yml", ".csv", ".log", ".ini", ".cfg", ".html"}
+            text_exts = {
+                ".txt",
+                ".md",
+                ".py",
+                ".sh",
+                ".json",
+                ".yaml",
+                ".yml",
+                ".csv",
+                ".log",
+                ".ini",
+                ".cfg",
+                ".html",
+            }
             checked = 0
             for dirpath, dirnames, filenames in os.walk(root):
-                dirnames[:] = [d for d in dirnames if not d.startswith(".") and d not in _SKIP_LOCATE_DIRS]
+                dirnames[:] = [
+                    d for d in dirnames if not d.startswith(".") and d not in _SKIP_LOCATE_DIRS
+                ]
                 if len(Path(dirpath).relative_to(root).parts) > 8:
                     dirnames[:] = []
                     continue
@@ -488,7 +609,9 @@ def locate_files_smart(
         except OSError:
             mtime, sz = 0.0, 0
         pri = 0 if kind == "filename" else 1
-        scored.append((pri, -mtime, p, f"{kind}|{_format_human_size(sz)}|{_format_rel_mtime(mtime)}"))
+        scored.append(
+            (pri, -mtime, p, f"{kind}|{_format_human_size(sz)}|{_format_rel_mtime(mtime)}")
+        )
     scored.sort(key=lambda x: (x[0], x[1]))
     top = scored[:limit]
 
@@ -504,7 +627,9 @@ def locate_files_smart(
 
     first_path = top[0][2]
     if reveal_first:
-        if shutil.which("nautilus") and tools.launch_detached(["nautilus", "--select", str(first_path)]):
+        if shutil.which("nautilus") and tools.launch_detached(
+            ["nautilus", "--select", str(first_path)]
+        ):
             lines.append(f"📂 Revealed in Files: {first_path.parent}")
         elif tools.launch_detached(["xdg-open", str(first_path.parent)]):
             lines.append(f"📂 Opened parent folder: {first_path.parent}")
@@ -518,9 +643,9 @@ def locate_files_smart(
 # ---------------------------------------------------------------------------
 def _quick_disk_space() -> str:
     usage = shutil.disk_usage(str(Path.home()))
-    tot = usage.total / (1024 ** 3)
-    used = usage.used / (1024 ** 3)
-    free = usage.free / (1024 ** 3)
+    tot = usage.total / (1024**3)
+    used = usage.used / (1024**3)
+    free = usage.free / (1024**3)
     pct = (usage.used / max(1, usage.total)) * 100.0
     return f"💾 Disk Space ({Path.home()}): {free:.1f} GB free / {tot:.1f} GB total ({used:.1f} GB used · {pct:.0f}%)."
 
@@ -601,7 +726,13 @@ def set_night_light(enabled: bool, *, dry_run: bool = False) -> str:
     if not shutil.which("gsettings"):
         return "Cannot toggle Night Light: `gsettings` not found."
     r = command_runner.run_command(
-        ["gsettings", "set", "org.gnome.settings-daemon.plugins.color", "night-light-enabled", state],
+        [
+            "gsettings",
+            "set",
+            "org.gnome.settings-daemon.plugins.color",
+            "night-light-enabled",
+            state,
+        ],
         timeout=4.0,
     )
     if not r.ok:
@@ -712,17 +843,28 @@ def _compile_taught_action_steps(action_text: str) -> list[dict[str, Any]]:
         q, plat = tools._clean_media_query(m_play.group(1))
         chosen = plat or "youtube"
         if chosen in {"youtube", "yt"}:
-            url = tools.SITE_SEARCH_URLS["youtube"].format(q=quote(q)) if q else "https://www.youtube.com"
+            url = (
+                tools.SITE_SEARCH_URLS["youtube"].format(q=quote(q))
+                if q
+                else "https://www.youtube.com"
+            )
         else:
             tmpl = tools.SITE_SEARCH_URLS.get(chosen, tools.SITE_SEARCH_URLS["spotify"])
-            url = tmpl.format(q=quote(q)) if q else tools.WEB_APPS.get(chosen, "https://open.spotify.com")
+            url = (
+                tmpl.format(q=quote(q))
+                if q
+                else tools.WEB_APPS.get(chosen, "https://open.spotify.com")
+            )
         return [{"tool": "open_application", "args": {"app_name": url}}]
 
     m_vol = re.fullmatch(r"(?:set\s+)?volume(?:\s+to)?\s+(\d{1,3})%?", low)
     if m_vol:
         return [{"tool": "set_volume", "args": {"level": int(m_vol.group(1))}}]
 
-    m_focus = re.fullmatch(r"(?:enable|set|switch\s+to)?\s*(work|coding|sleep|presentation|default)\s+(?:focus\s*)?mode", low)
+    m_focus = re.fullmatch(
+        r"(?:enable|set|switch\s+to)?\s*(work|coding|sleep|presentation|default)\s+(?:focus\s*)?mode",
+        low,
+    )
     if m_focus:
         return [{"tool": "set_focus_mode", "args": {"mode": m_focus.group(1)}}]
 
@@ -758,7 +900,7 @@ def teach_custom_skill(
     return (
         f"🧠 Learned & saved permanently to memory.db!\n"
         f"• Skill: `{slug}` (visible in `/skills` & `/kg`)\n"
-        f'• Trigger: say **"{trig}"** anytime → runs `{steps[0]['tool']}({steps[0]['args']})`.'
+        f'• Trigger: say **"{trig}"** anytime → runs `{steps[0]["tool"]}({steps[0]["args"]})`.'
     )
 
 
@@ -810,7 +952,12 @@ def enable_local_zero_login_mcp(*, mcp_path: Path | None = None, dry_run: bool =
         return f"Could not read {cfg_path}: {exc}"
 
     runtime_checks = {
-        "swadb-memory": shutil.which("celina-memory-mcp") or (str(Path.home() / ".local/bin/celina-memory-mcp") if (Path.home() / ".local/bin/celina-memory-mcp").exists() else None),
+        "swadb-memory": shutil.which("celina-memory-mcp")
+        or (
+            str(Path.home() / ".local/bin/celina-memory-mcp")
+            if (Path.home() / ".local/bin/celina-memory-mcp").exists()
+            else None
+        ),
         "playwright": shutil.which("npx"),
         "git": shutil.which("uvx"),
         "sqlite": shutil.which("uvx"),
@@ -834,7 +981,9 @@ def enable_local_zero_login_mcp(*, mcp_path: Path | None = None, dry_run: bool =
     if dry_run:
         return f"🧪 Dry-Run [SystemAgent]: Would enable zero-login local MCP servers: {enabled_now or ['none']} (missing runtimes: {missing_rt})."
     if enabled_now:
-        config.atomic_write_private_text(cfg_path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+        config.atomic_write_private_text(
+            cfg_path, json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+        )
     msg = f"🔌 Enabled {len(enabled_now)} zero-login local MCP server(s) in {cfg_path}: {', '.join(enabled_now) if enabled_now else 'none'}."
     if missing_rt:
         msg += f"\n• Skipped (runtime not installed yet): {', '.join(missing_rt)} (install `nodejs/npm` for Playwright or `uv` for uvx)."
@@ -873,10 +1022,23 @@ def dispatch_everyday_task(
         and not any(
             k in low
             for k in (
-                "what time", "what is the time", "what is my ip", "whats my ip", "what's my ip",
-                "what is on my screen", "what's on my screen", "whats on my screen",
-                "what are my tasks", "what are my todos", "what apps are open", "what's playing", "whats playing",
-                "where is ", "what is the weather", "whats the weather", "what's the weather",
+                "what time",
+                "what is the time",
+                "what is my ip",
+                "whats my ip",
+                "what's my ip",
+                "what is on my screen",
+                "what's on my screen",
+                "whats on my screen",
+                "what are my tasks",
+                "what are my todos",
+                "what apps are open",
+                "what's playing",
+                "whats playing",
+                "where is ",
+                "what is the weather",
+                "whats the weather",
+                "what's the weather",
             )
         )
     ):
@@ -885,7 +1047,14 @@ def dispatch_everyday_task(
     # ── AGENT 5: RoutineAgent (Daily Routines + Natural Timers / Reminders) ──
     if low in {"good morning", "good morning celina", "morning routine", "start my day"}:
         return "RoutineAgent", run_daily_routine("good_morning", dry_run=dry_run)
-    if low in {"good night", "good night celina", "goodnight", "night routine", "bedtime mode", "sleep routine"}:
+    if low in {
+        "good night",
+        "good night celina",
+        "goodnight",
+        "night routine",
+        "bedtime mode",
+        "sleep routine",
+    }:
         return "RoutineAgent", run_daily_routine("good_night", dry_run=dry_run)
     if low in {"study mode", "start study mode", "enable study mode", "focus time"}:
         return "RoutineAgent", run_daily_routine("study_mode", dry_run=dry_run)
@@ -900,7 +1069,10 @@ def dispatch_everyday_task(
         secs = _parse_duration_seconds(m_rem.group(1), m_rem.group(2))
         msg = m_rem.group(3).strip()
         if dry_run:
-            return "RoutineAgent", f"🧪 Dry-Run [RoutineAgent]: Would set reminder in {secs}s: '{msg}'."
+            return (
+                "RoutineAgent",
+                f"🧪 Dry-Run [RoutineAgent]: Would set reminder in {secs}s: '{msg}'.",
+            )
         return "RoutineAgent", tools.set_timer(secs, msg)
 
     m_timer = re.fullmatch(
@@ -923,21 +1095,42 @@ def dispatch_everyday_task(
         orig_tail = clean[len(clean) - len(m_todo_add.group(1)) :].strip()
         return "FilesNotesAgent", add_todo(orig_tail or m_todo_add.group(1), dry_run=dry_run)
 
-    if low in {"show my todos", "show todos", "my todo list", "todo list", "to-do list", "what are my tasks", "what are my todos", "list todos"}:
+    if low in {
+        "show my todos",
+        "show todos",
+        "my todo list",
+        "todo list",
+        "to-do list",
+        "what are my tasks",
+        "what are my todos",
+        "list todos",
+    }:
         return "FilesNotesAgent", list_todos()
 
-    m_todo_done = re.fullmatch(r"(?:complete|finish|done|check off)\s+(?:todo|to-do|task)\s+(.+)", low)
+    m_todo_done = re.fullmatch(
+        r"(?:complete|finish|done|check off)\s+(?:todo|to-do|task)\s+(.+)", low
+    )
     if m_todo_done:
         return "FilesNotesAgent", complete_todo(m_todo_done.group(1), dry_run=dry_run)
 
-    m_note_add = re.fullmatch(r"(?:please\s+)?(?:take\s+a\s+note|save\s+(?:a\s+)?note|add\s+(?:a\s+)?note|note)\s*:?\s+(.+)", low)
+    m_note_add = re.fullmatch(
+        r"(?:please\s+)?(?:take\s+a\s+note|save\s+(?:a\s+)?note|add\s+(?:a\s+)?note|note)\s*:?\s+(.+)",
+        low,
+    )
     if m_note_add:
         return "FilesNotesAgent", add_note(m_note_add.group(1), dry_run=dry_run)
 
     if low in {"show my notes", "read my notes", "my notes", "list notes"}:
         return "FilesNotesAgent", list_notes()
 
-    if low in {"organize downloads", "organize my downloads", "clean downloads", "clean my downloads", "clean my downloads folder", "sort my downloads"}:
+    if low in {
+        "organize downloads",
+        "organize my downloads",
+        "clean downloads",
+        "clean my downloads",
+        "clean my downloads folder",
+        "sort my downloads",
+    }:
         return "FilesNotesAgent", organize_downloads(approval_cb=approval_cb, dry_run=dry_run)
 
     m_mkdir = re.fullmatch(
@@ -951,11 +1144,17 @@ def dispatch_everyday_task(
             parent_rel = COMMON_FOLDERS.get(loc, "Desktop")
             target_dir = (Path.home() / parent_rel / fname) if parent_rel else (Path.home() / fname)
             if dry_run:
-                return "FilesNotesAgent", f"🧪 Dry-Run [FilesNotesAgent]: Would create folder {target_dir}."
+                return (
+                    "FilesNotesAgent",
+                    f"🧪 Dry-Run [FilesNotesAgent]: Would create folder {target_dir}.",
+                )
             target_dir.mkdir(parents=True, exist_ok=True)
             return f"📁 Created folder: {target_dir}"
 
-    m_open_folder = re.fullmatch(r"(?:please\s+)?open\s+(?:my\s+)?(downloads|download|downloads folder|desktop|desktop folder|documents|documents folder|pictures|photos|videos|music folder|home|home folder)", low)
+    m_open_folder = re.fullmatch(
+        r"(?:please\s+)?open\s+(?:my\s+)?(downloads|download|downloads folder|desktop|desktop folder|documents|documents folder|pictures|photos|videos|music folder|home|home folder)",
+        low,
+    )
     if m_open_folder:
         rel = COMMON_FOLDERS[m_open_folder.group(1)]
         target = (Path.home() / rel) if rel else Path.home()
@@ -972,7 +1171,9 @@ def dispatch_everyday_task(
     if m_find:
         raw_target = m_find.group(1).strip()
         is_explicit_find = low.startswith(("find ", "please find ", "locate ", "please locate "))
-        looks_like_file = is_explicit_find or any(h in f" {low} " for h in _FILE_QUERY_HINTS) or "." in raw_target
+        looks_like_file = (
+            is_explicit_find or any(h in f" {low} " for h in _FILE_QUERY_HINTS) or "." in raw_target
+        )
         if raw_target and looks_like_file:
             return "FilesNotesAgent", locate_files_smart(raw_target, dry_run=dry_run)
 
@@ -981,7 +1182,9 @@ def dispatch_everyday_task(
         low,
     )
     if m_reveal:
-        return "FilesNotesAgent", locate_files_smart(m_reveal.group(1).strip(), reveal_first=True, dry_run=dry_run)
+        return "FilesNotesAgent", locate_files_smart(
+            m_reveal.group(1).strip(), reveal_first=True, dry_run=dry_run
+        )
 
     # ── AGENT 2b: Zero-LLM-Exposure GNOME Keyring Auto-Login ("log me into spotify", "auto login github") ──
     m_klogin = re.fullmatch(
@@ -989,7 +1192,9 @@ def dispatch_everyday_task(
         low,
     )
     if m_klogin:
-        return "WebAgent", keychain_login.fill_saved_login(m_klogin.group(1).strip(), approval_cb=approval_cb, dry_run=dry_run)
+        return "WebAgent", keychain_login.fill_saved_login(
+            m_klogin.group(1).strip(), approval_cb=approval_cb, dry_run=dry_run
+        )
 
     # ── AGENT 5b: LearningAgent (Teach Custom Skills, Preferences, Facts & Zero-Login Local MCP) ──
     m_teach = re.fullmatch(
@@ -997,7 +1202,9 @@ def dispatch_everyday_task(
         low,
     )
     if m_teach:
-        return "LearningAgent", teach_custom_skill(m_teach.group(1), m_teach.group(2), db=db, dry_run=dry_run)
+        return "LearningAgent", teach_custom_skill(
+            m_teach.group(1), m_teach.group(2), db=db, dry_run=dry_run
+        )
 
     m_rem_fact = re.fullmatch(
         r"(?:please\s+)?(?:remember|learn)\s+(?:that\s+)?(.+)",
@@ -1005,9 +1212,14 @@ def dispatch_everyday_task(
     )
     if m_rem_fact and not low.startswith("remind me"):
         orig_tail = clean[len(clean) - len(m_rem_fact.group(1)) :].strip()
-        return "LearningAgent", remember_user_fact(orig_tail or m_rem_fact.group(1), db=db, dry_run=dry_run)
+        return "LearningAgent", remember_user_fact(
+            orig_tail or m_rem_fact.group(1), db=db, dry_run=dry_run
+        )
 
-    if re.search(r"\b(?:always\s+use|prefer)\s+(?:spotify|youtube|youtube\s+music|jiosaavn|gaana|soundcloud)\s+(?:for\s+)?(?:music|songs)\b", low):
+    if re.search(
+        r"\b(?:always\s+use|prefer)\s+(?:spotify|youtube|youtube\s+music|jiosaavn|gaana|soundcloud)\s+(?:for\s+)?(?:music|songs)\b",
+        low,
+    ):
         return "LearningAgent", remember_user_fact(clean, db=db, dry_run=dry_run)
 
     if low in {"enable local mcp", "connect local mcp", "turn on local mcp", "enable mcp"}:
@@ -1019,9 +1231,23 @@ def dispatch_everyday_task(
         low,
     ):
         return "MediaAgent", turbo_mode.configure_firefox_autoplay(enable=True, dry_run=dry_run)
-    if low in {"play now", "play it", "hit play", "press play", "start playing", "play", "resume music", "resume video", "resume spotify", "continue playing"}:
+    if low in {
+        "play now",
+        "play it",
+        "hit play",
+        "press play",
+        "start playing",
+        "play",
+        "resume music",
+        "resume video",
+        "resume spotify",
+        "continue playing",
+    }:
         if dry_run:
-            return "MediaAgent", "🧪 Dry-Run [MediaAgent]: Would trigger MPRIS Play/Resume on active media player."
+            return (
+                "MediaAgent",
+                "🧪 Dry-Run [MediaAgent]: Would trigger MPRIS Play/Resume on active media player.",
+            )
         return "MediaAgent", f"▶️ {tools.control_media('play')}"
     if low in {"pause video", "pause spotify", "pause youtube", "stop playing"}:
         if dry_run:
@@ -1031,11 +1257,29 @@ def dispatch_everyday_task(
         if dry_run:
             return "MediaAgent", "🧪 Dry-Run [MediaAgent]: Would stop active media."
         return "MediaAgent", tools.control_media("stop")
-    if low in {"brightness up", "bright up", "brighter", "increase brightness", "inc brightness", "screen brighter"}:
+    if low in {
+        "brightness up",
+        "bright up",
+        "brighter",
+        "increase brightness",
+        "inc brightness",
+        "screen brighter",
+    }:
         if dry_run:
             return "MediaAgent", "🧪 Dry-Run [MediaAgent]: Would increase screen brightness to 85%."
         return "MediaAgent", tools.set_brightness(85)
-    if low in {"brightness down", "bright down", "dimmer", "decrease brightness", "dec brightness", "reduce brightness", "dim screen", "low brightness", "min brightness", "brightness low"}:
+    if low in {
+        "brightness down",
+        "bright down",
+        "dimmer",
+        "decrease brightness",
+        "dec brightness",
+        "reduce brightness",
+        "dim screen",
+        "low brightness",
+        "min brightness",
+        "brightness low",
+    }:
         if dry_run:
             return "MediaAgent", "🧪 Dry-Run [MediaAgent]: Would lower screen brightness to 35%."
         return "MediaAgent", tools.set_brightness(35)
@@ -1043,7 +1287,9 @@ def dispatch_everyday_task(
         if dry_run:
             return "MediaAgent", "🧪 Dry-Run [MediaAgent]: Would set brightness to 100%."
         return "MediaAgent", tools.set_brightness(100)
-    m_bri_num = re.fullmatch(r"(?:please\s+)?(?:set\s+|change\s+)?(?:brightness|bright)\s+(?:to\s+)?(\d{1,3})%?", low)
+    m_bri_num = re.fullmatch(
+        r"(?:please\s+)?(?:set\s+|change\s+)?(?:brightness|bright)\s+(?:to\s+)?(\d{1,3})%?", low
+    )
     if m_bri_num:
         lvl = max(5, min(100, int(m_bri_num.group(1))))
         if dry_run:
@@ -1053,7 +1299,16 @@ def dispatch_everyday_task(
         if dry_run:
             return "MediaAgent", "🧪 Dry-Run [MediaAgent]: Would increase volume by +10%."
         return "MediaAgent", tools.set_volume(delta=10)
-    if low in {"vol down", "dec volume", "dec vol", "decrease vol", "reduce volume", "lower volume", "vol -", "volume -"}:
+    if low in {
+        "vol down",
+        "dec volume",
+        "dec vol",
+        "decrease vol",
+        "reduce volume",
+        "lower volume",
+        "vol -",
+        "volume -",
+    }:
         if dry_run:
             return "MediaAgent", "🧪 Dry-Run [MediaAgent]: Would decrease volume by -10%."
         return "MediaAgent", tools.set_volume(delta=-10)
@@ -1065,7 +1320,9 @@ def dispatch_everyday_task(
         if dry_run:
             return "MediaAgent", "🧪 Dry-Run [MediaAgent]: Would set volume to 20%."
         return "MediaAgent", tools.set_volume(level=20)
-    m_vol_num = re.fullmatch(r"(?:please\s+)?(?:set\s+|change\s+)?vol(?:ume)?\s+(?:to\s+)?(\d{1,3})%?", low)
+    m_vol_num = re.fullmatch(
+        r"(?:please\s+)?(?:set\s+|change\s+)?vol(?:ume)?\s+(?:to\s+)?(\d{1,3})%?", low
+    )
     if m_vol_num:
         lvl = max(0, min(150, int(m_vol_num.group(1))))
         if dry_run:
@@ -1079,7 +1336,10 @@ def dispatch_everyday_task(
         if place and len(place) <= 80:
             url = f"https://www.google.com/maps/search/{quote(place)}"
             if dry_run:
-                return "WebAgent", f"🧪 Dry-Run [WebAgent]: Would open Google Maps for '{place}' ({url})."
+                return (
+                    "WebAgent",
+                    f"🧪 Dry-Run [WebAgent]: Would open Google Maps for '{place}' ({url}).",
+                )
             return "WebAgent", tools.open_url_safe(url)
 
     m_tr = re.fullmatch(
@@ -1092,10 +1352,18 @@ def dispatch_everyday_task(
         tl = TRANSLATE_LANG_CODES[lang_name]
         url = f"https://translate.google.com/?sl=auto&tl={tl}&text={quote(phrase)}&op=translate"
         if dry_run:
-            return "WebAgent", f"🧪 Dry-Run [WebAgent]: Would open Google Translate ({lang_name}: {tl}) for '{phrase}' ({url})."
-        return "WebAgent", f"🌐 Translating '{phrase}' to {lang_name.title()} — {tools.open_url_safe(url)}"
+            return (
+                "WebAgent",
+                f"🧪 Dry-Run [WebAgent]: Would open Google Translate ({lang_name}: {tl}) for '{phrase}' ({url}).",
+            )
+        return (
+            "WebAgent",
+            f"🌐 Translating '{phrase}' to {lang_name.title()} — {tools.open_url_safe(url)}",
+        )
 
-    m_weather = re.fullmatch(r"(?:check\s+|what(?:'s|\s+is)\s+the\s+)?weather(?:\s+in\s+(.+))?", low)
+    m_weather = re.fullmatch(
+        r"(?:check\s+|what(?:'s|\s+is)\s+the\s+)?weather(?:\s+in\s+(.+))?", low
+    )
     if m_weather:
         city = (m_weather.group(1) or "").strip()
         q = f"weather {city}".strip()
@@ -1152,16 +1420,32 @@ def dispatch_everyday_task(
     )
     if m_radio_ev:
         r_act_raw = (m_radio_ev.group(1) or m_radio_ev.group(4) or "on").lower()
-        r_tgt_raw = (m_radio_ev.group(2) or m_radio_ev.group(3) or "wifi").lower().replace("-", "").replace(" ", "")
+        r_tgt_raw = (
+            (m_radio_ev.group(2) or m_radio_ev.group(3) or "wifi")
+            .lower()
+            .replace("-", "")
+            .replace(" ", "")
+        )
         r_tgt = "bluetooth" if r_tgt_raw in {"bt", "bluetooth"} else "wifi"
         r_act = "on" if r_act_raw in {"on", "enable"} else "off"
         if dry_run:
             return "SystemAgent", f"🧪 Dry-Run [SystemAgent]: Would turn {r_tgt} {r_act}."
         return "SystemAgent", tools.control_connectivity(r_tgt, r_act)
 
-    if low in {"lock", "lock screen", "lock my screen", "lock pc", "lock my pc", "lock laptop", "lock my laptop"}:
+    if low in {
+        "lock",
+        "lock screen",
+        "lock my screen",
+        "lock pc",
+        "lock my pc",
+        "lock laptop",
+        "lock my laptop",
+    }:
         if dry_run:
-            return "SystemAgent", "🧪 Dry-Run [SystemAgent]: Would lock desktop screen via loginctl."
+            return (
+                "SystemAgent",
+                "🧪 Dry-Run [SystemAgent]: Would lock desktop screen via loginctl.",
+            )
         if shutil.which("loginctl"):
             command_runner.run_command(["loginctl", "lock-session"], timeout=4.0)
             return "SystemAgent", "🔒 Locked screen."
@@ -1169,10 +1453,16 @@ def dispatch_everyday_task(
 
     if low in {"screenshot", "take screenshot", "take a screenshot", "capture screen"}:
         if dry_run:
-            return "SystemAgent", "🧪 Dry-Run [SystemAgent]: Would launch desktop screenshot capture."
+            return (
+                "SystemAgent",
+                "🧪 Dry-Run [SystemAgent]: Would launch desktop screenshot capture.",
+            )
         if shutil.which("gnome-screenshot") and tools.launch_detached(["gnome-screenshot", "-i"]):
             return "SystemAgent", "📸 Opened Screenshot tool."
-        return "SystemAgent", "Press PrintScreen (or install `gnome-screenshot`) to capture a screenshot."
+        return (
+            "SystemAgent",
+            "Press PrintScreen (or install `gnome-screenshot`) to capture a screenshot.",
+        )
 
     if re.fullmatch(
         r"(?:please\s+)?(?:fix\s+(?:my\s+)?lag|my\s+(?:pc|laptop|ubuntu|computer|os)\s+is\s+lagging(?:\s+fix\s+it)?|enable\s+(?:turbo|lite|performance)\s+mode|turn\s+on\s+(?:turbo|lite|performance)\s+mode|speed\s+up\s+(?:my\s+)?(?:pc|laptop|ubuntu)|turbo\s+mode(?:\s+on)?)",
@@ -1186,43 +1476,103 @@ def dispatch_everyday_task(
     ):
         return "SystemAgent", turbo_mode.disable_turbo_mode(dry_run=dry_run)
 
-    if low in {"turbo status", "lite status", "check lag", "why is my pc lagging", "why is my laptop lagging", "lag status"}:
+    if low in {
+        "turbo status",
+        "lite status",
+        "check lag",
+        "why is my pc lagging",
+        "why is my laptop lagging",
+        "lag status",
+    }:
         if dry_run:
-            return "SystemAgent", "🧪 Dry-Run [SystemAgent]: Would inspect RAM, ZRAM, Ollama, Cloud Offload & Turbo/Lite Mode status."
+            return (
+                "SystemAgent",
+                "🧪 Dry-Run [SystemAgent]: Would inspect RAM, ZRAM, Ollama, Cloud Offload & Turbo/Lite Mode status.",
+            )
         return "SystemAgent", turbo_mode.get_turbo_status()
 
-    if low in {"check battery", "battery", "battery status", "battery percentage", "check ram", "ram usage", "memory usage", "cpu usage", "system stats", "pc status", "laptop status"}:
+    if low in {
+        "check battery",
+        "battery",
+        "battery status",
+        "battery percentage",
+        "check ram",
+        "ram usage",
+        "memory usage",
+        "cpu usage",
+        "system stats",
+        "pc status",
+        "laptop status",
+    }:
         if dry_run:
-            return "SystemAgent", "🧪 Dry-Run [SystemAgent]: Would inspect live CPU, RAM, ZRAM & battery stats."
+            return (
+                "SystemAgent",
+                "🧪 Dry-Run [SystemAgent]: Would inspect live CPU, RAM, ZRAM & battery stats.",
+            )
         return "SystemAgent", tools.get_system_stats()
 
     if low in {"disk space", "check disk", "check storage", "storage status", "free space"}:
         return "SystemAgent", _quick_disk_space()
 
-    if low in {"my ip", "my ip address", "what is my ip", "whats my ip", "what's my ip", "check internet", "internet status", "am i online", "wifi status"}:
+    if low in {
+        "my ip",
+        "my ip address",
+        "what is my ip",
+        "whats my ip",
+        "what's my ip",
+        "check internet",
+        "internet status",
+        "am i online",
+        "wifi status",
+    }:
         if dry_run:
-            return "SystemAgent", "🧪 Dry-Run [SystemAgent]: Would check local IP & Wi-Fi connectivity."
+            return (
+                "SystemAgent",
+                "🧪 Dry-Run [SystemAgent]: Would check local IP & Wi-Fi connectivity.",
+            )
         return "SystemAgent", _quick_ip_and_network()
 
     if low in {"list running apps", "running apps", "what apps are open", "open apps"}:
         if dry_run:
-            return "SystemAgent", "🧪 Dry-Run [SystemAgent]: Would list running desktop applications."
+            return (
+                "SystemAgent",
+                "🧪 Dry-Run [SystemAgent]: Would list running desktop applications.",
+            )
         return "SystemAgent", tools.list_running_apps()
 
-    m_close = re.fullmatch(r"(?:please\s+)?(?:close|quit|kill)\s+(?:app\s+)?([a-z0-9][a-z0-9 ._-]{1,35})", low)
+    m_close = re.fullmatch(
+        r"(?:please\s+)?(?:close|quit|kill)\s+(?:app\s+)?([a-z0-9][a-z0-9 ._-]{1,35})", low
+    )
     if m_close and m_close.group(1) not in {"tab", "this tab", "window"}:
         target_app = m_close.group(1).strip()
         if dry_run:
-            return "SystemAgent", f"🧪 Dry-Run [SystemAgent]: Would ask approval to close app '{target_app}'."
-        return "SystemAgent", tools.execute_tool("close_application", {"app_name": target_app}, approval_cb=approval_cb, status_cb=status_cb)
+            return (
+                "SystemAgent",
+                f"🧪 Dry-Run [SystemAgent]: Would ask approval to close app '{target_app}'.",
+            )
+        return "SystemAgent", tools.execute_tool(
+            "close_application",
+            {"app_name": target_app},
+            approval_cb=approval_cb,
+            status_cb=status_cb,
+        )
 
     if low in {"sleep pc", "sleep laptop", "suspend pc", "suspend laptop", "put pc to sleep"}:
         if dry_run:
-            return "SystemAgent", "🧪 Dry-Run [SystemAgent]: Would ask approval to suspend/sleep this PC."
+            return (
+                "SystemAgent",
+                "🧪 Dry-Run [SystemAgent]: Would ask approval to suspend/sleep this PC.",
+            )
         if approval_cb is None:
             return "SystemAgent", "Suspending PC requires confirmation. Run: systemctl suspend"
         args = {"command": "systemctl suspend", "action": "suspend"}
-        tok, derr = approval.request_bound_approval("run_shell_command", args, approval_cb, title="Put PC to Sleep (Suspend)?", target="systemctl suspend")
+        tok, derr = approval.request_bound_approval(
+            "run_shell_command",
+            args,
+            approval_cb,
+            title="Put PC to Sleep (Suspend)?",
+            target="systemctl suspend",
+        )
         if derr:
             return "SystemAgent", derr
         ok, err = approval.verify_and_consume(tok, "run_shell_command", args)
@@ -1232,37 +1582,71 @@ def dispatch_everyday_task(
         return "SystemAgent", "💤 Putting PC to sleep..."
 
     # ── AGENT 6: GuiControlAgent (Screen Reading, Click Text, Scroll, Quick Hotkeys, Type) ──
-    if low in {"read my screen", "read screen", "what is on my screen", "what's on my screen", "whats on my screen"}:
+    if low in {
+        "read my screen",
+        "read screen",
+        "what is on my screen",
+        "what's on my screen",
+        "whats on my screen",
+    }:
         if dry_run:
-            return "GuiControlAgent", "🧪 Dry-Run [GuiControlAgent]: Would capture & OCR the current screen."
-        return "GuiControlAgent", tools.execute_tool("read_screen", {}, approval_cb=approval_cb, status_cb=status_cb)
+            return (
+                "GuiControlAgent",
+                "🧪 Dry-Run [GuiControlAgent]: Would capture & OCR the current screen.",
+            )
+        return "GuiControlAgent", tools.execute_tool(
+            "read_screen", {}, approval_cb=approval_cb, status_cb=status_cb
+        )
 
     if low in QUICK_HOTKEYS:
         hk, label = QUICK_HOTKEYS[low]
         if dry_run:
-            return "GuiControlAgent", f"🧪 Dry-Run [GuiControlAgent]: Would ask approval to press hotkey {label} ({hk})."
-        return "GuiControlAgent", tools.execute_tool("press_hotkey", {"keys": hk}, approval_cb=approval_cb, status_cb=status_cb)
+            return (
+                "GuiControlAgent",
+                f"🧪 Dry-Run [GuiControlAgent]: Would ask approval to press hotkey {label} ({hk}).",
+            )
+        return "GuiControlAgent", tools.execute_tool(
+            "press_hotkey", {"keys": hk}, approval_cb=approval_cb, status_cb=status_cb
+        )
 
     if low in {"scroll down", "scroll up"}:
         direction = "down" if "down" in low else "up"
         if dry_run:
-            return "GuiControlAgent", f"🧪 Dry-Run [GuiControlAgent]: Would ask approval to scroll {direction}."
-        return "GuiControlAgent", tools.execute_tool("scroll_screen", {"direction": direction, "amount": 5}, approval_cb=approval_cb, status_cb=status_cb)
+            return (
+                "GuiControlAgent",
+                f"🧪 Dry-Run [GuiControlAgent]: Would ask approval to scroll {direction}.",
+            )
+        return "GuiControlAgent", tools.execute_tool(
+            "scroll_screen",
+            {"direction": direction, "amount": 5},
+            approval_cb=approval_cb,
+            status_cb=status_cb,
+        )
 
     m_click = re.fullmatch(r"(?:please\s+)?click\s+(?:on\s+)?(?:the\s+)?(.+)", low)
     if m_click:
         label = m_click.group(1).strip()
         if label and len(label) <= 50:
             if dry_run:
-                return "GuiControlAgent", f"🧪 Dry-Run [GuiControlAgent]: Would ask approval to find & click '{label}' on screen."
-            return "GuiControlAgent", tools.execute_tool("click_on_text", {"text": label}, approval_cb=approval_cb, status_cb=status_cb)
+                return (
+                    "GuiControlAgent",
+                    f"🧪 Dry-Run [GuiControlAgent]: Would ask approval to find & click '{label}' on screen.",
+                )
+            return "GuiControlAgent", tools.execute_tool(
+                "click_on_text", {"text": label}, approval_cb=approval_cb, status_cb=status_cb
+            )
 
     m_type = re.fullmatch(r"(?:please\s+)?type\s+(.+)", low)
     if m_type:
         txt_to_type = clean[len(clean) - len(m_type.group(1)) :].strip()
         if txt_to_type and len(txt_to_type) <= 200:
             if dry_run:
-                return "GuiControlAgent", f"🧪 Dry-Run [GuiControlAgent]: Would ask approval to type '{txt_to_type[:40]}'."
-            return "GuiControlAgent", tools.execute_tool("type_text", {"text": txt_to_type}, approval_cb=approval_cb, status_cb=status_cb)
+                return (
+                    "GuiControlAgent",
+                    f"🧪 Dry-Run [GuiControlAgent]: Would ask approval to type '{txt_to_type[:40]}'.",
+                )
+            return "GuiControlAgent", tools.execute_tool(
+                "type_text", {"text": txt_to_type}, approval_cb=approval_cb, status_cb=status_cb
+            )
 
     return None

@@ -15,9 +15,24 @@ PrivacyConsentCallback = Callable[[str, str], str]
 
 # --- Hard-Stripped Secrets (NEVER allowed to reach external cloud APIs) ---
 _SECRET_PATTERNS: list[tuple[str, re.Pattern]] = [
-    ("PRIVATE_KEY", re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----")),
-    ("API_KEY", re.compile(r"\b(?:sk-[A-Za-z0-9_-]{20,}|sk-or-v1-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{30,}|AKIA[0-9A-Z]{16})\b")),
-    ("CREDENTIAL", re.compile(r"(?i)\b(?:password|passwd|api[_-]?key|secret[_-]?key|access[_-]?token)\s*[:=]\s*['\"]?([^\s'\",;]{6,})['\"]?")),
+    (
+        "PRIVATE_KEY",
+        re.compile(
+            r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----"
+        ),
+    ),
+    (
+        "API_KEY",
+        re.compile(
+            r"\b(?:sk-[A-Za-z0-9_-]{20,}|sk-or-v1-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{30,}|AKIA[0-9A-Z]{16})\b"
+        ),
+    ),
+    (
+        "CREDENTIAL",
+        re.compile(
+            r"(?i)\b(?:password|passwd|api[_-]?key|secret[_-]?key|access[_-]?token)\s*[:=]\s*['\"]?([^\s'\",;]{6,})['\"]?"
+        ),
+    ),
 ]
 
 # --- Reversible PII Patterns (Redacted before cloud, restored locally in reply) ---

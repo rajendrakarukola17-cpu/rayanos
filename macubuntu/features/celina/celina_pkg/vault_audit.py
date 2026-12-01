@@ -40,11 +40,11 @@ REQUEST_TIMEOUT = 8.0  # seconds
 @dataclass
 class AuditResult:
     password: str  # plaintext retained ONLY in caller scope; never logged or transmitted
-    sha1: str      # full SHA-1 (computed locally, never transmitted)
-    prefix: str    # first 5 hex chars (the only value ever sent over the network)
+    sha1: str  # full SHA-1 (computed locally, never transmitted)
+    prefix: str  # first 5 hex chars (the only value ever sent over the network)
     breach_count: int
     exposed: bool
-    source: str    # "hibp" | "offline" | "unavailable"
+    source: str  # "hibp" | "offline" | "unavailable"
     error: str | None = None
 
     def __repr__(self) -> str:
@@ -68,7 +68,7 @@ class AuditResult:
 
 def sha1_of(text: str) -> str:
     """SHA-1 hex digest of `text` (computed locally, never transmitted).
-    
+
     SHA-1 is used here because the HIBP API requires it for k-anonymity
     prefix lookups — not for cryptographic security.
     """
@@ -194,4 +194,6 @@ def audit_passwords_batch(
     prefer_offline: bool = False,
 ) -> list[AuditResult]:
     """Audit multiple passwords; each audited independently (k-anonymity per password)."""
-    return [audit_password(p, offline_db=offline_db, prefer_offline=prefer_offline) for p in passwords]
+    return [
+        audit_password(p, offline_db=offline_db, prefer_offline=prefer_offline) for p in passwords
+    ]

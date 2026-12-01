@@ -68,7 +68,11 @@ class MutationApprovalAdapter:
     """L5 gate; token issuance must be controlled by a trusted human-facing host."""
 
     def __init__(
-        self, token: ApprovalToken | None, store: TokenSpendStore, *, nonce: str = "",
+        self,
+        token: ApprovalToken | None,
+        store: TokenSpendStore,
+        *,
+        nonce: str = "",
     ) -> None:
         """Bind a pre-authorized token and host-controlled persistent store."""
         self.token, self.store, self.nonce = token, store, nonce
@@ -90,7 +94,11 @@ class PromotionApprovalAdapter:
     """L6 approval; replay protection is scoped to the configured private store."""
 
     def __init__(
-        self, token: ApprovalToken | None, store: TokenSpendStore, *, nonce: str = "",
+        self,
+        token: ApprovalToken | None,
+        store: TokenSpendStore,
+        *,
+        nonce: str = "",
     ) -> None:
         """Bind a token without filesystem or callback access."""
         self.token, self.store, self.nonce = token, store, nonce
@@ -110,7 +118,11 @@ class PatchApprovalAdapter:
     """L7 approval; the token is bound to the human-reviewed bundle digest."""
 
     def __init__(
-        self, token: ApprovalToken | None, store: TokenSpendStore, *, nonce: str = "",
+        self,
+        token: ApprovalToken | None,
+        store: TokenSpendStore,
+        *,
+        nonce: str = "",
     ) -> None:
         """Bind a token without filesystem or callback access."""
         self.token, self.store, self.nonce = token, store, nonce

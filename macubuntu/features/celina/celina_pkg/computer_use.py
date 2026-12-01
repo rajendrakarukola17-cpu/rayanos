@@ -96,6 +96,7 @@ def list_checkpoints(limit: int = 15, checkpoints_dir: Path | None = None) -> li
             continue
     return out
 
+
 ApprovalCallback = Callable[[str, str], bool]
 StatusCallback = Callable[[str], None]
 PrivacyConsentCallback = privacy.PrivacyConsentCallback
@@ -137,9 +138,21 @@ Rules:
 
 
 _ALLOWED_TOP_KEYS: frozenset[str] = frozenset({"thought", "action", "args", "target_window"})
-_FORBIDDEN_FIELD_NAMES: frozenset[str] = frozenset({
-    "command", "cmd", "shell", "bash", "sh", "exec", "eval", "script", "code", "python", "subprocess",
-})
+_FORBIDDEN_FIELD_NAMES: frozenset[str] = frozenset(
+    {
+        "command",
+        "cmd",
+        "shell",
+        "bash",
+        "sh",
+        "exec",
+        "eval",
+        "script",
+        "code",
+        "python",
+        "subprocess",
+    }
+)
 _ACTION_ARG_SCHEMAS: dict[str, set[str]] = {
     "open_app": {"app_name"},
     "click_text": {"target_text"},
@@ -203,7 +216,10 @@ def validate_astra_action(
 
     # Reject multiple actions or trailing non-whitespace content
     if text[end_idx:].strip():
-        return None, "Rejected planner output with trailing content or multiple actions (one action only)."
+        return (
+            None,
+            "Rejected planner output with trailing content or multiple actions (one action only).",
+        )
     if not isinstance(parsed, dict):
         return None, "Planner output must be a single JSON object."
 
@@ -225,7 +241,9 @@ def validate_astra_action(
         return None, "Invalid 'thought' field."
 
     target_window = parsed.get("target_window", "")
-    if target_window is not None and (not isinstance(target_window, str) or len(target_window) > 160):
+    if target_window is not None and (
+        not isinstance(target_window, str) or len(target_window) > 160
+    ):
         return None, "Invalid 'target_window' field."
 
     args = parsed.get("args", {})
@@ -296,7 +314,11 @@ def validate_astra_action(
         clean_args["amount"] = amt
     elif action == "wait":
         secs = args.get("seconds", 1.0)
-        if isinstance(secs, bool) or not isinstance(secs, (int, float)) or not (0.1 <= float(secs) <= 10.0):
+        if (
+            isinstance(secs, bool)
+            or not isinstance(secs, (int, float))
+            or not (0.1 <= float(secs) <= 10.0)
+        ):
             return None, "Wait 'seconds' must be in [0.1, 10.0]."
         clean_args["seconds"] = float(secs)
     elif action == "done":
@@ -352,7 +374,11 @@ def _query_planner(
     image_data_uri: str | None = None,
 ) -> tuple[dict[str, Any] | None, str | None]:
     """Queries either OpenRouter (cloud / optional vision) or offline Local Ollama for next JSON step."""
-    if use_cloud and config.OPENROUTER_API_KEY and config.OPENROUTER_API_KEY != "PASTE_YOUR_KEY_HERE":
+    if (
+        use_cloud
+        and config.OPENROUTER_API_KEY
+        and config.OPENROUTER_API_KEY != "PASTE_YOUR_KEY_HERE"
+    ):
         content: Any = user_payload
         model = config.VISION_MODEL if image_data_uri else config.CLOUD_MODEL
         if image_data_uri:
@@ -462,7 +488,9 @@ def autonomous_gui_task(
 
     # Privacy decision once up front for sending screen observations to cloud vs keeping 100% local
     vault = privacy.RedactionVault()
-    has_cloud = bool(config.OPENROUTER_API_KEY and config.OPENROUTER_API_KEY != "PASTE_YOUR_KEY_HERE")
+    has_cloud = bool(
+        config.OPENROUTER_API_KEY and config.OPENROUTER_API_KEY != "PASTE_YOUR_KEY_HERE"
+    )
     use_cloud = False
     redact_cloud = True
     allow_cloud_vision = False
@@ -490,7 +518,10 @@ def autonomous_gui_task(
 
     history: list[str] = []
     start_step = 1
-    task_id = resume_checkpoint_id or f"astra_{datetime.now(UTC).strftime('%Y%m%d_%H%M%S')}_{secrets.token_hex(3)}"
+    task_id = (
+        resume_checkpoint_id
+        or f"astra_{datetime.now(UTC).strftime('%Y%m%d_%H%M%S')}_{secrets.token_hex(3)}"
+    )
     ckpt: dict[str, Any] = {
         "task_id": task_id,
         "goal": vault.redact(goal)[0],
@@ -525,7 +556,10 @@ def autonomous_gui_task(
                 ckpt["final_note"] = f"Stopped by user at step {step_idx}/{steps_cap}."
                 _save_checkpoint(ckpt, checkpoints_dir=checkpoints_dir)
                 finalized = True
-                return f"⏹ Astra mission stopped by user at step {step_idx}/{steps_cap} [checkpoint: {task_id}].\n" + "\n".join(history)
+                return (
+                    f"⏹ Astra mission stopped by user at step {step_idx}/{steps_cap} [checkpoint: {task_id}].\n"
+                    + "\n".join(history)
+                )
 
             if status_cb:
                 status_cb(f"Astra ({step_idx}/{steps_cap}): Reading screen...")
@@ -538,7 +572,11 @@ def autonomous_gui_task(
             prev_fp = fp
 
             # Redact PII/secrets before sending UI text to OpenRouter
-            obs_text = vault.redact(ui_map)[0] if (use_cloud and redact_cloud) else vault.strip_hard_secrets(ui_map)[0]
+            obs_text = (
+                vault.redact(ui_map)[0]
+                if (use_cloud and redact_cloud)
+                else vault.strip_hard_secrets(ui_map)[0]
+            )
             img_uri: str | None = None
             if use_cloud and allow_cloud_vision:
                 img_uri, _ = automation.capture_screenshot_b64_jpeg()
@@ -553,7 +591,8 @@ def autonomous_gui_task(
             planner_prompt = (
                 f"GOAL: {goal}\n"
                 f"STEP: {step_idx} / {steps_cap}\n"
-                f"HISTORY:\n" + ("\n".join(history[-6:]) if history else "(none yet)")
+                f"HISTORY:\n"
+                + ("\n".join(history[-6:]) if history else "(none yet)")
                 + feedback
                 + f"\n\nLIVE DESKTOP PERCEPTION:\n{obs_text}"
             )
@@ -572,7 +611,10 @@ def autonomous_gui_task(
                 ckpt["final_note"] = f"Planner error at step {step_idx}: {err}"
                 _save_checkpoint(ckpt, checkpoints_dir=checkpoints_dir)
                 finalized = True
-                return f"Astra paused at step {step_idx}: {err} [checkpoint: {task_id}]\n" + "\n".join(history)
+                return (
+                    f"Astra paused at step {step_idx}: {err} [checkpoint: {task_id}]\n"
+                    + "\n".join(history)
+                )
 
             action = str(plan.get("action", "")).strip().lower()
             args = plan.get("args") if isinstance(plan.get("args"), dict) else {}
@@ -586,10 +628,24 @@ def autonomous_gui_task(
                     verified_once = True
                     verify_ui, verify_fp = automation.perceive_desktop(max_chars=2000)
                     goal_terms = [
-                        w for w in re.findall(r"[a-z0-9]{4,}", goal.lower())
-                        if w not in {"open", "click", "type", "please", "with", "that", "this", "from", "into"}
+                        w
+                        for w in re.findall(r"[a-z0-9]{4,}", goal.lower())
+                        if w
+                        not in {
+                            "open",
+                            "click",
+                            "type",
+                            "please",
+                            "with",
+                            "that",
+                            "this",
+                            "from",
+                            "into",
+                        }
                     ]
-                    matched_goal = any(t in verify_ui.lower() for t in goal_terms) if goal_terms else True
+                    matched_goal = (
+                        any(t in verify_ui.lower() for t in goal_terms) if goal_terms else True
+                    )
                     if not matched_goal and verify_fp == prev_fp:
                         history.append(
                             f"Step {step_idx} verify-reject: Goal terms not confirmed on screen yet; verify or execute actions first.",
@@ -626,28 +682,51 @@ def autonomous_gui_task(
                 ta = {"target_text": str(args.get("target_text", "")), "target_window": target_win}
                 res = executor("click_on_text", ta, approval_cb)
             elif action == "click_xy":
-                ta = {"x": int(args.get("x", 0)), "y": int(args.get("y", 0)), "target_window": target_win}
+                ta = {
+                    "x": int(args.get("x", 0)),
+                    "y": int(args.get("y", 0)),
+                    "target_window": target_win,
+                }
                 res = executor("click_position", ta, approval_cb)
             elif action == "double_click":
-                ta = {"x": int(args.get("x", 0)), "y": int(args.get("y", 0)), "double_click": True, "target_window": target_win}
+                ta = {
+                    "x": int(args.get("x", 0)),
+                    "y": int(args.get("y", 0)),
+                    "double_click": True,
+                    "target_window": target_win,
+                }
                 res = executor("click_position", ta, approval_cb)
             elif action == "right_click":
-                ta = {"x": int(args.get("x", 0)), "y": int(args.get("y", 0)), "button": "right", "target_window": target_win}
+                ta = {
+                    "x": int(args.get("x", 0)),
+                    "y": int(args.get("y", 0)),
+                    "button": "right",
+                    "target_window": target_win,
+                }
                 res = executor("click_position", ta, approval_cb)
             elif action == "type":
                 txt = vault.restore(str(args.get("text", "")))
-                ta = {"text": txt, "press_enter": bool(args.get("press_enter", False)), "target_window": target_win}
+                ta = {
+                    "text": txt,
+                    "press_enter": bool(args.get("press_enter", False)),
+                    "target_window": target_win,
+                }
                 res = executor("type_text", ta, approval_cb)
             elif action == "hotkey":
                 ta = {"keys": str(args.get("keys", "")), "target_window": target_win}
                 res = executor("press_hotkey", ta, approval_cb)
             elif action == "scroll":
-                ta = {"direction": str(args.get("direction", "down")), "amount": int(args.get("amount", 5))}
+                ta = {
+                    "direction": str(args.get("direction", "down")),
+                    "amount": int(args.get("amount", 5)),
+                }
                 res = executor("scroll_screen", ta, approval_cb)
             elif action == "drag":
                 ta = {
-                    "x1": int(args.get("x1", 0)), "y1": int(args.get("y1", 0)),
-                    "x2": int(args.get("x2", 0)), "y2": int(args.get("y2", 0)),
+                    "x1": int(args.get("x1", 0)),
+                    "y1": int(args.get("y1", 0)),
+                    "x2": int(args.get("x2", 0)),
+                    "y2": int(args.get("y2", 0)),
                 }
                 res = executor("drag_and_drop", ta, approval_cb)
             elif action == "wait":

@@ -20,7 +20,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-_DB_PATH = Path(os.environ.get("CELINA_SELFHEAL_DB", Path.home() / ".celina" / "storage" / "shared" / "self_heal.db"))
+_DB_PATH = Path(
+    os.environ.get(
+        "CELINA_SELFHEAL_DB", Path.home() / ".celina" / "storage" / "shared" / "self_heal.db"
+    )
+)
 
 
 @dataclass
@@ -85,12 +89,22 @@ class SelfHealingFallback:
         "empty_trash": FallbackChain(
             action="empty_trash",
             primary=FallbackStep("trash_empty", "trash-empty", [], required_tool="trash-empty"),
-            secondary=FallbackStep("send2trash_files", "python", ["-m", "send2trash", str(Path.home() / ".local" / "share" / "Trash" / "files")]),
-            fallback=FallbackStep("send2trash_info", "python", ["-m", "send2trash", str(Path.home() / ".local" / "share" / "Trash" / "info")]),
+            secondary=FallbackStep(
+                "send2trash_files",
+                "python",
+                ["-m", "send2trash", str(Path.home() / ".local" / "share" / "Trash" / "files")],
+            ),
+            fallback=FallbackStep(
+                "send2trash_info",
+                "python",
+                ["-m", "send2trash", str(Path.home() / ".local" / "share" / "Trash" / "info")],
+            ),
         ),
         "take_screenshot": FallbackChain(
             action="take_screenshot",
-            primary=FallbackStep("gnome_screenshot", "gnome-screenshot", required_tool="gnome-screenshot"),
+            primary=FallbackStep(
+                "gnome_screenshot", "gnome-screenshot", required_tool="gnome-screenshot"
+            ),
             secondary=FallbackStep("spectacle", "spectacle", required_tool="spectacle"),
             fallback=FallbackStep("scrot", "scrot", required_tool="scrot"),
         ),
@@ -103,9 +117,18 @@ class SelfHealingFallback:
         ),
         "lock_screen": FallbackChain(
             action="lock_screen",
-            primary=FallbackStep("loginctl", "loginctl", ["lock-session"], required_tool="loginctl"),
-            secondary=FallbackStep("gnome_screensaver", "gnome-screensaver-command", ["-l"], required_tool="gnome-screensaver-command"),
-            fallback=FallbackStep("xdg_screensaver", "xdg-screensaver", ["lock"], required_tool="xdg-screensaver"),
+            primary=FallbackStep(
+                "loginctl", "loginctl", ["lock-session"], required_tool="loginctl"
+            ),
+            secondary=FallbackStep(
+                "gnome_screensaver",
+                "gnome-screensaver-command",
+                ["-l"],
+                required_tool="gnome-screensaver-command",
+            ),
+            fallback=FallbackStep(
+                "xdg_screensaver", "xdg-screensaver", ["lock"], required_tool="xdg-screensaver"
+            ),
         ),
     }
 
@@ -138,7 +161,9 @@ class SelfHealingFallback:
         c.commit()
         c.close()
 
-    def _record_attempt(self, action: str, step: str, success: bool, error: str = "", duration_ms: float = 0.0) -> None:
+    def _record_attempt(
+        self, action: str, step: str, success: bool, error: str = "", duration_ms: float = 0.0
+    ) -> None:
         try:
             c = sqlite3.connect(str(_DB_PATH))
             c.execute(
@@ -163,8 +188,12 @@ class SelfHealingFallback:
             data = json.loads(config_path.read_text())
             for name, chain_data in data.items():
                 primary = FallbackStep(**chain_data["primary"])
-                secondary = FallbackStep(**chain_data["secondary"]) if chain_data.get("secondary") else None
-                fallback = FallbackStep(**chain_data["fallback"]) if chain_data.get("fallback") else None
+                secondary = (
+                    FallbackStep(**chain_data["secondary"]) if chain_data.get("secondary") else None
+                )
+                fallback = (
+                    FallbackStep(**chain_data["fallback"]) if chain_data.get("fallback") else None
+                )
                 self._custom_chains[name] = FallbackChain(name, primary, secondary, fallback)
         except Exception:
             pass
@@ -218,7 +247,9 @@ class SelfHealingFallback:
             duration_ms = (time.monotonic() - t0) * 1000
             return False, f"Execution error: {exc}", duration_ms
 
-    def execute(self, action: str, *positional_args: str, chain: FallbackChain | None = None) -> ExecutionResult:
+    def execute(
+        self, action: str, *positional_args: str, chain: FallbackChain | None = None
+    ) -> ExecutionResult:
         """Execute an action with automatic fallback.
 
         Tries primary → secondary → fallback until one succeeds.
@@ -233,7 +264,11 @@ class SelfHealingFallback:
         if chain is None:
             total_ms = (time.monotonic() - t0) * 1000
             return ExecutionResult(
-                False, "none", f"No fallback chain registered for action: {action}", total_ms, attempts,
+                False,
+                "none",
+                f"No fallback chain registered for action: {action}",
+                total_ms,
+                attempts,
             )
 
         steps = [chain.primary]
@@ -244,19 +279,25 @@ class SelfHealingFallback:
 
         for step in steps:
             success, output, duration_ms = self._execute_step(step, *positional_args)
-            attempts.append({
-                "step": step.name,
-                "command": step.command,
-                "success": success,
-                "output": output[:200],
-                "duration_ms": round(duration_ms, 2),
-            })
+            attempts.append(
+                {
+                    "step": step.name,
+                    "command": step.command,
+                    "success": success,
+                    "output": output[:200],
+                    "duration_ms": round(duration_ms, 2),
+                }
+            )
 
             if success:
                 total_ms = (time.monotonic() - t0) * 1000
                 self._record_attempt(action, step.name, True, "", total_ms)
                 return ExecutionResult(
-                    True, step.name, output, total_ms, attempts,
+                    True,
+                    step.name,
+                    output,
+                    total_ms,
+                    attempts,
                 )
 
         # All steps failed
@@ -264,9 +305,11 @@ class SelfHealingFallback:
         last_error = attempts[-1]["output"] if attempts else "Unknown error"
         self._record_attempt(action, "all_failed", False, last_error, total_ms)
         return ExecutionResult(
-            False, "all_failed",
+            False,
+            "all_failed",
             f"All fallback steps failed for '{action}'. Last error: {last_error}",
-            total_ms, attempts,
+            total_ms,
+            attempts,
         )
 
     def execute_pdf(self, file_path: str) -> ExecutionResult:
@@ -285,7 +328,9 @@ class SelfHealingFallback:
         """Lock screen with fallback chain."""
         return self.execute("lock_screen")
 
-    def execute_screenshot(self, output_path: str = "/tmp/celina_screenshot.png") -> ExecutionResult:  # nosec B108 — default output path (user-overridable), not temp file creation
+    def execute_screenshot(
+        self, output_path: str = "/tmp/celina_screenshot.png"
+    ) -> ExecutionResult:  # nosec B108 — default output path (user-overridable), not temp file creation
         """Take a screenshot with fallback chain."""
         return self.execute("take_screenshot", output_path)
 
@@ -299,7 +344,14 @@ class SelfHealingFallback:
             ).fetchall()
             c.close()
             return [
-                {"action": r[0], "step_used": r[1], "success": bool(r[2]), "error": r[3], "ts": r[4], "duration_ms": r[5]}
+                {
+                    "action": r[0],
+                    "step_used": r[1],
+                    "success": bool(r[2]),
+                    "error": r[3],
+                    "ts": r[4],
+                    "duration_ms": r[5],
+                }
                 for r in rows
             ]
         except Exception:
@@ -320,7 +372,9 @@ class SelfHealingFallback:
                     "total_executions": total,
                     "successful": succeeded or 0,
                     "failed": total - (succeeded or 0),
-                    "reliability_pct": round((succeeded or 0) / total * 100, 1) if total > 0 else 0.0,
+                    "reliability_pct": round((succeeded or 0) / total * 100, 1)
+                    if total > 0
+                    else 0.0,
                 }
             return report
         except Exception:
@@ -395,4 +449,3 @@ def gear0_heal_execute(handler: str, query: str, dry_run: bool = False, **kwargs
     except Exception:
         return None
     return None
-

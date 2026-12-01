@@ -125,7 +125,9 @@ def build_adaptive_inference_profile(
     from . import os_hardening
 
     tot_ram = int(ram_gb) if ram_gb is not None else int(config.detect_system_ram_gb())
-    avail_mb = int(avail_ram_mb) if avail_ram_mb is not None else int(config.detect_available_ram_mb())
+    avail_mb = (
+        int(avail_ram_mb) if avail_ram_mb is not None else int(config.detect_available_ram_mb())
+    )
     constrained = tot_ram <= CONSTRAINED_RAM_GB_THRESHOLD or avail_mb <= 3072
 
     target_ctx = int(base_num_ctx if base_num_ctx is not None else config.OLLAMA_NUM_CTX)
@@ -133,6 +135,7 @@ def build_adaptive_inference_profile(
 
     # Tier-based num_ctx caps from model_selector (CONSTRAINED=2048, BALANCED=4096, HEADROOM=16384)
     from .model_selector import get_ram_tier, tier_num_ctx
+
     _tier = get_ram_tier(tot_ram * 1024)
     tier_ctx_cap = tier_num_ctx(_tier)
     if avail_mb < 1200:
@@ -246,7 +249,9 @@ def classify_intent_fast_bypass(
             reply = "Ready whenever you are."
         else:
             reply = f"Hi! I'm {name}, running locally and ready to help."
-        return BypassResult(matched=True, archetype="trivial_bypass", reply=reply, saved_tokens_est=1100)
+        return BypassResult(
+            matched=True, archetype="trivial_bypass", reply=reply, saved_tokens_est=1100
+        )
 
     if _STATUS_LOOKUP_RE.match(text):
         model = active_model or config.LOCAL_MODEL
@@ -256,7 +261,9 @@ def classify_intent_fast_bypass(
             f"{name} is online (local model: {model}, RAM: ~{r_gb} GB total / {a_mb} MB available, "
             f"KV cache: q8_0 + LCP slot caching, web_comms: {'enabled' if config.is_web_comms_enabled() else 'offline-default'})."
         )
-        return BypassResult(matched=True, archetype="status_lookup", reply=reply, saved_tokens_est=1250)
+        return BypassResult(
+            matched=True, archetype="status_lookup", reply=reply, saved_tokens_est=1250
+        )
 
     return BypassResult(matched=False, archetype="general")
 
@@ -292,6 +299,7 @@ def select_archetype_model(
     archetype = classify_task_archetype(prompt)
     tot_ram = int(ram_gb) if ram_gb is not None else int(config.detect_system_ram_gb())
     from .model_selector import get_ram_tier
+
     fallback = default_model or config.LOCAL_MODEL
     avail = [m.strip() for m in (installed_models or []) if m.strip()]
 
@@ -331,13 +339,24 @@ def select_archetype_model(
                 fallback,
             ]
         else:
-            ladder = ["qwen2.5-coder:3b", "qwen3:4b", "qwen3:1.7b", "qwen3.5:2b", "qwen2.5:1.5b", fallback]
+            ladder = [
+                "qwen2.5-coder:3b",
+                "qwen3:4b",
+                "qwen3:1.7b",
+                "qwen3.5:2b",
+                "qwen2.5:1.5b",
+                fallback,
+            ]
         gear = "deep" if archetype == "deep_reasoning" else "tactical"
     elif archetype == "vision_multimodal":
         ladder = ["qwen2.5vl:3b", "gemma3:4b", fallback]
         gear = "tactical"
     else:
-        ladder = ["qwen3:1.7b", "qwen3:4b", fallback] if tot_ram <= 8 else ["qwen3:4b", "qwen3.5:9b", "qwen3:1.7b", fallback]
+        ladder = (
+            ["qwen3:1.7b", "qwen3:4b", fallback]
+            if tot_ram <= 8
+            else ["qwen3:4b", "qwen3.5:9b", "qwen3:1.7b", fallback]
+        )
         gear = "tactical"
 
     def _fits_ram(tag: str) -> bool:
@@ -487,7 +506,9 @@ class AdapTQConfig:
         }
 
 
-def build_adaptq_config(*, ram_gb: int | None = None, avail_ram_mb: int | None = None) -> AdapTQConfig:
+def build_adaptq_config(
+    *, ram_gb: int | None = None, avail_ram_mb: int | None = None
+) -> AdapTQConfig:
     tot_ram = int(ram_gb) if ram_gb is not None else int(config.detect_system_ram_gb())
     avail_mb = int(avail_ram_mb) if avail_ram_mb is not None else config.detect_available_ram_mb()
     cpus = max(2, min(8, (os.cpu_count() or 4)))
@@ -497,7 +518,9 @@ def build_adaptq_config(*, ram_gb: int | None = None, avail_ram_mb: int | None =
         k_q, v_q = "q8_0", "q8_0"
     else:
         k_q, v_q = "q8_0", "q8_0"
-    return AdapTQConfig(enabled=True, k_cache_quant=k_q, v_cache_quant=v_q, cpu_threads=cpus, ram_gb=tot_ram)
+    return AdapTQConfig(
+        enabled=True, k_cache_quant=k_q, v_cache_quant=v_q, cpu_threads=cpus, ram_gb=tot_ram
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -557,7 +580,9 @@ def autotune_ollama_request(
     from .model_selector import get_ram_tier, tier_num_ctx
 
     tot_ram = int(ram_gb) if ram_gb is not None else int(config.detect_system_ram_gb())
-    avail_mb = int(avail_ram_mb) if avail_ram_mb is not None else int(config.detect_available_ram_mb())
+    avail_mb = (
+        int(avail_ram_mb) if avail_ram_mb is not None else int(config.detect_available_ram_mb())
+    )
 
     sys_tokens = 0
     total_prompt_tokens = 0

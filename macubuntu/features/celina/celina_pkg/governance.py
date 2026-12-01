@@ -173,7 +173,9 @@ class GovernanceSubstrate:
         gid = f"grt_{secrets.token_hex(8)}"
         nonce = secrets.token_hex(16)
         exp = now + max(1.0, float(ttl_seconds))
-        sig = self._sign_fields(gid, nonce, tool_name, args_hash, uid, ll_prof.policy_hash, int(max_cls), now, exp)
+        sig = self._sign_fields(
+            gid, nonce, tool_name, args_hash, uid, ll_prof.policy_hash, int(max_cls), now, exp
+        )
         grant = ExecutionGrant(
             grant_id=gid,
             nonce=nonce,
@@ -202,7 +204,10 @@ class GovernanceSubstrate:
         if egress is None:
             cap = capabilities.get_tool_capability(tool_name) or {}
             egress = str(cap.get("network_egress") or "none")
-        if egress not in {"none", "loopback_ollama"} and provenance.classification >= DataClassification.CONFIDENTIAL:
+        if (
+            egress not in {"none", "loopback_ollama"}
+            and provenance.classification >= DataClassification.CONFIDENTIAL
+        ):
             raise GovernanceError(
                 f"Sensitive-data egress blocked: classification={provenance.classification.name} "
                 f"(source='{provenance.source}') cannot flow to network tool '{tool_name}' (egress={egress}).",
@@ -221,14 +226,18 @@ class GovernanceSubstrate:
         if grant.actor_uid != uid or uid != self.expected_uid:
             raise GovernanceError("Grant UID mismatch.")
         if grant.tool_name != tool_name:
-            raise GovernanceError(f"Grant tool mismatch: expected '{grant.tool_name}', got '{tool_name}'.")
+            raise GovernanceError(
+                f"Grant tool mismatch: expected '{grant.tool_name}', got '{tool_name}'."
+            )
         if time.time() > grant.expires_at:
             self.revoke_grant(grant.grant_id)
             raise GovernanceError("Execution grant has expired.")
 
         args_hash = approval.compute_arguments_hash(tool_name, arguments or {})
         if not hmac.compare_digest(grant.arguments_hash, args_hash):
-            raise GovernanceError("Execution grant arguments_hash mismatch (possible parameter tampering).")
+            raise GovernanceError(
+                "Execution grant arguments_hash mismatch (possible parameter tampering)."
+            )
 
         expected_sig = self._sign_fields(
             grant.grant_id,
@@ -242,11 +251,15 @@ class GovernanceSubstrate:
             grant.expires_at,
         )
         if not hmac.compare_digest(grant.signature, expected_sig):
-            raise GovernanceTamperError("ExecutionGrant HMAC signature verification failed (tampered grant).")
+            raise GovernanceTamperError(
+                "ExecutionGrant HMAC signature verification failed (tampered grant)."
+            )
 
         with self._lock:
             if grant.nonce in self._consumed_nonces or grant.grant_id not in self._active_grants:
-                raise GovernanceError("Execution grant already consumed or revoked (one-use enforcement).")
+                raise GovernanceError(
+                    "Execution grant already consumed or revoked (one-use enforcement)."
+                )
             self._consumed_nonces.add(grant.nonce)
             self._active_grants.pop(grant.grant_id, None)
         return True
@@ -263,6 +276,7 @@ class GovernanceSubstrate:
 # ============================================================================
 # Capability #15: Governed State Machine with Fail-Closed Tamper Detection
 # ============================================================================
+
 
 class GovernedStateMachine:
     """Hash-chained state machine enforcing legal autonomous state transitions.

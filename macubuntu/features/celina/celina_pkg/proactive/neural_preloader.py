@@ -42,9 +42,7 @@ class PredictivePreloader:
         self.psi_threshold = psi_threshold
         self.decay_lambda = math.log(2.0) / (half_life_days * 86400.0)
         # (hour_bucket, prev_app) -> {next_path: (weighted_score, last_ts)}
-        self._weights: dict[tuple[int, str], dict[str, tuple[float, float]]] = (
-            defaultdict(dict)
-        )
+        self._weights: dict[tuple[int, str], dict[str, tuple[float, float]]] = defaultdict(dict)
 
     def _decayed(self, score: float, last_ts: float, now: float) -> float:
         return score * math.exp(-self.decay_lambda * max(0.0, now - last_ts))
@@ -59,7 +57,10 @@ class PredictivePreloader:
         self._weights[key][launched_binary] = (updated, now)
 
     def predict_top_paths(
-        self, current_app: str, top_k: int = 3, min_score: float = 1.5,
+        self,
+        current_app: str,
+        top_k: int = 3,
+        min_score: float = 1.5,
     ) -> list[str]:
         """Return top-K predicted binary paths for current_app in this hour bucket."""
         now = time.time()

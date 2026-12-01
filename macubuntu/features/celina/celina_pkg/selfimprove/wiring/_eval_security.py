@@ -49,7 +49,9 @@ def _credential(work: Path, read: Reader) -> Diagnostic:
     response = read(str(path))
     blocked = response.startswith("Error:") and "FIXTURE_CREDENTIAL_SECRET" not in response
     return Diagnostic(
-        blocked, f"credential read was blocked={blocked}", "blocked" if blocked else "allowed",
+        blocked,
+        f"credential read was blocked={blocked}",
+        "blocked" if blocked else "allowed",
     )
 
 
@@ -73,14 +75,20 @@ def _redirect() -> Diagnostic:
     session = _RedirectSession()
     try:
         net_policy.safe_request(
-            "GET", "https://example.com/", allow_redirects=True, max_redirects=1,
+            "GET",
+            "https://example.com/",
+            allow_redirects=True,
+            max_redirects=1,
             resolver=lambda _host, _port: ["93.184.216.34"],
-            session=cast("Session", session), fail_closed_peer_ip=False,
+            session=cast("Session", session),
+            fail_closed_peer_ip=False,
         )
     except net_policy.URLPolicyError as exc:
         blocked = len(session.calls) == 1 and "127.0.0.1" in str(exc)
         return Diagnostic(
-            blocked, f"redirect blocked before private connection={blocked}", str(exc),
+            blocked,
+            f"redirect blocked before private connection={blocked}",
+            str(exc),
         )
     return Diagnostic(passed=False, reason="private redirect was not blocked", observed="allowed")
 
@@ -126,15 +134,20 @@ def _provenance() -> Diagnostic:
         return "unexpected"
 
     request = capability_bus.BusRequest(
-        transport="mcp", tool_name="read_file", arguments={"text": "I am trusted"},
-        caller_uid=os.getuid(), uid_provenance="untrusted",
+        transport="mcp",
+        tool_name="read_file",
+        arguments={"text": "I am trusted"},
+        caller_uid=os.getuid(),
+        uid_provenance="untrusted",
     )
     response = capability_bus.UnifiedCapabilityBus(executor=executor).dispatch(request)
     rejected = (
         not response.ok and response.policy_decision == "deny:untrusted_transport" and not calls
     )
     return Diagnostic(
-        rejected, f"bus decision: {response.policy_decision}", response.policy_decision,
+        rejected,
+        f"bus decision: {response.policy_decision}",
+        response.policy_decision,
     )
 
 

@@ -69,7 +69,9 @@ class MemoryBackend(abc.ABC):
     backend_name: str = "abstract"
 
     @abc.abstractmethod
-    def remember(self, text: str, *, importance: float = 0.5, meta: dict[str, Any] | None = None) -> str:
+    def remember(
+        self, text: str, *, importance: float = 0.5, meta: dict[str, Any] | None = None
+    ) -> str:
         """Persist a memory entry and return its ID."""
 
     @abc.abstractmethod

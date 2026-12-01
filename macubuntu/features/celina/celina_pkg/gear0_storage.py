@@ -67,8 +67,15 @@ def _acquire_storage_lock():
 
 def ensure_storage_layout() -> None:
     """Create the full storage directory tree if missing."""
-    for d in [STORAGE_ROOT, BACKENDS_DIR, OLLAMA_DIR, EDGE0_DIR, SHARED_DIR,
-              MIGRATION_DIR, CHECKPOINTS_DIR]:
+    for d in [
+        STORAGE_ROOT,
+        BACKENDS_DIR,
+        OLLAMA_DIR,
+        EDGE0_DIR,
+        SHARED_DIR,
+        MIGRATION_DIR,
+        CHECKPOINTS_DIR,
+    ]:
         d.mkdir(parents=True, exist_ok=True)
 
 
@@ -138,6 +145,7 @@ def _shared_conn() -> sqlite3.Connection:
 # Backend state management
 # ---------------------------------------------------------------------------
 
+
 def get_backend_state() -> dict[str, Any]:
     """Read current backend state (active backend, last switch, etc.)."""
     try:
@@ -174,7 +182,9 @@ def initialize_storage() -> None:
         set_backend_state(get_backend_state())
 
 
-def record_backend_switch(from_backend: str, to_backend: str, success: bool = True, notes: str = "") -> None:
+def record_backend_switch(
+    from_backend: str, to_backend: str, success: bool = True, notes: str = ""
+) -> None:
     """Record a backend switch in the shared audit trail."""
     try:
         conn = _shared_conn()
@@ -336,7 +346,10 @@ def restore_checkpoint(cp_path: str) -> bool:
 # Backend-agnostic data access (never lost on switch)
 # ---------------------------------------------------------------------------
 
-def shared_save_fact(key: str, value: str, backend: str = "shared", confidence: float = 1.0, cloud_safe: bool = True) -> str:
+
+def shared_save_fact(
+    key: str, value: str, backend: str = "shared", confidence: float = 1.0, cloud_safe: bool = True
+) -> str:
     """Save a fact to shared storage (survives backend switches)."""
     try:
         conn = _shared_conn()
@@ -369,7 +382,9 @@ def shared_get_fact(key: str) -> str | None:
         return None
 
 
-def shared_save_conversation(role: str, content: str, backend: str = "shared", cloud_safe: bool = True) -> None:
+def shared_save_conversation(
+    role: str, content: str, backend: str = "shared", cloud_safe: bool = True
+) -> None:
     """Append a conversation turn to shared storage."""
     try:
         conn = _shared_conn()
@@ -383,7 +398,9 @@ def shared_save_conversation(role: str, content: str, backend: str = "shared", c
         pass
 
 
-def shared_get_recent_conversations(limit: int = 10, backend: str | None = None) -> list[dict[str, Any]]:
+def shared_get_recent_conversations(
+    limit: int = 10, backend: str | None = None
+) -> list[dict[str, Any]]:
     """Get recent conversation turns from shared storage."""
     try:
         conn = _shared_conn()
@@ -406,6 +423,7 @@ def shared_get_recent_conversations(limit: int = 10, backend: str | None = None)
 # ---------------------------------------------------------------------------
 # Backend-specific data directories
 # ---------------------------------------------------------------------------
+
 
 def backend_dir(backend: str) -> Path:
     """Return the directory for a specific backend."""

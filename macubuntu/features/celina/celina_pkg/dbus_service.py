@@ -33,7 +33,14 @@ def _read_celina_version() -> str:
     try:
         import json as _json
         from pathlib import Path as _P
-        _manifest = _P(__file__).resolve().parents[3] / "features" / "celina" / "config" / "celina-capabilities.json"
+
+        _manifest = (
+            _P(__file__).resolve().parents[3]
+            / "features"
+            / "celina"
+            / "config"
+            / "celina-capabilities.json"
+        )
         if _manifest.is_file():
             data = _json.loads(_manifest.read_text(encoding="utf-8"))
             return str(data.get("celina_version", "4.4"))
@@ -158,7 +165,10 @@ class CelinaDBusBackend:
         if caller_uid is None:
             return False, "Denied: unable to verify caller Unix UID."
         if int(caller_uid) != self.expected_uid:
-            return False, f"Denied: caller UID {caller_uid} does not match session owner UID {self.expected_uid}."
+            return (
+                False,
+                f"Denied: caller UID {caller_uid} does not match session owner UID {self.expected_uid}.",
+            )
         return True, ""
 
     def get_status(self, *, caller_uid: int | None = None) -> str:
@@ -195,12 +205,22 @@ class CelinaDBusBackend:
         model = config.LOCAL_MODEL
         url = f"{config.OLLAMA_API_BASE}/api/generate"
         body = json.dumps({"model": model, "keep_alive": 0}).encode("utf-8")
-        req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+        req = urllib.request.Request(
+            url, data=body, headers={"Content-Type": "application/json"}, method="POST"
+        )
         try:
             with urllib.request.urlopen(req, timeout=2.0):  # nosec B310 — Ollama localhost API, scheme fixed to http
-                return json.dumps({"ok": True, "model": model, "message": f"Offloaded {model} from memory."})
+                return json.dumps(
+                    {"ok": True, "model": model, "message": f"Offloaded {model} from memory."}
+                )
         except Exception:
-            return json.dumps({"ok": True, "model": model, "message": "Offload scheduled (local runtime idle/offline)."})
+            return json.dumps(
+                {
+                    "ok": True,
+                    "model": model,
+                    "message": "Offload scheduled (local runtime idle/offline).",
+                }
+            )
 
     def get_privacy_state(self, *, caller_uid: int | None = None) -> str:
         ok, err = self.verify_caller_uid(self.expected_uid if caller_uid is None else caller_uid)
@@ -312,7 +332,9 @@ class CelinaDBusBackend:
         graph = TaskGraph(config.BASE_DIR / "tasks.db")
         try:
             affected = graph.cancel_task(str(task_id or "").strip())
-            return json.dumps({"ok": True, "task_id": task_id, "cancelled_count": affected}, sort_keys=True)
+            return json.dumps(
+                {"ok": True, "task_id": task_id, "cancelled_count": affected}, sort_keys=True
+            )
         finally:
             graph.close()
 
@@ -402,7 +424,13 @@ def run_dbus_daemon(role: str = "control") -> int:
             return None
 
     def _on_method_call(
-        conn: Any, sender: str, _obj_path: str, _iface: str, method_name: str, params: Any, invocation: Any,
+        conn: Any,
+        sender: str,
+        _obj_path: str,
+        _iface: str,
+        method_name: str,
+        params: Any,
+        invocation: Any,
     ) -> None:
         uid = _resolve_sender_uid(conn, sender)
         args = params.unpack() if params is not None else ()
@@ -416,7 +444,11 @@ def run_dbus_daemon(role: str = "control") -> int:
             elif method_name == "SetFocusMode":
                 out = backend.set_focus_mode(str(args[0]) if args else "", caller_uid=uid)
                 conn.emit_signal(
-                    None, OBJECT_PATH, INTERFACE_NAME, "StatusChanged", GLib.Variant("(s)", (backend.get_status(caller_uid=uid),)),
+                    None,
+                    OBJECT_PATH,
+                    INTERFACE_NAME,
+                    "StatusChanged",
+                    GLib.Variant("(s)", (backend.get_status(caller_uid=uid),)),
                 )
             elif method_name == "Offload":
                 out = backend.offload(caller_uid=uid)
@@ -429,7 +461,11 @@ def run_dbus_daemon(role: str = "control") -> int:
             elif method_name == "SubmitGoal":
                 out = backend.submit_goal(str(args[0]) if args else "", caller_uid=uid)
                 conn.emit_signal(
-                    None, OBJECT_PATH, AUTONOMY_INTERFACE_NAME, "TaskStateChanged", GLib.Variant("(ss)", (str(out), "running")),
+                    None,
+                    OBJECT_PATH,
+                    AUTONOMY_INTERFACE_NAME,
+                    "TaskStateChanged",
+                    GLib.Variant("(ss)", (str(out), "running")),
                 )
             elif method_name == "GetTaskGraph":
                 out = backend.get_task_graph(caller_uid=uid)
@@ -437,7 +473,11 @@ def run_dbus_daemon(role: str = "control") -> int:
                 tid = str(args[0]) if args else ""
                 out = backend.cancel_task(tid, caller_uid=uid)
                 conn.emit_signal(
-                    None, OBJECT_PATH, AUTONOMY_INTERFACE_NAME, "TaskStateChanged", GLib.Variant("(ss)", (tid, "cancelled")),
+                    None,
+                    OBJECT_PATH,
+                    AUTONOMY_INTERFACE_NAME,
+                    "TaskStateChanged",
+                    GLib.Variant("(ss)", (tid, "cancelled")),
                 )
             elif method_name == "GetMCPStatus":
                 out = backend.get_mcp_status(caller_uid=uid)
@@ -457,7 +497,9 @@ def run_dbus_daemon(role: str = "control") -> int:
                         "EdgeGlowChanged",
                         GLib.Variant("(bs)", (active_flag, glow_mode)),
                     )
-                    out = json.dumps({"ok": True, "active": active_flag, "mode": glow_mode}, sort_keys=True)
+                    out = json.dumps(
+                        {"ok": True, "active": active_flag, "mode": glow_mode}, sort_keys=True
+                    )
             elif method_name == "SetLiteMode":
                 ok_uid, err_uid = backend.verify_caller_uid(uid)
                 if not ok_uid:
@@ -473,7 +515,9 @@ def run_dbus_daemon(role: str = "control") -> int:
                     )
                     out = json.dumps({"ok": True, "enabled": enabled}, sort_keys=True)
             else:
-                invocation.return_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", f"Unknown: {method_name}")
+                invocation.return_dbus_error(
+                    "org.freedesktop.DBus.Error.UnknownMethod", f"Unknown: {method_name}"
+                )
                 return
             invocation.return_value(GLib.Variant("(s)", (str(out),)))
         except Exception as exc:
@@ -482,6 +526,7 @@ def run_dbus_daemon(role: str = "control") -> int:
     def _on_bus_acquired(conn: Any, _name: str) -> None:
         conn.register_object(OBJECT_PATH, iface_info, _on_method_call, None, None)
         conn.register_object(OBJECT_PATH, autonomy_iface_info, _on_method_call, None, None)
+
         # Wire MCPActionStarted: engine._emit_mcp_action() -> backend.emit_mcp_action_started()
         # -> self._mcp_action_cb() -> this closure -> D-Bus signal for Dynamic Island.
         def _mcp_action_dbus_emit(server: str, tool: str) -> None:
@@ -495,6 +540,7 @@ def run_dbus_daemon(role: str = "control") -> int:
                 )
             except Exception:
                 pass
+
         backend._mcp_action_cb = _mcp_action_dbus_emit
 
     owner_id = Gio.bus_own_name(
@@ -552,10 +598,16 @@ def emit_edge_glow(active: bool, mode: str = "task") -> bool:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Celina D-Bus Control Plane Service (org.macubuntu.Celina)")
+    parser = argparse.ArgumentParser(
+        description="Celina D-Bus Control Plane Service (org.macubuntu.Celina)"
+    )
     parser.add_argument("--daemon", action="store_true", help="Run session D-Bus service loop")
-    parser.add_argument("--role", choices=("control", "router"), default="control", help="Micro-daemon role")
-    parser.add_argument("--status", action="store_true", help="Print local backend status JSON and exit")
+    parser.add_argument(
+        "--role", choices=("control", "router"), default="control", help="Micro-daemon role"
+    )
+    parser.add_argument(
+        "--status", action="store_true", help="Print local backend status JSON and exit"
+    )
     args = parser.parse_args()
     if args.status:
         print(CelinaDBusBackend().get_status())

@@ -37,12 +37,14 @@ def is_gear0_resident() -> bool:
 
 try:
     import fasttext  # type: ignore
+
     _HAS_FASTTEXT = True
 except Exception:
     _HAS_FASTTEXT = False
 
 try:
     import spacy  # type: ignore
+
     _HAS_SPACY = True
 except Exception:
     _HAS_SPACY = False
@@ -238,7 +240,10 @@ class Gear0NLURouter:
         slots: dict[str, Any] = {}
 
         if intent == "timer":
-            m = _re.search(r"(\d{1,4})\s*(min|mins|minute|minutes|hr|hrs|hour|hours|sec|secs|second|seconds)", query)
+            m = _re.search(
+                r"(\d{1,4})\s*(min|mins|minute|minutes|hr|hrs|hour|hours|sec|secs|second|seconds)",
+                query,
+            )
             if m:
                 slots["amount"] = int(m.group(1))
                 slots["unit"] = m.group(2)
@@ -284,7 +289,11 @@ class Gear0NLURouter:
             if m:
                 slots["alias"] = m.group(1).strip()
         elif intent == "save":
-            m = _re.search(r"save\s+(.+?)\s+as\s+(.+?)\s+(contact|path|app|url|command)$", query, _re.IGNORECASE)
+            m = _re.search(
+                r"save\s+(.+?)\s+as\s+(.+?)\s+(contact|path|app|url|command)$",
+                query,
+                _re.IGNORECASE,
+            )
             if m:
                 slots["alias"] = m.group(1).strip()
                 slots["value"] = m.group(2).strip()
@@ -301,7 +310,9 @@ class Gear0NLURouter:
             enabled = "off" not in query.lower() and "disable" not in query.lower()
             slots["enabled"] = enabled
         elif intent == "remind_when_home":
-            m = _re.search(r"remind\s+me\s+to\s+(.+?)\s+when\s+I\s+get\s+home", query, _re.IGNORECASE)
+            m = _re.search(
+                r"remind\s+me\s+to\s+(.+?)\s+when\s+I\s+get\s+home", query, _re.IGNORECASE
+            )
             if m:
                 slots["message"] = m.group(1).strip()
 

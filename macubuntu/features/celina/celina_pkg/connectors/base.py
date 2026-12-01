@@ -36,7 +36,13 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
     """Redirect handler that raises on any redirect — SSRF defense."""
 
     def redirect_request(  # type: ignore[no-untyped-def]  # overrides urllib.request.HTTPRedirectHandler.redirect_request; complex stdlib types
-        self, req, fp, code, msg, headers, newurl,
+        self,
+        req,
+        fp,
+        code,
+        msg,
+        headers,
+        newurl,
     ):
         raise URLPolicyError(f"HTTP redirect to {newurl} blocked (redirects not allowed).")
 
@@ -71,7 +77,9 @@ def _validate_path_segment(segment: Any, field_name: str = "segment") -> str:
         raise ValueError(f"{field_name} '{segment}' is not a valid path segment")
     if _UNSAFE_PATH.search(segment):
         blocked = "/, %, backslash, ?, #, control chars, space, DEL"
-        raise ValueError(f"{field_name} contains unsafe characters (blocked: {blocked}): {segment!r}")
+        raise ValueError(
+            f"{field_name} contains unsafe characters (blocked: {blocked}): {segment!r}"
+        )
     return segment
 
 
@@ -87,8 +95,8 @@ class ConnectorStatus(str, Enum):
 class ConnectorConfig:
     """Immutable configuration for a single connector instance."""
 
-    name: str                      # e.g. "linear", "github", "gmail"
-    display_name: str              # human-readable name
+    name: str  # e.g. "linear", "github", "gmail"
+    display_name: str  # human-readable name
     oauth_authorize_url: str | None = None
     oauth_token_url: str | None = None
     oauth_scopes: tuple[str, ...] = ()
@@ -105,9 +113,9 @@ class ConnectorConfig:
 class ConnectorAction:
     """A single action a connector can perform."""
 
-    name: str                      # e.g. "list_issues", "create_issue"
+    name: str  # e.g. "list_issues", "create_issue"
     description: str
-    parameters: dict[str, Any]     # JSON Schema for parameters
+    parameters: dict[str, Any]  # JSON Schema for parameters
     risk_level: RiskLevel = RiskLevel.READ_ONLY
 
 
@@ -180,7 +188,9 @@ class BaseConnector:
     - configure(credentials) -> bool
     """
 
-    def __init__(self, config: ConnectorConfig, approval_cb: Callable[[str, str], bool] | None = None):
+    def __init__(
+        self, config: ConnectorConfig, approval_cb: Callable[[str, str], bool] | None = None
+    ):
         self._config = config
         self._gate = AllowDenyGate(approval_cb)
         self._status = ConnectorStatus.NOT_CONFIGURED
@@ -265,7 +275,9 @@ class BaseConnector:
         so no caller can inject `../`, `%2e%2e`, or other traversal payloads
         through user-supplied IDs (message_id, page_id, owner, repo, …).
         """
-        safe = "/".join(_validate_path_segment(s, f"path segment {i}") for i, s in enumerate(segments))
+        safe = "/".join(
+            _validate_path_segment(s, f"path segment {i}") for i, s in enumerate(segments)
+        )
         return "/" + safe
 
     # ------------------------------------------------------------------
@@ -330,9 +342,15 @@ class BaseConnector:
     def _clear_error(self) -> None:
         self._last_error = None
         if self._status == ConnectorStatus.ERROR:
-            self._status = ConnectorStatus.CONFIGURED if self.is_configured() else ConnectorStatus.NOT_CONFIGURED
+            self._status = (
+                ConnectorStatus.CONFIGURED
+                if self.is_configured()
+                else ConnectorStatus.NOT_CONFIGURED
+            )
 
-    def _with_approval(self, action_name: str, params: dict[str, Any], fn: Callable[[], ActionResult]) -> ActionResult:
+    def _with_approval(
+        self, action_name: str, params: dict[str, Any], fn: Callable[[], ActionResult]
+    ) -> ActionResult:
         """Run an action through the Allow/Deny gate if it requires approval."""
         action = next((a for a in self.list_actions() if a.name == action_name), None)
         risk_level = action.risk_level if action else RiskLevel.SECURITY_SENSITIVE
@@ -361,7 +379,9 @@ class BaseConnector:
             self._record_execution(action_name, params, result)
         return result
 
-    def _record_execution(self, action_name: str, params: dict[str, Any], result: ActionResult) -> None:
+    def _record_execution(
+        self, action_name: str, params: dict[str, Any], result: ActionResult
+    ) -> None:
         """Log a mutating connector execution to the evidence ledger."""
         try:
             evidence.EvidenceLedger().record_execution(
@@ -383,7 +403,13 @@ class BaseConnector:
         """Redirect handler that raises on any redirect — SSRF defense."""
 
         def redirect_request(  # type: ignore[no-untyped-def]  # overrides urllib.request.HTTPRedirectHandler.redirect_request; complex stdlib types
-            self, req, fp, code, msg, headers, newurl,
+            self,
+            req,
+            fp,
+            code,
+            msg,
+            headers,
+            newurl,
         ):
             raise URLPolicyError(f"HTTP redirect to {newurl} blocked (redirects not allowed).")
 
@@ -447,7 +473,11 @@ class BaseConnector:
                     last_error = err_body[:500] if err_body else None
                 except Exception:
                     last_error = None
-                if not is_mutating and exc.code in (429, 500, 502, 503, 504) and attempt < max_attempts - 1:
+                if (
+                    not is_mutating
+                    and exc.code in (429, 500, 502, 503, 504)
+                    and attempt < max_attempts - 1
+                ):
                     # Bounded retry: no sleep, no jitter, just retry immediately
                     continue
                 return exc.code, None, last_error
@@ -473,7 +503,12 @@ class BaseConnector:
         Returns (status_code, parsed_json_or_None).
         """
         status, parsed, _error = self._http_request(
-            "GET", url, headers, timeout=timeout, max_bytes=max_bytes, allow_redirects=allow_redirects,
+            "GET",
+            url,
+            headers,
+            timeout=timeout,
+            max_bytes=max_bytes,
+            allow_redirects=allow_redirects,
         )
         return status, parsed
 
@@ -491,7 +526,12 @@ class BaseConnector:
         Returns (status_code, parsed_json_or_None).
         """
         status, parsed, _error = self._http_request(
-            "POST", url, headers, payload=payload, timeout=timeout,
-            max_bytes=max_bytes, allow_redirects=allow_redirects,
+            "POST",
+            url,
+            headers,
+            payload=payload,
+            timeout=timeout,
+            max_bytes=max_bytes,
+            allow_redirects=allow_redirects,
         )
         return status, parsed

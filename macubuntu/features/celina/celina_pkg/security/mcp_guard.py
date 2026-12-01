@@ -31,16 +31,25 @@ import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from ..sqlite_utils import init_production_db
 
 LOCK_FILE_NAME = "mcp_tools.lock.json"
 DEFAULT_SOURCE_TRUST = "untrusted_web"  # fail-closed default
 
 # MCP tool names that are NEVER auto-pinnable / always require explicit approval
 # (defense-in-depth beyond the pinning check).
-NEVER_AUTO_PIN = frozenset({
-    "write_file", "edit_file", "create_document", "compose_message",
-    "run_skill", "learn_skill", "run_shell_command", "computer_use",
-})
+NEVER_AUTO_PIN = frozenset(
+    {
+        "write_file",
+        "edit_file",
+        "create_document",
+        "compose_message",
+        "run_skill",
+        "learn_skill",
+        "run_shell_command",
+        "computer_use",
+    }
+)
 
 
 @dataclass
@@ -93,8 +102,10 @@ class McpGuard:
     ) -> None:
         self.lock_path = Path(lock_path)
         self.repo_dir = Path(repo_dir) if repo_dir else Path.cwd()
-        self.db_path = Path(db_path) if db_path else (
-            Path.home() / ".local" / "share" / "celina" / "mcp_guard.db"
+        self.db_path = (
+            Path(db_path)
+            if db_path
+            else (Path.home() / ".local" / "share" / "celina" / "mcp_guard.db")
         )
         self._pins: dict[str, ToolPin] = {}
         self._drift_log: list[PinDrift] = []
@@ -182,7 +193,7 @@ class McpGuard:
                 live_tools = json.loads(live_tools_json)
             except json.JSONDecodeError:
                 # Cannot parse live list → treat all pins as drift (fail-closed)
-                for name, pin in self._pins.items():
+                for name, _pin in self._pins.items():
                     drift.append(PinDrift(tool=name, reason="live_tools unparseable"))
                 self._drift_log.extend(drift)
                 return drift
@@ -200,10 +211,14 @@ class McpGuard:
             if pin is None:
                 drift.append(PinDrift(tool=name, reason="new tool not in lock file (unpinned)"))
             elif pin.sha256 != live_sha:
-                drift.append(PinDrift(
-                    tool=name, reason="SHA-256/schema mismatch (possible tool poisoning)",
-                    live_sha256=live_sha, locked_sha256=pin.sha256,
-                ))
+                drift.append(
+                    PinDrift(
+                        tool=name,
+                        reason="SHA-256/schema mismatch (possible tool poisoning)",
+                        live_sha256=live_sha,
+                        locked_sha256=pin.sha256,
+                    )
+                )
             elif name in NEVER_AUTO_PIN and pin.source_trust == DEFAULT_SOURCE_TRUST:
                 drift.append(PinDrift(tool=name, reason="high-risk tool with untrusted source"))
 
@@ -325,7 +340,7 @@ class McpGuard:
     def _init_db(self) -> None:
         """Create/migrate the drift-log database idempotently (cache.py pattern)."""
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(str(self.db_path))
+        conn = init_production_db(self.db_path)
         try:
             conn.execute(
                 """CREATE TABLE IF NOT EXISTS mcp_drift (
@@ -340,7 +355,9 @@ class McpGuard:
             # Idempotent in-place migration: add source_trust column if missing
             cols = {r[1] for r in conn.execute("PRAGMA table_info(mcp_drift)").fetchall()}
             if "source_trust" not in cols:
-                conn.execute("ALTER TABLE mcp_drift ADD COLUMN source_trust TEXT NOT NULL DEFAULT 'untrusted_web'")
+                conn.execute(
+                    "ALTER TABLE mcp_drift ADD COLUMN source_trust TEXT NOT NULL DEFAULT 'untrusted_web'"
+                )
             conn.commit()
         finally:
             conn.close()
@@ -348,7 +365,7 @@ class McpGuard:
     def record_drift(self, *, drift: PinDrift) -> None:
         """Persist a drift event to SQLite (fail-closed: never raises)."""
         try:
-            conn = sqlite3.connect(str(self.db_path))
+            conn = init_production_db(self.db_path)
             conn.execute(
                 "INSERT INTO mcp_drift (ts, tool, reason, live_sha256, locked_sha256, source_trust) "
                 "VALUES (?, ?, ?, ?, ?, ?)",

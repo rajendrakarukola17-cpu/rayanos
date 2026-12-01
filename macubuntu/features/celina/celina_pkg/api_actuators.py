@@ -46,6 +46,7 @@ def _get_api_ledger() -> evidence.EvidenceLedger:
         _API_LEDGER = evidence.EvidenceLedger()
     return _API_LEDGER
 
+
 # Process-lifetime token cache to avoid repeated secret-tool blocking calls.
 _TOKEN_CACHE: dict[str, str] = {}
 
@@ -78,7 +79,9 @@ def _invalidate_token_cache(service_key: str) -> None:
     _TOKEN_CACHE.pop(service_key, None)
 
 
-def _record_api_evidence(tool_name: str, summary_args: dict[str, Any], status: str, summary: str) -> None:
+def _record_api_evidence(
+    tool_name: str, summary_args: dict[str, Any], status: str, summary: str
+) -> None:
     try:
         result_map = {
             "denied": "Denied: " + summary,
@@ -92,7 +95,9 @@ def _record_api_evidence(tool_name: str, summary_args: dict[str, Any], status: s
             tool_name=tool_name,
             arguments=summary_args,
             result_text=result_text,
-            policy_decision="denied" if status == "denied" else ("ok" if status == "ok" else "error"),
+            policy_decision="denied"
+            if status == "denied"
+            else ("ok" if status == "ok" else "error"),
         )
     except Exception as exc:
         log.error("EVIDENCE LEDGER RECORD FAILED for %s: %s", tool_name, exc)
@@ -115,12 +120,19 @@ def spotify_api_play(
     if not clean_q:
         return False, "No Spotify track query provided."
 
-    token = token_override if token_override is not None else _lookup_api_token("spotify-api", "SPOTIFY_ACCESS_TOKEN")
+    token = (
+        token_override
+        if token_override is not None
+        else _lookup_api_token("spotify-api", "SPOTIFY_ACCESS_TOKEN")
+    )
     if not token:
         return False, "No SPOTIFY_ACCESS_TOKEN configured (using browser/MPRIS playback fallback)."
 
     if dry_run:
-        return True, f"🧪 Dry-Run [API Actuator]: Would ask Tier-2 approval to play '{clean_q}' via Spotify Web API."
+        return (
+            True,
+            f"🧪 Dry-Run [API Actuator]: Would ask Tier-2 approval to play '{clean_q}' via Spotify Web API.",
+        )
 
     if approval_cb is None:
         return True, "Denied: Spotify API playback requires interactive Tier-2 approval."
@@ -152,7 +164,9 @@ def spotify_api_play(
         sr = requests.get(search_url, headers=headers, timeout=8.0)
         if sr.status_code == 401:
             _invalidate_token_cache("spotify-api")
-            _record_api_evidence("spotify_api_play", safe_args, "auth_expired", "Spotify token expired (401)")
+            _record_api_evidence(
+                "spotify_api_play", safe_args, "auth_expired", "Spotify token expired (401)"
+            )
             return False, "Spotify API token expired — falling back to browser/MPRIS playback."
         sr.raise_for_status()
         items = sr.json().get("tracks", {}).get("items", [])
@@ -167,10 +181,16 @@ def spotify_api_play(
 
         pr = requests.put(play_url, headers=headers, json={"uris": [uri]}, timeout=8.0)
         if pr.status_code == 404:
-            _record_api_evidence("spotify_api_play", safe_args, "no_device", "No active Spotify Connect device")
+            _record_api_evidence(
+                "spotify_api_play", safe_args, "no_device", "No active Spotify Connect device"
+            )
             return False, "No active Spotify Connect device open — falling back to browser."
         pr.raise_for_status()
-        msg = f"🎵 Playing '{title}'" + (f" by {artist}" if artist else "") + " via Spotify Web API (Tier-2 approved)."
+        msg = (
+            f"🎵 Playing '{title}'"
+            + (f" by {artist}" if artist else "")
+            + " via Spotify Web API (Tier-2 approved)."
+        )
         _record_api_evidence("spotify_api_play", safe_args, "ok", msg)
         return True, msg
     except Exception as exc:
@@ -191,14 +211,20 @@ def call_approved_webhook(
     - Strictly requires Tier-2 approval + logs tamper-evident EvidenceLedger entry
     """
     if not config.is_web_comms_enabled():
-        return False, "Blocked: External webhooks/n8n are disabled by default (enable `web_comms.enabled` in neural-schema.json)."
+        return (
+            False,
+            "Blocked: External webhooks/n8n are disabled by default (enable `web_comms.enabled` in neural-schema.json).",
+        )
 
     valid, verr = net_policy.validate_url(url)
     if not valid:
         return False, f"Blocked by network policy: {verr}"
 
     if dry_run:
-        return True, f"🧪 Dry-Run [API Actuator]: Would ask Tier-2 approval to POST JSON ({len(payload)} keys) to {url}."
+        return (
+            True,
+            f"🧪 Dry-Run [API Actuator]: Would ask Tier-2 approval to POST JSON ({len(payload)} keys) to {url}.",
+        )
 
     if approval_cb is None:
         return False, "Denied: Webhook execution requires interactive Tier-2 approval."

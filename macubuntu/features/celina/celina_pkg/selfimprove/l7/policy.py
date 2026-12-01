@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 
 __all__ = ("PolicyViolationError", "validate_patch_proposal")
 
+
 def _manifest(path: Path) -> frozenset[str]:
     if (
         not path.is_absolute()

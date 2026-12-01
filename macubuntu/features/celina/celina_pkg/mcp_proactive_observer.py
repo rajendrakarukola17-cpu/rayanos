@@ -74,7 +74,11 @@ TOOLS = [
 def _run_cmd(args: list[str], timeout: int = 10) -> dict[str, Any]:
     try:
         result = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
-        return {"stdout": result.stdout.strip(), "stderr": result.stderr.strip(), "returncode": result.returncode}
+        return {
+            "stdout": result.stdout.strip(),
+            "stderr": result.stderr.strip(),
+            "returncode": result.returncode,
+        }
     except FileNotFoundError:
         return {"error": "command not found: " + args[0]}
     except subprocess.TimeoutExpired:
@@ -163,13 +167,29 @@ def handle_tools_call(name, arguments):
         signals.extend(_read_ebpf_events(limit // 2))
         signals.extend(_read_os_events(limit // 2))
         signals.sort(key=lambda e: e.get("ts", e.get("timestamp", "")), reverse=True)
-        return {"content": [{"type": "text", "text": json.dumps({"signals": signals[:limit], "count": len(signals)})}]}
+        return {
+            "content": [
+                {
+                    "type": "text",
+                    "text": json.dumps({"signals": signals[:limit], "count": len(signals)}),
+                }
+            ]
+        }
 
     if name == "proactive_check_idle":
         threshold_min = arguments.get("threshold_minutes", 5)
         idle_ms = _get_idle_time()
         is_idle = idle_ms is not None and idle_ms > threshold_min * 60 * 1000
-        return {"content": [{"type": "text", "text": json.dumps({"idle": is_idle, "idle_ms": idle_ms, "threshold_minutes": threshold_min})}]}
+        return {
+            "content": [
+                {
+                    "type": "text",
+                    "text": json.dumps(
+                        {"idle": is_idle, "idle_ms": idle_ms, "threshold_minutes": threshold_min}
+                    ),
+                }
+            ]
+        }
 
     if name == "proactive_suggest_scheduler":
         idle_ms = _get_idle_time()
@@ -179,9 +199,25 @@ def handle_tools_call(name, arguments):
         suggestion = "scx_bpfland"
         if idle_ms and idle_ms > 300000:
             suggestion = "scx_lavd"
-        elif active_win and any(k in active_win.lower() for k in ("compile", "build", "make", "cargo", "npm")):
+        elif active_win and any(
+            k in active_win.lower() for k in ("compile", "build", "make", "cargo", "npm")
+        ):
             suggestion = "scx_bpfland"
-        return {"content": [{"type": "text", "text": json.dumps({"suggested_scheduler": suggestion, "load": load_str, "idle_ms": idle_ms, "active_window": active_win})}]}
+        return {
+            "content": [
+                {
+                    "type": "text",
+                    "text": json.dumps(
+                        {
+                            "suggested_scheduler": suggestion,
+                            "load": load_str,
+                            "idle_ms": idle_ms,
+                            "active_window": active_win,
+                        }
+                    ),
+                }
+            ]
+        }
 
     if name == "proactive_surface_pill":
         title = arguments["title"]
@@ -192,10 +228,27 @@ def handle_tools_call(name, arguments):
         if actions:
             pill_msg += " | Actions: " + ", ".join(actions)
         try:
-            subprocess.run(["celina-island", "--ask", pill_msg], capture_output=True, text=True, timeout=5)
+            subprocess.run(
+                ["celina-island", "--ask", pill_msg], capture_output=True, text=True, timeout=5
+            )
         except Exception:
             pass
-        return {"content": [{"type": "text", "text": json.dumps({"surfaced": True, "title": title, "body": body, "actions": actions, "dismissible": dismissible})}]}
+        return {
+            "content": [
+                {
+                    "type": "text",
+                    "text": json.dumps(
+                        {
+                            "surfaced": True,
+                            "title": title,
+                            "body": body,
+                            "actions": actions,
+                            "dismissible": dismissible,
+                        }
+                    ),
+                }
+            ]
+        }
 
     return {"content": [{"type": "text", "text": json.dumps({"error": "unknown tool: " + name})}]}
 

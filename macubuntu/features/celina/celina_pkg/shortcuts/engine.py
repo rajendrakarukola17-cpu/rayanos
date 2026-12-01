@@ -23,12 +23,22 @@ import yaml
 
 MAGIC_VAR_RE = re.compile(r"\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}")
 
-TIER_2_ACTIONS = frozenset({
-    "files.write_file", "files.edit_file", "files.create_document",
-    "os.set_volume", "os.set_brightness", "os.set_scheduler",
-    "clock.start_timer", "clock.stop_timer", "notify.island",
-    "focus.set_mode", "computer_use.click_on_text", "computer_use.type_text",
-})
+TIER_2_ACTIONS = frozenset(
+    {
+        "files.write_file",
+        "files.edit_file",
+        "files.create_document",
+        "os.set_volume",
+        "os.set_brightness",
+        "os.set_scheduler",
+        "clock.start_timer",
+        "clock.stop_timer",
+        "notify.island",
+        "focus.set_mode",
+        "computer_use.click_on_text",
+        "computer_use.type_text",
+    }
+)
 
 _WHEN_OPS = (">=", "<=", "==", "!=", ">", "<")
 
@@ -165,12 +175,10 @@ def sha256_of_spec(spec: ShortcutSpec) -> str:
             "id": spec.id,
             "name": spec.name,
             "inputs": [
-                {"name": i.name, "kind": i.kind, "required": i.required}
-                for i in spec.inputs
+                {"name": i.name, "kind": i.kind, "required": i.required} for i in spec.inputs
             ],
             "steps": [
-                {"id": s.id, "action": s.action, "args": s.args, "tier": s.tier}
-                for s in spec.steps
+                {"id": s.id, "action": s.action, "args": s.args, "tier": s.tier} for s in spec.steps
             ],
         },
         sort_keys=True,

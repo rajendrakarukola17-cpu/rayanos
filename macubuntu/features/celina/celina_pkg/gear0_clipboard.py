@@ -18,15 +18,29 @@ _MAX_HISTORY = 50
 _CLIPBOARD: deque[str] = deque(maxlen=_MAX_HISTORY)
 
 # Password-manager app names — clipboard content from these should not be stored
-PASSWORD_MANAGER_APPS = frozenset({
-    "keepassxc", "keepass", "1password", "bitwarden", "lastpass",
-    "dashlane", "robomform", "enpass", "pass", "gpg",
-})
+PASSWORD_MANAGER_APPS = frozenset(
+    {
+        "keepassxc",
+        "keepass",
+        "1password",
+        "bitwarden",
+        "lastpass",
+        "dashlane",
+        "robomform",
+        "enpass",
+        "pass",
+        "gpg",
+    }
+)
 
 # MIME types that indicate sensitive/password-manager content
-SENSITIVE_MIME_TYPES = frozenset({
-    "application/x-keepass", "application/x-kdbx", "application/password-manager",
-})
+SENSITIVE_MIME_TYPES = frozenset(
+    {
+        "application/x-keepass",
+        "application/x-kdbx",
+        "application/password-manager",
+    }
+)
 
 
 def _broker_owned_clipboard_executor_available() -> bool:
@@ -82,7 +96,7 @@ def clipboard_history() -> str:
         return "Denied: trusted broker-owned clipboard executor is unavailable."
     if not _CLIPBOARD:
         return "Clipboard history is empty."
-    lines = [f"{i+1}. {item[:80]}" for i, item in enumerate(list(_CLIPBOARD)[:10])]
+    lines = [f"{i + 1}. {item[:80]}" for i, item in enumerate(list(_CLIPBOARD)[:10])]
     return "\n".join(lines)
 
 
@@ -113,7 +127,9 @@ def gear0_clipboard_classify(query: str) -> str | None:
     return None
 
 
-def gear0_clipboard_execute(handler: str, query: str, dry_run: bool = False, **kwargs) -> str | None:
+def gear0_clipboard_execute(
+    handler: str, query: str, dry_run: bool = False, **kwargs
+) -> str | None:
     """Execute a Gear 0-Clipboard handler."""
     try:
         if handler == "history":

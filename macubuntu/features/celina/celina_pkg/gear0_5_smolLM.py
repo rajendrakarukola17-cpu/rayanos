@@ -62,6 +62,7 @@ SMOLLM_MODELS: dict[str, dict[str, Any]] = {
 # Default model — smallest that's still useful
 DEFAULT_SMOLLM_MODEL = "SmolLM2-135M-Instruct"
 
+
 # Environment overrides (with safe parsing — crashes at import are a security risk)
 def _env_int(key: str, default: str, min_val: int = 1, max_val: int = 1024) -> int:
     try:
@@ -105,6 +106,7 @@ SMOLLM_TEMPERATURE = _env_float("CELINA_SMOLLM_TEMPERATURE", "0.0", 0.0, 2.0)
 # smolLM runner (llama.cpp CLI, local subprocess)
 # ---------------------------------------------------------------------------
 
+
 class SmolLMRunner:
     """Runs smolLM quantized GGUF via llama.cpp CLI as a local subprocess.
     Each call is a short-lived process — no persistent model in RAM.
@@ -119,8 +121,9 @@ class SmolLMRunner:
     def _verify_model_hash(self, model_path: Path) -> bool:
         """Require a verified signed entry before the runner may load a GGUF."""
         spec = SMOLLM_MODELS.get(SMOLLM_MODEL, {})
-        return verify_model_hash(model_path, lock_id=spec.get("lock_id"),
-                                 env_var=spec.get("digest_env"))
+        return verify_model_hash(
+            model_path, lock_id=spec.get("lock_id"), env_var=spec.get("digest_env")
+        )
 
     def _probe(self) -> None:
         """Check if llama.cpp binary and model file exist and model hash verifies."""
@@ -157,12 +160,18 @@ class SmolLMRunner:
 
         cmd = [
             self._bin_path,
-            "-m", self._model_path,
-            "-p", prompt,
-            "-n", str(max_tokens),
-            "--temp", str(temperature),
-            "--ctx-size", str(SMOLLM_NUM_CTX),
-            "--threads", str(SMOLLM_NUM_THREADS),
+            "-m",
+            self._model_path,
+            "-p",
+            prompt,
+            "-n",
+            str(max_tokens),
+            "--temp",
+            str(temperature),
+            "--ctx-size",
+            str(SMOLLM_NUM_CTX),
+            "--threads",
+            str(SMOLLM_NUM_THREADS),
             "--simple-io",
             "--no-cnv",
         ]
@@ -191,7 +200,7 @@ class SmolLMRunner:
         marker = prompt.strip()
         idx = output.find(marker)
         if idx >= 0:
-            generated = output[idx + len(marker):].strip()
+            generated = output[idx + len(marker) :].strip()
         else:
             # No prompt echo found — output may contain the prompt itself or
             # be entirely untrustworthy. Fail closed.
@@ -234,7 +243,9 @@ def gear0_5_smolLM_generate(
     Returns (reply, error) — one is always None.
     """
     runner = _get_runner()
-    return runner.generate(prompt, max_tokens=max_tokens, temperature=temperature, timeout_sec=timeout_sec)
+    return runner.generate(
+        prompt, max_tokens=max_tokens, temperature=temperature, timeout_sec=timeout_sec
+    )
 
 
 def gear0_5_smolLM_status() -> dict[str, Any]:

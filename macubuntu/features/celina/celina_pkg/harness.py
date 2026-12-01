@@ -84,7 +84,10 @@ class VerificationGate:
             src = Path(str(args.get("src") or "")).expanduser()
             if dst.exists() and not src.exists():
                 return True, f"verified moved to {dst}"
-            return False, f"post-move mismatch (src_exists={src.exists()}, dst_exists={dst.exists()})"
+            return (
+                False,
+                f"post-move mismatch (src_exists={src.exists()}, dst_exists={dst.exists()})",
+            )
 
         def _verify_file_trashed(args: dict[str, Any], _out: str) -> tuple[bool, str]:
             p = Path(str(args.get("path") or "")).expanduser()
@@ -200,9 +203,17 @@ class ExperiencePromoter:
         with self._lock:
             if not all_verified:
                 self._failed_signatures[sig] = (error_summary or "unverified_or_failed")[:200]
-                return {"status": "recorded_antipattern", "signature": sig, "promote_candidate": False}
+                return {
+                    "status": "recorded_antipattern",
+                    "signature": sig,
+                    "promote_candidate": False,
+                }
             if turn_tainted:
-                return {"status": "skipped_tainted_turn", "signature": sig, "promote_candidate": False}
+                return {
+                    "status": "skipped_tainted_turn",
+                    "signature": sig,
+                    "promote_candidate": False,
+                }
             cnt = self._pattern_counts.get(sig, 0) + 1
             self._pattern_counts[sig] = cnt
             self._failed_signatures.pop(sig, None)

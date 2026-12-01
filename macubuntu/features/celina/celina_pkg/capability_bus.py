@@ -39,7 +39,7 @@ class BusRequest:
     tool_name: str
     arguments: dict[str, Any]
     caller_uid: int
-    uid_provenance: str = "untrusted"   # "dbus" | "unix_socket" | "in_process" | "untrusted"
+    uid_provenance: str = "untrusted"  # "dbus" | "unix_socket" | "in_process" | "untrusted"
     root_goal_id: str = ""
     task_id: str = ""
     trace_id: str | None = None
@@ -141,19 +141,29 @@ class UnifiedCapabilityBus:
             # approved broker boundary. Snapshot/validate before risk checks so
             # caller mutations cannot change which arguments are dispatched.
             try:
-                frozen = canonical_payload(req.tool_name, req.arguments, "bus", "classification", "bus")
+                frozen = canonical_payload(
+                    req.tool_name, req.arguments, "bus", "classification", "bus"
+                )
                 args = json.loads(frozen)["arguments"]
                 risk = approval.classify_risk(req.tool_name, args)
             except (ApprovalProtocolError, TypeError, ValueError, RecursionError):
                 span.status = "error:invalid_arguments"
                 return BusResponse(
-                    ok=False, transport=transport, tool_name=req.tool_name, result="",
-                    policy_decision="deny:invalid_arguments", trace_id=span.trace_id,
-                    span_id=span.span_id, error="Denied: invalid or unsupported capability request.",
+                    ok=False,
+                    transport=transport,
+                    tool_name=req.tool_name,
+                    result="",
+                    policy_decision="deny:invalid_arguments",
+                    trace_id=span.trace_id,
+                    span_id=span.span_id,
+                    error="Denied: invalid or unsupported capability request.",
                 )
             is_t2 = req.tool_name in config.TIER2_APPROVAL_TOOLS
-            if (is_t2 or req.tool_name not in config.TIER1_AUTO_TOOLS
-                    or risk != approval.RiskLevel.READ_ONLY):
+            if (
+                is_t2
+                or req.tool_name not in config.TIER1_AUTO_TOOLS
+                or risk != approval.RiskLevel.READ_ONLY
+            ):
                 span.status = "error:approval_broker_unavailable"
                 return BusResponse(
                     ok=False,
@@ -188,8 +198,12 @@ class UnifiedCapabilityBus:
                         actor_identity=f"uid:{req.caller_uid}@{transport}",
                     )
                 except Exception as exc:
-                    log.error("EVIDENCE LEDGER SECURITY EVENT WRITE FAILED for %s on %s: %s",
-                              req.tool_name, transport, exc)
+                    log.error(
+                        "EVIDENCE LEDGER SECURITY EVENT WRITE FAILED for %s on %s: %s",
+                        req.tool_name,
+                        transport,
+                        exc,
+                    )
                     span.status = "error:evidence_write_failed"
                     return BusResponse(
                         ok=False,
@@ -272,7 +286,9 @@ class UnifiedCapabilityBus:
 
             # 5. Execute only the non-Tier-2 route. This does not certify the
             # classification list or prevent other direct executor entry points.
-            result_str = str(self._executor(req.tool_name, req.arguments or {}, approval_cb=approval_cb))
+            result_str = str(
+                self._executor(req.tool_name, req.arguments or {}, approval_cb=approval_cb)
+            )
             span.set_io(inputs=req.arguments or {}, outputs={"result_preview": result_str[:240]})
             span.set_attribute("governance.grant_id", grant.grant_id)
 
@@ -295,8 +311,12 @@ class UnifiedCapabilityBus:
                     )
                 except Exception as exc:
                     evidence_ok = False
-                    log.error("EVIDENCE LEDGER WRITE FAILED for %s on %s: %s",
-                              req.tool_name, transport, exc)
+                    log.error(
+                        "EVIDENCE LEDGER WRITE FAILED for %s on %s: %s",
+                        req.tool_name,
+                        transport,
+                        exc,
+                    )
 
                 if not evidence_ok:
                     span.status = "error:evidence_write_failed"
@@ -349,7 +369,11 @@ class UnixSocketCapabilityServer:
         approval_cb: ApprovalCallback | None = None,
     ):
         self.bus = bus
-        self.socket_path = Path(socket_path) if socket_path is not None else (config.BASE_DIR / "run" / "celina-bus.sock")
+        self.socket_path = (
+            Path(socket_path)
+            if socket_path is not None
+            else (config.BASE_DIR / "run" / "celina-bus.sock")
+        )
         self.approval_cb = approval_cb
         self._sock: socket.socket | None = None
         self._stop = threading.Event()
@@ -387,7 +411,9 @@ class UnixSocketCapabilityServer:
                     req = BusRequest(
                         transport="unix_socket",
                         tool_name=str(payload.get("tool_name", "")),
-                        arguments=payload.get("arguments") if isinstance(payload.get("arguments"), dict) else {},
+                        arguments=payload.get("arguments")
+                        if isinstance(payload.get("arguments"), dict)
+                        else {},
                         caller_uid=peer_uid,
                         uid_provenance="unix_socket",
                         root_goal_id=str(payload.get("root_goal_id", "")),
@@ -396,7 +422,9 @@ class UnixSocketCapabilityServer:
                     resp = self.bus.dispatch(req, approval_cb=self.approval_cb)
                     conn.sendall((json.dumps(dataclasses.asdict(resp)) + "\n").encode("utf-8"))
                 except Exception as exc:
-                    conn.sendall((json.dumps({"ok": False, "error": str(exc)}) + "\n").encode("utf-8"))
+                    conn.sendall(
+                        (json.dumps({"ok": False, "error": str(exc)}) + "\n").encode("utf-8")
+                    )
 
     def stop(self) -> None:
         self._stop.set()

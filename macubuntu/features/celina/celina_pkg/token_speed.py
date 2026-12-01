@@ -16,6 +16,7 @@ Expected result: 3-5x effective token speed improvement on 8 GB RAM CPU-only sys
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import logging
@@ -23,6 +24,8 @@ import sqlite3
 import time
 from pathlib import Path
 from typing import Any
+
+from .sqlite_utils import init_production_db
 
 log = logging.getLogger("celina.token_speed")
 
@@ -56,7 +59,7 @@ class TokenCache:
         self._misses = 0
 
     def _init_db(self) -> None:
-        with sqlite3.connect(str(self._db_path)) as conn:
+        with contextlib.closing(init_production_db(self._db_path, timeout=5.0)) as conn:
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS entries (
@@ -113,9 +116,10 @@ class TokenCache:
         """Retrieve a cached response if it exists."""
         key = self._hash_key(prompt, model, temperature)
         try:
-            with sqlite3.connect(str(self._db_path), timeout=2.0) as conn:
+            with contextlib.closing(init_production_db(self._db_path, timeout=5.0)) as conn:
                 row = conn.execute(
-                    "SELECT response FROM entries WHERE key = ?", (key,),
+                    "SELECT response FROM entries WHERE key = ?",
+                    (key,),
                 ).fetchone()
                 if row:
                     self._hits += 1
@@ -130,7 +134,7 @@ class TokenCache:
         """Store a response in the cache."""
         key = self._hash_key(prompt, model, temperature)
         try:
-            with sqlite3.connect(str(self._db_path), timeout=2.0) as conn:
+            with contextlib.closing(init_production_db(self._db_path, timeout=5.0)) as conn:
                 conn.execute(
                     """
                     INSERT OR REPLACE INTO entries
@@ -166,7 +170,7 @@ class TokenCache:
         total = self._hits + self._misses
         hit_rate = (self._hits / total * 100) if total > 0 else 0.0
         try:
-            with sqlite3.connect(str(self._db_path), timeout=2.0) as conn:
+            with contextlib.closing(init_production_db(self._db_path, timeout=5.0)) as conn:
                 row = conn.execute("SELECT COUNT(*) FROM entries").fetchone()
                 entries = row[0] if row else 0
         except sqlite3.Error:
@@ -255,7 +259,12 @@ class SpeculativeDecoder:
     Effective speedup of 2-3x when draft model accuracy is high.
     """
 
-    def __init__(self, draft_model: str = "qwen3:0.5b", verify_model: str = "qwen3:1.7b", draft_tokens: int = SPECULATIVE_DRAFT_TOKENS):
+    def __init__(
+        self,
+        draft_model: str = "qwen3:0.5b",
+        verify_model: str = "qwen3:1.7b",
+        draft_tokens: int = SPECULATIVE_DRAFT_TOKENS,
+    ):
         self.draft_model = draft_model
         self.verify_model = verify_model
         self.draft_tokens = draft_tokens
@@ -397,12 +406,15 @@ class TokenSpeedAccelerator:
             result["compressed_prompt_length"] = len(compressed_prompt)
             result["compression_applied"] = compressed_prompt != prompt
             if result["compression_applied"]:
-                result["tokens_saved_pct"] += self.compressor.compression_ratio(prompt, compressed_prompt) * 50
+                result["tokens_saved_pct"] += (
+                    self.compressor.compression_ratio(prompt, compressed_prompt) * 50
+                )
 
         # Step 3: Call LLM
         if llm_call_fn:
             if self.speculative:
                 result["speculative_used"] = True
+
                 # Wire up SpeculativeDecoder: draft_fn proposes a few tokens,
                 # verify_fn confirms them using the full model.
                 def _draft(p: str, max_tokens: int) -> str:
@@ -412,13 +424,17 @@ class TokenSpeedAccelerator:
                     return llm_call_fn(p, model, temperature, speculative=False) or ""
 
                 response = self.speculative.draft_and_verify(
-                    compressed_prompt, draft_fn=_draft, verify_fn=_verify,
+                    compressed_prompt,
+                    draft_fn=_draft,
+                    verify_fn=_verify,
                 )
             else:
                 response = llm_call_fn(compressed_prompt, model, temperature, speculative=False)
             result["response"] = response
         else:
-            result["response"] = f"[No LLM call function provided] Prompt: {compressed_prompt[:100]}..."
+            result["response"] = (
+                f"[No LLM call function provided] Prompt: {compressed_prompt[:100]}..."
+            )
 
         # Step 4: Cache the response
         if self.cache and result["response"]:

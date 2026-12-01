@@ -3,6 +3,7 @@
 Invokes CelinaRouter.main() from router.py.
 Usage: python3 -m celina_pkg or ./celina.pyz
 """
+
 from __future__ import annotations
 
 from .router import main

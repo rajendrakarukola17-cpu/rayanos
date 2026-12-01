@@ -66,6 +66,7 @@ def sanitize_memory_snippet(text: str) -> str:
 # Tier 1: Session-Isolated Working Memory
 # ============================================================================
 
+
 class WorkingMemoryStore:
     """Ephemeral, session-isolated working scratchpad & checkpoints (no cross-session leakage)."""
 
@@ -104,6 +105,7 @@ class WorkingMemoryStore:
 # ============================================================================
 # Tier 4: AST Graph RAG Store (stdlib Python AST + optional tree-sitter)
 # ============================================================================
+
 
 class AstGraphRagStore:
     """SQLite WAL structural code-symbol & call-graph index (stdlib `ast`, optional `tree-sitter`)."""
@@ -179,7 +181,9 @@ class AstGraphRagStore:
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     args_sig = "(" + ", ".join(a.arg for a in node.args.args) + ")"
                 nid = _nid(node.name, int(node.lineno))
-                nodes.append((nid, fstr, node.name, kind, int(node.lineno), f"{node.name}{args_sig}", now))
+                nodes.append(
+                    (nid, fstr, node.name, kind, int(node.lineno), f"{node.name}{args_sig}", now)
+                )
                 edges.append((mod_id, "DEFINES", node.name))
                 for child in ast.walk(node):
                     if isinstance(child, ast.Call):
@@ -192,7 +196,10 @@ class AstGraphRagStore:
                             edges.append((nid, "CALLS", callee))
 
         with self._lock:
-            self._conn.execute("DELETE FROM ast_edges WHERE src_id IN (SELECT node_id FROM ast_nodes WHERE file_path = ?)", (fstr,))
+            self._conn.execute(
+                "DELETE FROM ast_edges WHERE src_id IN (SELECT node_id FROM ast_nodes WHERE file_path = ?)",
+                (fstr,),
+            )
             self._conn.execute("DELETE FROM ast_nodes WHERE file_path = ?", (fstr,))
             self._conn.executemany(
                 "INSERT OR REPLACE INTO ast_nodes (node_id, file_path, symbol_name, kind, line_no, signature, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -251,6 +258,7 @@ class AstGraphRagStore:
 # Capability #7: Knowledge Graph as a Priority Index (10 Typed Edges + 9-Stage Pipeline)
 # ============================================================================
 
+
 @dataclasses.dataclass
 class RetrievedMemoryItem:
     item_id: str
@@ -269,7 +277,9 @@ class PriorityGraphIndex:
     """
 
     def __init__(self, db_path: Path | None = None):
-        self.db_path = Path(db_path) if db_path is not None else (config.BASE_DIR / "priority_kg.db")
+        self.db_path = (
+            Path(db_path) if db_path is not None else (config.BASE_DIR / "priority_kg.db")
+        )
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False, timeout=10.0)
@@ -342,7 +352,15 @@ class PriorityGraphIndex:
                     updated_at=excluded.updated_at,
                     meta_json=excluded.meta_json
                 """,
-                (node_id, kind, label, content, float(priority), ts, json.dumps(metadata or {}, sort_keys=True)),
+                (
+                    node_id,
+                    kind,
+                    label,
+                    content,
+                    float(priority),
+                    ts,
+                    json.dumps(metadata or {}, sort_keys=True),
+                ),
             )
             self._conn.execute("DELETE FROM kg_nodes_fts WHERE node_id = ?", (node_id,))
             self._conn.execute(
@@ -398,14 +416,22 @@ class PriorityGraphIndex:
         stage_counts: dict[str, int] = {}
 
         # Stage 1: Query normalization & token extraction
-        q_tokens = [t for t in re.findall(r"[A-Za-z0-9_\u0900-\u097f\u0c00-\u0c7f]{2,}", (query or "").lower())]
+        q_tokens = [
+            t
+            for t in re.findall(
+                r"[A-Za-z0-9_\u0900-\u097f\u0c00-\u0c7f]{2,}", (query or "").lower()
+            )
+        ]
         q_set = set(q_tokens)
         stage_counts["s1_query_tokens"] = len(q_set)
         if not q_set:
             return [], stage_counts
 
         with self._lock:
-            all_rows = {str(r["node_id"]): dict(r) for r in self._conn.execute("SELECT * FROM kg_nodes").fetchall()}
+            all_rows = {
+                str(r["node_id"]): dict(r)
+                for r in self._conn.execute("SELECT * FROM kg_nodes").fetchall()
+            }
 
             # Stage 2: BM25 lexical recall via FTS5
             fts_q = " OR ".join(f'"{t}"' for t in list(q_set)[:10])
@@ -423,7 +449,9 @@ class PriorityGraphIndex:
             # Stage 3: Lightweight semantic vector recall (token cosine over node label+content)
             sem_scored: list[tuple[float, str]] = []
             for nid, row in all_rows.items():
-                doc_tokens = set(re.findall(r"[A-Za-z0-9_]{2,}", f"{row['label']} {row['content']}".lower()))
+                doc_tokens = set(
+                    re.findall(r"[A-Za-z0-9_]{2,}", f"{row['label']} {row['content']}".lower())
+                )
                 if not doc_tokens:
                     continue
                 inter = len(q_set & doc_tokens)
@@ -456,12 +484,17 @@ class PriorityGraphIndex:
                     for neighbor in (str(er["src_id"]), str(er["dst_id"])):
                         if neighbor not in all_rows:
                             continue
-                        graph_scores[neighbor] = graph_scores.get(neighbor, 0.0) + float(er["weight"]) * decay_hop
+                        graph_scores[neighbor] = (
+                            graph_scores.get(neighbor, 0.0) + float(er["weight"]) * decay_hop
+                        )
                         if neighbor not in visited:
                             visited.add(neighbor)
                             next_frontier.add(neighbor)
                 frontier = next_frontier
-            graph_ids = [nid for nid, _ in sorted(graph_scores.items(), key=lambda kv: kv[1], reverse=True)[:24]]
+            graph_ids = [
+                nid
+                for nid, _ in sorted(graph_scores.items(), key=lambda kv: kv[1], reverse=True)[:24]
+            ]
             stage_counts["s4_graph_2hop_hits"] = len(graph_ids)
 
         # Stage 5: Reciprocal Rank Fusion (RRF) priority index fusion
@@ -547,6 +580,7 @@ class PriorityGraphIndex:
 # Capability #6 + #8: Four-Tier Memory Facade & Demand-Constructed Context
 # ============================================================================
 
+
 @dataclasses.dataclass
 class DemandContextPayload:
     query: str
@@ -628,7 +662,9 @@ class DemandContextBuilder:
         char_budget = max(400, int(token_budget) * 4)
         working_snap = self.memory.working.snapshot(session_id)
         retrieved, stage_stats = self.memory.priority_index.retrieve_9stage(
-            query, top_k=top_k, active_goal_ids=active_goal_ids,
+            query,
+            top_k=top_k,
+            active_goal_ids=active_goal_ids,
         )
         ast_hits = self.memory.ast_graph.find_symbol(query, limit=4)
 
@@ -636,7 +672,10 @@ class DemandContextBuilder:
         if active_window:
             sections.append(f"[ACTIVE_WINDOW] {sanitize_memory_snippet(active_window)[:120]}")
         if working_snap:
-            wk_lines = [f"  - {k}: {sanitize_memory_snippet(str(v))[:120]}" for k, v in list(working_snap.items())[:6]]
+            wk_lines = [
+                f"  - {k}: {sanitize_memory_snippet(str(v))[:120]}"
+                for k, v in list(working_snap.items())[:6]
+            ]
             sections.append("[WORKING_MEMORY]\n" + "\n".join(wk_lines))
         if retrieved:
             mem_lines = [f"  - ({m.kind} score={m.score:.3f}) {m.text[:180]}" for m in retrieved]

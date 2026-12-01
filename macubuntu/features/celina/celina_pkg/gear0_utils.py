@@ -43,6 +43,7 @@ def _load_gear0_ffi() -> bool:
     if _GEAR0_FFI_AVAILABLE:
         return True
     import ctypes  # lazy import — only used for optional Rust FFI
+
     try:
         lib_path = Path(__file__).parent / "celina_gear0_ffi.so"
         if not lib_path.exists():
@@ -72,6 +73,7 @@ def _ffi_call(fn_name: str, input_str: str) -> str | None:
     if not _GEAR0_FFI_AVAILABLE or _GEAR0_FFI_LIB is None:
         return None
     import ctypes  # lazy import — needed for c_void_p/c_char_p
+
     try:
         fn = getattr(_GEAR0_FFI_LIB, fn_name)
         fn.restype = ctypes.c_void_p  # Keep raw pointer for free()
@@ -105,7 +107,9 @@ except Exception:  # pragma: no cover - Python < 3.9 fallback
 _PII_EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b")
 _PII_PHONE_RE = re.compile(r"\b\d{3}[-.]?\d{3}[-.]?\d{4}\b")
 _PII_CC_RE = re.compile(r"\b(?:\d[ -]*?){13,16}\b")
-_API_KEY_RE = re.compile(r"\b(?:sk-[A-Za-z0-9\-_]{12,}|ghp_[A-Za-z0-9\-_]{20,}|AIza[0-9A-Za-z\\-_]{20,})\b")
+_API_KEY_RE = re.compile(
+    r"\b(?:sk-[A-Za-z0-9\-_]{12,}|ghp_[A-Za-z0-9\-_]{20,}|AIza[0-9A-Za-z\\-_]{20,})\b"
+)
 _URL_RE = re.compile(r"https?://[^\s<>\"]+")
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b")
 _HEX_RE = re.compile(r"\b[0-9a-fA-F]{32,}\b")
@@ -140,8 +144,12 @@ _BASE64_ENC_RE = re.compile(r"^(?:base64\s+)?encode\s+(.+)$", re.IGNORECASE)
 _BASE64_DEC_RE = re.compile(r"^(?:base64\s+)?decode\s+(.+)$", re.IGNORECASE)
 
 # Text transform patterns
-_UPPER_RE = re.compile(r"^(?:make\s+)?(?:this\s+)?(?:uppercase|upper\s+case)\s*(.+)?$", re.IGNORECASE)
-_LOWER_RE = re.compile(r"^(?:make\s+)?(?:this\s+)?(?:lowercase|lower\s+case)\s*(.+)?$", re.IGNORECASE)
+_UPPER_RE = re.compile(
+    r"^(?:make\s+)?(?:this\s+)?(?:uppercase|upper\s+case)\s*(.+)?$", re.IGNORECASE
+)
+_LOWER_RE = re.compile(
+    r"^(?:make\s+)?(?:this\s+)?(?:lowercase|lower\s+case)\s*(.+)?$", re.IGNORECASE
+)
 _TITLE_RE = re.compile(r"^(?:make\s+)?(?:this\s+)?(?:title\s+case)\s*(.+)?$", re.IGNORECASE)
 _WORD_COUNT_RE = re.compile(r"^(?:word\s+count|count\s+words)\s*(.+)?$", re.IGNORECASE)
 _CHAR_COUNT_RE = re.compile(r"^(?:character\s+count|count\s+characters)\s*(.+)?$", re.IGNORECASE)
@@ -151,7 +159,10 @@ _UUID_RE = re.compile(r"^(?:generate\s+)?(?:a\s+)?(?:uuid|uuidv4)\??$", re.IGNOR
 _TIMESTAMP_RE = re.compile(r"^(?:unix\s+)?(?:timestamp|epoch)\??$", re.IGNORECASE)
 
 # Password pattern
-_PASSWORD_RE = re.compile(r"^(?:generate\s+)?(?:a\s+)?(?:password|passwd)\s*(?:of\s+)?(\d+)?\s*(?:char|chars|character)?\??$", re.IGNORECASE)
+_PASSWORD_RE = re.compile(
+    r"^(?:generate\s+)?(?:a\s+)?(?:password|passwd)\s*(?:of\s+)?(\d+)?\s*(?:char|chars|character)?\??$",
+    re.IGNORECASE,
+)
 
 # JSON patterns
 _JSON_PRETTIFY_RE = re.compile(r"^(?:prettify|format|validate)\s+this\s+json\??$", re.IGNORECASE)
@@ -160,6 +171,7 @@ _JSON_MINIFY_RE = re.compile(r"^(?:minify|compress)\s+this\s+json\??$", re.IGNOR
 # ---------------------------------------------------------------------------
 # Gear 0c: Time & Date Math
 # ---------------------------------------------------------------------------
+
 
 def gear0_days_from_now(days: int) -> str:
     """Calculate the date N days from now."""
@@ -206,6 +218,7 @@ def gear0_time_in_timezone(tz_name: str) -> str:
 # Gear 0c: Unit Conversion
 # ---------------------------------------------------------------------------
 
+
 def gear0_convert(value: float, from_unit: str, to_unit: str) -> str:
     """Convert between common units. Returns formatted string."""
     from_unit = from_unit.lower()
@@ -213,12 +226,25 @@ def gear0_convert(value: float, from_unit: str, to_unit: str) -> str:
 
     # Normalize aliases
     unit_aliases = {
-        "km": "km", "kilometer": "km", "kilometers": "km",
-        "miles": "mi", "mile": "mi", "mi": "mi",
-        "c": "c", "celsius": "c", "°c": "c",
-        "f": "f", "fahrenheit": "f", "°f": "f",
-        "lb": "lb", "lbs": "lb", "pound": "lb", "pounds": "lb",
-        "kg": "kg", "kilogram": "kg", "kilograms": "kg",
+        "km": "km",
+        "kilometer": "km",
+        "kilometers": "km",
+        "miles": "mi",
+        "mile": "mi",
+        "mi": "mi",
+        "c": "c",
+        "celsius": "c",
+        "°c": "c",
+        "f": "f",
+        "fahrenheit": "f",
+        "°f": "f",
+        "lb": "lb",
+        "lbs": "lb",
+        "pound": "lb",
+        "pounds": "lb",
+        "kg": "kg",
+        "kilogram": "kg",
+        "kilograms": "kg",
     }
     from_norm = unit_aliases.get(from_unit, from_unit)
     to_norm = unit_aliases.get(to_unit, to_unit)
@@ -259,6 +285,7 @@ def gear0_convert(value: float, from_unit: str, to_unit: str) -> str:
 # ---------------------------------------------------------------------------
 # Gear 0-Dev: Encoding, Hashing, UUID, JSON, Text
 # ---------------------------------------------------------------------------
+
 
 def gear0_sha256(text: str) -> str:
     """SHA-256 hash of text. Uses Rust FFI when available, falls back to Python stdlib."""
@@ -357,6 +384,7 @@ def gear0_char_count(text: str) -> str:
 # Gear 0-Privacy: PII redaction, API key blocking, password generation
 # ---------------------------------------------------------------------------
 
+
 def gear0_redact_pii(text: str) -> str:
     """Redact emails, phones, credit cards from text."""
     text = _PII_EMAIL_RE.sub("[REDACTED_EMAIL]", text)
@@ -376,10 +404,12 @@ def gear0_detect_api_key(text: str) -> str | None:
 # Gear 0-Hardware: Battery, disk, IP, clipboard
 # ---------------------------------------------------------------------------
 
+
 def gear0_battery() -> str:
     """Get battery percentage."""
     try:
         import psutil
+
         batt = psutil.sensors_battery()
         if batt is None:
             return "Battery information not available."
@@ -419,6 +449,7 @@ def gear0_clipboard_read() -> str:
     """Read clipboard (best-effort, may return empty on headless)."""
     try:
         import pyperclip  # type: ignore
+
         return pyperclip.paste()
     except Exception:
         return "Clipboard not available on this system."
@@ -428,6 +459,7 @@ def gear0_clipboard_write(text: str) -> str:
     """Write to clipboard (best-effort)."""
     try:
         import pyperclip  # type: ignore
+
         pyperclip.copy(text)
         return f"Copied to clipboard: {text[:50]}..."
     except Exception:
@@ -437,6 +469,7 @@ def gear0_clipboard_write(text: str) -> str:
 # ---------------------------------------------------------------------------
 # Gear 0-Router: Fuzzy matching, miss logging
 # ---------------------------------------------------------------------------
+
 
 def gear0_damerau_levenshtein(s1: str, s2: str) -> int:
     """Damerau-Levenshtein distance (includes transpositions)."""
@@ -497,6 +530,7 @@ def gear0_log_miss(query: str) -> None:
 # ---------------------------------------------------------------------------
 # Master dispatch: classify Gear 0 request type
 # ---------------------------------------------------------------------------
+
 
 def gear0_classify(query: str) -> str | None:
     """Classify a query into a Gear 0 handler name, or None if not a Gear 0 match.
@@ -599,7 +633,9 @@ def gear0_execute(handler: str, query: str) -> str | None:
         elif handler == "convert":
             m = _UNIT_RE.match(query.strip().lower())
             if m:
-                return gear0_convert(float(m.group("value")), m.group("from_unit"), m.group("to_unit"))
+                return gear0_convert(
+                    float(m.group("value")), m.group("from_unit"), m.group("to_unit")
+                )
         elif handler == "sha256":
             m = _SHA256_RE.match(query.strip().lower())
             if m:

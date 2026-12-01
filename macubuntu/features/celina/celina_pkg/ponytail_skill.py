@@ -71,7 +71,6 @@ class PonytailSkill:
         - "skip": Don't write code at all
         """
         answers = {}
-        all_no = True
 
         for i, question in enumerate(PONYTAIL_LADDER, 1):
             # In a real implementation, this would query an LLM or use rules

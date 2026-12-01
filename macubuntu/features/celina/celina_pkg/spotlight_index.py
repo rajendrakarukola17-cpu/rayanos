@@ -32,6 +32,7 @@ except Exception:  # pragma: no cover - runtime package import fallback
 # Optional asyncinotify for incremental file watching
 try:
     import asyncinotify
+
     HAS_ASYNCINOTIFY = True
 except ImportError:
     HAS_ASYNCINOTIFY = False
@@ -39,6 +40,7 @@ except ImportError:
 # Optional fastembed for incremental vector embeddings
 try:
     from fastembed import TextEmbedding
+
     HAS_FASTEMBED = True
 except ImportError:
     HAS_FASTEMBED = False
@@ -93,7 +95,11 @@ def safe_calculate(expression: str) -> str | None:
             raise ValueError("Expression too deeply nested.")
         if isinstance(node, ast.Expression):
             return _eval_node(node.body, depth + 1)
-        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+        if (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, (int, float))
+            and not isinstance(node.value, bool)
+        ):
             return float(node.value)
         if isinstance(node, ast.Name) and node.id in _MATH_CONSTS:
             return _MATH_CONSTS[node.id]
@@ -105,7 +111,11 @@ def safe_calculate(expression: str) -> str | None:
             if isinstance(node.op, ast.Pow) and abs(right) > 1000:
                 raise ValueError("Exponent too large.")
             return float(_BIN_OPS[type(node.op)](left, right))
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in _MATH_FUNCS:
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in _MATH_FUNCS
+        ):
             if len(node.args) > 2 or node.keywords:
                 raise ValueError("Unsupported function arguments.")
             fn = _MATH_FUNCS[node.func.id]
@@ -127,21 +137,50 @@ def safe_calculate(expression: str) -> str | None:
 # --- 2. Instant Unit Converter ---
 _UNIT_TABLES: dict[str, dict[str, float]] = {
     "length": {
-        "mm": 0.001, "cm": 0.01, "m": 1.0, "km": 1000.0,
-        "in": 0.0254, "inch": 0.0254, "inches": 0.0254,
-        "ft": 0.3048, "feet": 0.3048, "yd": 0.9144, "mi": 1609.344, "mile": 1609.344, "miles": 1609.344,
+        "mm": 0.001,
+        "cm": 0.01,
+        "m": 1.0,
+        "km": 1000.0,
+        "in": 0.0254,
+        "inch": 0.0254,
+        "inches": 0.0254,
+        "ft": 0.3048,
+        "feet": 0.3048,
+        "yd": 0.9144,
+        "mi": 1609.344,
+        "mile": 1609.344,
+        "miles": 1609.344,
     },
     "mass": {
-        "mg": 1e-6, "g": 0.001, "kg": 1.0, "lb": 0.45359237, "lbs": 0.45359237, "oz": 0.028349523125,
+        "mg": 1e-6,
+        "g": 0.001,
+        "kg": 1.0,
+        "lb": 0.45359237,
+        "lbs": 0.45359237,
+        "oz": 0.028349523125,
     },
     "data": {
-        "b": 1.0, "kb": 1024.0, "mb": 1024.0 ** 2, "gb": 1024.0 ** 3, "tb": 1024.0 ** 4,
+        "b": 1.0,
+        "kb": 1024.0,
+        "mb": 1024.0**2,
+        "gb": 1024.0**3,
+        "tb": 1024.0**4,
     },
     "speed": {
-        "mps": 1.0, "kmh": 1 / 3.6, "kph": 1 / 3.6, "mph": 0.44704,
+        "mps": 1.0,
+        "kmh": 1 / 3.6,
+        "kph": 1 / 3.6,
+        "mph": 0.44704,
     },
     "time": {
-        "s": 1.0, "sec": 1.0, "min": 60.0, "hr": 3600.0, "hour": 3600.0, "hours": 3600.0, "day": 86400.0, "days": 86400.0,
+        "s": 1.0,
+        "sec": 1.0,
+        "min": 60.0,
+        "hr": 3600.0,
+        "hour": 3600.0,
+        "hours": 3600.0,
+        "day": 86400.0,
+        "days": 86400.0,
     },
 }
 
@@ -199,10 +238,25 @@ SETTINGS_PANELS: dict[str, tuple[str, str]] = {
 
 
 # --- 4. Lightweight Private SQLite FTS5 File Metadata Index ---
-_SKIP_DIRS = frozenset({
-    ".git", ".ssh", ".gnupg", ".aws", ".kube", ".config", ".cache", ".local",
-    "node_modules", ".venv", "venv", "__pycache__", "target", "dist", "build",
-})
+_SKIP_DIRS = frozenset(
+    {
+        ".git",
+        ".ssh",
+        ".gnupg",
+        ".aws",
+        ".kube",
+        ".config",
+        ".cache",
+        ".local",
+        "node_modules",
+        ".venv",
+        "venv",
+        "__pycache__",
+        "target",
+        "dist",
+        "build",
+    }
+)
 SPOTLIGHT_DB_PATH = config.BASE_DIR / "spotlight_index.db"
 
 # Module-level singleton — SpotlightIndex opens a 32MB mmap SQLite connection
@@ -222,8 +276,8 @@ def _get_default_index() -> SpotlightIndex:
     return _DEFAULT_INDEX
 
 
-
 log = logging.getLogger(__name__)
+
 
 class SpotlightIndex:
     """Private 0600 SQLite FTS5 file metadata index for <15ms Spotlight search."""
@@ -331,7 +385,9 @@ class SpotlightIndex:
                 if not root.exists():
                     continue
                 for dirpath, dirnames, filenames in os.walk(root):
-                    dirnames[:] = [d for d in dirnames if d not in _SKIP_DIRS and not d.startswith(".")]
+                    dirnames[:] = [
+                        d for d in dirnames if d not in _SKIP_DIRS and not d.startswith(".")
+                    ]
                     for fn in filenames:
                         if fn.startswith("."):
                             continue
@@ -348,7 +404,13 @@ class SpotlightIndex:
                                 name=excluded.name, ext=excluded.ext,
                                 size_bytes=excluded.size_bytes, mtime=excluded.mtime
                             """,
-                            (str(full), fn, full.suffix.lower().lstrip("."), st.st_size, st.st_mtime),
+                            (
+                                str(full),
+                                fn,
+                                full.suffix.lower().lstrip("."),
+                                st.st_size,
+                                st.st_mtime,
+                            ),
                         )
                         count += 1
                         if count >= max_files:
@@ -413,7 +475,9 @@ class SpotlightIndex:
         existing_mtimes: dict[str, tuple[float, int]] = {}
         try:
             with self._lock:
-                for r in self._conn.execute("SELECT path, MAX(mtime) AS mt FROM doc_chunks GROUP BY path").fetchall():
+                for r in self._conn.execute(
+                    "SELECT path, MAX(mtime) AS mt FROM doc_chunks GROUP BY path"
+                ).fetchall():
                     existing_mtimes[str(r["path"])] = (float(r["mt"] or 0.0), 0)
         except sqlite3.Error:
             pass
@@ -422,7 +486,9 @@ class SpotlightIndex:
         stale_paths = [p for p in existing_mtimes if not Path(p).exists()]
         if stale_paths:
             with self._lock, self._conn:
-                self._conn.executemany("DELETE FROM doc_chunks WHERE path = ?", [(p,) for p in stale_paths])
+                self._conn.executemany(
+                    "DELETE FROM doc_chunks WHERE path = ?", [(p,) for p in stale_paths]
+                )
                 for p in stale_paths:
                     existing_mtimes.pop(p, None)
 
@@ -488,7 +554,7 @@ class SpotlightIndex:
                         continue
                     with self._lock, self._conn:
                         self._conn.execute("DELETE FROM doc_chunks WHERE path = ?", (p_str,))
-                        for idx_c, (ch_txt, vec) in enumerate(zip(chunks, vecs)):
+                        for idx_c, (ch_txt, vec) in enumerate(zip(chunks, vecs, strict=False)):
                             ckey = f"{p_str}#{idx_c}"
                             blob = embeddings.pack_vector(vec, target_dim=config.EMBED_DIM)
                             self._conn.execute(
@@ -527,7 +593,6 @@ class SpotlightIndex:
                 await asyncio.sleep(poll_interval_ms / 1000.0)
             return
 
-
         watcher = asyncinotify.Watcher()
         try:
             for root in scan_roots:
@@ -557,7 +622,13 @@ class SpotlightIndex:
                                 name=excluded.name, ext=excluded.ext,
                                 size_bytes=excluded.size_bytes, mtime=excluded.mtime
                             """,
-                            (str(path), path.name, path.suffix.lower().lstrip("."), st.st_size, st.st_mtime),
+                            (
+                                str(path),
+                                path.name,
+                                path.suffix.lower().lstrip("."),
+                                st.st_size,
+                                st.st_mtime,
+                            ),
                         )
                         self._conn.commit()
                 except OSError:
@@ -587,8 +658,11 @@ class SpotlightIndex:
             return None
         try:
             import asyncio
+
             loop = asyncio.get_running_loop()
-            return loop.create_task(self.watch_roots(roots=roots, poll_interval_ms=poll_interval_ms))
+            return loop.create_task(
+                self.watch_roots(roots=roots, poll_interval_ms=poll_interval_ms)
+            )
         except RuntimeError:
             log.warning("No running event loop; watcher not started")
             return None
@@ -602,7 +676,7 @@ class SpotlightIndex:
             return 0
         try:
             model = TextEmbedding()
-            chunks = [text[i:i + 420] for i in range(0, len(text), 420)]
+            chunks = [text[i : i + 420] for i in range(0, len(text), 420)]
             if not chunks:
                 return 0
             vecs = list(model.embed(chunks))
@@ -610,7 +684,7 @@ class SpotlightIndex:
             p_str = str(path)
             with self._lock, self._conn:
                 self._conn.execute("DELETE FROM doc_chunks WHERE path = ?", (p_str,))
-                for idx_c, (ch_txt, vec) in enumerate(zip(chunks, vecs)):
+                for idx_c, (ch_txt, vec) in enumerate(zip(chunks, vecs, strict=False)):
                     ckey = f"{p_str}#{idx_c}"
                     blob = embeddings.pack_vector(vec, target_dim=config.EMBED_DIM)
                     self._conn.execute(
@@ -639,7 +713,9 @@ class SpotlightIndex:
         has_chunks = False
         try:
             with self._lock:
-                has_chunks = self._conn.execute("SELECT 1 FROM doc_chunks LIMIT 1").fetchone() is not None
+                has_chunks = (
+                    self._conn.execute("SELECT 1 FROM doc_chunks LIMIT 1").fetchone() is not None
+                )
         except sqlite3.Error:
             has_chunks = False
         q_vec = (
@@ -657,7 +733,9 @@ class SpotlightIndex:
                 rows = []
             if rows:
                 pairs = [(str(r["chunk_key"]), bytes(r["vec"])) for r in rows if r["vec"]]
-                ranked = embeddings.rank_vector_blobs(q_vec, pairs, top_k=max(limit * 2, 12), min_sim=0.28)
+                ranked = embeddings.rank_vector_blobs(
+                    q_vec, pairs, top_k=max(limit * 2, 12), min_sim=0.28
+                )
                 row_map = {str(r["chunk_key"]): r for r in rows}
                 seen_p: set[str] = set()
                 for ckey, _sim in ranked:
@@ -742,7 +820,9 @@ def spotlight_query(query: str, index: SpotlightIndex | None = None) -> str:
     return "\n".join(lines)
 
 
-def format_rofi_spotlight_entries(query: str = "", index: SpotlightIndex | None = None) -> list[tuple[str, str]]:
+def format_rofi_spotlight_entries(
+    query: str = "", index: SpotlightIndex | None = None
+) -> list[tuple[str, str]]:
     """Returns (display_label, action_payload) pairs for Rofi native script mode (`--rofi-mode`),
     giving real-time inline macOS Spotlight math, unit conversion, GNOME Settings, and private FTS5 files.
     """
@@ -795,15 +875,30 @@ def _handle_rofi_mode(argv: list[str]) -> int:
             subprocess.run(["wl-copy"], input=payload, text=True, timeout=2, check=False)
             return 0
         if kind == "settings" and payload and shutil.which("gnome-control-center"):
-            subprocess.Popen(["gnome-control-center", payload], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            subprocess.Popen(
+                ["gnome-control-center", payload],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
             return 0
         if kind == "open" and payload and shutil.which("xdg-open"):
-            subprocess.Popen(["xdg-open", payload], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            subprocess.Popen(
+                ["xdg-open", payload],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
             return 0
         if kind == "ask" and payload:
             island = config.HOME / ".local" / "bin" / "celina-island"
             if island.exists():
-                subprocess.Popen([str(island), "--ask", payload], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                subprocess.Popen(
+                    [str(island), "--ask", payload],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
             return 0
         return 0
 
@@ -817,6 +912,7 @@ def _handle_rofi_mode(argv: list[str]) -> int:
 
 if __name__ == "__main__":
     from celina_pkg import config as _cfg
+
     _cfg.set_process_name("celina-search")
 
     import sys as _sys

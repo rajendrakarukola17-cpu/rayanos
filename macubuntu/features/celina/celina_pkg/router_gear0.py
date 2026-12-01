@@ -84,7 +84,11 @@ def _safe_math_eval(node: ast.AST) -> int | float:
     """Safely evaluate an AST math node without using eval()."""
     if isinstance(node, ast.Expression):
         return _safe_math_eval(node.body)
-    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+    if (
+        isinstance(node, ast.Constant)
+        and isinstance(node.value, (int, float))
+        and not isinstance(node.value, bool)
+    ):
         return node.value
     if isinstance(node, ast.BinOp) and type(node.op) in _GEAR0_MATH_BINOPS:
         left = _safe_math_eval(node.left)

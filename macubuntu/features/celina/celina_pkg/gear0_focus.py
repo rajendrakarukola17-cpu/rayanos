@@ -31,7 +31,11 @@ def focus_start(minutes: int) -> str:
     try:
         _STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
         _STATE_PATH.write_text(
-            '{"active": true, "minutes": ' + str(minutes) + ', "started": ' + str(time.time()) + "}",
+            '{"active": true, "minutes": '
+            + str(minutes)
+            + ', "started": '
+            + str(time.time())
+            + "}",
         )
     except Exception:
         pass
@@ -39,7 +43,9 @@ def focus_start(minutes: int) -> str:
     if shutil.which("notify-send"):
         subprocess.run(
             ["notify-send", "Celly Focus", "Focus mode started — " + str(minutes) + " minutes"],
-            capture_output=True, text=True, timeout=3,
+            capture_output=True,
+            text=True,
+            timeout=3,
         )
 
     def _end_focus():
@@ -52,7 +58,9 @@ def focus_start(minutes: int) -> str:
         if shutil.which("notify-send"):
             subprocess.run(
                 ["notify-send", "Celly Focus", "Focus mode ended — welcome back!"],
-                capture_output=True, text=True, timeout=3,
+                capture_output=True,
+                text=True,
+                timeout=3,
             )
 
     _FOCUS_TIMER = threading.Timer(minutes * 60, _end_focus)
@@ -162,9 +170,13 @@ class MicroAffectSensor:
 
     def record_window_switch(self, *, app: str, title: str = "") -> None:
         """Record a window-switch (app change) event."""
-        self._events.append(InputEvent(
-            ts=time.time(), event_type="window_switch", detail=(app + "|" + title[:80]),
-        ))
+        self._events.append(
+            InputEvent(
+                ts=time.time(),
+                event_type="window_switch",
+                detail=(app + "|" + title[:80]),
+            )
+        )
         self._prune()
 
     def _prune(self) -> None:
@@ -179,8 +191,14 @@ class MicroAffectSensor:
         """Compute a 0-100 affect-stress score from micro-affect signals."""
         total = len(self._events)
         if total == 0:
-            return {"score": 0, "level": "calm", "undo_backspace": 0, "window_switches": 0,
-                    "total_events": 0, "window_sec": self.window_sec}
+            return {
+                "score": 0,
+                "level": "calm",
+                "undo_backspace": 0,
+                "window_switches": 0,
+                "total_events": 0,
+                "window_sec": self.window_sec,
+            }
 
         undo_backspace = self._count("undo") + self._count("backspace")
         window_switches = self._count("window_switch")
@@ -214,7 +232,11 @@ class MicroAffectSensor:
         state = self.compute_affect_stress()
         if state["score"] >= max(10, min(90, int(threshold))):
             return (
-                "Micro-affect stress detected (score=" + str(state["score"]) + "/100, level=" + state["level"] + "). "
+                "Micro-affect stress detected (score="
+                + str(state["score"])
+                + "/100, level="
+                + state["level"]
+                + "). "
                 "Consider starting focus mode to reduce distraction churn."
             )
         return None

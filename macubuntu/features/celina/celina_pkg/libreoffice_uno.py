@@ -18,12 +18,14 @@ from typing import Any
 from . import config
 
 DEFAULT_UNO_HOST = "localhost"
-SUPPORTED_UNO_ACTIONS: frozenset[str] = frozenset({
-    "replace_text",
-    "append_text",
-    "set_cell",
-    "export_pdf",
-})
+SUPPORTED_UNO_ACTIONS: frozenset[str] = frozenset(
+    {
+        "replace_text",
+        "append_text",
+        "set_cell",
+        "export_pdf",
+    }
+)
 
 
 class UnoUnavailableError(RuntimeError):
@@ -95,13 +97,16 @@ def connect_uno_desktop(host: str = DEFAULT_UNO_HOST, port: int | None = None) -
     try:
         local_ctx = uno.getComponentContext()
         resolver = local_ctx.ServiceManager.createInstanceWithContext(
-            "com.sun.star.bridge.UnoUrlResolver", local_ctx,
+            "com.sun.star.bridge.UnoUrlResolver",
+            local_ctx,
         )
         ctx = resolver.resolve(f"uno:socket,host={host},port={p};urp;StarOffice.ComponentContext")
         desktop = ctx.ServiceManager.createInstanceWithContext("com.sun.star.frame.Desktop", ctx)
         return uno, desktop
     except Exception as exc:
-        raise UnoUnavailableError(f"Failed to connect to LibreOffice UNO ({host}:{p}): {exc}") from exc
+        raise UnoUnavailableError(
+            f"Failed to connect to LibreOffice UNO ({host}:{p}): {exc}"
+        ) from exc
 
 
 def edit_document_via_uno(
@@ -177,7 +182,9 @@ def edit_document_via_uno(
 
         # export_pdf
         out_raw = pdict.get("output_path")
-        out_path = Path(str(out_raw)).expanduser().resolve() if out_raw else resolved.with_suffix(".pdf")
+        out_path = (
+            Path(str(out_raw)).expanduser().resolve() if out_raw else resolved.with_suffix(".pdf")
+        )
         filter_name = str(pdict.get("filter_name") or "writer_pdf_Export")
         doc.storeToURL(_to_file_url(out_path), (_prop("FilterName", filter_name),))
         return f"UNO exported '{resolved.name}' to PDF: {out_path}"

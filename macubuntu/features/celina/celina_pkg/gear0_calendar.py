@@ -28,7 +28,10 @@ def calendar_next_event() -> str:
         # Try calcurse
         if shutil.which("calcurse"):
             result = subprocess.run(
-                ["calcurse", "-n"], capture_output=True, text=True, timeout=5,
+                ["calcurse", "-n"],
+                capture_output=True,
+                text=True,
+                timeout=5,
             )
             if result.stdout.strip():
                 return result.stdout.strip()[:200]
@@ -36,7 +39,10 @@ def calendar_next_event() -> str:
         # Try khal
         if shutil.which("khal"):
             result = subprocess.run(
-                ["khal", "list", "now", "today"], capture_output=True, text=True, timeout=5,
+                ["khal", "list", "now", "today"],
+                capture_output=True,
+                text=True,
+                timeout=5,
             )
             if result.stdout.strip():
                 return result.stdout.strip()[:200]
@@ -61,7 +67,9 @@ def calendar_next_event() -> str:
                                 time_str = ""
                                 if dtstart_match:
                                     try:
-                                        dt = datetime.strptime(dtstart_match.group(1), "%Y%m%dT%H%M%S")
+                                        dt = datetime.strptime(
+                                            dtstart_match.group(1), "%Y%m%dT%H%M%S"
+                                        )
                                         time_str = f" at {dt.strftime('%I:%M %p')}"
                                     except Exception:
                                         pass
@@ -79,14 +87,20 @@ def calendar_today(day: str = "today") -> str:
         if shutil.which("khal"):
             target = "today" if day == "today" else "tomorrow"
             result = subprocess.run(
-                ["khal", "list", "now", target], capture_output=True, text=True, timeout=5,
+                ["khal", "list", "now", target],
+                capture_output=True,
+                text=True,
+                timeout=5,
             )
             if result.stdout.strip():
                 return result.stdout.strip()[:300]
 
         if shutil.which("calcurse"):
             result = subprocess.run(
-                ["calcurse", "-s", "3"], capture_output=True, text=True, timeout=5,
+                ["calcurse", "-s", "3"],
+                capture_output=True,
+                text=True,
+                timeout=5,
             )
             if result.stdout.strip():
                 return result.stdout.strip()[:300]
@@ -99,6 +113,7 @@ def calendar_today(day: str = "today") -> str:
 # ---------------------------------------------------------------------------
 # Master dispatch
 # ---------------------------------------------------------------------------
+
 
 def gear0_calendar_classify(query: str) -> str | None:
     """Classify query into a calendar handler name, or None."""

@@ -36,6 +36,8 @@ class RepairFixtureVerifier:
         result = self.observations.get(task.task_id)
         passed = result is not None and result.passed
         return VerifierResult(
-            "repair_fixture", "pass" if passed else "fail", float(passed),
+            "repair_fixture",
+            "pass" if passed else "fail",
+            float(passed),
             "independent L2 recheck of simulated verifier outputs",
         )

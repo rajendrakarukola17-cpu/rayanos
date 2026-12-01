@@ -23,11 +23,11 @@ BiometricKind = Literal["face", "touch"]
 BiometricPhase = Literal["idle", "scanning", "success", "failure", "collapsing"]
 
 # Apple Human Interface Colors (RGB 0..1)
-COLOR_BLUE = (0.04, 0.52, 1.00)     # #0A84FF (Face ID scan)
-COLOR_ROSE = (1.00, 0.22, 0.37)     # #FF375F (Touch ID ridge glow)
-COLOR_GREEN = (0.19, 0.82, 0.35)    # #30D158 (Match checkmark)
-COLOR_RED = (1.00, 0.27, 0.23)      # #FF453A (Mismatch shake)
-COLOR_MUTED = (0.58, 0.62, 0.70)    # Inactive ridge track
+COLOR_BLUE = (0.04, 0.52, 1.00)  # #0A84FF (Face ID scan)
+COLOR_ROSE = (1.00, 0.22, 0.37)  # #FF375F (Touch ID ridge glow)
+COLOR_GREEN = (0.19, 0.82, 0.35)  # #30D158 (Match checkmark)
+COLOR_RED = (1.00, 0.27, 0.23)  # #FF453A (Mismatch shake)
+COLOR_MUTED = (0.58, 0.62, 0.70)  # Inactive ridge track
 
 FPRINTD_BUS = "net.reactivated.Fprint"
 FPRINTD_DEV_IFACE = "net.reactivated.Fprint.Device"
@@ -69,11 +69,11 @@ class BiometricVisualFrame:
 
     phase: BiometricPhase
     kind: BiometricKind
-    expand: float          # 0.0 (collapsed) .. 1.0 (full squircle)
-    scan_phase: float      # continuous radians while scanning
-    ridge_fill: float      # 0.0 .. 1.0 Touch ID concentric illumination
+    expand: float  # 0.0 (collapsed) .. 1.0 (full squircle)
+    scan_phase: float  # continuous radians while scanning
+    ridge_fill: float  # 0.0 .. 1.0 Touch ID concentric illumination
     check_progress: float  # 0.0 .. 1.0 trim-path draw for checkmark / X
-    shake_x: float         # horizontal damped spring offset in logical pixels
+    shake_x: float  # horizontal damped spring offset in logical pixels
     color_rgb: tuple[float, float, float]
     label: str
 
@@ -254,7 +254,9 @@ def render_biometric_cairo(cr: Any, width: float, height: float, state: Biometri
     cr.restore()
 
 
-def _draw_face_id_glyph(cr: Any, cx: float, cy: float, rad: float, scan_phase: float, alpha: float) -> None:
+def _draw_face_id_glyph(
+    cr: Any, cx: float, cy: float, rad: float, scan_phase: float, alpha: float
+) -> None:
     """Draws Apple's 4 rounded Face ID corner brackets + minimalist face + scanning beam."""
     r, g, b = COLOR_BLUE
     cr.set_line_width(3.0)
@@ -304,7 +306,13 @@ def _draw_face_id_glyph(cr: Any, cx: float, cy: float, rad: float, scan_phase: f
 
 
 def _draw_touch_id_ridges(
-    cr: Any, cx: float, cy: float, rad: float, ridge_fill: float, scan_phase: float, alpha: float,
+    cr: Any,
+    cx: float,
+    cy: float,
+    rad: float,
+    ridge_fill: float,
+    scan_phase: float,
+    alpha: float,
 ) -> None:
     """Draws 6 concentric biometric fingerprint ridge arcs illuminating from center outward."""
     cr.set_line_width(2.5)
@@ -330,11 +338,19 @@ def _draw_touch_id_ridges(
         cr.stroke()
 
 
-def _draw_success_ring_and_check(cr: Any, cx: float, cy: float, rad: float, progress: float, alpha: float) -> None:
+def _draw_success_ring_and_check(
+    cr: Any, cx: float, cy: float, rad: float, progress: float, alpha: float
+) -> None:
     r, g, b = COLOR_GREEN
     cr.set_line_width(3.4)
     cr.set_source_rgba(r, g, b, 0.96 * alpha)
-    cr.arc(cx, cy, rad * 0.92, -math.pi / 2.0, -math.pi / 2.0 + 2.0 * math.pi * _clamp01(progress * 1.25))
+    cr.arc(
+        cx,
+        cy,
+        rad * 0.92,
+        -math.pi / 2.0,
+        -math.pi / 2.0 + 2.0 * math.pi * _clamp01(progress * 1.25),
+    )
     cr.stroke()
 
     # Trim-path animated checkmark (two segments: down-right then up-right)
@@ -355,7 +371,9 @@ def _draw_success_ring_and_check(cr: Any, cx: float, cy: float, rad: float, prog
         cr.stroke()
 
 
-def _draw_failure_ring_and_cross(cr: Any, cx: float, cy: float, rad: float, progress: float, alpha: float) -> None:
+def _draw_failure_ring_and_cross(
+    cr: Any, cx: float, cy: float, rad: float, progress: float, alpha: float
+) -> None:
     r, g, b = COLOR_RED
     cr.set_line_width(3.4)
     cr.set_source_rgba(r, g, b, 0.96 * alpha)
@@ -456,7 +474,9 @@ class BiometricDBusObserver:
                     None,
                     None,
                     Gio.DBusSignalFlags.NONE,
-                    lambda _c, _s, _p, _i, _sig, params: self.handle_fprintd_selected(str(params.unpack()[0])),
+                    lambda _c, _s, _p, _i, _sig, params: self.handle_fprintd_selected(
+                        str(params.unpack()[0])
+                    ),
                 ),
             )
             self._sys_subs.append(
@@ -468,7 +488,8 @@ class BiometricDBusObserver:
                     None,
                     Gio.DBusSignalFlags.NONE,
                     lambda _c, _s, _p, _i, _sig, params: self.handle_fprintd_status(
-                        str(params.unpack()[0]), bool(params.unpack()[1]),
+                        str(params.unpack()[0]),
+                        bool(params.unpack()[1]),
                     ),
                 ),
             )
@@ -488,7 +509,9 @@ class BiometricDBusObserver:
                     SCREENSAVER_PATH,
                     None,
                     Gio.DBusSignalFlags.NONE,
-                    lambda _c, _s, _p, _i, _sig, params: self.handle_screensaver_changed(bool(params.unpack()[0])),
+                    lambda _c, _s, _p, _i, _sig, params: self.handle_screensaver_changed(
+                        bool(params.unpack()[0])
+                    ),
                 ),
             )
             subscribed = True

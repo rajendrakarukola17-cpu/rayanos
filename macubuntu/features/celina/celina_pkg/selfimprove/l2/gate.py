@@ -66,7 +66,9 @@ class VerificationGate:
             except BudgetExceeded as exc:
                 results.append(VerifierResult("budget", "error", 0.0, exc.dimension))
                 return GateDecision(
-                    passed=False, blocked_reason="budget_exceeded", results=tuple(results),
+                    passed=False,
+                    blocked_reason="budget_exceeded",
+                    results=tuple(results),
                 )
             except Exception as exc:
                 try:
@@ -74,13 +76,17 @@ class VerificationGate:
                 except BudgetExceeded as budget_error:
                     results.append(VerifierResult("budget", "error", 0.0, budget_error.dimension))
                     return GateDecision(
-                        passed=False, blocked_reason="budget_exceeded", results=tuple(results),
+                        passed=False,
+                        blocked_reason="budget_exceeded",
+                        results=tuple(results),
                     )
                 result = VerifierResult("verifier", "error", 0.0, type(exc).__name__)
             results.append(result)
             if self.fail_fast and result.status != "pass":
                 return GateDecision(
-                    passed=False, blocked_reason="verifier_failed", results=tuple(results),
+                    passed=False,
+                    blocked_reason="verifier_failed",
+                    results=tuple(results),
                 )
         passed = all(result.status == "pass" for result in results)
         return GateDecision(passed, "" if passed else "verifier_failed", tuple(results))

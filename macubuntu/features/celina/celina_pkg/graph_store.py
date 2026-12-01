@@ -18,12 +18,14 @@ from typing import Any
 
 try:
     import rustworkx as rx
+
     HAS_RUSTWORKX = True
 except ImportError:
     HAS_RUSTWORKX = False
 
 try:
     import sqlite_vec
+
     HAS_SQLITE_VEC = True
 except ImportError:
     HAS_SQLITE_VEC = False
@@ -128,7 +130,11 @@ class TemporalKgStore:
     ) -> None:
         self.db_path = Path(db_path)
         # tier_policy.enable_ladybug_graph opts into the vector KG backend
-        ladybug = bool(getattr(tier_policy, "enable_ladybug_graph", False)) if tier_policy is not None else False
+        ladybug = (
+            bool(getattr(tier_policy, "enable_ladybug_graph", False))
+            if tier_policy is not None
+            else False
+        )
         self.use_vec = (use_vec or ladybug) and HAS_SQLITE_VEC
         self.tier_policy = tier_policy
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -177,7 +183,9 @@ class TemporalKgStore:
                     self.use_vec = False
             conn.commit()
 
-    def upsert_node(self, node_id: str, kind: str, label: str, properties: dict[str, Any] | None = None) -> None:
+    def upsert_node(
+        self, node_id: str, kind: str, label: str, properties: dict[str, Any] | None = None
+    ) -> None:
         """Insert or update a knowledge graph node."""
         now = _now_ts()
         props = json.dumps(properties or {})
@@ -200,8 +208,14 @@ class TemporalKgStore:
                 pass
             conn.commit()
 
-    def add_edge(self, src: str, rel: str, dst: str, weight: float = 1.0,
-                 properties: dict[str, Any] | None = None) -> None:
+    def add_edge(
+        self,
+        src: str,
+        rel: str,
+        dst: str,
+        weight: float = 1.0,
+        properties: dict[str, Any] | None = None,
+    ) -> None:
         """Add a knowledge graph edge."""
         now = _now_ts()
         props = json.dumps(properties or {})
@@ -231,8 +245,14 @@ class TemporalKgStore:
                     (node_id,),
                 ).fetchall()
         return [
-            {"src": r[0], "rel": r[1], "dst": r[2], "weight": r[3],
-             "properties": json.loads(r[4] or "{}"), "updated_at": r[5]}
+            {
+                "src": r[0],
+                "rel": r[1],
+                "dst": r[2],
+                "weight": r[3],
+                "properties": json.loads(r[4] or "{}"),
+                "updated_at": r[5],
+            }
             for r in rows
         ]
 
@@ -319,7 +339,9 @@ class MarkovTransitionGraph:
             )
             conn.commit()
 
-    def predict_next_actions(self, context: str, min_hits: int = 3, limit: int = 3) -> list[tuple[str, int]]:
+    def predict_next_actions(
+        self, context: str, min_hits: int = 3, limit: int = 3
+    ) -> list[tuple[str, int]]:
         """Predict likely next actions for a given context."""
         with sqlite3.connect(str(self.db_path)) as conn:
             conn.execute("PRAGMA journal_mode=WAL;")
@@ -336,7 +358,14 @@ class MarkovTransitionGraph:
 
 def _now_ts() -> int:
     import time
+
     return int(time.time())
 
 
-__all__ = ["HAS_RUSTWORKX", "HAS_SQLITE_VEC", "MarkovTransitionGraph", "TaskGraphDag", "TemporalKgStore"]
+__all__ = [
+    "HAS_RUSTWORKX",
+    "HAS_SQLITE_VEC",
+    "MarkovTransitionGraph",
+    "TaskGraphDag",
+    "TemporalKgStore",
+]

@@ -205,7 +205,11 @@ def create_document(
 
     args = {"path": str(target), "title": title, "content": content}
     token, error = approval.request_bound_approval(
-        "create_document", args, approval_cb, title="Approve Document Creation?", target=str(target),
+        "create_document",
+        args,
+        approval_cb,
+        title="Approve Document Creation?",
+        target=str(target),
     )
     if error:
         return error
@@ -310,10 +314,21 @@ def edit_document(
     if approval_cb is None:
         return "Denied: Editing documents requires interactive user approval."
 
-    args = {"path": str(target), "find_text": find_text, "replace_text": replace_text,
-            "append_text": append_text, "sheet": sheet, "cell": cell, "cell_value": cell_value}
+    args = {
+        "path": str(target),
+        "find_text": find_text,
+        "replace_text": replace_text,
+        "append_text": append_text,
+        "sheet": sheet,
+        "cell": cell,
+        "cell_value": cell_value,
+    }
     token, error = approval.request_bound_approval(
-        "edit_document", args, approval_cb, title="Approve Document Edit?", target=str(target),
+        "edit_document",
+        args,
+        approval_cb,
+        title="Approve Document Edit?",
+        target=str(target),
     )
     if error:
         return error
@@ -494,7 +509,11 @@ def convert_document(
         return "Denied: Document conversion requires user approval."
     args = {"path": str(target), "target_format": fmt}
     token, error = approval.request_bound_approval(
-        "convert_document", args, approval_cb, title="Approve LibreOffice Conversion?", target=str(target),
+        "convert_document",
+        args,
+        approval_cb,
+        title="Approve LibreOffice Conversion?",
+        target=str(target),
     )
     if error:
         return error
@@ -506,7 +525,15 @@ def convert_document(
     aid = state_ops.get_undo_journal().record_before_mutation("convert_document", out_file)
     try:
         res = subprocess.run(
-            ["libreoffice", "--headless", "--convert-to", fmt, "--outdir", str(target.parent), str(target)],
+            [
+                "libreoffice",
+                "--headless",
+                "--convert-to",
+                fmt,
+                "--outdir",
+                str(target.parent),
+                str(target),
+            ],
             capture_output=True,
             text=True,
             timeout=45,

@@ -30,17 +30,19 @@ from .base import (
 LINEAR_GRAPHQL_URL = "https://api.linear.app/graphql"
 
 # Read-only actions that never require Allow/Deny
-LINEAR_READ_ONLY_ACTIONS: frozenset[str] = frozenset({
-    "list_issues",
-    "get_issue",
-    "list_projects",
-    "get_project",
-    "list_teams",
-    "get_team",
-    "list_users",
-    "get_user",
-    "list_cycles",
-})
+LINEAR_READ_ONLY_ACTIONS: frozenset[str] = frozenset(
+    {
+        "list_issues",
+        "get_issue",
+        "list_projects",
+        "get_project",
+        "list_teams",
+        "get_team",
+        "list_users",
+        "get_user",
+        "list_cycles",
+    }
+)
 
 # All known Linear actions with their risk levels
 LINEAR_ACTIONS: dict[str, ConnectorAction] = {
@@ -64,7 +66,10 @@ LINEAR_ACTIONS: dict[str, ConnectorAction] = {
         parameters={
             "type": "object",
             "properties": {
-                "id": {"type": "string", "description": "Issue UUID or identifier (e.g. 'ENG-142')"},
+                "id": {
+                    "type": "string",
+                    "description": "Issue UUID or identifier (e.g. 'ENG-142')",
+                },
             },
             "required": ["id"],
         },
@@ -79,10 +84,17 @@ LINEAR_ACTIONS: dict[str, ConnectorAction] = {
                 "team_key": {"type": "string", "description": "Team key (e.g. 'ENG')"},
                 "title": {"type": "string", "description": "Issue title"},
                 "description": {"type": "string", "description": "Issue description (Markdown)"},
-                "priority": {"type": "integer", "description": "Priority 0-4 (0=None, 1=Urgent, 2=High, 3=Medium, 4=Low)"},
+                "priority": {
+                    "type": "integer",
+                    "description": "Priority 0-4 (0=None, 1=Urgent, 2=High, 3=Medium, 4=Low)",
+                },
                 "assignee_id": {"type": "string", "description": "User UUID to assign"},
                 "state_id": {"type": "string", "description": "Workflow state UUID"},
-                "label_ids": {"type": "array", "items": {"type": "string"}, "description": "Label UUIDs"},
+                "label_ids": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Label UUIDs",
+                },
                 "project_id": {"type": "string", "description": "Project UUID"},
                 "cycle_id": {"type": "string", "description": "Cycle UUID"},
                 "due_date": {"type": "string", "description": "Due date (YYYY-MM-DD)"},
@@ -103,9 +115,21 @@ LINEAR_ACTIONS: dict[str, ConnectorAction] = {
                 "priority": {"type": "integer", "description": "Priority 0-4"},
                 "state_id": {"type": "string", "description": "Workflow state UUID"},
                 "assignee_id": {"type": "string", "description": "User UUID to assign"},
-                "label_ids": {"type": "array", "items": {"type": "string"}, "description": "Replace all labels"},
-                "added_label_ids": {"type": "array", "items": {"type": "string"}, "description": "Add labels"},
-                "removed_label_ids": {"type": "array", "items": {"type": "string"}, "description": "Remove labels"},
+                "label_ids": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Replace all labels",
+                },
+                "added_label_ids": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Add labels",
+                },
+                "removed_label_ids": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Remove labels",
+                },
                 "project_id": {"type": "string", "description": "Project UUID"},
                 "cycle_id": {"type": "string", "description": "Cycle UUID"},
                 "due_date": {"type": "string", "description": "Due date (YYYY-MM-DD)"},
@@ -121,7 +145,10 @@ LINEAR_ACTIONS: dict[str, ConnectorAction] = {
             "type": "object",
             "properties": {
                 "id": {"type": "string", "description": "Issue UUID or identifier"},
-                "permanently_delete": {"type": "boolean", "description": "Skip grace period (admins only)"},
+                "permanently_delete": {
+                    "type": "boolean",
+                    "description": "Skip grace period (admins only)",
+                },
             },
             "required": ["id"],
         },
@@ -418,6 +445,7 @@ class LinearConnector(BaseConnector):
                 action="list_issues",
                 connector=self.name,
             )
+
     def _get_issue(self, params: dict[str, Any]) -> ActionResult:
         issue_id = params["id"]
         variables = {"issueId": issue_id}
@@ -455,6 +483,7 @@ class LinearConnector(BaseConnector):
                 action="get_issue",
                 connector=self.name,
             )
+
     def _create_issue(self, params: dict[str, Any]) -> ActionResult:
         team_key = params["team_key"]
         team_id = self._resolve_team_id(team_key)
@@ -513,6 +542,7 @@ class LinearConnector(BaseConnector):
                 action="create_issue",
                 connector=self.name,
             )
+
     def _update_issue(self, params: dict[str, Any]) -> ActionResult:
         issue_id = params["id"]
         variables: dict[str, Any] = {"id": issue_id}
@@ -578,9 +608,13 @@ class LinearConnector(BaseConnector):
                 action="update_issue",
                 connector=self.name,
             )
+
     def _delete_issue(self, params: dict[str, Any]) -> ActionResult:
         issue_id = params["id"]
-        variables = {"issueId": issue_id, "permanentDelete": bool(params.get("permanently_delete", False))}
+        variables = {
+            "issueId": issue_id,
+            "permanentDelete": bool(params.get("permanently_delete", False)),
+        }
         gql = (
             "mutation deleteIssue($issueId: ID!, $permanentDelete: Boolean!) {\n"
             "issueDelete(id: $issueId, permanentlyDelete: $permanentDelete) {\n"
@@ -593,7 +627,10 @@ class LinearConnector(BaseConnector):
             result = data.get("issueDelete", {})
             return ActionResult(
                 success=bool(result.get("success")),
-                data={"deleted_issue_id": result.get("deletedIssueId"), "permanent": variables["permanentDelete"]},
+                data={
+                    "deleted_issue_id": result.get("deletedIssueId"),
+                    "permanent": variables["permanentDelete"],
+                },
                 action="delete_issue",
                 connector=self.name,
             )
@@ -604,6 +641,7 @@ class LinearConnector(BaseConnector):
                 action="delete_issue",
                 connector=self.name,
             )
+
     def _list_projects(self, params: dict[str, Any]) -> ActionResult:
         variables: dict[str, Any] = {"first": min(int(params.get("limit", 50)), 250)}
         filter_parts: list[str] = []
@@ -642,6 +680,7 @@ class LinearConnector(BaseConnector):
                 action="list_projects",
                 connector=self.name,
             )
+
     def _get_project(self, params: dict[str, Any]) -> ActionResult:
         project_id = params["id"]
         variables = {"projectId": project_id}
@@ -677,6 +716,7 @@ class LinearConnector(BaseConnector):
                 action="get_project",
                 connector=self.name,
             )
+
     def _list_teams(self, params: dict[str, Any]) -> ActionResult:
         variables: dict[str, Any] = {"first": min(int(params.get("limit", 50)), 250)}
         filter_parts: list[str] = []
@@ -713,6 +753,7 @@ class LinearConnector(BaseConnector):
                 action="list_teams",
                 connector=self.name,
             )
+
     def _get_team(self, params: dict[str, Any]) -> ActionResult:
         team_id = params["id"]
         variables = {"teamId": team_id}
@@ -746,6 +787,7 @@ class LinearConnector(BaseConnector):
                 action="get_team",
                 connector=self.name,
             )
+
     def _list_users(self, params: dict[str, Any]) -> ActionResult:
         variables: dict[str, Any] = {"first": min(int(params.get("limit", 50)), 250)}
         filter_parts: list[str] = []
@@ -785,6 +827,7 @@ class LinearConnector(BaseConnector):
                 action="list_users",
                 connector=self.name,
             )
+
     def _get_user(self, params: dict[str, Any]) -> ActionResult:
         user_id = params["id"]
         variables = {"userId": user_id}
@@ -818,6 +861,7 @@ class LinearConnector(BaseConnector):
                 action="get_user",
                 connector=self.name,
             )
+
     def _list_cycles(self, params: dict[str, Any]) -> ActionResult:
         variables: dict[str, Any] = {"first": min(int(params.get("limit", 50)), 250)}
         filter_parts: list[str] = []
@@ -854,6 +898,7 @@ class LinearConnector(BaseConnector):
                 action="list_cycles",
                 connector=self.name,
             )
+
     def _resolve_team_id(self, team_key: str) -> str | None:
         """Resolve a team key (e.g. 'ENG') to a team UUID."""
         result = self._list_teams({"key": team_key, "limit": 1})

@@ -10,8 +10,12 @@ import sys
 
 
 class _Instruction(ctypes.Structure):
-    _fields_ = [("code", ctypes.c_ushort), ("jt", ctypes.c_ubyte),
-                ("jf", ctypes.c_ubyte), ("k", ctypes.c_uint32)]
+    _fields_ = [
+        ("code", ctypes.c_ushort),
+        ("jt", ctypes.c_ubyte),
+        ("jf", ctypes.c_ubyte),
+        ("k", ctypes.c_uint32),
+    ]
 
 
 class _Program(ctypes.Structure):
@@ -41,10 +45,12 @@ def _program(architecture: int, numbers: tuple[int, ...]) -> tuple[_Program, obj
         _Instruction(load, 0, 0, 0),
     ]
     for number in numbers:
-        instructions.extend((
-            _Instruction(equal, 0, 1, number),
-            _Instruction(ret, 0, 0, 0x00050000 | errno.EPERM),
-        ))
+        instructions.extend(
+            (
+                _Instruction(equal, 0, 1, number),
+                _Instruction(ret, 0, 0, 0x00050000 | errno.EPERM),
+            )
+        )
     instructions.append(_Instruction(ret, 0, 0, 0x7FFF0000))
     array = (_Instruction * len(instructions))(*instructions)
     return _Program(len(array), array), array
@@ -61,7 +67,11 @@ def install_network_filter() -> None:
     program, backing = _program(architecture, numbers)
     libc = ctypes.CDLL(None, use_errno=True)
     libc.prctl.argtypes = [
-        ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong,
+        ctypes.c_int,
+        ctypes.c_ulong,
+        ctypes.c_ulong,
+        ctypes.c_ulong,
+        ctypes.c_ulong,
     ]
     libc.prctl.restype = ctypes.c_int
     if libc.prctl(38, 1, 0, 0, 0) != 0:

@@ -47,7 +47,7 @@ class SimulationTimeoutError(RuntimeError):
 class Violation:
     """Structured violation replacing substring matching (audit item 10)."""
 
-    kind: str               # "precondition" | "policy" | "risk"
+    kind: str  # "precondition" | "policy" | "risk"
     message: str
     path: str | None = None
     tool: str | None = None
@@ -58,9 +58,9 @@ class SimResult:
     """Result of simulating a tool intervention."""
 
     tool: str
-    recommended_guard: str   # "allow", "tier2", "block", "unsimulatable"
-    digest: str              # SHA-256 of canonical (tool, args, sim_output)
-    confidence: float        # 0.0 - 1.0
+    recommended_guard: str  # "allow", "tier2", "block", "unsimulatable"
+    digest: str  # SHA-256 of canonical (tool, args, sim_output)
+    confidence: float  # 0.0 - 1.0
     effects: dict[str, Any]  # predicted filesystem/network/etc. effects
     warnings: tuple[str, ...] = ()
     unsimulatable: bool = False
@@ -125,6 +125,7 @@ def _jsonable(value: Any) -> Any:
 # Tool-specific simulators
 # ------------------------------------------------------------------
 
+
 def _sim_write_file(args: dict[str, Any]) -> SimResult:
     path = args.get("path", "")
     content = args.get("content", "")
@@ -138,7 +139,9 @@ def _sim_write_file(args: dict[str, Any]) -> SimResult:
 
     # Preconditions first — missing path is a precondition failure, not policy.
     if not path or not isinstance(path, str):
-        violations.append(Violation(kind="precondition", message="missing or invalid path", tool="write_file"))
+        violations.append(
+            Violation(kind="precondition", message="missing or invalid path", tool="write_file")
+        )
         return SimResult(
             tool="write_file",
             recommended_guard="block",
@@ -150,7 +153,9 @@ def _sim_write_file(args: dict[str, Any]) -> SimResult:
         )
 
     if policy.is_protected_path(path):
-        violations.append(Violation(kind="policy", message="protected path", path=str(path), tool="write_file"))
+        violations.append(
+            Violation(kind="policy", message="protected path", path=str(path), tool="write_file")
+        )
         return SimResult(
             tool="write_file",
             recommended_guard="block",
@@ -185,7 +190,9 @@ def _sim_edit_file(args: dict[str, Any]) -> SimResult:
 
     # Preconditions first.
     if not path or not old_text:
-        violations.append(Violation(kind="precondition", message="missing path or old_text", tool="edit_file"))
+        violations.append(
+            Violation(kind="precondition", message="missing path or old_text", tool="edit_file")
+        )
         return SimResult(
             tool="edit_file",
             recommended_guard="block",
@@ -197,7 +204,9 @@ def _sim_edit_file(args: dict[str, Any]) -> SimResult:
         )
 
     if policy.is_protected_path(path):
-        violations.append(Violation(kind="policy", message="protected path", path=str(path), tool="edit_file"))
+        violations.append(
+            Violation(kind="policy", message="protected path", path=str(path), tool="edit_file")
+        )
         return SimResult(
             tool="edit_file",
             recommended_guard="block",
@@ -230,7 +239,9 @@ def _sim_move_file(args: dict[str, Any]) -> SimResult:
 
     # Preconditions first.
     if not src or not dst:
-        violations.append(Violation(kind="precondition", message="missing src or dst", tool="move_file"))
+        violations.append(
+            Violation(kind="precondition", message="missing src or dst", tool="move_file")
+        )
         return SimResult(
             tool="move_file",
             recommended_guard="block",
@@ -242,7 +253,9 @@ def _sim_move_file(args: dict[str, Any]) -> SimResult:
         )
 
     if policy.is_protected_path(src) or policy.is_protected_path(dst):
-        violations.append(Violation(kind="policy", message="protected path in move", tool="move_file"))
+        violations.append(
+            Violation(kind="policy", message="protected path in move", tool="move_file")
+        )
         return SimResult(
             tool="move_file",
             recommended_guard="block",
@@ -281,7 +294,9 @@ def _sim_trash_file(args: dict[str, Any]) -> SimResult:
         )
 
     if policy.is_protected_path(path):
-        violations.append(Violation(kind="policy", message="protected path", path=str(path), tool="trash_file"))
+        violations.append(
+            Violation(kind="policy", message="protected path", path=str(path), tool="trash_file")
+        )
         return SimResult(
             tool="trash_file",
             recommended_guard="block",
@@ -344,7 +359,9 @@ def _sim_document_edit(args: dict[str, Any]) -> SimResult:
     violations: list[Violation] = []
 
     if policy.is_protected_path(path):
-        violations.append(Violation(kind="policy", message="protected path", path=str(path), tool=tool_name))
+        violations.append(
+            Violation(kind="policy", message="protected path", path=str(path), tool=tool_name)
+        )
         return SimResult(
             tool=tool_name,
             recommended_guard="block",
@@ -487,8 +504,13 @@ class OSWorldModel:
 
         cal = self.model.get_calibration(tool)
         blocked = sim.recommended_guard == "block" or not precheck.can_attempt
-        confidence = 0.0 if blocked else round(
-            max(0.05, min(0.98, sim.confidence * precheck.confidence)), 3,
+        confidence = (
+            0.0
+            if blocked
+            else round(
+                max(0.05, min(0.98, sim.confidence * precheck.confidence)),
+                3,
+            )
         )
 
         requires_verification = (
@@ -502,7 +524,9 @@ class OSWorldModel:
 
         epistemic_note = precheck.reason or "ok"
         if sim.recommended_guard == "block":
-            epistemic_note = "simulation blocked" + (f": {'; '.join(sim.warnings)}" if sim.warnings else "")
+            epistemic_note = "simulation blocked" + (
+                f": {'; '.join(sim.warnings)}" if sim.warnings else ""
+            )
         if cal.attempts >= 3 and cal.brier_error > POOR_CALIBRATION_BRIER_THRESHOLD:
             epistemic_note += f" | brier={cal.brier_error:.2f} (poorly calibrated)"
 
@@ -541,6 +565,7 @@ class OSWorldModel:
 # ------------------------------------------------------------------
 # Public API
 # ------------------------------------------------------------------
+
 
 def simulate_intervention(
     tool: str,
@@ -640,19 +665,20 @@ def verify_sim_digest(
 # and independent verification between them.
 # ------------------------------------------------------------------
 
+
 @dataclass(frozen=True)
 class DispatchGateResult:
-    proceed: bool          # whether the caller should proceed to approval/execution
-    sim: SimResult         # the simulation result
-    reason: str            # why we're refusing (if proceed is False)
+    proceed: bool  # whether the caller should proceed to approval/execution
+    sim: SimResult  # the simulation result
+    reason: str  # why we're refusing (if proceed is False)
     requires_approval: bool  # whether this tool needs user approval
 
 
 @dataclass(frozen=True)
 class DispatchGateOutcome:
-    verified: bool         # whether the full gate passed
-    action_id: str         # the action ID used for outcome recording
-    reason: str            # why we're refusing (if verified is False)
+    verified: bool  # whether the full gate passed
+    action_id: str  # the action ID used for outcome recording
+    reason: str  # why we're refusing (if verified is False)
 
 
 def dispatch_pre_check(

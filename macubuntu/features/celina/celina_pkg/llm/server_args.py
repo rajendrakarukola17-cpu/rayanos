@@ -30,7 +30,10 @@ def detect_gpu_via_lspci() -> str:
     """Best-effort GPU vendor detection via lspci."""
     try:
         result = subprocess.run(
-            ["lspci", "-nn"], capture_output=True, text=True, timeout=5,
+            ["lspci", "-nn"],
+            capture_output=True,
+            text=True,
+            timeout=5,
         )
         pci = result.stdout
         if "NVIDIA" in pci.upper():
@@ -71,17 +74,21 @@ def build_llama_server_args(
         hw = _read_hardware_json()
 
     tier = str(hw.get("tier", "balanced")).lower()
-    ram_mb = int(hw.get("ram_mb", 8192))
     gpu_vendor = str(hw.get("gpu_vendor", "cpu")).lower()
     vram_mb = int(hw.get("vram_mb", 0))
     cpu_cores = int(hw.get("cpu_cores", 4))
 
     args: list[str] = [
-        "-m", str(model_path),
-        "-c", "4096",          # context size
-        "-b", "512",           # batch size
-        "--host", "127.0.0.1",
-        "--port", "8080",
+        "-m",
+        str(model_path),
+        "-c",
+        "4096",  # context size
+        "-b",
+        "512",  # batch size
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8080",
     ]
 
     # --- GPU offload layer count (n-gpu-layers) ---

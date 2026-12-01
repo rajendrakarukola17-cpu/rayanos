@@ -45,7 +45,9 @@ class TaskGraph:
         old_umask = os.umask(0o077)
         try:
             self._conn = sqlite3.connect(
-                str(self.db_path), check_same_thread=False, timeout=10.0,
+                str(self.db_path),
+                check_same_thread=False,
+                timeout=10.0,
             )
             try:
                 os.chmod(self.db_path, 0o600)
@@ -105,7 +107,9 @@ class TaskGraph:
         )
         effective_status = status
         if effective_status is None:
-            effective_status = "running" if (parent_id is None and node_type == "control") else "pending"
+            effective_status = (
+                "running" if (parent_id is None and node_type == "control") else "pending"
+            )
         now = datetime.now(UTC).isoformat()
         with self._lock:
             self._conn.execute(
@@ -134,7 +138,9 @@ class TaskGraph:
             self._conn.commit()
         return task_id
 
-    def update_control_config(self, task_id: str, control_kind: str, control_config: dict[str, Any]) -> None:
+    def update_control_config(
+        self, task_id: str, control_kind: str, control_config: dict[str, Any]
+    ) -> None:
         """Update a task's control_kind and control_config (used for root control_kind preservation)."""
         now = datetime.now(UTC).isoformat()
         cfg_json = json.dumps(control_config, sort_keys=True)
@@ -361,7 +367,9 @@ class TaskGraph:
         evidence_hash: str | None = None,
     ) -> None:
         if status not in ALLOWED_STATUSES:
-            raise ValueError(f"Invalid status '{status}'; must be one of {sorted(ALLOWED_STATUSES)}")
+            raise ValueError(
+                f"Invalid status '{status}'; must be one of {sorted(ALLOWED_STATUSES)}"
+            )
         now = datetime.now(UTC).isoformat()
         with self._lock:
             if increment_attempt:
@@ -444,7 +452,9 @@ class TaskGraph:
         """
         ts = datetime.now(UTC).isoformat()
         with self._lock:
-            prev = self._conn.execute("SELECT entry_hash FROM evidence ORDER BY seq DESC LIMIT 1").fetchone()
+            prev = self._conn.execute(
+                "SELECT entry_hash FROM evidence ORDER BY seq DESC LIMIT 1"
+            ).fetchone()
             prev_hash = str(prev[0]) if prev else "GENESIS"
             canonical = _evidence_canonical(
                 task_id=task_id,
@@ -465,7 +475,17 @@ class TaskGraph:
                 )
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (task_id, ts, tool_name, args_hash, int(exit_code), backup_path, why_hash, prev_hash, entry_hash),
+                (
+                    task_id,
+                    ts,
+                    tool_name,
+                    args_hash,
+                    int(exit_code),
+                    backup_path,
+                    why_hash,
+                    prev_hash,
+                    entry_hash,
+                ),
             )
             self._conn.commit()
             return entry_hash
@@ -508,16 +528,21 @@ class TaskGraph:
             tasks = [
                 dict(r)
                 for r in self._conn.execute(
-                    "SELECT * FROM tasks ORDER BY created_at DESC LIMIT ?", (max(1, int(limit)),),
+                    "SELECT * FROM tasks ORDER BY created_at DESC LIMIT ?",
+                    (max(1, int(limit)),),
                 ).fetchall()
             ]
             counts = {
                 str(r["status"]): int(r["cnt"])
-                for r in self._conn.execute("SELECT status, COUNT(*) AS cnt FROM tasks GROUP BY status").fetchall()
+                for r in self._conn.execute(
+                    "SELECT status, COUNT(*) AS cnt FROM tasks GROUP BY status"
+                ).fetchall()
             }
             ev_ok, ev_msg, ev_cnt = self.verify_evidence_chain()
             prop_cnt = int(
-                self._conn.execute("SELECT COUNT(*) FROM proposals WHERE status = 'pending'").fetchone()[0],
+                self._conn.execute(
+                    "SELECT COUNT(*) FROM proposals WHERE status = 'pending'"
+                ).fetchone()[0],
             )
         return {
             "schema_version": AUTONOMY_SCHEMA_VERSION,

@@ -132,6 +132,68 @@ def _read_hardware_json(hw_path: Path = Path("/etc/macubuntu/hardware.json")) ->
         return {}
 
 
+# ---------------------------------------------------------------------------
+# Deployment-configurable paths.
+#
+# These were previously hardcoded to Path.home()/... which bakes the build
+# machine's layout into the generated preset. Each is now overridable by an
+# environment variable, with Path.home() retained as the default so existing
+# installs are unaffected.
+#
+# NOTE on the generated INI: model paths are written as LITERAL absolute paths,
+# not ${CELINA_MODEL_CACHE}. llama-server parses models.ini itself and has no
+# shell/template expansion, and nothing in this repo reads the file through
+# configparser, so "${VAR}" would be passed through verbatim and the model
+# would fail to load. `${VAR}` expansion is instead applied to the env vars'
+# *values* here, so operators can compose them (e.g. CELINA_HOME=/opt/celina).
+# ---------------------------------------------------------------------------
+ENV_CELINA_HOME = "CELINA_HOME"
+ENV_CELINA_MODEL_CACHE = "CELINA_MODEL_CACHE"
+ENV_CELINA_STORAGE_DIR = "CELINA_STORAGE_DIR"
+ENV_CELINA_CONFIG_DIR = "CELINA_CONFIG_DIR"
+
+
+def _expanded_path(raw: str | None) -> Path | None:
+    """Expand $VARS and ~ in an operator-supplied path. None if unset/empty."""
+    if not raw:
+        return None
+    expanded = os.path.expandvars(os.path.expanduser(raw.strip()))
+    # Leave a genuinely unresolvable value alone rather than creating a
+    # directory literally named "${FOO}".
+    if "${" in expanded or expanded.startswith("$"):
+        return None
+    return Path(expanded)
+
+
+def _resolve_models_dir(explicit: Path | None) -> Path:
+    if explicit is not None:
+        return Path(explicit)
+    env = _expanded_path(os.environ.get(ENV_CELINA_MODEL_CACHE))
+    if env is not None:
+        return env
+    home = _expanded_path(os.environ.get(ENV_CELINA_HOME))
+    base = home if home is not None else Path.home()
+    return base / ".cache" / "celina" / "models"
+
+
+def _resolve_config_dir() -> Path:
+    env = _expanded_path(os.environ.get(ENV_CELINA_CONFIG_DIR))
+    if env is not None:
+        return env
+    home = _expanded_path(os.environ.get(ENV_CELINA_HOME))
+    base = home if home is not None else Path.home()
+    return base / ".config" / "celina"
+
+
+def _resolve_socket_dir(explicit: Path | None | str) -> Path:
+    if explicit is not None:
+        return Path(explicit)
+    env = _expanded_path(os.environ.get(ENV_CELINA_STORAGE_DIR))
+    if env is not None:
+        return env / "run"
+    return Path(f"/run/user/{os.getuid()}") / "celina"
+
+
 def generate_router_preset(
     *,
     hw_path: Path = Path("/etc/macubuntu/hardware.json"),
@@ -168,7 +230,6 @@ def generate_router_preset(
     hw_path = Path(hw_path)
     hw = _read_hardware_json(hw_path)
     ai_tier = str(hw.get("ai_tier", DEFAULT_AI_TIER))
-    ram_mb = int(hw.get("ram_mb", 8192))
     cpu_cores = int(hw.get("cpu_cores", 4))
     npu_available = bool(hw.get("npu_available", False))
     npu_vendor = str(hw.get("npu_vendor", "none"))
@@ -176,9 +237,8 @@ def generate_router_preset(
 
     cfg = TIER_LLM_CONFIGS.get(ai_tier, TIER_LLM_CONFIGS[DEFAULT_AI_TIER])
 
-    m_dir = models_dir or (Path.home() / ".cache" / "celina" / "models")
-    m_dir = Path(m_dir)
-    ini_path = Path(out_ini or (Path.home() / ".config" / "celina" / "models.ini"))
+    m_dir = _resolve_models_dir(models_dir)
+    ini_path = Path(out_ini) if out_ini is not None else (_resolve_config_dir() / "models.ini")
     ini_path.parent.mkdir(parents=True, exist_ok=True)
 
     threads = max(2, cpu_cores - 2)
@@ -225,14 +285,16 @@ def generate_router_preset(
 
     ini_path.write_text("\n".join(lines), encoding="utf-8")
 
-    uid = os.getuid()
-    sock_dir = Path(socket_dir or (Path(f"/run/user/{uid}") / "celina"))
+    sock_dir = _resolve_socket_dir(socket_dir)
     sock = str(sock_dir / "llama.sock")
 
     cmd = [
-        "--host", sock,
-        "--models-preset", str(ini_path),
-        "--models-max", str(cfg["models_max"]),
+        "--host",
+        sock,
+        "--models-preset",
+        str(ini_path),
+        "--models-max",
+        str(cfg["models_max"]),
     ]
     return ini_path, cmd
 
@@ -251,6 +313,7 @@ def router_command(
     binary name and shell-quotes all arguments.
     """
     import shlex
+
     _ini_path, cmd = generate_router_preset(
         hw_path=hw_path,
         models_dir=models_dir,
@@ -288,11 +351,11 @@ def npu_workload_routing(
         "npu_vendor": npu_vendor,
         "npu_backend": npu_backend,
         "routing": {
-            "asr": npu_device,          # Whisper ASR -> NPU (always-on, low power)
-            "vad": npu_device,          # Voice activity detection -> NPU
-            "ocr": npu_device,          # OCR / vision -> NPU
-            "embeddings": npu_device,   # Spotlight embeddings -> NPU
-            "llm_chat": "cpu",          # Conversational LLM -> CPU/Vulkan/CUDA (NOT NPU)
+            "asr": npu_device,  # Whisper ASR -> NPU (always-on, low power)
+            "vad": npu_device,  # Voice activity detection -> NPU
+            "ocr": npu_device,  # OCR / vision -> NPU
+            "embeddings": npu_device,  # Spotlight embeddings -> NPU
+            "llm_chat": "cpu",  # Conversational LLM -> CPU/Vulkan/CUDA (NOT NPU)
         },
         "note": (
             "NPU is fixed-shape graph only — unsuitable for per-token LLM KV-cache."
@@ -308,4 +371,5 @@ if __name__ == "__main__":  # pragma: no cover - CLI smoke test
     print()
     print("NPU routing:")
     import json as _json
+
     print(_json.dumps(npu_workload_routing(), indent=2))

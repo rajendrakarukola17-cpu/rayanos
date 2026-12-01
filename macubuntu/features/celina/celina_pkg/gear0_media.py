@@ -55,7 +55,10 @@ def _mpris_command(command: str) -> str:
         return "Media control unavailable (playerctl not found)."
     try:
         result = subprocess.run(
-            ["playerctl", command], capture_output=True, text=True, timeout=5,
+            ["playerctl", command],
+            capture_output=True,
+            text=True,
+            timeout=5,
         )
         if result.returncode == 0:
             return f"✓ Media: {command}"
@@ -92,13 +95,17 @@ def media_volume_up() -> str:
         if shutil.which("pactl"):
             subprocess.run(
                 ["pactl", "set-sink-volume", "@DEFAULT_SINK@", "+5%"],
-                capture_output=True, text=True, timeout=5,
+                capture_output=True,
+                text=True,
+                timeout=5,
             )
             return "🔊 Volume up."
         if shutil.which("amixer"):
             subprocess.run(
                 ["amixer", "set", "Master", "5%+"],
-                capture_output=True, text=True, timeout=5,
+                capture_output=True,
+                text=True,
+                timeout=5,
             )
             return "🔊 Volume up."
         return "Volume control unavailable (no audio tools found)."
@@ -114,13 +121,17 @@ def media_volume_down() -> str:
         if shutil.which("pactl"):
             subprocess.run(
                 ["pactl", "set-sink-volume", "@DEFAULT_SINK@", "-5%"],
-                capture_output=True, text=True, timeout=5,
+                capture_output=True,
+                text=True,
+                timeout=5,
             )
             return "🔉 Volume down."
         if shutil.which("amixer"):
             subprocess.run(
                 ["amixer", "set", "Master", "5%-"],
-                capture_output=True, text=True, timeout=5,
+                capture_output=True,
+                text=True,
+                timeout=5,
             )
             return "🔉 Volume down."
         return "Volume control unavailable (no audio tools found)."
@@ -131,6 +142,7 @@ def media_volume_down() -> str:
 # ---------------------------------------------------------------------------
 # Master dispatch
 # ---------------------------------------------------------------------------
+
 
 def gear0_media_classify(query: str) -> str | None:
     """Classify query into a media handler name, or None."""
@@ -157,7 +169,14 @@ def gear0_media_execute(handler: str, query: str, dry_run: bool = False, **kwarg
     This is a temporary in-process denial, not OS confinement. A simulation
     describes the requested action without calling it.
     """
-    if type(handler) is not str or handler not in {"play", "pause", "next", "previous", "volume_up", "volume_down"}:
+    if type(handler) is not str or handler not in {
+        "play",
+        "pause",
+        "next",
+        "previous",
+        "volume_up",
+        "volume_down",
+    }:
         return None
     if dry_run:
         return f"Dry-run: would perform media action '{handler}'; no media command was sent."

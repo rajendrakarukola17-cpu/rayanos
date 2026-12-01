@@ -173,7 +173,7 @@ def get_table_schema(table_ref: str) -> str:
     if not conn:
         return f"Database not loaded: {db_key}"
     try:
-        safe_table = _validate_identifier(table_name, set())
+        _safe_table = _validate_identifier(table_name, set())
         # Validate against actual schema
         rows = conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
@@ -273,7 +273,9 @@ def translate_nl_to_sql(nl_query: str, table_ref: str) -> tuple[str, tuple[Any, 
             return (f'SELECT AVG("{safe_col}") FROM "{safe_table}";', ())  # nosec B608 — SQL uses parameterized ? placeholders; f-string parts are hardcoded SQL or validated identifiers, not user input
 
     # Pattern: "show me all rows where X = Y"
-    where_match = re.search(r"(?:where|filter)\s+(\w+)\s*(?:=|is|equals)\s*['\"]?([^'\"]*)['\"]?", q)
+    where_match = re.search(
+        r"(?:where|filter)\s+(\w+)\s*(?:=|is|equals)\s*['\"]?([^'\"]*)['\"]?", q
+    )
     if where_match:
         col = where_match.group(1)
         val = where_match.group(2)
@@ -343,11 +345,11 @@ def execute_sql(sql: str, table_ref: str, params: tuple[Any, ...] = ()) -> str:
                 widths[i] = max(widths[i], len(str(val)))
 
         lines = []
-        header = " | ".join(c.ljust(w) for c, w in zip(col_names, widths))
+        header = " | ".join(c.ljust(w) for c, w in zip(col_names, widths, strict=False))
         lines.append(header)
         lines.append("-" * len(header))
         for row in rows:
-            lines.append(" | ".join(str(v).ljust(w) for v, w in zip(row, widths)))
+            lines.append(" | ".join(str(v).ljust(w) for v, w in zip(row, widths, strict=False)))
 
         return "\n".join(lines)
     except Exception as exc:
@@ -396,11 +398,15 @@ def gear0_data_oracle_classify(query: str) -> str | None:
     return "translate_nl_to_sql"
 
 
-def gear0_data_oracle_execute(handler: str, query: str, dry_run: bool = False, **kwargs) -> str | None:
+def gear0_data_oracle_execute(
+    handler: str, query: str, dry_run: bool = False, **kwargs
+) -> str | None:
     """Execute a Gear 0 Plugin #3 data oracle handler."""
     try:
         if handler == "load_data":
-            m = re.search(r"(?:load|csv|sqlite|database|db)\s+(?:from\s+)?(.+)$", query, re.IGNORECASE)
+            m = re.search(
+                r"(?:load|csv|sqlite|database|db)\s+(?:from\s+)?(.+)$", query, re.IGNORECASE
+            )
             if not m:
                 return "Please specify a file to load: load_csv_to_memory <path> or load_sqlite_db <path>"
             path = m.group(1).strip().strip("'\"")

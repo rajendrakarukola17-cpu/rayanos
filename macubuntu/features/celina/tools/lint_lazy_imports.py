@@ -10,6 +10,7 @@ Audits top-level imports in gear0_*.py modules to enforce:
 Usage:
   python3 tools/lint_lazy_imports.py [--budget-ms 250] [--rss-mb 10] [--per-module-ms 5]
 """
+
 from __future__ import annotations
 
 import ast
@@ -29,77 +30,81 @@ CELINA_ROOT = Path(__file__).resolve().parent.parent
 CELINA_PKG = CELINA_ROOT / "celina_pkg"
 
 # Tier-A allowlist: stdlib modules safe for top-level import (fast, no I/O, no native extensions)
-TIER_A_ALLOWLIST = frozenset({
-    "__future__",
-    "abc",
-    "argparse",
-    "ast",
-    "asyncio",
-    "base64",
-    "collections",
-    "contextlib",
-    "copy",
-    "csv",
-    "dataclasses",
-    "datetime",
-    "decimal",
-    "enum",
-    "fcntl",
-    "functools",
-    "hashlib",
-    "heapq",
-    "io",
-    "itertools",
-    "json",
-    "math",
-    "mimetypes",
-    "operator",
-    "os",
-    "pathlib",
-    "pickle",
-    "queue",
-    "re",
-    "secrets",
-    "shutil",
-    "socket",
-    "sqlite3",
-    "statistics",
-    "string",
-    "struct",
-    "subprocess",
-    "sys",
-    "threading",
-    "time",
-    "typing",
-    "uuid",
-    "warnings",
-    "zoneinfo",
-})
+TIER_A_ALLOWLIST = frozenset(
+    {
+        "__future__",
+        "abc",
+        "argparse",
+        "ast",
+        "asyncio",
+        "base64",
+        "collections",
+        "contextlib",
+        "copy",
+        "csv",
+        "dataclasses",
+        "datetime",
+        "decimal",
+        "enum",
+        "fcntl",
+        "functools",
+        "hashlib",
+        "heapq",
+        "io",
+        "itertools",
+        "json",
+        "math",
+        "mimetypes",
+        "operator",
+        "os",
+        "pathlib",
+        "pickle",
+        "queue",
+        "re",
+        "secrets",
+        "shutil",
+        "socket",
+        "sqlite3",
+        "statistics",
+        "string",
+        "struct",
+        "subprocess",
+        "sys",
+        "threading",
+        "time",
+        "typing",
+        "uuid",
+        "warnings",
+        "zoneinfo",
+    }
+)
 
 # Known heavy/optional imports that MUST be lazy
-HEAVY_OPTIONAL_IMPORTS = frozenset({
-    "fasttext",
-    "spacy",
-    "sentence_transformers",
-    "numpy",
-    "pandas",
-    "sqlite_vec",
-    "pvporcupine",
-    "onnxruntime",
-    "whisper",
-    "piper",
-    "vosk",
-    "soundfile",
-    "sounddevice",
-    "pyperclip",
-    "psutil",
-    "ctransformers",
-    "transformers",
-    "torch",
-    "tensorflow",
-    "cv2",
-    "PIL",
-})
+HEAVY_OPTIONAL_IMPORTS = frozenset(
+    {
+        "fasttext",
+        "spacy",
+        "sentence_transformers",
+        "numpy",
+        "pandas",
+        "sqlite_vec",
+        "pvporcupine",
+        "onnxruntime",
+        "whisper",
+        "piper",
+        "vosk",
+        "soundfile",
+        "sounddevice",
+        "pyperclip",
+        "psutil",
+        "ctransformers",
+        "transformers",
+        "torch",
+        "tensorflow",
+        "cv2",
+        "PIL",
+    }
+)
 
 
 def _top_level_imports(source: str) -> list[tuple[str, str, int]]:
@@ -170,17 +175,21 @@ def audit_file(path: Path) -> dict:
             if top in TIER_A_ALLOWLIST:
                 continue
             if top in HEAVY_OPTIONAL_IMPORTS:
-                heavy_violations.append({
-                    "module": top,
-                    "line": node.lineno,
-                    "import": f"from {module} import {', '.join(a.name for a in node.names)}",
-                })
+                heavy_violations.append(
+                    {
+                        "module": top,
+                        "line": node.lineno,
+                        "import": f"from {module} import {', '.join(a.name for a in node.names)}",
+                    }
+                )
             else:
-                unknown_violations.append({
-                    "module": top,
-                    "line": node.lineno,
-                    "import": f"from {module} import {', '.join(a.name for a in node.names)}",
-                })
+                unknown_violations.append(
+                    {
+                        "module": top,
+                        "line": node.lineno,
+                        "import": f"from {module} import {', '.join(a.name for a in node.names)}",
+                    }
+                )
 
     passed = len(heavy_violations) == 0 and len(unknown_violations) == 0
 
@@ -229,9 +238,13 @@ def main() -> int:
     import argparse
 
     parser = argparse.ArgumentParser(description="Lazy-import admission gate")
-    parser.add_argument("--budget-ms", type=int, default=250, help="Total resident import budget (ms)")
+    parser.add_argument(
+        "--budget-ms", type=int, default=250, help="Total resident import budget (ms)"
+    )
     parser.add_argument("--rss-mb", type=int, default=10, help="RSS delta budget (MB)")
-    parser.add_argument("--per-module-ms", type=int, default=5, help="Per-module top-level import budget (ms)")
+    parser.add_argument(
+        "--per-module-ms", type=int, default=5, help="Per-module top-level import budget (ms)"
+    )
     args = parser.parse_args()
 
     print("=" * 70)
@@ -240,7 +253,9 @@ def main() -> int:
     print()
 
     gear0_files = sorted(CELINA_PKG.glob("gear0_*.py"))
-    plugin_files = sorted((CELINA_PKG / "plugins").glob("*.py")) if (CELINA_PKG / "plugins").exists() else []
+    plugin_files = (
+        sorted((CELINA_PKG / "plugins").glob("*.py")) if (CELINA_PKG / "plugins").exists() else []
+    )
     all_files = gear0_files + plugin_files
 
     audit_results = {}

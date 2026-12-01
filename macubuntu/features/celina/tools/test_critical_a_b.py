@@ -12,10 +12,9 @@ is OPEN and must be fixed before any latency work begins.
 Usage:
   python3 tools/test_critical_a_b.py
 """
+
 from __future__ import annotations
 
-import ast
-import os
 import re
 import sqlite3
 import sys
@@ -37,6 +36,7 @@ def record(name, passed, detail=""):
 # ---------------------------------------------------------------------------
 # GROUP A — Data loss & corruption (6 items)
 # ---------------------------------------------------------------------------
+
 
 def test_a1_contacts_not_redacted():
     """A1: Local contacts DB must store raw values, not [REDACTED_PHONE]."""
@@ -60,10 +60,14 @@ def test_a2_case_preservation_macro():
     """A2: Case preservation — verify macro stores original case."""
     macro_path = CELINA_PKG / "gear0_macro.py"
     source = macro_path.read_text()
-    lower_on_value = bool(re.search(r'\.lower\(\)\s*[),]', source))
-    insert_lower = bool(re.search(r"INSERT.*\.lower\(\)|UPDATE.*\.lower\(\)", source, re.IGNORECASE))
+    lower_on_value = bool(re.search(r"\.lower\(\)\s*[),]", source))
+    insert_lower = bool(
+        re.search(r"INSERT.*\.lower\(\)|UPDATE.*\.lower\(\)", source, re.IGNORECASE)
+    )
     if lower_on_value or insert_lower:
-        record("A2 case_preservation_macro", False, f"Found .lower() on stored value in gear0_macro.py")
+        record(
+            "A2 case_preservation_macro", False, "Found .lower() on stored value in gear0_macro.py"
+        )
     else:
         record("A2 case_preservation_macro", True, "No .lower() on stored values in gear0_macro.py")
 
@@ -74,9 +78,17 @@ def test_a2_case_preservation_contacts_graph():
         path = CELINA_PKG / mod_name
         source = path.read_text()
         if re.search(r"\.lower\(\)\s*[),]", source):
-            record(f"A2 case_preservation_{mod_name}", False, f"Found .lower() on stored value in {mod_name}")
+            record(
+                f"A2 case_preservation_{mod_name}",
+                False,
+                f"Found .lower() on stored value in {mod_name}",
+            )
         else:
-            record(f"A2 case_preservation_{mod_name}", True, f"No .lower() on stored values in {mod_name}")
+            record(
+                f"A2 case_preservation_{mod_name}",
+                True,
+                f"No .lower() on stored values in {mod_name}",
+            )
 
 
 def test_a3_checkpoint_manifest():
@@ -84,11 +96,16 @@ def test_a3_checkpoint_manifest():
     path = CELINA_PKG / "gear0_storage.py"
     source = path.read_text()
     # _CHECKPOINT_DB_FILES should list all data DBs (not root-level paths)
-    db_files_block = re.search(r'_CHECKPOINT_DB_FILES\s*=\s*\[(.*?)\]', source, re.DOTALL)
+    db_files_block = re.search(r"_CHECKPOINT_DB_FILES\s*=\s*\[(.*?)\]", source, re.DOTALL)
     uses_backup_api = "backup(" in source and "sqlite3" in source
     # Check that checkpoint DB files reference SHARED_DIR, not root-level .celina/
     shared_refs = len(re.findall(r'SHARED_DIR\s*/\s*"', source))
-    root_data_refs = len(re.findall(r'Path\.home\(\)\s*/\s*"\.celina"\s*/\s*"(?:contacts|graph|lists|iot|routines|assistant)\.db"', source))
+    root_data_refs = len(
+        re.findall(
+            r'Path\.home\(\)\s*/\s*"\.celina"\s*/\s*"(?:contacts|graph|lists|iot|routines|assistant)\.db"',
+            source,
+        )
+    )
     detail = f"db_files_block={bool(db_files_block)}, uses_backup_api={uses_backup_api}, shared_refs={shared_refs}, root_data_refs={root_data_refs}"
     passed = uses_backup_api and root_data_refs == 0
     record("A3 checkpoint_manifest", passed, detail)
@@ -99,11 +116,25 @@ def test_a4_checkpoint_uses_backup_api():
     path = CELINA_PKG / "gear0_storage.py"
     source = path.read_text()
     # _snapshot_db uses backup() for live DBs
-    snapshot_uses_backup = bool(re.search(r'_snapshot_db.*backup\(', source, re.DOTALL))
+    snapshot_uses_backup = bool(re.search(r"_snapshot_db.*backup\(", source, re.DOTALL))
     # shutil.copy2 should only be used for non-DB files (JSON/logs) or restore
-    copy2_for_json = bool(re.search(r'_CHECKPOINT_JSON_FILES.*shutil\.copy2|shutil\.copy2.*_CHECKPOINT_JSON_FILES', source, re.DOTALL))
-    copy2_for_logs = bool(re.search(r'_CHECKPOINT_LOG_FILES.*shutil\.copy2|shutil\.copy2.*_CHECKPOINT_LOG_FILES', source, re.DOTALL))
-    copy2_for_restore = bool(re.search(r'_restore_db.*shutil\.copy2|shutil\.copy2.*_restore_db', source, re.DOTALL))
+    copy2_for_json = bool(
+        re.search(
+            r"_CHECKPOINT_JSON_FILES.*shutil\.copy2|shutil\.copy2.*_CHECKPOINT_JSON_FILES",
+            source,
+            re.DOTALL,
+        )
+    )
+    copy2_for_logs = bool(
+        re.search(
+            r"_CHECKPOINT_LOG_FILES.*shutil\.copy2|shutil\.copy2.*_CHECKPOINT_LOG_FILES",
+            source,
+            re.DOTALL,
+        )
+    )
+    copy2_for_restore = bool(
+        re.search(r"_restore_db.*shutil\.copy2|shutil\.copy2.*_restore_db", source, re.DOTALL)
+    )
     detail = f"snapshot_uses_backup={snapshot_uses_backup}, copy2_for_json={copy2_for_json}, copy2_for_logs={copy2_for_logs}, copy2_for_restore={copy2_for_restore}"
     # Pass if live DB snapshots use backup(), and copy2 is only for non-DB files or restore
     passed = snapshot_uses_backup and (copy2_for_json or copy2_for_logs or copy2_for_restore)
@@ -115,7 +146,9 @@ def test_a5_wal_on_all_connections():
     connection_count = 0
     wal_count = 0
     busy_timeout_count = 0
-    for py_file in sorted(CELINA_PKG.glob("gear0_*.py")) + sorted((CELINA_PKG / "plugins").glob("*.py")):
+    for py_file in sorted(CELINA_PKG.glob("gear0_*.py")) + sorted(
+        (CELINA_PKG / "plugins").glob("*.py")
+    ):
         source = py_file.read_text()
         if "sqlite3.connect" in source:
             connection_count += 1
@@ -124,7 +157,11 @@ def test_a5_wal_on_all_connections():
         if "busy_timeout" in source or "PRAGMA busy_timeout" in source:
             busy_timeout_count += 1
     detail = f"connections={connection_count}, WAL={wal_count}, busy_timeout={busy_timeout_count}"
-    passed = connection_count > 0 and wal_count == connection_count and busy_timeout_count == connection_count
+    passed = (
+        connection_count > 0
+        and wal_count == connection_count
+        and busy_timeout_count == connection_count
+    )
     record("A5 wal_on_all_connections", passed, detail)
 
 
@@ -132,8 +169,12 @@ def test_a6_money_not_float():
     """A6: Money must be stored as Decimal/integer cents, not float."""
     ledger_path = CELINA_PKG / "gear0_ledger.py"
     source = ledger_path.read_text()
-    money_as_float = bool(re.search(r'amount\s+REAL|value\s+REAL|price\s+REAL', source, re.IGNORECASE))
-    float_conversion = bool(re.search(r'float\(.*amount|float\(.*value|float\(.*price', source, re.IGNORECASE))
+    money_as_float = bool(
+        re.search(r"amount\s+REAL|value\s+REAL|price\s+REAL", source, re.IGNORECASE)
+    )
+    float_conversion = bool(
+        re.search(r"float\(.*amount|float\(.*value|float\(.*price", source, re.IGNORECASE)
+    )
     detail = f"money_column_as_REAL={money_as_float}, float_conversion={float_conversion}"
     record("A6 money_not_float", not (money_as_float or float_conversion), detail)
 
@@ -141,6 +182,7 @@ def test_a6_money_not_float():
 # ---------------------------------------------------------------------------
 # GROUP B — Security (10 items)
 # ---------------------------------------------------------------------------
+
 
 def test_b1_no_rm_rf_in_plugins():
     """B1: No rm -rf, find -delete, or shutil.rmtree in plugins."""
@@ -160,22 +202,28 @@ def test_b2_no_echo_notification_fallback():
     self_heal_path = CELINA_PKG / "plugins" / "self_heal.py"
     source = self_heal_path.read_text()
     # Check if any FallbackChain has fallback= with "echo" as the tool name
-    fallback_echo = bool(re.search(r'fallback\s*=\s*FallbackStep\(\s*["\']echo', source, re.IGNORECASE))
+    fallback_echo = bool(
+        re.search(r'fallback\s*=\s*FallbackStep\(\s*["\']echo', source, re.IGNORECASE)
+    )
     # Check show_notification chain specifically ends without fallback parameter
     # Find the show_notification block and verify it has no fallback= parameter
     show_notif_start = source.find('"show_notification": FallbackChain(')
     if show_notif_start >= 0:
         # Find the end of this specific chain (next ), at end of FallbackChain call)
-        show_notif_block = source[show_notif_start:show_notif_start + 500]
+        show_notif_block = source[show_notif_start : show_notif_start + 500]
         # The block ends at ")," pattern
-        end_marker = show_notif_block.find('),\n')
+        end_marker = show_notif_block.find("),\n")
         if end_marker >= 0:
             show_notif_block = show_notif_block[:end_marker]
-        show_notif_has_fallback = bool(re.search(r'fallback\s*=', show_notif_block, re.IGNORECASE))
+        show_notif_has_fallback = bool(re.search(r"fallback\s*=", show_notif_block, re.IGNORECASE))
     else:
         show_notif_has_fallback = False
     detail = f"fallback_echo={fallback_echo}, show_notif_has_fallback={show_notif_has_fallback}"
-    record("B2 no_echo_notification_fallback", not fallback_echo and not show_notif_has_fallback, detail)
+    record(
+        "B2 no_echo_notification_fallback",
+        not fallback_echo and not show_notif_has_fallback,
+        detail,
+    )
 
 
 def test_b3_data_oracle_security():
@@ -185,7 +233,9 @@ def test_b3_data_oracle_security():
     has_authorizer = "set_authorizer" in source
     has_parameterized = "?" in source and "execute" in source
     has_limit_cap = "LIMIT" in source.upper() or "limit" in source.lower()
-    has_read_only = "query_only" in source or "read.only" in source.lower() or "readonly" in source.lower()
+    has_read_only = (
+        "query_only" in source or "read.only" in source.lower() or "readonly" in source.lower()
+    )
     detail = f"authorizer={has_authorizer}, parameterized={has_parameterized}, limit_cap={has_limit_cap}, read_only={has_read_only}"
     record("B3 data_oracle_security", has_authorizer and has_parameterized, detail)
 
@@ -216,7 +266,9 @@ def test_b6_clipboard_password_mime():
     clipboard_path = CELINA_PKG / "gear0_clipboard.py"
     source = clipboard_path.read_text()
     has_mime = "MIME" in source.upper() or "mime" in source.lower()
-    has_password_hint = "password" in source.lower() or "keepass" in source.lower() or "1password" in source.lower()
+    has_password_hint = (
+        "password" in source.lower() or "keepass" in source.lower() or "1password" in source.lower()
+    )
     detail = f"mime_handling={has_mime}, password_hint={has_password_hint}"
     record("B6 clipboard_password_mime", has_mime or has_password_hint, detail)
 
@@ -226,7 +278,9 @@ def test_b7_self_heal_timeout_enforcement():
     self_heal_path = CELINA_PKG / "plugins" / "self_heal.py"
     source = self_heal_path.read_text()
     has_timeout = "timeout" in source.lower()
-    timeout_enforced = bool(re.search(r'timeout\s*=\s*\d+', source)) or bool(re.search(r'timeout\s*:\s*\d+', source))
+    timeout_enforced = bool(re.search(r"timeout\s*=\s*\d+", source)) or bool(
+        re.search(r"timeout\s*:\s*\d+", source)
+    )
     detail = f"timeout_mentioned={has_timeout}, timeout_enforced={timeout_enforced}"
     record("B7 self_heal_timeout_enforcement", has_timeout and timeout_enforced, detail)
 
@@ -263,7 +317,9 @@ def test_b10_skill_sandbox():
     """B10: Sandbox for skill healing / Ponytail (scanner != sandbox)."""
     skills_path = CELINA_PKG / "skills.py"
     source = skills_path.read_text()
-    has_sandbox = "sandbox" in source.lower() or "nsjail" in source.lower() or "wasmtime" in source.lower()
+    has_sandbox = (
+        "sandbox" in source.lower() or "nsjail" in source.lower() or "wasmtime" in source.lower()
+    )
     detail = f"sandbox={has_sandbox}"
     record("B10 skill_sandbox", has_sandbox, detail)
 

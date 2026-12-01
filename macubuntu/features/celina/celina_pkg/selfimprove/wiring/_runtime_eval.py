@@ -47,7 +47,8 @@ def _run(state: Path) -> dict[str, object]:
     budget = BudgetGuard(BudgetLimits(24, 1, 90, 100, 12))
     budget.consume_file_write(8)
     ledger = EvidenceLedger(
-        state / "evidence" / "ledger.jsonl", anchor_path=state / "evidence" / "anchor",
+        state / "evidence" / "ledger.jsonl",
+        anchor_path=state / "evidence" / "anchor",
     )
     store = EvalStore(state / "evaluations", bridge=LedgerBridge(ledger))
     evaluator = CelinaOfflineEvaluator(state / "benchmark", flags, budget)
@@ -55,16 +56,21 @@ def _run(state: Path) -> dict[str, object]:
     # the host's general-purpose verifier feature or execute a submitted patch.
     fixture_flags = SelfImproveFlags(enabled=True, verifiers=True)
     gate = VerificationGate(
-        fixture_flags, budget, [RepairFixtureVerifier(state / "repair-check", budget)],
+        fixture_flags,
+        budget,
+        [RepairFixtureVerifier(state / "repair-check", budget)],
     )
     run = EvalRunner(flags, budget, evaluator, store=store, gate=gate).run(
-        "offline-benchmark", load_benchmark_suite(),
+        "offline-benchmark",
+        load_benchmark_suite(),
     )
     entries = store.verify_chain()
     valid_ledger, _, count = ledger.verify()
     return {
-        "complete": run.complete, "blocked_reason": run.blocked_reason,
-        "task_count": len(run.outcomes), "pass_rate": run.pass_rate,
+        "complete": run.complete,
+        "blocked_reason": run.blocked_reason,
+        "task_count": len(run.outcomes),
+        "pass_rate": run.pass_rate,
         "security_pass_rate": run.security_pass_rate,
         "eval_chain_verified": bool(entries and entries[-1].run == run),
         "ledger_chain_verified": valid_ledger and count > 0,

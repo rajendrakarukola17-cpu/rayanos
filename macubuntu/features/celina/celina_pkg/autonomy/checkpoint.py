@@ -112,7 +112,9 @@ def _is_forbidden_checkpoint_path(target: Path) -> bool:
 def _atomic_write_private_text(target: Path, content: str) -> None:
     """Atomically write text to target with fsync + mode 0600 under umask 0o077."""
     target.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent))
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent)
+    )
     tmp_path = Path(tmp_name)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:

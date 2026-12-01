@@ -34,6 +34,7 @@ from .security import mcp_guard
 
 try:
     from pydantic import BaseModel, ValidationError, field_validator  # type: ignore
+
     HAS_PYDANTIC = True
 except ImportError:  # pragma: no cover - pydantic optional
     HAS_PYDANTIC = False
@@ -50,23 +51,28 @@ except ImportError:  # pragma: no cover - pydantic optional
     def field_validator(*_args, **_kwargs):  # type: ignore
         def deco(fn):
             return fn
+
         return deco
+
 
 try:
     from docx import Document as DocxDocument  # type: ignore
+
     HAS_DOCX = True
 except ImportError:  # pragma: no cover
     HAS_DOCX = False
 
 try:
-    from openpyxl import Workbook as XlsxWorkbook  # type: ignore
+    from openpyxl import Workbook as XlsxWorkbook  # type: ignore  # noqa: F401
     from openpyxl import load_workbook as load_xlsx  # type: ignore
+
     HAS_XLSX = True
 except ImportError:  # pragma: no cover
     HAS_XLSX = False
 
 try:
     from pptx import Presentation as PptxPresentation  # type: ignore
+
     HAS_PPTX = True
 except ImportError:  # pragma: no cover
     HAS_PPTX = False
@@ -200,13 +206,15 @@ def list_templates() -> list[TemplateRef]:
     for tpl in sorted(TEMPLATE_DIR.iterdir()):
         if tpl.suffix.lower() in {".docx", ".xlsx", ".pptx"}:
             schema_path = TEMPLATE_DIR / f"{tpl.stem}.schema.json"
-            refs.append(TemplateRef(
-                name=tpl.stem,
-                format=tpl.suffix.lower().lstrip("."),
-                path=tpl,
-                schema_path=schema_path if schema_path.exists() else None,
-                sha256=_sha256_file(tpl),
-            ))
+            refs.append(
+                TemplateRef(
+                    name=tpl.stem,
+                    format=tpl.suffix.lower().lstrip("."),
+                    path=tpl,
+                    schema_path=schema_path if schema_path.exists() else None,
+                    sha256=_sha256_file(tpl),
+                )
+            )
     return refs
 
 
@@ -298,7 +306,7 @@ def _fill_docx(template_path: Path, data: dict[str, Any], output_path: Path) -> 
                                 if placeholder in run.text:
                                     run.text = run.text.replace(placeholder, str(val))
 
-    for key, val in data.items():
+    for _key, val in data.items():
         if isinstance(val, list) and val and isinstance(val[0], dict):
             for table in doc.tables:
                 headers = [c.text.strip() for c in table.rows[0].cells]
@@ -436,8 +444,12 @@ def generate_artifact(
             break
     if template is None:
         return ArtifactResult(
-            ok=False, output_path=None, template=template_name, format="",
-            fields_filled=0, error=f"template not registered: {template_name}",
+            ok=False,
+            output_path=None,
+            template=template_name,
+            format="",
+            fields_filled=0,
+            error=f"template not registered: {template_name}",
         )
 
     schema = load_schema(template)
@@ -446,8 +458,12 @@ def generate_artifact(
     ok, reason, normalized = validate_fill_data(schema, safe_data)
     if not ok:
         return ArtifactResult(
-            ok=False, output_path=None, template=template_name, format=template.format,
-            fields_filled=0, error=reason,
+            ok=False,
+            output_path=None,
+            template=template_name,
+            format=template.format,
+            fields_filled=0,
+            error=reason,
         )
 
     fmt = template.format
@@ -458,19 +474,31 @@ def generate_artifact(
         _fill_generic(template.path, normalized, output_path)
     except ImportError as exc:
         return ArtifactResult(
-            ok=False, output_path=None, template=template_name, format=fmt,
-            fields_filled=len(normalized), error=str(exc),
+            ok=False,
+            output_path=None,
+            template=template_name,
+            format=fmt,
+            fields_filled=len(normalized),
+            error=str(exc),
         )
     except Exception as exc:
         return ArtifactResult(
-            ok=False, output_path=None, template=template_name, format=fmt,
-            fields_filled=len(normalized), error=f"fill failed: {exc}",
+            ok=False,
+            output_path=None,
+            template=template_name,
+            format=fmt,
+            fields_filled=len(normalized),
+            error=f"fill failed: {exc}",
         )
 
     sha = _sha256_file(output_path)
     return ArtifactResult(
-        ok=True, output_path=output_path, template=template_name, format=fmt,
-        fields_filled=len(normalized), sha256=sha,
+        ok=True,
+        output_path=output_path,
+        template=template_name,
+        format=fmt,
+        fields_filled=len(normalized),
+        sha256=sha,
         error="",
     )
 
@@ -485,7 +513,9 @@ if __name__ == "__main__":  # pragma: no cover
     cmd = sys.argv[1] if len(sys.argv) > 1 else "list"
     if cmd == "list":
         for t in list_templates():
-            print(f"  {t.name} ({t.format}) sha={t.sha256[:12]} schema={'yes' if t.schema_path else 'no'}")
+            print(
+                f"  {t.name} ({t.format}) sha={t.sha256[:12]} schema={'yes' if t.schema_path else 'no'}"
+            )
     elif cmd == "gen":
         tpl = sys.argv[2] if len(sys.argv) > 2 else "invoice"
         data = {"client": "Acme Corp", "total": "1,250.00", "date": "2026-11-20"}

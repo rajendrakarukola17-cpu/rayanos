@@ -22,6 +22,7 @@ from urllib.parse import unquote, urlparse
 try:
     from dbus_fast import MessageType, Variant
     from dbus_fast.aio import MessageBus
+
     HAS_DBUS_FAST = True
 except ImportError:
     HAS_DBUS_FAST = False
@@ -80,9 +81,7 @@ async def _capture_via_portal(interactive: bool = True) -> Path:
                 if code == 0 and "uri" in results:
                     future.set_result(results["uri"].value)
                 else:
-                    future.set_exception(
-                        RuntimeError(f"Portal capture cancelled (code={code})")
-                    )
+                    future.set_exception(RuntimeError(f"Portal capture cancelled (code={code})"))
 
     bus.add_message_handler(on_message)
     introspection = await bus.introspect(
@@ -116,9 +115,7 @@ async def _capture_via_portal(interactive: bool = True) -> Path:
     return dst
 
 
-async def request_island_approval(
-    title: str, summary: str, action_label: str
-) -> bool:
+async def request_island_approval(title: str, summary: str, action_label: str) -> bool:
     """
     Pushes an interactive approval card to the celina-island GNOME 50 extension
     over D-Bus. Returns True if approved, False if dismissed or timed out.
@@ -145,9 +142,7 @@ async def request_island_approval(
 
     bus.add_message_handler(on_signal)
     introspection = await bus.introspect("org.gnome.Shell", "/org/macubuntu/CelinaIsland")
-    proxy = bus.get_proxy_object(
-        "org.gnome.Shell", "/org/macubuntu/CelinaIsland", introspection
-    )
+    proxy = bus.get_proxy_object("org.gnome.Shell", "/org/macubuntu/CelinaIsland", introspection)
     island = proxy.get_interface("org.macubuntu.CelinaIsland")
 
     await island.call_request_approval(req_id, title, summary, action_label)

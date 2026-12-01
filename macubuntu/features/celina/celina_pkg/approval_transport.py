@@ -4,6 +4,7 @@ Trusted host code must establish and protect the private socket channel. These
 helpers are not connected to production and do not authenticate a peer, render
 GTK, or establish process isolation.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -18,8 +19,13 @@ from dataclasses import dataclass
 from typing import Any
 
 from .approval_broker import (
-    ApprovalBroker, ApprovalCard, ApprovalProtocolError, Grant,
-    _ApprovalSession, _snapshot, canonical_payload,
+    ApprovalBroker,
+    ApprovalCard,
+    ApprovalProtocolError,
+    Grant,
+    _ApprovalSession,
+    _snapshot,
+    canonical_payload,
 )
 
 _MAX_FRAME = 65536
@@ -41,8 +47,12 @@ def _reject_number(_value: str) -> None:
 
 def _decode(raw: bytes) -> Any:
     try:
-        return json.loads(raw.decode("ascii"), object_pairs_hook=_pairs,
-                          parse_float=_reject_number, parse_constant=_reject_number)
+        return json.loads(
+            raw.decode("ascii"),
+            object_pairs_hook=_pairs,
+            parse_float=_reject_number,
+            parse_constant=_reject_number,
+        )
     except (UnicodeError, ValueError, RecursionError) as exc:
         raise ApprovalProtocolError("invalid JSON") from exc
 
@@ -56,7 +66,11 @@ def validate_card_for_display(card: ApprovalCard) -> str:
 
     This tests display text only; it is not proof that a GUI renders that text.
     """
-    if type(card) is not ApprovalCard or not _hex64(card.request_id) or not _hex64(card.payload_hash):
+    if (
+        type(card) is not ApprovalCard
+        or not _hex64(card.request_id)
+        or not _hex64(card.payload_hash)
+    ):
         raise ApprovalProtocolError("invalid request identity or hash")
     raw = card.canonical_bytes
     if type(raw) is not bytes or len(raw) > 16384:
@@ -64,11 +78,20 @@ def validate_card_for_display(card: ApprovalCard) -> str:
     if not hmac.compare_digest(hashlib.sha256(raw).hexdigest(), card.payload_hash):
         raise ApprovalProtocolError("payload hash mismatch")
     data = _decode(raw)
-    if type(data) is not dict or set(data) != {"version", "tool", "arguments", "target", "risk", "scope"}:
+    if type(data) is not dict or set(data) != {
+        "version",
+        "tool",
+        "arguments",
+        "target",
+        "risk",
+        "scope",
+    }:
         raise ApprovalProtocolError("invalid payload fields")
     if type(data["version"]) is not int or data["version"] != 1:
         raise ApprovalProtocolError("unknown approval protocol version")
-    expected = canonical_payload(data["tool"], data["arguments"], data["target"], data["risk"], data["scope"])
+    expected = canonical_payload(
+        data["tool"], data["arguments"], data["target"], data["risk"], data["scope"]
+    )
     if not hmac.compare_digest(raw, expected):
         raise ApprovalProtocolError("payload is not canonical")
     return f"Full request SHA-256: {card.payload_hash}\nComplete canonical request:\n{raw.decode('ascii')}"
@@ -117,7 +140,9 @@ def send_message(sock: socket.socket, message: dict[str, Any]) -> None:
     _require_timeout(sock)
     if type(message) is not dict:
         raise ApprovalProtocolError("message must be an object")
-    raw = json.dumps(_snapshot(message), sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+    raw = json.dumps(
+        _snapshot(message), sort_keys=True, separators=(",", ":"), ensure_ascii=True
+    ).encode("ascii")
     if not 0 < len(raw) <= _MAX_FRAME:
         raise ApprovalProtocolError("invalid frame size")
     try:
@@ -128,7 +153,12 @@ def send_message(sock: socket.socket, message: dict[str, Any]) -> None:
 
 def card_from_message(message: dict[str, Any]) -> ApprovalCard:
     """Decode and validate the entire security-relevant UI payload."""
-    if type(message) is not dict or set(message) != {"kind", "request_id", "payload_hash", "payload"}:
+    if type(message) is not dict or set(message) != {
+        "kind",
+        "request_id",
+        "payload_hash",
+        "payload",
+    }:
         raise ApprovalProtocolError("unexpected card message fields")
     if message["kind"] != "approval_request" or type(message["payload"]) is not str:
         raise ApprovalProtocolError("invalid card message")
@@ -149,11 +179,16 @@ class BrokerUIChannel:
     passing a caller-controlled socket here is insecure.
     """
 
-    def __init__(self, sock: socket.socket, *, auxiliary_alive: Callable[[], bool] | None = None) -> None:
+    def __init__(
+        self, sock: socket.socket, *, auxiliary_alive: Callable[[], bool] | None = None
+    ) -> None:
         if auxiliary_alive is not None and not callable(auxiliary_alive):
             raise ValueError("invalid auxiliary liveness probe")
         _require_timeout(sock)
-        if sock.family != socket.AF_UNIX or sock.getsockopt(socket.SOL_SOCKET, socket.SO_TYPE) != socket.SOCK_STREAM:
+        if (
+            sock.family != socket.AF_UNIX
+            or sock.getsockopt(socket.SOL_SOCKET, socket.SO_TYPE) != socket.SOCK_STREAM
+        ):
             raise ApprovalProtocolError("approval channel must be a connected Unix stream")
         try:
             sock.getpeername()
@@ -222,22 +257,31 @@ class BrokerUIChannel:
                     self._broker = broker
                     self._session = broker._new_session(self._peer_alive)
             validate_card_for_display(card)
-            send_message(self._socket, {"kind": "approval_request", "request_id": card.request_id,
-                                        "payload_hash": card.payload_hash,
-                                        "payload": card.canonical_bytes.decode("ascii")})
+            send_message(
+                self._socket,
+                {
+                    "kind": "approval_request",
+                    "request_id": card.request_id,
+                    "payload_hash": card.payload_hash,
+                    "payload": card.canonical_bytes.decode("ascii"),
+                },
+            )
             response = read_message(self._socket)
-            if (set(response) != {"request_id", "payload_hash", "decision"}
-                    or type(response["decision"]) is not bool
-                    or response["request_id"] != card.request_id
-                    or response["payload_hash"] != card.payload_hash):
+            if (
+                set(response) != {"request_id", "payload_hash", "decision"}
+                or type(response["decision"]) is not bool
+                or response["request_id"] != card.request_id
+                or response["payload_hash"] != card.payload_hash
+            ):
                 raise ApprovalProtocolError("approval response does not match request")
             # Serialize closure with acceptance. Revocation can also stop a
             # consumed grant during checks, but cannot undo a started action.
             with self._state_lock:
                 if self._closed:
                     return None
-                grant = broker.accept_ui_response(card.request_id, card.payload_hash, response["decision"],
-                                                  session=self._session)
+                grant = broker.accept_ui_response(
+                    card.request_id, card.payload_hash, response["decision"], session=self._session
+                )
                 completed = True
                 return grant
         except (ApprovalProtocolError, OSError, UnicodeError):
@@ -253,6 +297,7 @@ class BrokerUIChannel:
 @dataclass(frozen=True, slots=True)
 class ReviewRequest:
     """Exact validated payload a future trusted UI must display without truncation."""
+
     card: ApprovalCard
     display_text: str
 
@@ -269,7 +314,10 @@ class UIApprovalChannel:
     def __init__(self, sock: socket.socket, *, clock: Callable[[], float] = time.monotonic) -> None:
         _require_timeout(sock)
         try:
-            if sock.family != socket.AF_UNIX or sock.getsockopt(socket.SOL_SOCKET, socket.SO_TYPE) != socket.SOCK_STREAM:
+            if (
+                sock.family != socket.AF_UNIX
+                or sock.getsockopt(socket.SOL_SOCKET, socket.SO_TYPE) != socket.SOCK_STREAM
+            ):
                 raise ApprovalProtocolError("approval channel must be a connected Unix stream")
             sock.getpeername()
         except OSError as exc:
@@ -302,7 +350,9 @@ class UIApprovalChannel:
         """Read one bounded request; refuse another while review is pending."""
         with self._lock:
             if self._closed or self._reading or self._writing or self._pending is not None:
-                raise ApprovalProtocolError("approval channel unavailable or review already pending")
+                raise ApprovalProtocolError(
+                    "approval channel unavailable or review already pending"
+                )
             self._reading = True
         try:
             card = card_from_message(read_message(self._socket))
@@ -333,7 +383,9 @@ class UIApprovalChannel:
             if self._closed or self._pending is None:
                 return False
             card, deadline = self._pending
-            if not hmac.compare_digest(request_id, card.request_id) or not hmac.compare_digest(payload_hash, card.payload_hash):
+            if not hmac.compare_digest(request_id, card.request_id) or not hmac.compare_digest(
+                payload_hash, card.payload_hash
+            ):
                 return False
             if not self._clock() < deadline:
                 self._close_locked()
@@ -343,9 +395,14 @@ class UIApprovalChannel:
         # Do not hold the state lock while writing: close() must be able to
         # shut down the socket and interrupt a stalled send.
         try:
-            send_message(self._socket, {"request_id": card.request_id,
-                                        "payload_hash": card.payload_hash,
-                                        "decision": decision})
+            send_message(
+                self._socket,
+                {
+                    "request_id": card.request_id,
+                    "payload_hash": card.payload_hash,
+                    "decision": decision,
+                },
+            )
         except (ApprovalProtocolError, OSError):
             with self._lock:
                 self._close_locked()

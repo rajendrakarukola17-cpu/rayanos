@@ -137,6 +137,7 @@ def _is_catastrophic(code: str, language: str) -> bool:
             return True
     return False
 
+
 # If set, allows unsandboxed fallback (dangerous — local dev only).
 # Bubblewrap is required for production sandboxed execution.
 _ALLOW_UNSANDBOXED = os.environ.get("CELINA_ALLOW_UNSANDBOXED_CODE", "0") == "1"
@@ -167,7 +168,10 @@ def _bwrap_runtime_bind_args() -> list[str]:
 
 
 def _build_bwrap_python_cmd(
-    script_path: Path, timeout: int, systemd_prefix: list[str] | None = None, work_dir: Path | None = None,
+    script_path: Path,
+    timeout: int,
+    systemd_prefix: list[str] | None = None,
+    work_dir: Path | None = None,
 ) -> list[str]:
     """Build bwrap command for Python sandbox.
 
@@ -176,7 +180,11 @@ def _build_bwrap_python_cmd(
     """
     sandbox_py = shutil.which("python3", path="/usr/bin:/bin") or "/usr/bin/python3"
     home_resolved = config.HOME.resolve() if hasattr(config, "HOME") else Path.home()
-    work = work_dir if work_dir is not None else Path(tempfile.mkdtemp(prefix="celina_codesandbox_work_"))
+    work = (
+        work_dir
+        if work_dir is not None
+        else Path(tempfile.mkdtemp(prefix="celina_codesandbox_work_"))
+    )
     base_cmd = [
         "bwrap",
         "--die-with-parent",
@@ -185,17 +193,33 @@ def _build_bwrap_python_cmd(
         "--unshare-uts",
         "--unshare-net",
         "--clearenv",
-        "--setenv", "PATH", "/usr/local/bin:/usr/bin:/bin",
-        "--setenv", "HOME", "/tmp/work",  # nosec B108 — bwrap sandbox env var, not temp file creation
-        "--setenv", "PYTHONDONTWRITEBYTECODE", "1",
-        "--setenv", "LANG", "C.UTF-8",
-        "--tmpfs", str(home_resolved),
-        "--tmpfs", "/tmp",  # nosec B108 — bwrap sandbox mount point, not temp file creation
-        "--tmpfs", "/run",
-        "--dev", "/dev",
-        "--proc", "/proc",
-        "--bind", str(work.resolve()), "/tmp/work",  # nosec B108 — bwrap sandbox bind mount, not temp file creation
-        "--chdir", "/tmp/work",  # nosec B108 — bwrap sandbox chdir target, not temp file creation
+        "--setenv",
+        "PATH",
+        "/usr/local/bin:/usr/bin:/bin",
+        "--setenv",
+        "HOME",
+        "/tmp/work",  # nosec B108 — bwrap sandbox env var, not temp file creation
+        "--setenv",
+        "PYTHONDONTWRITEBYTECODE",
+        "1",
+        "--setenv",
+        "LANG",
+        "C.UTF-8",
+        "--tmpfs",
+        str(home_resolved),
+        "--tmpfs",
+        "/tmp",  # nosec B108 — bwrap sandbox mount point, not temp file creation
+        "--tmpfs",
+        "/run",
+        "--dev",
+        "/dev",
+        "--proc",
+        "/proc",
+        "--bind",
+        str(work.resolve()),
+        "/tmp/work",  # nosec B108 — bwrap sandbox bind mount, not temp file creation
+        "--chdir",
+        "/tmp/work",  # nosec B108 — bwrap sandbox chdir target, not temp file creation
     ]
     base_cmd.extend(_bwrap_runtime_bind_args())
     base_cmd.extend(["--", sandbox_py, "-I", f"/tmp/work/{script_path.name}"])  # nosec B108 — bwrap sandbox script path, not temp file creation
@@ -205,7 +229,9 @@ def _build_bwrap_python_cmd(
 
 
 def _build_bwrap_bash_cmd(
-    command: str, systemd_prefix: list[str] | None = None, work_dir: Path | None = None,
+    command: str,
+    systemd_prefix: list[str] | None = None,
+    work_dir: Path | None = None,
 ) -> list[str]:
     """Build bwrap command for Bash sandbox.
 
@@ -213,7 +239,11 @@ def _build_bwrap_bash_cmd(
     """
     sandbox_sh = shutil.which("bash", path="/usr/bin:/bin") or "/bin/bash"
     home_resolved = config.HOME.resolve() if hasattr(config, "HOME") else Path.home()
-    work = work_dir if work_dir is not None else Path(tempfile.mkdtemp(prefix="celina_codesandbox_work_"))
+    work = (
+        work_dir
+        if work_dir is not None
+        else Path(tempfile.mkdtemp(prefix="celina_codesandbox_work_"))
+    )
     base_cmd = [
         "bwrap",
         "--die-with-parent",
@@ -222,17 +252,33 @@ def _build_bwrap_bash_cmd(
         "--unshare-uts",
         "--unshare-net",
         "--clearenv",
-        "--setenv", "PATH", "/usr/local/bin:/usr/bin:/bin",
-        "--setenv", "HOME", "/tmp/work",  # nosec B108 — bwrap sandbox env var, not temp file creation
-        "--setenv", "TMPDIR", "/tmp/work",  # nosec B108 — bwrap sandbox env var, not temp file creation
-        "--setenv", "LANG", "C.UTF-8",
-        "--tmpfs", str(home_resolved),
-        "--tmpfs", "/tmp",  # nosec B108 — bwrap sandbox mount point, not temp file creation
-        "--tmpfs", "/run",
-        "--dev", "/dev",
-        "--proc", "/proc",
-        "--bind", str(work.resolve()), "/tmp/work",  # nosec B108 — bwrap sandbox bind mount, not temp file creation
-        "--chdir", "/tmp/work",  # nosec B108 — bwrap sandbox chdir target, not temp file creation
+        "--setenv",
+        "PATH",
+        "/usr/local/bin:/usr/bin:/bin",
+        "--setenv",
+        "HOME",
+        "/tmp/work",  # nosec B108 — bwrap sandbox env var, not temp file creation
+        "--setenv",
+        "TMPDIR",
+        "/tmp/work",  # nosec B108 — bwrap sandbox env var, not temp file creation
+        "--setenv",
+        "LANG",
+        "C.UTF-8",
+        "--tmpfs",
+        str(home_resolved),
+        "--tmpfs",
+        "/tmp",  # nosec B108 — bwrap sandbox mount point, not temp file creation
+        "--tmpfs",
+        "/run",
+        "--dev",
+        "/dev",
+        "--proc",
+        "/proc",
+        "--bind",
+        str(work.resolve()),
+        "/tmp/work",  # nosec B108 — bwrap sandbox bind mount, not temp file creation
+        "--chdir",
+        "/tmp/work",  # nosec B108 — bwrap sandbox chdir target, not temp file creation
     ]
     base_cmd.extend(_bwrap_runtime_bind_args())
     base_cmd.extend(["--", sandbox_sh, "-c", command])
@@ -279,7 +325,11 @@ def code_sandbox(
     - Output capped to prevent runaway responses
 
     """
-    enable_libkrun = bool(getattr(tier_policy, "enable_libkrun_sandbox", False)) if tier_policy is not None else False
+    enable_libkrun = (
+        bool(getattr(tier_policy, "enable_libkrun_sandbox", False))
+        if tier_policy is not None
+        else False
+    )
     code = (code or "").strip()
     if not code:
         return "Error: Empty code snippet."
@@ -357,7 +407,9 @@ def code_sandbox(
                     timeout=float(sec),
                 )
             elif bwrap_ok:
-                cmd = _build_bwrap_python_cmd(script_file, sec, systemd_prefix=systemd_prefix, work_dir=work_path)
+                cmd = _build_bwrap_python_cmd(
+                    script_file, sec, systemd_prefix=systemd_prefix, work_dir=work_path
+                )
                 res = command_runner.run_command(cmd, timeout=float(sec))
             elif _ALLOW_UNSANDBOXED:
                 clean_env = {
@@ -389,7 +441,11 @@ def code_sandbox(
         tag = (
             "libkrun-python-vm"
             if libkrun_ok
-            else ("bwrap-python" if bwrap_ok else ("python-isolated-unsandboxed" if _ALLOW_UNSANDBOXED else "bwrap-unavailable"))
+            else (
+                "bwrap-python"
+                if bwrap_ok
+                else ("python-isolated-unsandboxed" if _ALLOW_UNSANDBOXED else "bwrap-unavailable")
+            )
         )
     else:  # bash
         sec = max(1, min(BASH_MAX_TIMEOUT, int(timeout)))
@@ -440,7 +496,9 @@ def code_sandbox(
             )
         elif bwrap_ok:
             with tempfile.TemporaryDirectory(prefix="celina_codesandbox_bash_") as bash_work:
-                cmd = _build_bwrap_bash_cmd(code, systemd_prefix=systemd_prefix, work_dir=Path(bash_work))
+                cmd = _build_bwrap_bash_cmd(
+                    code, systemd_prefix=systemd_prefix, work_dir=Path(bash_work)
+                )
                 res = command_runner.run_command(cmd, timeout=float(sec))
         elif _ALLOW_UNSANDBOXED:
             clean_env = {
@@ -471,15 +529,18 @@ def code_sandbox(
         tag = (
             "libkrun-bash-vm"
             if libkrun_ok
-            else ("bwrap-bash" if bwrap_ok else ("bash-isolated-unsandboxed" if _ALLOW_UNSANDBOXED else "bwrap-unavailable"))
+            else (
+                "bwrap-bash"
+                if bwrap_ok
+                else ("bash-isolated-unsandboxed" if _ALLOW_UNSANDBOXED else "bwrap-unavailable")
+            )
         )
 
     if res.timed_out:
         return f"Error: Sandboxed {lang} execution timed out after {sec}s."
 
     combined = (
-        (res.stdout or "")
-        + (f"\nSTDERR:\n{res.stderr}" if res.stderr else "")
+        (res.stdout or "") + (f"\nSTDERR:\n{res.stderr}" if res.stderr else "")
     ).strip() or "(No output)"
     combined = _cap_output(combined)
 

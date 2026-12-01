@@ -41,7 +41,10 @@ def hardware_vpn_status() -> str:
     """Check if VPN is active."""
     try:
         result = subprocess.run(
-            ["ip", "addr"], capture_output=True, text=True, timeout=5,
+            ["ip", "addr"],
+            capture_output=True,
+            text=True,
+            timeout=5,
         )
         output = result.stdout
         vpn_interfaces = ["tun0", "tun1", "wg0", "wg1", "ppp0"]
@@ -88,7 +91,9 @@ def hardware_mic_status() -> str:
         if shutil.which("pactl"):
             result = subprocess.run(
                 ["pactl", "get-source-mute", "@DEFAULT_SOURCE@"],
-                capture_output=True, text=True, timeout=5,
+                capture_output=True,
+                text=True,
+                timeout=5,
             )
             output = result.stdout.strip()
             if "yes" in output:
@@ -105,6 +110,7 @@ def hardware_battery() -> str:
     """Read battery percentage."""
     try:
         import psutil
+
         batt = psutil.sensors_battery()
         if batt is None:
             return "Battery information not available (desktop system?)."
@@ -126,6 +132,7 @@ def hardware_local_ip() -> str:
     """Get local IP address."""
     try:
         import socket
+
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.connect(("8.8.8.8", 80))
         ip = s.getsockname()[0]
@@ -141,6 +148,7 @@ def hardware_local_ip() -> str:
 # ---------------------------------------------------------------------------
 # Master dispatch
 # ---------------------------------------------------------------------------
+
 
 def gear0_hardware_classify(query: str) -> str | None:
     """Classify query into a hardware handler name, or None."""

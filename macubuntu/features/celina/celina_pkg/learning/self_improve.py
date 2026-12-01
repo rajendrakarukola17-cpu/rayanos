@@ -57,7 +57,9 @@ class SelfImprover:
     def __init__(self, graph: TaskGraph, llm: Any, sandbox_runner: Any | None = None):
         self.graph = graph
         self.llm = llm
-        self.sandbox = sandbox_runner if sandbox_runner is not None else _DefaultBwrapSandboxRunner()
+        self.sandbox = (
+            sandbox_runner if sandbox_runner is not None else _DefaultBwrapSandboxRunner()
+        )
 
     def run_nightly(self) -> dict[str, Any] | None:
         failures = self._recent_failures()
@@ -84,7 +86,12 @@ class SelfImprover:
             test_result=test_result,
             status="pending",
         )
-        return {"id": pid, "status": "pending", "test_result": test_result, "type": proposal["type"]}
+        return {
+            "id": pid,
+            "status": "pending",
+            "test_result": test_result,
+            "type": proposal["type"],
+        }
 
     def _recent_failures(self) -> list[dict[str, Any]]:
         with self.graph._lock:
@@ -96,7 +103,10 @@ class SelfImprover:
                 LIMIT 20
                 """,
             ).fetchall()
-        return [{"id": str(r["id"]), "goal": str(r["goal"]), "error": str(r["last_error"] or "")} for r in rows]
+        return [
+            {"id": str(r["id"]), "goal": str(r["goal"]), "error": str(r["last_error"] or "")}
+            for r in rows
+        ]
 
     def _propose(self, failures: list[dict[str, Any]]) -> dict[str, Any] | None:
         if self.llm is None:
@@ -117,7 +127,9 @@ class SelfImprover:
         )
         text = (raw or "").strip()
         if text.startswith("```"):
-            text = "\n".join(ln for ln in text.splitlines()[1:] if not ln.strip().startswith("```")).strip()
+            text = "\n".join(
+                ln for ln in text.splitlines()[1:] if not ln.strip().startswith("```")
+            ).strip()
         try:
             parsed = json.loads(text)
         except json.JSONDecodeError:
@@ -184,10 +196,13 @@ class SelfImprover:
         with self.graph._lock:
             if status:
                 rows = self.graph._conn.execute(
-                    "SELECT * FROM proposals WHERE status = ? ORDER BY created_at DESC", (status,),
+                    "SELECT * FROM proposals WHERE status = ? ORDER BY created_at DESC",
+                    (status,),
                 ).fetchall()
             else:
-                rows = self.graph._conn.execute("SELECT * FROM proposals ORDER BY created_at DESC").fetchall()
+                rows = self.graph._conn.execute(
+                    "SELECT * FROM proposals ORDER BY created_at DESC"
+                ).fetchall()
         return [dict(r) for r in rows]
 
     def set_proposal_status(self, proposal_id: str, new_status: str) -> bool:
@@ -195,7 +210,8 @@ class SelfImprover:
             raise ValueError("Unsupported proposal status: " + new_status)
         with self.graph._lock:
             cur = self.graph._conn.execute(
-                "UPDATE proposals SET status = ? WHERE id = ?", (new_status, proposal_id),
+                "UPDATE proposals SET status = ? WHERE id = ?",
+                (new_status, proposal_id),
             )
             self.graph._conn.commit()
             return int(cur.rowcount or 0) > 0
@@ -211,7 +227,12 @@ class SelfImprover:
     ) -> dict[str, Any]:
         items = list(failures) if failures is not None else self._recent_failures()
         if not items:
-            return {"cycle": "mars_single_pass", "principles": [], "procedures": [], "stored_in_memory": 0}
+            return {
+                "cycle": "mars_single_pass",
+                "principles": [],
+                "procedures": [],
+                "stored_in_memory": 0,
+            }
 
         principles: list[dict[str, str]] = []
         procedures: list[dict[str, Any]] = []
@@ -246,7 +267,9 @@ class SelfImprover:
                     seen_err_classes.add(err_key)
                     principles.append(
                         {
-                            "rule": "Pre-verify preconditions before repeating actions prone to '" + err_key + "'",
+                            "rule": "Pre-verify preconditions before repeating actions prone to '"
+                            + err_key
+                            + "'",
                             "avoids_error": err_txt[:120],
                         },
                     )
@@ -255,7 +278,9 @@ class SelfImprover:
                         "goal_pattern": goal_txt[:120],
                         "steps": [
                             "Inspect target state / graph_walk prior failed attempts first",
-                            "Avoid failing path (" + err_key + "); switch via CapabilityRouteTable fallback",
+                            "Avoid failing path ("
+                            + err_key
+                            + "); switch via CapabilityRouteTable fallback",
                             "Verify exit status & record evidence before marking done",
                         ],
                     },
@@ -274,7 +299,9 @@ class SelfImprover:
                         entities=["mars_principle_" + str(idx), err_txt[:40]],
                     )
                     if hasattr(memory_engine, "associate"):
-                        memory_engine.associate(err_txt[:40], "mars_principle_" + str(idx), "mars_principle")
+                        memory_engine.associate(
+                            err_txt[:40], "mars_principle_" + str(idx), "mars_principle"
+                        )
                     stored += 1
             for idx, proc in enumerate(procedures):
                 gp = str(proc.get("goal_pattern") or "task")
@@ -315,7 +342,10 @@ class SelfImprover:
             if not ans:
                 continue
             cid = memory_engine.compile_knowledge(
-                q_clean, ans, source_model=source_model, confidence=confidence,
+                q_clean,
+                ans,
+                source_model=source_model,
+                confidence=confidence,
             )
             compiled_ids.append(cid)
         return compiled_ids
@@ -330,6 +360,7 @@ def _on_ac_power() -> bool:
     """Best-effort AC power detection (stdlib-only). Fail-closed: assume battery."""
     try:
         import os
+
         for ps in os.listdir("/sys/class/power_supply"):
             online_path = "/sys/class/power_supply/" + ps + "/online"
             try:
@@ -347,6 +378,7 @@ def _idle_minutes() -> float:
     """Best-effort idle minutes since last input (stdlib-only). Fail-closed: 0."""
     try:
         import subprocess
+
         out = subprocess.run(["xssstate"], capture_output=True, text=True, timeout=3)
         if out.returncode == 0 and out.stdout.strip():
             return float(out.stdout.strip()) / 1000.0 / 60.0
@@ -416,8 +448,10 @@ def nl_to_skill_compile(
     """
     skill_name = skill_name or ("skill_" + str(uuid.uuid4())[:8])
     sandbox = sandbox_runner if sandbox_runner is not None else _DefaultBwrapSandboxRunner()
-    quarantine_dir_path = Path(quarantine_dir) if quarantine_dir else (
-        Path.home() / ".local" / "share" / "celina" / "skills" / "quarantined"
+    quarantine_dir_path = (
+        Path(quarantine_dir)
+        if quarantine_dir
+        else (Path.home() / ".local" / "share" / "celina" / "skills" / "quarantined")
     )
     quarantine_dir_path.mkdir(parents=True, exist_ok=True)
 
@@ -444,7 +478,9 @@ def nl_to_skill_compile(
 
     quarantined = True
     approval_required = True
-    reason = ("sandbox_passed" if sandbox_passed else "sandbox_failed") + "_quarantined_pending_island_approval"
+    reason = (
+        "sandbox_passed" if sandbox_passed else "sandbox_failed"
+    ) + "_quarantined_pending_island_approval"
 
     return SkilspectorScanResult(
         skill_name=skill_name,
@@ -458,9 +494,13 @@ def nl_to_skill_compile(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Celina v5 Guarded Overnight Self-Improvement Runner")
+    parser = argparse.ArgumentParser(
+        description="Celina v5 Guarded Overnight Self-Improvement Runner"
+    )
     parser.add_argument("--list", action="store_true", help="List staged proposals")
-    parser.add_argument("--dry-run", action="store_true", help="Report recent failures without calling LLM")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Report recent failures without calling LLM"
+    )
     args = parser.parse_args()
 
     graph = TaskGraph(config.BASE_DIR / "tasks.db")
@@ -472,7 +512,14 @@ def main() -> int:
         if args.dry_run:
             print(json.dumps({"recent_failures": improver._recent_failures()}, indent=2))
             return 0
-        print(json.dumps({"status": "idle", "pending_proposals": len(improver.list_proposals(status="pending"))}))
+        print(
+            json.dumps(
+                {
+                    "status": "idle",
+                    "pending_proposals": len(improver.list_proposals(status="pending")),
+                }
+            )
+        )
     finally:
         graph.close()
     return 0

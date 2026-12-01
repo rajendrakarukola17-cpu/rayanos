@@ -119,7 +119,7 @@ def resolve_cached_uvx_command(
     for file_info in version_files:
         if file_info.get("packagetype") == "bdist_wheel":
             wheel_url = file_info.get("url")
-            file_hash = file_info.get("digests", {}).get("sha256", "")
+            _file_hash = file_info.get("digests", {}).get("sha256", "")
             break
 
     if wheel_url is None:
@@ -183,6 +183,7 @@ def resolve_cached_npx_command(
         return None
 
     return ["npx", "--no-install", "--prefix", str(MCP_CACHE_DIR), f"{package}@{version}"]
+
 
 # Complete ordered 7-server catalog (priority order matching 8 GB rollout discipline)
 MCP_SERVER_CATALOG: tuple[dict[str, Any], ...] = (
@@ -590,7 +591,9 @@ MCP_SERVER_CATALOG: tuple[dict[str, Any], ...] = (
     },
 )
 
-MCP_CATALOG_BY_NAME: dict[str, dict[str, Any]] = {entry["name"]: entry for entry in MCP_SERVER_CATALOG}
+MCP_CATALOG_BY_NAME: dict[str, dict[str, Any]] = {
+    entry["name"]: entry for entry in MCP_SERVER_CATALOG
+}
 
 # Exact 5 Tier-2 tools exposed in domain `mcp_perception_actuation`
 MCP_TOOL_ROUTING: dict[str, dict[str, str]] = {
@@ -705,7 +708,9 @@ def validate_server_policy(
 
     # n8n: opt-in cloud bridge — NEVER allowed unless web_comms.enabled=true AND allowlist valid
     if sname == "n8n" or spec.get("requires_web_comms"):
-        wc_on = config.is_web_comms_enabled() if web_comms_enabled is None else bool(web_comms_enabled)
+        wc_on = (
+            config.is_web_comms_enabled() if web_comms_enabled is None else bool(web_comms_enabled)
+        )
         if not wc_on:
             raise MCPPolicyError(
                 "n8n MCP bridge is opt-in only and blocked while web_comms.enabled=false. "
@@ -715,7 +720,6 @@ def validate_server_policy(
         if url and not _is_loopback_url(url):
             allowed = spec.get("allowed_saas_hosts") or config.get_web_comms_allowed_hosts()
             net_policy.validate_web_comms_host(url, allowed_hosts=allowed)
-
 
 
 def compute_tool_schema_hash(tool_def: dict[str, Any]) -> str:
@@ -819,7 +823,10 @@ def build_sandboxed_stdio_cmd(
     if not bwrap:
         raise MCPPolicyError("Requested MCP sandbox is unavailable: bubblewrap was not found.")
 
-    sandbox_mode = str(spec.get("sandbox") or MCP_CATALOG_BY_NAME.get(server_name, {}).get("sandbox", "bwrap_unshare_net"))
+    sandbox_mode = str(
+        spec.get("sandbox")
+        or MCP_CATALOG_BY_NAME.get(server_name, {}).get("sandbox", "bwrap_unshare_net")
+    )
     home = str(Path.home())
     xdg_rt = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
 
@@ -901,7 +908,9 @@ class MCPCallReceipt:
 
 
 def hash_mcp_arguments(arguments: dict[str, Any] | None) -> str:
-    canonical = json.dumps(arguments or {}, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+    canonical = json.dumps(
+        arguments or {}, sort_keys=True, separators=(",", ":"), default=str
+    ).encode("utf-8")
     return hashlib.sha256(canonical).hexdigest()[:16]
 
 
@@ -990,7 +999,9 @@ class MCPLoader:
 
             validate_server_policy(server_name, spec, web_comms_enabled=self._web_comms_override)
             if not force_enable and spec.get("enabled") is False:
-                raise MCPPolicyError(f"MCP server '{server_name}' is disabled in {self.config_path}.")
+                raise MCPPolicyError(
+                    f"MCP server '{server_name}' is disabled in {self.config_path}."
+                )
 
             existing = self.servers.get(server_name)
             if existing is not None:
@@ -1021,7 +1032,9 @@ class MCPLoader:
                             if integrity.startswith("sha256:"):
                                 expected_sha = integrity.split(":", 1)[1]
                             cached_cmd = resolve_cached_uvx_command(
-                                package, version, expected_sha,
+                                package,
+                                version,
+                                expected_sha,
                             )
                 elif isinstance(cmd_val, str) and cmd_val.strip() == "npx" and args:
                     # npx -y <pkg>@<ver>
@@ -1035,7 +1048,9 @@ class MCPLoader:
                                 if integrity.startswith("sha256:"):
                                     expected_sha = integrity.split(":", 1)[1]
                                 cached_cmd = resolve_cached_npx_command(
-                                    package, version, expected_sha,
+                                    package,
+                                    version,
+                                    expected_sha,
                                 )
                             break
 
@@ -1079,7 +1094,9 @@ class MCPLoader:
                 self.servers[server_name] = entry
                 return entry
 
-            raise ValueError(f"MCP server '{server_name}' must declare either 'command' (stdio) or 'url' (http).")
+            raise ValueError(
+                f"MCP server '{server_name}' must declare either 'command' (stdio) or 'url' (http)."
+            )
 
     def start_all(self, *, only_enabled: bool = True) -> dict[str, str]:
         """Starts all configured MCP servers that are enabled (skipping disabled/opt-in servers
@@ -1168,7 +1185,9 @@ class MCPLoader:
                     raw_line = bytes(rx_buf)
                     rx_buf.clear()
                     return raw_line.decode("utf-8", errors="replace")
-                raise RuntimeError(f"stdio MCP server '{server_name}' closed stdout without response.")
+                raise RuntimeError(
+                    f"stdio MCP server '{server_name}' closed stdout without response."
+                )
             rx_buf.extend(chunk)
 
     def _read_jsonrpc_response(
@@ -1219,14 +1238,18 @@ class MCPLoader:
                 srv = self.start_server(server_name)
             proc: subprocess.Popen[bytes] = srv["proc"]
             if proc.poll() is not None or proc.stdin is None or proc.stdout is None:
-                raise RuntimeError(f"stdio MCP server '{server_name}' is not running (exit={proc.poll()}).")
+                raise RuntimeError(
+                    f"stdio MCP server '{server_name}' is not running (exit={proc.poll()})."
+                )
 
             # Send MCP handshake: probe server/discover (2026-07-28) first,
             # fall back to initialize (2024-11-05) for legacy servers.
             if not srv.get("initialized") and method != "initialize":
                 negotiated_version = None
                 for proto_ver in MCP_PROTOCOL_VERSIONS:
-                    handshake_method = "server/discover" if proto_ver == "2026-07-28" else "initialize"
+                    handshake_method = (
+                        "server/discover" if proto_ver == "2026-07-28" else "initialize"
+                    )
                     handshake_id = self._next_id()
                     handshake_req = {
                         "jsonrpc": "2.0",
@@ -1240,7 +1263,10 @@ class MCPLoader:
                     }
                     self._write_stdio_frame(proc, handshake_req)
                     handshake_resp = self._read_jsonrpc_response(
-                        srv, server_name, handshake_id, timeout=timeout,
+                        srv,
+                        server_name,
+                        handshake_id,
+                        timeout=timeout,
                     )
                     if handshake_resp.get("error") is None:
                         negotiated_version = proto_ver
@@ -1270,7 +1296,9 @@ class MCPLoader:
                 raise RuntimeError(f"MCP RPC error ({server_name}.{method}): {resp['error']}")
             return dict(resp.get("result") or {})
 
-    def _http_rpc(self, server_name: str, method: str, params: dict[str, Any], *, timeout: float = 15.0) -> dict[str, Any]:
+    def _http_rpc(
+        self, server_name: str, method: str, params: dict[str, Any], *, timeout: float = 15.0
+    ) -> dict[str, Any]:
         srv = self.servers.get(server_name)
         if srv is None:
             srv = self.start_server(server_name)
@@ -1399,7 +1427,9 @@ class MCPLoader:
         return {
             "config_path": str(self.config_path),
             "web_comms_enabled": (
-                config.is_web_comms_enabled() if self._web_comms_override is None else bool(self._web_comms_override)
+                config.is_web_comms_enabled()
+                if self._web_comms_override is None
+                else bool(self._web_comms_override)
             ),
             "servers": entries,
         }

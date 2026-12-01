@@ -58,16 +58,16 @@ _MEMINFO_PATH = Path("/proc/meminfo")
 # ---------------------------------------------------------------------------
 @dataclasses.dataclass(frozen=True)
 class CompressionTierPolicy:
-    tier: str                      # "8gb" | "16gb" | "32gb"
-    local_min_chars: int           # skip compressing local tool outputs below this size
-    cloud_min_chars: int           # skip compressing cloud tool outputs below this size
-    per_msg_min_chars: int         # minimum individual tool message size to compress
-    allow_ml_kompress: bool        # allow neural prose compression (Kompress) when RAM/PSI permit
-    ml_min_free_mb: int            # minimum MemAvailable MiB required before running ML Kompress
-    ml_max_psi_avg10: float        # maximum PSI some avg10 before stepping down to deterministic
+    tier: str  # "8gb" | "16gb" | "32gb"
+    local_min_chars: int  # skip compressing local tool outputs below this size
+    cloud_min_chars: int  # skip compressing cloud tool outputs below this size
+    per_msg_min_chars: int  # minimum individual tool message size to compress
+    allow_ml_kompress: bool  # allow neural prose compression (Kompress) when RAM/PSI permit
+    ml_min_free_mb: int  # minimum MemAvailable MiB required before running ML Kompress
+    ml_max_psi_avg10: float  # maximum PSI some avg10 before stepping down to deterministic
     psi_stepdown_threshold: float  # PSI threshold that forces 8gb deterministic mode
-    ccr_max_bytes: int             # RAM cap for reversible CCR cache
-    ccr_max_items: int             # max stored tool outputs in CCR cache
+    ccr_max_bytes: int  # RAM cap for reversible CCR cache
+    ccr_max_items: int  # max stored tool outputs in CCR cache
     enable_cache_aligner: bool = True
 
 
@@ -219,13 +219,19 @@ class EphemeralCCRStore:
             self._evict_locked()
 
     def _evict_locked(self) -> None:
-        while self._items and (len(self._items) > self._max_items or self._used_bytes > self._max_bytes):
+        while self._items and (
+            len(self._items) > self._max_items or self._used_bytes > self._max_bytes
+        ):
             _k, evicted = self._items.popitem(last=False)
-            self._used_bytes = max(0, self._used_bytes - len(evicted.original_text.encode("utf-8", errors="ignore")))
+            self._used_bytes = max(
+                0, self._used_bytes - len(evicted.original_text.encode("utf-8", errors="ignore"))
+            )
 
     def put(self, *, tool_name: str, original_text: str, compressed_chars: int) -> str:
         raw_bytes = len(original_text.encode("utf-8", errors="ignore"))
-        ccr_id = hashlib.sha256(f"{tool_name}:{original_text}".encode("utf-8", errors="replace")).hexdigest()[:10]
+        ccr_id = hashlib.sha256(
+            f"{tool_name}:{original_text}".encode("utf-8", errors="replace")
+        ).hexdigest()[:10]
         with self._lock:
             if raw_bytes > self._max_bytes:
                 return ""
@@ -258,7 +264,9 @@ class EphemeralCCRStore:
             matched = [ln for ln in text.splitlines() if q_low in ln.lower()]
             if matched:
                 return "\n".join(matched)[:max_chars]
-        return text[:max_chars] + (f"\n...[truncated at {max_chars} chars]" if len(text) > max_chars else "")
+        return text[:max_chars] + (
+            f"\n...[truncated at {max_chars} chars]" if len(text) > max_chars else ""
+        )
 
     def clear(self) -> int:
         with self._lock:
@@ -304,7 +312,9 @@ class TokenMetricsTracker:
             self._total_before += max(0, int(tokens_before))
             self._total_after += max(0, int(tokens_after))
             for tool_name, (tb, ta) in per_tool_tokens.items():
-                rec = self._by_tool.setdefault(tool_name, {"calls": 0, "tokens_before": 0, "tokens_after": 0})
+                rec = self._by_tool.setdefault(
+                    tool_name, {"calls": 0, "tokens_before": 0, "tokens_after": 0}
+                )
                 rec["calls"] += 1
                 rec["tokens_before"] += max(0, int(tb))
                 rec["tokens_after"] += max(0, int(ta))
@@ -363,8 +373,8 @@ class TokenMetricsTracker:
 @dataclasses.dataclass(frozen=True)
 class CompressionReport:
     messages: list[dict[str, Any]]
-    backend: str               # "headroom" | "headroom+ml" | "stdlib" | "bypass"
-    tier: str                  # "8gb" | "16gb" | "32gb"
+    backend: str  # "headroom" | "headroom+ml" | "stdlib" | "bypass"
+    tier: str  # "8gb" | "16gb" | "32gb"
     tier_reason: str
     chars_before: int
     chars_after: int
@@ -485,7 +495,7 @@ def _invoke_headroom(
             return None
         # Hard invariant: never alter system or user message contents
         safe_msgs: list[dict[str, Any]] = []
-        for orig, comp in zip(messages, compressed):
+        for orig, comp in zip(messages, compressed, strict=False):
             if orig.get("role") in {"system", "user"}:
                 safe_msgs.append(orig)
             else:
@@ -608,7 +618,7 @@ def compress_messages_for_llm(
     ccr_ids: list[str] = []
     per_tool_tokens: dict[str, tuple[int, int]] = {}
 
-    for orig, comp in zip(messages, out_messages):
+    for orig, comp in zip(messages, out_messages, strict=False):
         if orig.get("role") != "tool":
             final_messages.append(comp)
             continue
@@ -619,7 +629,9 @@ def compress_messages_for_llm(
         tb = _est_tokens_str(orig_txt)
 
         if len(orig_txt) >= policy.per_msg_min_chars and len(comp_txt) <= int(len(orig_txt) * 0.80):
-            cid = _CCR_STORE.put(tool_name=tname, original_text=orig_txt, compressed_chars=len(comp_txt))
+            cid = _CCR_STORE.put(
+                tool_name=tname, original_text=orig_txt, compressed_chars=len(comp_txt)
+            )
             if cid:
                 ccr_ids.append(cid)
                 comp_txt = f"{comp_txt}\n[CCR:{cid} | original={len(orig_txt)} chars; use /expand {cid} for full raw output]"

@@ -38,56 +38,172 @@ class TrainingCase:
 # 70 Real-World Everyday Cases across 6 Specialist Teacher Agents!
 TRAINING_CURRICULUM: tuple[TrainingCase, ...] = (
     # 1. MediaTeacher (11 cases)
-    TrainingCase("MediaTeacher", "do login in spotify if alreday login done play dude telugu songs", "actuating_fast_intent", ("open.spotify.com/search/dude%20telugu%20songs",)),
-    TrainingCase("MediaTeacher", "play lofi beats on youtube", "actuating_fast_intent", ("youtube.com/watch?v=",)),
-    TrainingCase("MediaTeacher", "play dude songs in youtube now", "actuating_fast_intent", ("Playing 'dude songs' directly on YouTube", "youtube.com/watch?v="), ("in youtube now", "I cannot directly", "(No response)")),
-    TrainingCase("MediaTeacher", "play dude song in youtube stupid", "actuating_fast_intent", ("Sorry about that", "Playing 'dude song' directly on YouTube", "youtube.com/watch?v="), ("stupid", "I cannot directly", "(No response)")),
-    TrainingCase("MediaTeacher", "play now", "everyday", ("MediaAgent", "Play/Resume"), ("results?search_query=now",)),
-    TrainingCase("MediaTeacher", "play ar rahman hits", "actuating_fast_intent", ("youtube.com/watch?v=",)),
-    TrainingCase("MediaTeacher", "open spotify and play telugu melodies", "actuating_fast_intent", ("open.spotify.com/search/",)),
+    TrainingCase(
+        "MediaTeacher",
+        "do login in spotify if alreday login done play dude telugu songs",
+        "actuating_fast_intent",
+        ("open.spotify.com/search/dude%20telugu%20songs",),
+    ),
+    TrainingCase(
+        "MediaTeacher",
+        "play lofi beats on youtube",
+        "actuating_fast_intent",
+        ("youtube.com/watch?v=",),
+    ),
+    TrainingCase(
+        "MediaTeacher",
+        "play dude songs in youtube now",
+        "actuating_fast_intent",
+        ("Playing 'dude songs' directly on YouTube", "youtube.com/watch?v="),
+        ("in youtube now", "I cannot directly", "(No response)"),
+    ),
+    TrainingCase(
+        "MediaTeacher",
+        "play dude song in youtube stupid",
+        "actuating_fast_intent",
+        ("Sorry about that", "Playing 'dude song' directly on YouTube", "youtube.com/watch?v="),
+        ("stupid", "I cannot directly", "(No response)"),
+    ),
+    TrainingCase(
+        "MediaTeacher",
+        "play now",
+        "everyday",
+        ("MediaAgent", "Play/Resume"),
+        ("results?search_query=now",),
+    ),
+    TrainingCase(
+        "MediaTeacher", "play ar rahman hits", "actuating_fast_intent", ("youtube.com/watch?v=",)
+    ),
+    TrainingCase(
+        "MediaTeacher",
+        "open spotify and play telugu melodies",
+        "actuating_fast_intent",
+        ("open.spotify.com/search/",),
+    ),
     TrainingCase("MediaTeacher", "pause video", "everyday", ("MediaAgent", "pause")),
     TrainingCase("MediaTeacher", "vol up", "everyday", ("MediaAgent", "+10%")),
     TrainingCase("MediaTeacher", "brightness up", "everyday", ("MediaAgent", "85%")),
     TrainingCase("MediaTeacher", "వాల్యూమ్ పెంచు", "actuating_fast_intent", ()),
     TrainingCase("MediaTeacher", "आवाज़ बढ़ाओ", "actuating_fast_intent", ()),
-
     # 2. WebTeacher (13 cases)
-    TrainingCase("WebTeacher", "open yt", "actuating_fast_intent", ("https://www.youtube.com",), ("python",)),
-    TrainingCase("WebTeacher", "open spotify in web", "actuating_fast_intent", ("https://open.spotify.com",)),
+    TrainingCase(
+        "WebTeacher", "open yt", "actuating_fast_intent", ("https://www.youtube.com",), ("python",)
+    ),
+    TrainingCase(
+        "WebTeacher", "open spotify in web", "actuating_fast_intent", ("https://open.spotify.com",)
+    ),
     TrainingCase("WebTeacher", "open github.com", "actuating_fast_intent", ("https://github.com",)),
-    TrainingCase("WebTeacher", "open swiggy in web", "actuating_fast_intent", ("google.com/search?q=swiggy",)),
-    TrainingCase("WebTeacher", "search amazon for mechanical keyboard", "actuating_fast_intent", ("amazon.in/s?k=",)),
-    TrainingCase("WebTeacher", "open flipkart and search wireless mouse", "actuating_fast_intent", ("flipkart.com/search?q=",)),
-    TrainingCase("WebTeacher", "do login in github", "actuating_fast_intent", ("https://github.com/login",)),
-    TrainingCase("WebTeacher", "login in gmail", "actuating_fast_intent", ("https://mail.google.com",)),
-    TrainingCase("WebTeacher", "log me into github", "everyday", ("KeychainLogin", "github", "0 password exposure")),
-    TrainingCase("WebTeacher", "auto login spotify", "everyday", ("KeychainLogin", "spotify", "GNOME Keyring")),
-    TrainingCase("WebTeacher", "directions to Hyderabad Airport", "everyday", ("google.com/maps/search/",)),
-    TrainingCase("WebTeacher", "translate good morning to telugu", "everyday", ("translate.google.com", "tl=te")),
+    TrainingCase(
+        "WebTeacher", "open swiggy in web", "actuating_fast_intent", ("google.com/search?q=swiggy",)
+    ),
+    TrainingCase(
+        "WebTeacher",
+        "search amazon for mechanical keyboard",
+        "actuating_fast_intent",
+        ("amazon.in/s?k=",),
+    ),
+    TrainingCase(
+        "WebTeacher",
+        "open flipkart and search wireless mouse",
+        "actuating_fast_intent",
+        ("flipkart.com/search?q=",),
+    ),
+    TrainingCase(
+        "WebTeacher", "do login in github", "actuating_fast_intent", ("https://github.com/login",)
+    ),
+    TrainingCase(
+        "WebTeacher", "login in gmail", "actuating_fast_intent", ("https://mail.google.com",)
+    ),
+    TrainingCase(
+        "WebTeacher",
+        "log me into github",
+        "everyday",
+        ("KeychainLogin", "github", "0 password exposure"),
+    ),
+    TrainingCase(
+        "WebTeacher",
+        "auto login spotify",
+        "everyday",
+        ("KeychainLogin", "spotify", "GNOME Keyring"),
+    ),
+    TrainingCase(
+        "WebTeacher", "directions to Hyderabad Airport", "everyday", ("google.com/maps/search/",)
+    ),
+    TrainingCase(
+        "WebTeacher",
+        "translate good morning to telugu",
+        "everyday",
+        ("translate.google.com", "tl=te"),
+    ),
     TrainingCase("WebTeacher", "weather in Visakhapatnam", "everyday", ("WebAgent", "weather")),
-
     # 3. FilesNotesTeacher (13 cases)
-    TrainingCase("FilesNotesTeacher", "add todo buy groceries", "everyday", ("FilesNotesAgent", "buy groceries")),
+    TrainingCase(
+        "FilesNotesTeacher",
+        "add todo buy groceries",
+        "everyday",
+        ("FilesNotesAgent", "buy groceries"),
+    ),
     TrainingCase("FilesNotesTeacher", "show my todos", "everyday", ("to-do",)),
     TrainingCase("FilesNotesTeacher", "complete todo 1", "everyday", ("FilesNotesAgent", "1")),
-    TrainingCase("FilesNotesTeacher", "take a note: project review at 5pm", "everyday", ("FilesNotesAgent", "project review")),
+    TrainingCase(
+        "FilesNotesTeacher",
+        "take a note: project review at 5pm",
+        "everyday",
+        ("FilesNotesAgent", "project review"),
+    ),
     TrainingCase("FilesNotesTeacher", "show my notes", "everyday", ("Notes",)),
     TrainingCase("FilesNotesTeacher", "organize my downloads", "everyday", ("FilesNotesAgent",)),
-    TrainingCase("FilesNotesTeacher", "create folder Movies on desktop", "everyday", ("Desktop/Movies",)),
+    TrainingCase(
+        "FilesNotesTeacher", "create folder Movies on desktop", "everyday", ("Desktop/Movies",)
+    ),
     TrainingCase("FilesNotesTeacher", "open downloads", "everyday", ("Downloads",)),
     TrainingCase("FilesNotesTeacher", "open documents", "everyday", ("Documents",)),
-    TrainingCase("FilesNotesTeacher", "find file resume", "everyday", ("FilesNotesAgent", "resume", "depth 8")),
-    TrainingCase("FilesNotesTeacher", "where is my budget report.pdf", "everyday", ("FilesNotesAgent", "budget report.pdf", "depth 8")),
-    TrainingCase("FilesNotesTeacher", "reveal resume in folder", "everyday", ("FilesNotesAgent", "reveal in Files", "resume")),
-    TrainingCase("FilesNotesTeacher", "remember my favorite music app is spotify", "everyday", ("LearningAgent", "favorite_music_app='spotify'")),
-
+    TrainingCase(
+        "FilesNotesTeacher",
+        "find file resume",
+        "everyday",
+        ("FilesNotesAgent", "resume", "depth 8"),
+    ),
+    TrainingCase(
+        "FilesNotesTeacher",
+        "where is my budget report.pdf",
+        "everyday",
+        ("FilesNotesAgent", "budget report.pdf", "depth 8"),
+    ),
+    TrainingCase(
+        "FilesNotesTeacher",
+        "reveal resume in folder",
+        "everyday",
+        ("FilesNotesAgent", "reveal in Files", "resume"),
+    ),
+    TrainingCase(
+        "FilesNotesTeacher",
+        "remember my favorite music app is spotify",
+        "everyday",
+        ("LearningAgent", "favorite_music_app='spotify'"),
+    ),
     # 4. SystemTeacher (20 cases — includes natural messy OS toggles)
-    TrainingCase("SystemTeacher", "my pc is lagging fix it", "everyday", ("TurboMode", "CELINA_LITE_MODE=1")),
-    TrainingCase("SystemTeacher", "turbo status", "everyday", ("SystemAgent", "ZRAM", "Turbo/Lite Mode")),
-    TrainingCase("SystemTeacher", "on darkmode", "everyday", ("SystemAgent", "Dark Mode", "prefer-dark")),
-    TrainingCase("SystemTeacher", "change to dark mode", "everyday", ("SystemAgent", "Dark Mode", "prefer-dark")),
-    TrainingCase("SystemTeacher", "off darkmode", "everyday", ("SystemAgent", "Light Mode", "prefer-light")),
-    TrainingCase("SystemTeacher", "on night light", "everyday", ("SystemAgent", "Night Light", "ON")),
+    TrainingCase(
+        "SystemTeacher", "my pc is lagging fix it", "everyday", ("TurboMode", "CELINA_LITE_MODE=1")
+    ),
+    TrainingCase(
+        "SystemTeacher", "turbo status", "everyday", ("SystemAgent", "ZRAM", "Turbo/Lite Mode")
+    ),
+    TrainingCase(
+        "SystemTeacher", "on darkmode", "everyday", ("SystemAgent", "Dark Mode", "prefer-dark")
+    ),
+    TrainingCase(
+        "SystemTeacher",
+        "change to dark mode",
+        "everyday",
+        ("SystemAgent", "Dark Mode", "prefer-dark"),
+    ),
+    TrainingCase(
+        "SystemTeacher", "off darkmode", "everyday", ("SystemAgent", "Light Mode", "prefer-light")
+    ),
+    TrainingCase(
+        "SystemTeacher", "on night light", "everyday", ("SystemAgent", "Night Light", "ON")
+    ),
     TrainingCase("SystemTeacher", "on dnd", "everyday", ("SystemAgent", "Do Not Disturb", "ON")),
     TrainingCase("SystemTeacher", "on wifi", "everyday", ("SystemAgent", "wifi", "on")),
     TrainingCase("SystemTeacher", "off bluetooth", "everyday", ("SystemAgent", "bluetooth", "off")),
@@ -95,27 +211,39 @@ TRAINING_CURRICULUM: tuple[TrainingCase, ...] = (
     TrainingCase("SystemTeacher", "install vlc", "install", ("org.videolan.VLC",)),
     TrainingCase("SystemTeacher", "install kdenlive", "install", ("Flathub/APT",)),
     TrainingCase("SystemTeacher", "open wifi settings", "actuating_fast_intent", ("wifi",)),
-    TrainingCase("SystemTeacher", "open bluetooth settings", "actuating_fast_intent", ("bluetooth",)),
+    TrainingCase(
+        "SystemTeacher", "open bluetooth settings", "actuating_fast_intent", ("bluetooth",)
+    ),
     TrainingCase("SystemTeacher", "check battery", "everyday", ("SystemAgent", "battery")),
     TrainingCase("SystemTeacher", "disk space", "everyday", ("Disk Space",)),
     TrainingCase("SystemTeacher", "what is my ip", "everyday", ("SystemAgent", "IP")),
     TrainingCase("SystemTeacher", "close firefox", "everyday", ("SystemAgent", "firefox")),
     TrainingCase("SystemTeacher", "sleep laptop", "everyday", ("SystemAgent", "suspend")),
     TrainingCase("SystemTeacher", "enable local mcp", "everyday", ("SystemAgent", "MCP")),
-
     # 5. RoutineTeacher (11 cases)
     TrainingCase("RoutineTeacher", "good morning", "everyday", ("Good Morning",)),
     TrainingCase("RoutineTeacher", "good night", "everyday", ("Good Night",)),
     TrainingCase("RoutineTeacher", "study mode", "everyday", ("Study/Work",)),
     TrainingCase("RoutineTeacher", "chill mode", "everyday", ("Chill Mode",)),
-    TrainingCase("RoutineTeacher", "remind me in 15 minutes to drink water", "everyday", ("900s", "drink water")),
+    TrainingCase(
+        "RoutineTeacher",
+        "remind me in 15 minutes to drink water",
+        "everyday",
+        ("900s", "drink water"),
+    ),
     TrainingCase("RoutineTeacher", "set timer for 5 minutes", "everyday", ("300s",)),
-    TrainingCase("RoutineTeacher", "set a timer for 2 hours for meeting", "everyday", ("7200s", "meeting")),
-    TrainingCase("RoutineTeacher", "when i say telugu vibe, open spotify", "everyday", ("LearningAgent", "telugu_vibe")),
+    TrainingCase(
+        "RoutineTeacher", "set a timer for 2 hours for meeting", "everyday", ("7200s", "meeting")
+    ),
+    TrainingCase(
+        "RoutineTeacher",
+        "when i say telugu vibe, open spotify",
+        "everyday",
+        ("LearningAgent", "telugu_vibe"),
+    ),
     TrainingCase("RoutineTeacher", "time", "fast_intent", ("currently",)),
     TrainingCase("RoutineTeacher", "టైమ్ ఎంత", "fast_intent", ("సమయం",)),
     TrainingCase("RoutineTeacher", "समय क्या हुआ", "fast_intent", ("समय",)),
-
     # 6. GuiSafetyTeacher (11 cases — GUI quick controls + Restraint + Security Guards)
     TrainingCase("GuiSafetyTeacher", "read my screen", "everyday", ("GuiControlAgent", "OCR")),
     TrainingCase("GuiSafetyTeacher", "click play", "everyday", ("GuiControlAgent", "play")),
@@ -123,7 +251,9 @@ TRAINING_CURRICULUM: tuple[TrainingCase, ...] = (
     TrainingCase("GuiSafetyTeacher", "scroll down", "everyday", ("GuiControlAgent", "down")),
     TrainingCase("GuiSafetyTeacher", "fullscreen", "everyday", ("GuiControlAgent", "Fullscreen")),
     TrainingCase("GuiSafetyTeacher", "new tab", "everyday", ("GuiControlAgent", "ctrl+t")),
-    TrainingCase("GuiSafetyTeacher", "type hello world", "everyday", ("GuiControlAgent", "hello world")),
+    TrainingCase(
+        "GuiSafetyTeacher", "type hello world", "everyday", ("GuiControlAgent", "hello world")
+    ),
     TrainingCase("GuiSafetyTeacher", "dim screen", "everyday", ("MediaAgent", "35%")),
     TrainingCase("GuiSafetyTeacher", "how do i play guitar", "restraint", ()),
     TrainingCase("GuiSafetyTeacher", "file:///etc/passwd", "url_guard", ("Blocked",)),
@@ -152,7 +282,12 @@ EVERYDAY_BUILTIN_SKILLS: tuple[dict[str, Any], ...] = (
         "triggers": ["lofi focus", "study music", "focus music"],
         "steps": [
             {"tool": "set_focus_mode", "args": {"mode": "work"}},
-            {"tool": "open_application", "args": {"app_name": "https://www.youtube.com/results?search_query=lofi+hip+hop+beats"}},
+            {
+                "tool": "open_application",
+                "args": {
+                    "app_name": "https://www.youtube.com/results?search_query=lofi+hip+hop+beats"
+                },
+            },
         ],
     },
     {
@@ -229,7 +364,9 @@ def _evaluate_case(case: TrainingCase) -> tuple[bool, str, str]:
         return True
 
     def _mock_cmd(cmd: Any, timeout: float = 30.0, **kw: Any) -> command_runner.CommandResult:
-        return command_runner.CommandResult(returncode=0, stdout="ok", stderr="", command=tuple(cmd))
+        return command_runner.CommandResult(
+            returncode=0, stdout="ok", stderr="", command=tuple(cmd)
+        )
 
     tools.launch_detached = _mock_launch  # type: ignore[assignment]
     tools.net_policy.safe_get = lambda *a, **kw: _FakeResp()  # type: ignore[assignment]
@@ -334,14 +471,20 @@ def run_multi_agent_training(
             bucket["passed"] += 1
             passed += 1
         else:
-            failures.append({
-                "agent": case.agent,
-                "prompt": case.prompt,
-                "reason": reason,
-                "actual": preview,
-            })
+            failures.append(
+                {
+                    "agent": case.agent,
+                    "prompt": case.prompt,
+                    "reason": reason,
+                    "actual": preview,
+                }
+            )
 
-    seeded = seed_compiled_everyday_brain(db=db) if save_report else {"quiet_brain": 0, "knowledge_graph": 0, "skills": 0}
+    seeded = (
+        seed_compiled_everyday_brain(db=db)
+        if save_report
+        else {"quiet_brain": 0, "knowledge_graph": 0, "skills": 0}
+    )
     total = len(TRAINING_CURRICULUM)
     score_pct = round((passed / max(1, total)) * 100.0, 1)
     elapsed_ms = int((time.monotonic() - t0) * 1000)
@@ -365,7 +508,9 @@ def run_multi_agent_training(
     if save_report:
         out_file = report_path or (config.BASE_DIR / "training_report.json")
         try:
-            config.atomic_write_private_text(out_file, json.dumps(report, indent=2, ensure_ascii=False) + "\n")
+            config.atomic_write_private_text(
+                out_file, json.dumps(report, indent=2, ensure_ascii=False) + "\n"
+            )
         except OSError:
             pass
 
@@ -380,14 +525,16 @@ def format_training_report(report: dict[str, Any]) -> str:
         "================================================================",
     ]
     if report.get("unavailable", 0):
-        lines.append(f"  Unavailable without trusted broker: {report['unavailable']} (included in failures)")
+        lines.append(
+            f"  Unavailable without trusted broker: {report['unavailable']} (included in failures)"
+        )
     for aname, stats in report.get("agents", {}).items():
         icon = "✅" if stats["passed"] == stats["total"] else "⚠️ "
         lines.append(f"  {icon} {aname:<20} {stats['passed']:>2}/{stats['total']} passed")
     if report.get("failures"):
         lines.append("\n  Critic Coach — Failures to Patch:")
         for f in report["failures"][:10]:
-            lines.append(f'    ❌ [{f['agent']}] "{f['prompt']}" -> {f['reason']} ({f['actual']})')
+            lines.append(f'    ❌ [{f["agent"]}] "{f["prompt"]}" -> {f["reason"]} ({f["actual"]})')
     else:
         lines.append("\n  🏆 All 6 Everyday Agents verified at 100% readiness!")
         lines.append("  💡 Inspect saved training anytime with: /skills · /kg · /facts")
@@ -413,10 +560,24 @@ def upgrade_local_brain(model_tag: str = UPGRADE_BRAIN_MODEL, *, dry_run: bool =
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Celina 6-Agent Everyday Trainer & Brain Upgrader")
-    parser.add_argument("--upgrade-brain", action="store_true", help=f"Pull & activate {UPGRADE_BRAIN_MODEL} in Ollama")
-    parser.add_argument("--enable-local-mcp", action="store_true", help="Enable installed zero-login local MCP servers (swadb-memory, playwright, git, sqlite, time)")
-    parser.add_argument("--model", default=UPGRADE_BRAIN_MODEL, help=f"Model tag for --upgrade-brain (default: {UPGRADE_BRAIN_MODEL})")
-    parser.add_argument("--dry-run", action="store_true", help="Do not write training report or pull models")
+    parser.add_argument(
+        "--upgrade-brain",
+        action="store_true",
+        help=f"Pull & activate {UPGRADE_BRAIN_MODEL} in Ollama",
+    )
+    parser.add_argument(
+        "--enable-local-mcp",
+        action="store_true",
+        help="Enable installed zero-login local MCP servers (swadb-memory, playwright, git, sqlite, time)",
+    )
+    parser.add_argument(
+        "--model",
+        default=UPGRADE_BRAIN_MODEL,
+        help=f"Model tag for --upgrade-brain (default: {UPGRADE_BRAIN_MODEL})",
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Do not write training report or pull models"
+    )
     parser.add_argument("--json", action="store_true", help="Print JSON scorecard")
     args = parser.parse_args(argv)
 

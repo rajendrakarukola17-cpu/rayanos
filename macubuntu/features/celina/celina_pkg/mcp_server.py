@@ -213,7 +213,9 @@ class CelinaMCPServer:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Celina Linux OS MCP Server (stdio JSON-RPC 2.0)")
-    parser.add_argument("--list-tools", action="store_true", help="Print exposed MCP tool summary JSON and exit")
+    parser.add_argument(
+        "--list-tools", action="store_true", help="Print exposed MCP tool summary JSON and exit"
+    )
     parser.add_argument("--domain", default=None, help="Filter tools by domain")
     args = parser.parse_args()
 

@@ -27,6 +27,7 @@ import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from .sqlite_utils import init_production_db
 
 JOURNALCTL_CMD = ["journalctl", "-p", "err", "-o", "json", "-f", "--no-pager"]
 
@@ -110,7 +111,7 @@ class SelfHealState:
 
     def conn(self) -> sqlite3.Connection:
         if self._conn is None:
-            self._conn = sqlite3.connect(str(self.db_path))
+            self._conn = init_production_db(self.db_path)
             self._conn.execute(
                 """CREATE TABLE IF NOT EXISTS heal_events (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -190,7 +191,7 @@ def run_watcher(
     once: bool = False,
     max_events: int = 500,
     on_event: Callable[[JournalEvent, str], None] | None = None,
-    db_path: Path = Path.home() / ".local" / "share" / "celina" / "self_heal.db",
+    db_path: Path | None = None,
 ) -> int:
     """Run the journald self-healing watcher.
 
@@ -200,6 +201,8 @@ def run_watcher(
     - `on_event`: optional callback(event, signal) for external observers.
     Returns the number of recovery pills applied.
     """
+    if db_path is None:
+        db_path = Path.home() / ".local" / "share" / "celina" / "self_heal.db"
     db_path.parent.mkdir(parents=True, exist_ok=True)
     state = SelfHealState(db_path=db_path)
     counts = state.event_counts
@@ -244,12 +247,16 @@ def run_watcher(
                 if pill.requires_root:
                     # Auto-apply root pills only if run as root; otherwise suggest.
                     result = apply_pill(pill_name)
-                    state.record(event.ts, event.unit, signal, event.message, pill_applied=pill_name)
+                    state.record(
+                        event.ts, event.unit, signal, event.message, pill_applied=pill_name
+                    )
                     print(f"self_heal [{signal}] applied pill {pill_name}: {result}", flush=True)
                     pills_applied += 1
                 else:
                     result = apply_pill(pill_name)
-                    state.record(event.ts, event.unit, signal, event.message, pill_applied=pill_name)
+                    state.record(
+                        event.ts, event.unit, signal, event.message, pill_applied=pill_name
+                    )
                     print(f"self_heal [{signal}] applied pill {pill_name}: {result}", flush=True)
                     pills_applied += 1
             counts[signal] = 0  # reset after applying pills

@@ -52,6 +52,7 @@ def _visual_intelligence_allowed() -> bool:
 # Decorated with @_mcp.tool only when FastMCP is available.
 # ---------------------------------------------------------------------------
 
+
 async def set_focus_mode(mode: str, ctx: Any) -> dict[str, str]:
     """Toggle macOS-style Focus Modes (work, study, personal, off) via GNOME DND.
 
@@ -133,8 +134,8 @@ async def capture_visual_intelligence(ctx: Any) -> dict[str, str]:
     os.close(fd)
     os.chmod(tmp_name, 0o600)
 
-        # 4. Async Wayland-native capture with timeout — never block the event loop.
-        # Prefer celina-visual-intelligence tool, fall back to xdg-desktop-portal via gdbus.
+    # 4. Async Wayland-native capture with timeout — never block the event loop.
+    # Prefer celina-visual-intelligence tool, fall back to xdg-desktop-portal via gdbus.
     captured = False
     capture_error = ""
     vi_tool = Path.home() / "tools" / "celina-visual-intelligence"
@@ -146,14 +147,13 @@ async def capture_visual_intelligence(ctx: Any) -> dict[str, str]:
                 stderr=asyncio.subprocess.PIPE,
             )
             _, stderr = await asyncio.wait_for(
-                proc.communicate(), timeout=30.0,
+                proc.communicate(),
+                timeout=30.0,
             )
             if proc.returncode == 0:
                 captured = True
             else:
-                capture_error = (
-                    stderr or b""
-                ).decode("utf-8", errors="replace").strip()
+                capture_error = (stderr or b"").decode("utf-8", errors="replace").strip()
         except (TimeoutError, OSError) as exc:
             capture_error = str(exc)
 
@@ -177,14 +177,13 @@ async def capture_visual_intelligence(ctx: Any) -> dict[str, str]:
                 stderr=asyncio.subprocess.PIPE,
             )
             _, stderr = await asyncio.wait_for(
-                proc.communicate(), timeout=30.0,
+                proc.communicate(),
+                timeout=30.0,
             )
             if proc.returncode == 0:
                 captured = True
             else:
-                capture_error = (
-                    stderr or b""
-                ).decode("utf-8", errors="replace").strip()
+                capture_error = (stderr or b"").decode("utf-8", errors="replace").strip()
         except (TimeoutError, OSError) as exc:
             capture_error = str(exc)
 
@@ -279,7 +278,7 @@ async def queue_celina_task(goal: str, ctx: Any, priority: int = 5) -> dict[str,
 # ---------------------------------------------------------------------------
 
 try:
-    from fastmcp import Context, FastMCP
+    from fastmcp import Context, FastMCP  # noqa: F401
     from fastmcp.server.providers.skills import SkillsDirectoryProvider
 
     HAS_FASTMCP = True

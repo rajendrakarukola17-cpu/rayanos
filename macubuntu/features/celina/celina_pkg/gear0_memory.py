@@ -22,6 +22,7 @@ except Exception:
 
 try:
     import numpy as np  # type: ignore
+
     _HAS_NUMPY = True
 except Exception:
     _HAS_NUMPY = False
@@ -72,6 +73,7 @@ def _embed_text(text: str) -> list[float]:
     """
     try:
         from sentence_transformers import SentenceTransformer  # type: ignore
+
         model = SentenceTransformer("all-MiniLM-L6-v2")
         return model.encode(text).tolist()
     except Exception:
@@ -99,7 +101,7 @@ def _cosine_sim(a: list[float], b: list[float]) -> float:
         va = np.array(a)
         vb = np.array(b)
         return float(np.dot(va, vb) / (np.linalg.norm(va) * np.linalg.norm(vb) + 1e-12))
-    dot = sum(x * y for x, y in zip(a, b))
+    dot = sum(x * y for x, y in zip(a, b, strict=False))
     na = math.sqrt(sum(x * x for x in a))
     nb = math.sqrt(sum(y * y for y in b))
     return dot / (na * nb + 1e-12)
@@ -155,12 +157,14 @@ def memory_search(query: str, top_k: int = 5) -> list[dict[str, Any]]:
             emb = [v / 127.0 for v in emb_blob]
             sim = _cosine_sim(query_emb, emb)
             if sim > 0.3:  # Threshold
-                results.append({
-                    "content": content,
-                    "similarity": round(sim, 3),
-                    "metadata": json.loads(metadata_json or "{}"),
-                    "created_at": created_at,
-                })
+                results.append(
+                    {
+                        "content": content,
+                        "similarity": round(sim, 3),
+                        "metadata": json.loads(metadata_json or "{}"),
+                        "created_at": created_at,
+                    }
+                )
 
         results.sort(key=lambda x: x["similarity"], reverse=True)
         return results[:top_k]
@@ -202,13 +206,15 @@ def memory_note_search(query: str, top_k: int = 5) -> list[dict[str, Any]]:
             emb = _embed_text(combined)
             sim = _cosine_sim(query_emb, emb)
             if sim > 0.3:
-                results.append({
-                    "title": title,
-                    "content": content[:200],
-                    "tags": json.loads(tags_json or "[]"),
-                    "similarity": round(sim, 3),
-                    "created_at": created_at,
-                })
+                results.append(
+                    {
+                        "title": title,
+                        "content": content[:200],
+                        "tags": json.loads(tags_json or "[]"),
+                        "similarity": round(sim, 3),
+                        "created_at": created_at,
+                    }
+                )
 
         results.sort(key=lambda x: x["similarity"], reverse=True)
         return results[:top_k]

@@ -95,7 +95,9 @@ def run_typed_cli(
     ro_subs, rw_subs = CLI_ALLOWLIST[bin_name]
     if sub not in ro_subs and sub not in rw_subs:
         return f"Blocked: Subcommand '{bin_name} {sub}' is not permitted."
-    if extra_args is not None and (type(extra_args) is not list or any(type(arg) is not str for arg in extra_args)):
+    if extra_args is not None and (
+        type(extra_args) is not list or any(type(arg) is not str for arg in extra_args)
+    ):
         return "Denied: CLI arguments must be a list of strings."
     clean_extra = _strip_leading_dash_dash([arg for arg in (extra_args or []) if arg.strip()])
     for arg in clean_extra:
@@ -134,7 +136,9 @@ def run_typed_cli(
 
     work_dir = str(Path(cwd).expanduser().resolve()) if cwd else None
     res = command_runner.run_command(argv, timeout=timeout, cwd=work_dir)
-    out = ((res.stdout or "") + (f"\nSTDERR:\n{res.stderr}" if res.stderr else "")).strip() or "(No output)"
+    out = (
+        (res.stdout or "") + (f"\nSTDERR:\n{res.stderr}" if res.stderr else "")
+    ).strip() or "(No output)"
     if len(out) > 4000:
         out = out[:4000] + "\n...[truncated]"
     return f"[cli_{bin_name} exit={res.returncode}]\n{out}"

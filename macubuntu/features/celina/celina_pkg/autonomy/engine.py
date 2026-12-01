@@ -47,7 +47,11 @@ _SUGGESTED_FALLBACK_RE = re.compile(r"suggested_fallback=([A-Za-z0-9_]+)")
 
 
 def _extract_goal_entity(goal: str, fallback: str = "") -> str:
-    toks = [t for t in re.findall(r"[A-Za-z0-9_.-]{3,}", (goal or "").lower()) if t not in _GOAL_STOPWORDS]
+    toks = [
+        t
+        for t in re.findall(r"[A-Za-z0-9_.-]{3,}", (goal or "").lower())
+        if t not in _GOAL_STOPWORDS
+    ]
     return toks[0] if toks else (fallback or (goal or "").strip().lower()[:32])
 
 
@@ -60,6 +64,7 @@ def _canonical_args_hash(tool_name: str, arguments: Any) -> str:
     consistency with the evidence ledger.
     """
     from .. import approval as _approval
+
     return _approval.compute_arguments_hash(tool_name, arguments)
 
 
@@ -239,7 +244,9 @@ class AutonomyEngine:
                 time.sleep(max(0.1, float(poll_interval)))
 
     @reliable(sentinel_schema=TaskResult, fuse_limit=5, max_seconds=30.0)
-    def _execute_one(self, task: dict[str, Any], *, state: dict[str, Any] | None = None) -> TaskResult:
+    def _execute_one(
+        self, task: dict[str, Any], *, state: dict[str, Any] | None = None
+    ) -> TaskResult:
         task_id = str(task["id"])
         final_status = "pending"
         final_tool = ""
@@ -269,7 +276,11 @@ class AutonomyEngine:
                 "autonomy.execute_task",
                 trace_id=trace_id,
                 root_goal_id=root_goal_id,
-                attributes={"task_id": task_id, "root_goal_id": root_goal_id, "kv_anchor_id": scaffold.kv_anchor_id},
+                attributes={
+                    "task_id": task_id,
+                    "root_goal_id": root_goal_id,
+                    "kv_anchor_id": scaffold.kv_anchor_id,
+                },
             )
             if tracer is not None
             else None
@@ -364,28 +375,47 @@ class AutonomyEngine:
                 denied = decision.get("capability_denied") is True
                 blocked = needs_input or offline or denied or not message
                 reason = (
-                    "clarification_required" if needs_input else "offline_fallback" if offline
-                    else "capability_denied" if denied else "invalid_response"
+                    "clarification_required"
+                    if needs_input
+                    else "offline_fallback"
+                    if offline
+                    else "capability_denied"
+                    if denied
+                    else "invalid_response"
                 )
                 status = "blocked" if blocked else "done"
                 exit_code = 1 if blocked else 0
                 ev_hash = self.graph.append_evidence(
-                    task_id=task_id, tool_name=tool_name,
+                    task_id=task_id,
+                    tool_name=tool_name,
                     args_hash=_canonical_args_hash(tool_name, response_args),
-                    exit_code=exit_code, backup_path=None,
+                    exit_code=exit_code,
+                    backup_path=None,
                     why_hash=str(decision.get("why_receipt_hash") or ""),
                 )
-                self.graph.mark(task_id, status, result=message, error=reason if blocked else None, evidence_hash=ev_hash)
+                self.graph.mark(
+                    task_id,
+                    status,
+                    result=message,
+                    error=reason if blocked else None,
+                    evidence_hash=ev_hash,
+                )
                 self._emit_state(task_id, status)
                 if blocked and span_obj is not None:
                     span_obj.status = "error"
                     span_obj.error = reason
                 return TaskResult(
-                    task_id=task_id, status=status, tool_name=tool_name, exit_code=exit_code,
-                    summary=message, error=reason if blocked else "",
+                    task_id=task_id,
+                    status=status,
+                    tool_name=tool_name,
+                    exit_code=exit_code,
+                    summary=message,
+                    error=reason if blocked else "",
                 )
             domain = str(decision.get("domain") or "")
-            is_mcp_pa = domain == "mcp_perception_actuation" or tool_name in MCP_PERCEPTION_ACTUATION_TOOLS
+            is_mcp_pa = (
+                domain == "mcp_perception_actuation" or tool_name in MCP_PERCEPTION_ACTUATION_TOOLS
+            )
             mcp_meta = MCP_TOOL_ROUTING.get(tool_name, {})
             mcp_server = str(decision.get("server") or mcp_meta.get("server") or "")
             mcp_transport = str(decision.get("mcp_transport") or mcp_meta.get("transport") or "")
@@ -408,10 +438,15 @@ class AutonomyEngine:
                     fallback_candidates=decision.get("fallback_candidates"),
                 )
                 confidence = predicted.confidence
-                if (type(confidence) not in (int, float) or not math.isfinite(confidence)
-                        or not 0.0 < confidence <= 1.0):
+                if (
+                    type(confidence) not in (int, float)
+                    or not math.isfinite(confidence)
+                    or not 0.0 < confidence <= 1.0
+                ):
                     note = getattr(predicted, "epistemic_note", "")
-                    wm_error = note if type(note) is str and note else "invalid or blocked prediction"
+                    wm_error = (
+                        note if type(note) is str and note else "invalid or blocked prediction"
+                    )
             except Exception as exc:
                 log.debug("world model predict_transition failed for %s: %s", tool_name, exc)
                 wm_error = "prediction unavailable"
@@ -430,12 +465,15 @@ class AutonomyEngine:
                     span_obj.error = "world_model_blocked"
                 self.graph.mark(task_id, "blocked", error=err, evidence_hash=ev_hash)
                 self._emit_state(task_id, "blocked")
-                return TaskResult(task_id=task_id, status="blocked", tool_name=tool_name,
-                                  exit_code=126, error=err)
+                return TaskResult(
+                    task_id=task_id, status="blocked", tool_name=tool_name, exit_code=126, error=err
+                )
 
             # P0-2: canonical args_hash from actual arguments, never trust router-supplied hash
             router_args_hash = str(decision.get("arguments_hash") or "")
-            args_hash = router_args_hash or _canonical_args_hash(tool_name, decision.get("arguments", {}))
+            args_hash = router_args_hash or _canonical_args_hash(
+                tool_name, decision.get("arguments", {})
+            )
             if not router_args_hash:
                 # Router supplied no hash — recompute canonically from arguments
                 args_hash = _canonical_args_hash(tool_name, decision.get("arguments", {}))
@@ -463,7 +501,9 @@ class AutonomyEngine:
                     evidence_hash=ev_hash,
                 )
                 self._emit_state(task_id, "observed")
-                return TaskResult(task_id=task_id, status="observed", tool_name=tool_name, exit_code=0)
+                return TaskResult(
+                    task_id=task_id, status="observed", tool_name=tool_name, exit_code=0
+                )
 
             # The legacy ApprovalEngine callback cannot authorize broker-owned
             # execution. Even nominal Tier-1 decisions can carry alternate
@@ -473,22 +513,29 @@ class AutonomyEngine:
             if not _trusted_autonomy_dispatch_available():
                 err = "approval_broker_unavailable"
                 ev_hash = self.graph.append_evidence(
-                    task_id=task_id, tool_name=tool_name, args_hash=args_hash,
-                    exit_code=126, backup_path=None, why_hash=why_hash,
+                    task_id=task_id,
+                    tool_name=tool_name,
+                    args_hash=args_hash,
+                    exit_code=126,
+                    backup_path=None,
+                    why_hash=why_hash,
                 )
                 if span_obj is not None:
                     span_obj.status = "error"
                     span_obj.error = err
                 self.graph.mark(task_id, "blocked", error=err, evidence_hash=ev_hash)
                 self._emit_state(task_id, "blocked")
-                return TaskResult(task_id=task_id, status="blocked", tool_name=tool_name,
-                                  exit_code=126, error=err)
+                return TaskResult(
+                    task_id=task_id, status="blocked", tool_name=tool_name, exit_code=126, error=err
+                )
 
             # Legacy, unreachable until replaced with broker-owned execution.
             # Explicit MCP Perception/Actuation Tier-2 approval gate (fail-closed)
             if is_mcp_pa:
                 mcp_args_preview = json.dumps(
-                    decision.get("arguments") or {}, ensure_ascii=False, sort_keys=True,
+                    decision.get("arguments") or {},
+                    ensure_ascii=False,
+                    sort_keys=True,
                 )[:200]
                 approved = bool(
                     self.approval.request_sync(
@@ -535,15 +582,15 @@ class AutonomyEngine:
             elif tier >= 2:
                 # Standard Tier-2 tools require explicit synchronous approval (fail-closed)
                 tier2_args_preview = json.dumps(
-                    decision.get("arguments") or {}, ensure_ascii=False, sort_keys=True,
+                    decision.get("arguments") or {},
+                    ensure_ascii=False,
+                    sort_keys=True,
                 )[:200]
                 approved = bool(
                     self.approval.request_sync(
                         tool=tool_name,
                         arguments_hash=args_hash,
-                        context=(
-                            f"Args: {tier2_args_preview} | Goal: {str(task['goal'])[:200]}"
-                        ),
+                        context=(f"Args: {tier2_args_preview} | Goal: {str(task['goal'])[:200]}"),
                     ),
                 )
                 if not approved:
@@ -612,7 +659,9 @@ class AutonomyEngine:
                 },
             )
             if fuse_dec.tripped:
-                err_tag = f"agentfuse_tripped:{fuse_dec.recovery_rung.value} ({fuse_dec.instruction})"
+                err_tag = (
+                    f"agentfuse_tripped:{fuse_dec.recovery_rung.value} ({fuse_dec.instruction})"
+                )
                 alt = None
                 if fuse_dec.recovery_rung == RecoveryRung.FALLBACK_CAPABILITY:
                     alt = self.route_table.find_alternative(tool_name)
@@ -690,7 +739,9 @@ class AutonomyEngine:
                     tool_name,
                     self.mcp_loader.execute_domain_tool,
                     tool_name,
-                    decision.get("arguments") if isinstance(decision.get("arguments"), dict) else {},
+                    decision.get("arguments")
+                    if isinstance(decision.get("arguments"), dict)
+                    else {},
                     cost_usd=float(decision.get("estimated_cost_usd") or 0.0),
                 )
                 result = ExecResult(
@@ -757,10 +808,12 @@ class AutonomyEngine:
             if result.success:
                 # P0-4: Register Saga compensating rollback step for mutation tools
                 if result.backup_path or result.action_id:
+
                     def _make_compensate(bp: str | None, aid: str | None) -> Callable[[], Any]:
                         def _compensate() -> str:
                             if bp:
                                 from .checkpoint import PreExecutionCheckpoint
+
                                 undo_dir = Path(str(bp)).parent
                                 chk = PreExecutionCheckpoint(undo_dir)
                                 ok, msg = chk.restore(aid or "")
@@ -768,6 +821,7 @@ class AutonomyEngine:
                                     raise RuntimeError(f"Saga compensation failed: {msg}")
                                 return msg
                             return "no_backup_to_restore"
+
                         return _compensate
 
                     self.saga.register_completed_step(
@@ -780,7 +834,9 @@ class AutonomyEngine:
                 self._emit_state(task_id, "done")
                 final_status = "done"
             else:
-                self._handle_failure(task, result=result, evidence_hash=ev_hash, failed_tool=tool_name)
+                self._handle_failure(
+                    task, result=result, evidence_hash=ev_hash, failed_tool=tool_name
+                )
                 row_after = self.graph.get_task(task_id)
                 final_status = str(row_after["status"]) if row_after else "failed"
         except Exception as exc:
@@ -796,7 +852,11 @@ class AutonomyEngine:
         finally:
             if span_ctx is not None:
                 # P1: pass exception info through so the span status reflects errors
-                span_ctx.__exit__(*sys.exc_info()) if span_obj is not None and span_obj.status != "ok" else span_ctx.__exit__(None, None, None)
+                span_ctx.__exit__(
+                    *sys.exc_info()
+                ) if span_obj is not None and span_obj.status != "ok" else span_ctx.__exit__(
+                    None, None, None
+                )
             if tracer is not None and trace_id:
                 tracer.store.finish_trace(
                     trace_id,
@@ -838,7 +898,9 @@ class AutonomyEngine:
         if attempts < max_attempts:
             self.graph.mark(task_id, "pending", error=err_text, evidence_hash=evidence_hash)
             self._emit_state(task_id, "pending")
-            log.warning("Task %s failed, retrying (%d/%d): %s", task_id, attempts, max_attempts, err_text)
+            log.warning(
+                "Task %s failed, retrying (%d/%d): %s", task_id, attempts, max_attempts, err_text
+            )
         else:
             # P0-4: Trigger Saga LIFO compensation before marking terminal failure
             try:
@@ -849,13 +911,19 @@ class AutonomyEngine:
                 log.debug("Saga compensation raised for task %s: %s", task_id, exc)
             self.graph.mark(task_id, "failed", error=err_text, evidence_hash=evidence_hash)
             self._emit_state(task_id, "failed")
-            log.error("Task %s exhausted retries (%d/%d): %s", task_id, attempts, max_attempts, err_text)
+            log.error(
+                "Task %s exhausted retries (%d/%d): %s", task_id, attempts, max_attempts, err_text
+            )
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Celina v5 Autonomy Engine Worker")
-    parser.add_argument("--once", action="store_true", help="Process pending queue until idle and exit")
-    parser.add_argument("--status", action="store_true", help="Print TaskGraph status JSON and exit")
+    parser.add_argument(
+        "--once", action="store_true", help="Process pending queue until idle and exit"
+    )
+    parser.add_argument(
+        "--status", action="store_true", help="Print TaskGraph status JSON and exit"
+    )
     parser.add_argument(
         "--status-notify",
         action="store_true",
@@ -907,10 +975,16 @@ def main() -> int:
     from .. import router as celina_router
     from .. import tools as celina_tools
 
-    legato_enabled = os.environ.get("CELINA_LEGATO_ENABLED", "0").strip().lower() in {"1", "true", "yes"}
+    legato_enabled = os.environ.get("CELINA_LEGATO_ENABLED", "0").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+    }
 
     handlers = {**celina_tools._AUTO_TOOL_MAP, **celina_tools._APPROVAL_TOOL_MAP}
-    executor = SelfHealingExecutor(data_dir=config.BASE_DIR, tool_handlers=handlers, legato_enabled=legato_enabled)
+    executor = SelfHealingExecutor(
+        data_dir=config.BASE_DIR, tool_handlers=handlers, legato_enabled=legato_enabled
+    )
     rt = celina_router.CelinaRouter()
     gate = approval.ApprovalEngine()
 
@@ -924,6 +998,7 @@ def main() -> int:
     mcp_action_cb = None
     try:
         from ..dbus_service import CelinaDBusBackend as _DbusBackend
+
         _dbus_backend = _DbusBackend()
         mcp_action_cb = _dbus_backend.emit_mcp_action_started
     except Exception as exc:  # log but continue — D-Bus may be unavailable headless/CI
@@ -935,6 +1010,7 @@ def main() -> int:
     mcp_action_cb = None
     try:
         from ..dbus_service import CelinaDBusBackend as _DbusBackend
+
         _dbus_backend = _DbusBackend()
         mcp_action_cb = _dbus_backend.emit_mcp_action_started
     except Exception as exc:  # D-Bus may be unavailable headless/CI
@@ -942,6 +1018,7 @@ def main() -> int:
 
     try:
         from ..memory import CelinaMemory
+
         memory = CelinaMemory(db_path=config.BASE_DIR / "memory.db")
     except Exception as exc:  # degrade cleanly if memory module unavailable
         log.debug("CelinaMemory wiring unavailable: %s", exc)
@@ -955,13 +1032,17 @@ def main() -> int:
 
     try:
         from ..telemetry import get_tracer
+
         tracer = get_tracer()
     except Exception as exc:
         log.debug("Telemetry tracer wiring unavailable: %s", exc)
         tracer = None
 
     engine = AutonomyEngine(
-        graph, executor, rt, gate,
+        graph,
+        executor,
+        rt,
+        gate,
         observe_only=observe_only,
         state_cb=state_cb,
         mcp_action_cb=mcp_action_cb,
