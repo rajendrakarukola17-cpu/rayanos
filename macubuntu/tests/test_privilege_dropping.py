@@ -95,31 +95,69 @@ def test_target_user_resolution():
     assert Path(home).exists(), f"TARGET_HOME={home} does not exist"
 
 
-def test_path_no_shadowing():
-    """Verify PATH doesn't allow user-writable dirs to shadow system binaries."""
+def _path_after(prefix_path: str) -> list[str]:
+    """Source common.sh with a known PATH prefix and return the resulting PATH."""
     result = subprocess.run(
-        ["bash", "-c", f'source "{REPO_ROOT}/core/common.sh"; echo $PATH'],
+        [
+            "bash",
+            "-c",
+            f'source "{REPO_ROOT}/core/common.sh"; echo "$PATH"',
+        ],
         capture_output=True,
         text=True,
+        env={**os.environ, "PATH": prefix_path},
     )
-    path = result.stdout.strip()
+    return result.stdout.strip().split(":")
 
-    path_dirs = path.split(":")
 
-    # Find positions of key dirs
-    local_bin_idx = next(
-        (i for i, d in enumerate(path_dirs) if d.endswith(".local/bin")), None
+def test_path_no_shadowing():
+    """Verify common.sh appends user-writable dirs and never prepends them.
+
+    The original assertion compared the *absolute* index of $HOME/.local/bin
+    against /usr/bin. That only holds if the caller's PATH happens to look
+    like the one the author tested with: GitHub Actions prepends its own
+    entries (/opt/hostedtoolcache/..., ~/.local/bin, /usr/local/sbin, ...),
+    which moves /usr/bin far to the right and made this fail for reasons that
+    have nothing to do with common.sh.
+
+    The install invariant is the *transition*, not the final ordering:
+    whatever PATH came in, common.sh must only append to it. Anything it
+    does not touch must keep its relative order, and no injected dir may
+    land before a pre-existing one.
+    """
+    baseline = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+    # Shape of the runner PATH that exposed the bug (user bin already present).
+    ci_like = (
+        "/opt/hostedtoolcache/Python/3.12.0/x64/bin:"
+        "/home/runner/.local/bin:"
+        "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
     )
-    usr_bin_idx = next(
-        (i for i, d in enumerate(path_dirs) if d == "/usr/bin"), None
-    )
 
-    if local_bin_idx is not None and usr_bin_idx is not None:
-        # .local/bin should come AFTER /usr/bin (append, not prepend)
-        assert local_bin_idx > usr_bin_idx, (
-            f"PATH shadowing risk: .local/bin at {local_bin_idx}, "
-            f"/usr/bin at {usr_bin_idx}"
+    for label, incoming in (("baseline", baseline), ("ci-like", ci_like)):
+        before = incoming.split(":")
+        after = _path_after(incoming)
+
+        # 1. Nothing is dropped and nothing is reordered: `after` starts with `before`.
+        assert after[: len(before)] == before, (
+            f"[{label}] common.sh altered the inherited PATH order instead of "
+            f"appending.\n  before={before}\n  after={after}"
         )
+
+        # 2. Any dir appended by common.sh must come after every inherited dir.
+        injected = [d for d in after[len(before):] if d]
+        user_dirs = [d for d in injected if d.endswith((".local/bin", ".cargo/bin"))]
+        assert user_dirs, f"[{label}] expected common.sh to append ~/.local/bin"
+
+        # 3. A user-writable dir must never be prepended ahead of a system dir.
+        for user_dir in user_dirs:
+            for sys_dir in ("/usr/bin", "/bin", "/usr/local/bin"):
+                if sys_dir in after:
+                    assert after.index(user_dir) > after.index(sys_dir), (
+                        f"[{label}] PATH shadowing risk: {user_dir} at "
+                        f"{after.index(user_dir)} precedes {sys_dir} at "
+                        f"{after.index(sys_dir)}"
+                    )
 
 
 def test_python_config_uses_target_home():
