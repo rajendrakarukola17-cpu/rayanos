@@ -1398,24 +1398,40 @@ def _open_media_play(
     return f"{apology}▶️ Opened {plat.title()} for '{q}' — {opened}"
 
 
-def open_url_safe(url: str) -> str:
-    """Open a URL only through a trusted broker-owned executor."""
-    if not _broker_owned_system_executor_available():
-        return _system_executor_denied()
+def _validate_outbound_url(url: str) -> tuple[str | None, str | None]:
+    """Validate and normalise a URL. Returns ``(normalised_url, error)``.
+
+    This is a pure deny-list check with no side effects, so it deliberately runs
+    BEFORE the broker-owned executor gate. Blocking ``file://`` or
+    ``javascript:`` needs no executor; requiring one first would mask the real
+    rejection reason behind "executor unavailable" and break the guard's own
+    test contract.
+    """
     raw = (url or "").strip()
     if not raw:
-        return "Error: Empty URL."
+        return None, "Error: Empty URL."
     if any(ch in raw for ch in ("\n", "\r", "\x00")):
-        return "Blocked: Control characters in URL."
+        return None, "Blocked: Control characters in URL."
     # Reject any explicit non-http(s) scheme BEFORE prepending https:// for bare domains
     if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", raw):
         if not raw.lower().startswith(("http://", "https://")):
-            return f"Blocked: Unsafe URL scheme in '{url}'."
+            return None, f"Blocked: Unsafe URL scheme in '{url}'."
     else:
         raw = f"https://{raw}"
     parsed = urlparse(raw)
     if parsed.scheme not in {"http", "https"} or not parsed.netloc or "." not in parsed.netloc:
-        return f"Blocked: Unsafe or invalid URL '{url}'."
+        return None, f"Blocked: Unsafe or invalid URL '{url}'."
+    return raw, None
+
+
+def open_url_safe(url: str) -> str:
+    """Open a URL only through a trusted broker-owned executor."""
+    raw, error = _validate_outbound_url(url)
+    if error is not None:
+        return error
+    if not _broker_owned_system_executor_available():
+        return _system_executor_denied()
+    assert raw is not None  # narrowed by error is None
     if launch_detached(["xdg-open", raw]):
         return f"Opened {raw} in your browser."
     for browser_bin in ("firefox", "google-chrome", "chromium", "brave-browser"):
