@@ -26,7 +26,7 @@ import pytest
 from celina_pkg import tools
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    pass
 
 DENIED = "Denied: trusted broker-owned system executor is unavailable."
 

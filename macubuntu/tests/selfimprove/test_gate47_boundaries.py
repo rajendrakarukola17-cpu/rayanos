@@ -28,7 +28,9 @@ def patch(path: str, *, create: bool = False) -> PatchProposal:
     old = "/dev/null" if create else "a/" + path
     hunk = "@@ -0,0 +1 @@\n+new\n" if create else "@@ -1 +1 @@\n-old\n+new\n"
     return PatchProposal(
-        "boundary", f"diff --git a/{path} b/{path}\n--- {old}\n+++ b/{path}\n{hunk}", "test",
+        "boundary",
+        f"diff --git a/{path} b/{path}\n--- {old}\n+++ b/{path}\n{hunk}",
+        "test",
     )
 
 
@@ -76,7 +78,8 @@ print(json.dumps({
 
 
 def test_internal_runtime_rejects_disabled_before_fixture_flags(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Direct calls cannot reach the separately enabled simulated verifier flags."""
     monkeypatch.setenv("SELFIMPROVE_ENABLED", "0")
@@ -93,10 +96,20 @@ def test_path_component_boundaries() -> None:
     for path in (
         "features/celina/celina_pkg/config.py.bak",
         "features/celina/celina_pkg/selfimprove/l7/policy.pyevil",
-        ".github/workflows-extra/new.yml",
+        # `tools` is a protected directory; `toolsevil` and `tools-extra` are not.
+        "features/celina/celina_pkg/toolsevil/new.py",
+        "features/celina/celina_pkg/tools-extra/new.py",
     ):
         assert not is_sensitive(path, files, directories)
-    assert is_sensitive(".github/workflows/new.yml", files, directories)
+    assert is_sensitive("features/celina/celina_pkg/tools/__init__.py", files, directories)
+
+    # `.github/workflows` is deliberately NOT in the inventory: the L7 manifest is
+    # rooted at `macubuntu/` and cannot name a root-level path, so asserting it
+    # here was testing a rule the data could not express. Root CI workflows are
+    # protected by `/.github/CODEOWNERS` -- see
+    # tests/selfimprove/test_track0_l7_manifest.py::
+    #     test_github_reads_a_codeowners_and_it_covers_the_ci_workflows
+    assert ".github/workflows" not in directories
 
 
 @pytest.mark.parametrize(("name", "digest"), list(json.loads(MANIFEST.read_text()).items()))
@@ -115,7 +128,9 @@ def test_real_manifest_itself_is_explicit_and_write_denied() -> None:
     assert "selfimprove/protected_hashes.json" in data["files"]
     with pytest.raises(PolicyViolationError, match="protected"):
         validate_patch_proposal(
-            patch("selfimprove/protected_hashes.json"), MANIFEST, PatchPolicyConfig(),
+            patch("selfimprove/protected_hashes.json"),
+            MANIFEST,
+            PatchPolicyConfig(),
         )
 
 
@@ -136,7 +151,9 @@ def test_git_symlink_mode_and_write_through_are_rejected(tmp_path: Path) -> None
     )
     with pytest.raises(PolicyViolationError):
         validate_patch_proposal(
-            PatchProposal("link", content, "test"), MANIFEST, PatchPolicyConfig(),
+            PatchProposal("link", content, "test"),
+            MANIFEST,
+            PatchPolicyConfig(),
         )
     root = tmp_path / "repo"
     root.mkdir()

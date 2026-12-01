@@ -1,3 +1,37 @@
+# ============================================================================
+# NOT READ BY GITHUB. The enforced file is /.github/CODEOWNERS.
+# ============================================================================
+#
+# GitHub reads CODEOWNERS from exactly one of three places, first match wins:
+#
+#     .github/CODEOWNERS      <- the one that is actually in effect
+#     CODEOWNERS
+#     docs/CODEOWNERS
+#
+# `macubuntu/CODEOWNERS` is not among them, so none of the rules below have ever
+# been enforced, and they cannot be made enforceable from this path.
+#
+# Two independent reasons the rules below are inert:
+#
+#   1. This path is not read (above).
+#   2. The patterns are relative to `macubuntu/` (`/features/...`,
+#      `/.github/workflows/`). GitHub matches CODEOWNERS patterns from the
+#      repository root, where those paths do not exist.
+#
+# It is retained rather than deleted because it is part of the L7 protected
+# baseline (commit 4105de2) and is referenced by docs/BASELINE.md,
+# selfimprove/protected_hashes.json's sibling inventory, and the audit reports.
+# Removing it is a baseline change that deserves its own decision — this header
+# exists so nobody reads the rules below as active policy.
+#
+# The owners below (`@security-core`, `@audit`) are team handles. Team mentions
+# only resolve inside an organisation; this repository is owned by a user
+# account, so they name nothing even where the paths are correct.
+#
+# Keep this file in sync with /.github/CODEOWNERS until the baseline decision is
+# made, so the two do not drift further apart than they already have.
+# ============================================================================
+
 # CODEOWNERS — Celina Protected Core (Phase 9 B2)
 #
 # Files listed here require explicit review from the designated owner
