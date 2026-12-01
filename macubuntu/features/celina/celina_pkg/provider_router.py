@@ -176,6 +176,7 @@ def model_for(provider: Provider) -> str:
     if env_val:
         return env_val
     from celina_pkg import config
+
     file_val = str(config._get_setting(provider.model_env, "") or "").strip()
     if file_val:
         return file_val
@@ -190,7 +191,15 @@ def _rank(prompt: str, gear: str) -> list[str]:
         low = prompt.lower()
         if any(
             x in low
-            for x in ("pdf", "document", "image", "screenshot", "vision", "long file", "multi-file")
+            for x in (
+                "pdf",
+                "document",
+                "image",
+                "screenshot",
+                "vision",
+                "long file",
+                "multi-file",
+            )
         ):
             raw = [
                 "gemini",
@@ -207,7 +216,14 @@ def _rank(prompt: str, gear: str) -> list[str]:
             ]
         elif gear == "deep" or any(
             x in low
-            for x in ("architecture", "reason", "analyze", "debug", "security audit", "compare")
+            for x in (
+                "architecture",
+                "reason",
+                "analyze",
+                "debug",
+                "security audit",
+                "compare",
+            )
         ):
             raw = [
                 "xai",
@@ -388,12 +404,14 @@ def _extract_model_ids(payload: Any, provider_name: str) -> list[str]:
             if isinstance(mid, str) and mid:
                 # Only strip the Gemini "models/" prefix, and only for Gemini.
                 if provider_name == "gemini" and mid.startswith("models/"):
-                    mid = mid[len("models/"):]
+                    mid = mid[len("models/") :]
                 ids.append(mid)
     return ids
 
 
-def discover_available_models(provider: Provider, force_refresh: bool = False) -> list[str]:
+def discover_available_models(
+    provider: Provider, force_refresh: bool = False
+) -> list[str]:
     """Query a provider's /models endpoint using just the API key.
     Returns a list of available model IDs, or falls back to the default model.
     Results are cached for DISCOVERY_CACHE_TTL seconds.
@@ -519,7 +537,16 @@ def should_use_ensemble(goal: str) -> bool:
             "explain",
             "summarize",
         ),
-        "math": ("math", "calculate", "solve", "equation", "reason", "logic", "proof", "theorem"),
+        "math": (
+            "math",
+            "calculate",
+            "solve",
+            "equation",
+            "reason",
+            "logic",
+            "proof",
+            "theorem",
+        ),
         "multilingual": (
             "translate",
             "chinese",
@@ -650,7 +677,16 @@ def decompose_task(goal: str, gear: str = "standard") -> list[dict[str, Any]]:
     # Math / reasoning tasks -> xAI (auto-discovered model)
     if any(
         x in low
-        for x in ("math", "calculate", "solve", "equation", "reason", "logic", "proof", "theorem")
+        for x in (
+            "math",
+            "calculate",
+            "solve",
+            "equation",
+            "reason",
+            "logic",
+            "proof",
+            "theorem",
+        )
     ):
         _subtask("xai", "math", f"Math/reasoning: {goal}")
         priority += 1
@@ -736,7 +772,15 @@ def decompose_task(goal: str, gear: str = "standard") -> list[dict[str, Any]]:
     # Long context / large document tasks -> Gemini (auto-discovered model)
     if any(
         x in low
-        for x in ("long", "large", "big document", "whole file", "entire", "all pages", "full text")
+        for x in (
+            "long",
+            "large",
+            "big document",
+            "whole file",
+            "entire",
+            "all pages",
+            "full text",
+        )
     ):
         _subtask("gemini", "long_context", f"Long context: {goal}")
         priority += 1
@@ -853,7 +897,12 @@ def merge_ensemble_results(results: list[dict[str, Any]]) -> str:
 
 def is_ensemble_enabled() -> bool:
     """Check if ensemble mode is enabled via environment variable."""
-    return os.environ.get("CELINA_ENSEMBLE", "0").strip().lower() in ("1", "true", "yes", "on")
+    return os.environ.get("CELINA_ENSEMBLE", "0").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
 
 
 def set_ensemble(enabled: bool) -> None:
