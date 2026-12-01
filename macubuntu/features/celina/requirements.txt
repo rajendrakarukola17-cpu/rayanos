@@ -26,7 +26,10 @@ odfpy==1.4.1
 pypdf==7.1.1
 
 # Offline Neural Voice (Piper TTS + Faster-Whisper STT + Audio Capture)
-piper-tts==1.2.0
+# piper-tts >= 1.6 drops the piper-phonemize dependency, which publishes
+# Linux wheels only for cp39/cp310/cp311. 1.2.0 therefore cannot be
+# installed on Python 3.12+, which is the documented Celina runtime.
+piper-tts==1.6.0
 faster-whisper==1.1.1
 sounddevice==0.5.1
 numpy==2.5.5
