@@ -29,7 +29,12 @@ jobs:
         with:
           python-version: "3.13"
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: |
+          set -o pipefail
+          if ! pip install -r requirements.txt 2>&1 | tee /tmp/pip.log; then
+            echo "::error title=pip-install-failed::$(tail -c 1200 /tmp/pip.log | tr '\n' ' ')"
+            exit 1
+          fi
       - name: Install lint tools
         run: pip install ruff bandit
       - name: Ruff check (F, E9, B)
@@ -49,7 +54,12 @@ jobs:
         with:
           python-version: "3.13"
       - name: Install dependencies
-        run: pip install -r requirements.txt pytest
+        run: |
+          set -o pipefail
+          if ! pip install -r requirements.txt pytest 2>&1 | tee /tmp/pip.log; then
+            echo "::error title=pip-install-failed-test::$(tail -c 1200 /tmp/pip.log | tr '\n' ' ')"
+            exit 1
+          fi
       - name: Run Groups A+B tests
         run: python3 tools/test_critical_a_b.py
       - name: Run P0 regression tests
