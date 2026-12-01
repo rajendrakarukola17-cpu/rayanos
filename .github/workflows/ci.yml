@@ -251,7 +251,14 @@ jobs:
             pct = cov.get("files", {}).get(mod, {}).get("summary", {}).get("percent_covered", 0)
             if pct < floor:
               failed.append(f"{mod}: {pct:.1f}% < {floor}% floor")
-              print(f"::error::coverage floor not met: {mod}: {pct:.1f}% < {floor}% floor")
+              s = cov["files"].get(mod, {}).get("summary", {})
+              missing = cov["files"].get(mod, {}).get("missing_lines", [])
+              print(
+                  f"::error::coverage floor not met: {mod}: {pct:.1f}% < {floor}% floor "
+                  f"| statements={s.get('num_statements')} missing={s.get('missing_lines')} "
+                  f"branches={s.get('num_branches')} missing_branches={s.get('missing_branches')} "
+                  f"| missing_lines={missing[:40]}"
+              )
             else:
               print(f"OK {mod}: {pct:.1f}% >= {floor}%")
           if failed:
