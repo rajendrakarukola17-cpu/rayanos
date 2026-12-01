@@ -1,0 +1,23 @@
+# Import allowlist — celina_pkg (F-27, tier 2: runtime sweep)
+#
+# One line per module that cannot be imported in the CI image because an
+# OPTIONAL dependency is not installed there. Format:
+#
+#     module:<dotted.module>    # <dependency> (optional, not in CI image)
+#
+# Rules the gate enforces on every run (see ops/bin/check_imports.py):
+#
+#   1. The dependency named in the comment must be the module that is actually
+#      missing. If the code changes to need something else, the line stops
+#      matching and the gate fails.
+#   2. If the named dependency IS importable in the image, the line is stale and
+#      the gate fails. An excuse is only valid while it is true.
+#   3. celina-internal modules are NEVER allowlistable. A missing celina_pkg.*
+#      import is a defect in this repo, not a missing optional dependency.
+#
+# To add a line you must name the dependency. A line without one is rejected by
+# the parser — that is the whole point: an unnamed allowlist entry is a skip
+# list waiting to rot.
+#
+# Tier 1 (static internal resolution) does not consult this file at all.
+
