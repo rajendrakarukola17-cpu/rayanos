@@ -4,8 +4,9 @@ Requires=network-online.target
 After=network-online.target
 
 [Timer]
+Unit=celina-web-watch@%i.service
 # Default: every 2 hours. Override per-machine via /etc/systemd/system/
-# celina-web-watch.timer.d/override.conf if desired.
+# celina-web-watch@.timer.d/override.conf if desired.
 OnBootSec=5min
 OnUnitActiveSec=2h
 # The instantiated watcher service checks AC power on each activation.
