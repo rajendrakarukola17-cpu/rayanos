@@ -8,8 +8,21 @@ from pathlib import Path
 
 from ._diff_parser import PolicyViolationError, validate_path
 
+#: Project root -- the directory the L7 inventory is expressed against. This is
+#: ``<repo>/macubuntu``: every manifest entry (CODEOWNERS, pyproject.toml,
+#: .pre-commit-config.yaml, features/..., system/...) resolves here.
 _ROOT = Path(__file__).resolve().parents[5]
+
+#: Repo root -- the checkout that CONTAINS the project root. The CI workflow
+#: definitions live at ``<repo>/.github/workflows`` rather than under the
+#: project root, so that single entry cannot be validated against ``_ROOT``.
+_REPO_ROOT = _ROOT.parent
+
 _INVENTORY = _ROOT / "selfimprove/l7_sensitive_paths.json"
+
+#: Paths the inventory tracks, mapped to the base directory that actually holds
+#: them when that differs from the project root.
+_ALT_ROOT = {".github/workflows": _REPO_ROOT}
 # Reserved names are deliberately absent from the on-disk inventory.
 _RESERVED = frozenset(
     {
@@ -30,8 +43,9 @@ def _entries(root: Path, raw: object, *, directories: bool) -> frozenset[str]:
         raise PolicyViolationError(message)
     for name in raw:
         validate_path(name)
-        target = root / name
-        if any(path.is_symlink() for path in (target, *target.parents) if path != root.parent):
+        base = _ALT_ROOT.get(name, root)
+        target = base / name
+        if any(path.is_symlink() for path in (target, *target.parents) if path != base.parent):
             message = "symlink in sensitive path"
             raise PolicyViolationError(message)
         if not (target.is_dir() if directories else target.is_file()):
