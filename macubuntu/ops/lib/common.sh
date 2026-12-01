@@ -82,7 +82,12 @@ section() {
   printf '\n%s\n' "${C_BLU}=== $* ===${C_RST}"
 }
 
-die() { bad "$*"; exit 1; }
+die() {
+  # Honours the documented per-script exit contract: set EXIT_CODE=3 (or 2)
+  # before calling die() to signal "environment refused" or "misuse".
+  bad "$*"
+  exit "${EXIT_CODE:-1}"
+}
 
 is_dry() { [[ "$DRY_RUN" == "1" ]]; }
 
