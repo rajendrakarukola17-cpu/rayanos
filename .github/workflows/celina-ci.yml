@@ -92,7 +92,8 @@ jobs:
             exit 0
           fi
           if grep -qiE 'Failed to install packages|Could not find a version|No matching distribution|Failed to build|internal pip failure' /tmp/audit.log; then
-            echo "::error title=pip-audit-could-not-resolve::pip-audit could not resolve or install the pinned set, so no vulnerability scan happened. This is a packaging bug, not a CVE."
+            reason=$(grep -oiE 'Could not find a version that satisfies the requirement [^ ]+|No matching distribution found for [^ ]+|Failed to build .[a-z0-9_.-]+|RuntimeError: [^\n]+|fatal error: [^\n]+' /tmp/audit.log | head -3 | tr '\n' '|')
+            echo "::error title=pip-audit-could-not-resolve::pip-audit could not resolve or install the pinned set, so no vulnerability scan happened. This is a packaging bug, not a CVE. Cause: ${reason:-see log}"
             grep -iE 'ERROR|Could not find|No matching distribution|Failed to build' /tmp/audit.log | head -20
           else
             echo "::error title=pip-audit-vulnerabilities::pip-audit found known vulnerabilities in the pinned set."
