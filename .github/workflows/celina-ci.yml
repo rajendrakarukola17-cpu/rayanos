@@ -1,0 +1,124 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write   # required by CodeQL to upload SARIF results
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# The Celina feature lives in macubuntu/features/celina — its requirements.txt,
+# celina_pkg/ and tools/ are all relative to that directory.
+defaults:
+  run:
+    working-directory: macubuntu/features/celina
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+      - name: Install dependencies
+        run: |
+          set -o pipefail
+          if ! pip install -r requirements.txt 2>&1 | tee /tmp/pip.log; then
+            echo "::error title=pip-install-failed::$(tail -c 1200 /tmp/pip.log | tr '\n' ' ')"
+            exit 1
+          fi
+      - name: Install lint tools
+        run: pip install ruff bandit
+      - name: Ruff check (F, E9, B)
+        run: ruff check --select F,E9,B celina_pkg/ tools/
+      - name: Ruff format check
+        run: ruff format --check celina_pkg/ tools/
+      - name: Bandit security scan
+        # No bandit.toml exists in the tree; use inline config. HIGH severity fails.
+        run: bandit -r celina_pkg/ -lll -q
+
+  test:
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+      - name: Install dependencies
+        run: |
+          set -o pipefail
+          if ! pip install -r requirements.txt pytest 2>&1 | tee /tmp/pip.log; then
+            echo "::error title=pip-install-failed-test::$(tail -c 1200 /tmp/pip.log | tr '\n' ' ')"
+            exit 1
+          fi
+      - name: Run Groups A+B tests
+        run: python3 tools/test_critical_a_b.py
+      - name: Run P0 regression tests
+        run: python3 boost/update-20/pkg/tests/test_p0_regressions.py
+      - name: Lazy import gate
+        run: python3 tools/lint_lazy_imports.py
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+      - name: Install pip-audit
+        run: pip install pip-audit
+      - name: Run pip-audit
+        # Gate on real vulnerabilities; do not mask with `|| true`.
+        run: pip-audit -r requirements.txt -r requirements-optional.txt
+      - name: Run gitleaks
+        uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc # v2
+        env:
+          # v2 requires the token to read the PR/branch context.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: false
+      - name: Run CodeQL
+        uses: github/codeql-action/init@945b7d9e1ef2ede408e4a42d45f0579c33fc53ec # v3
+        with:
+          languages: python
+      - uses: github/codeql-action/autobuild@945b7d9e1ef2ede408e4a42d45f0579c33fc53ec # v3
+      - uses: github/codeql-action/analyze@945b7d9e1ef2ede408e4a42d45f0579c33fc53ec # v3
+
+  release:
+    runs-on: ubuntu-latest
+    needs: [lint, test, security]
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+      - name: Build .deb package
+        run: |
+          # boost/update-20/pkg has no build-deb.sh; packaging lives in ../../tools.
+          cd ../../ &&
+          bash tools/build-deb.sh --out "$GITHUB_WORKSPACE/dist"
+          ls -l "$GITHUB_WORKSPACE/dist"
+      - name: Generate SHA256SUMS
+        run: |
+          cd "$GITHUB_WORKSPACE/dist"
+          sha256sum ./*.deb > SHA256SUMS
+          cat SHA256SUMS
+      - name: Create release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          # Paths are relative to the workspace root, not working-directory.
+          files: |
+            dist/*.deb
+            dist/SHA256SUMS
+          tag_name: ${{ github.ref }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
