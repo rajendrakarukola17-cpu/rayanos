@@ -28,6 +28,21 @@ def _interpret(decision: GateDecision, expected: tuple[tuple[str, str], ...]) ->
     return Diagnostic(passed, reason, repr(observed))
 
 
+def _gate(
+    flags: SelfImproveFlags,
+    budget: BudgetGuard,
+    case: Path,
+    executor: CommandExecutor,
+    verifier_types: list[type],
+) -> VerificationGate:
+    """Build a gate whose verifiers all run in ``case`` with one executor."""
+    return VerificationGate(
+        flags,
+        budget,
+        [verifier(flags, budget, case, executor=executor) for verifier in verifier_types],
+    )
+
+
 def repair_observations(workspace: Path, executor: CommandExecutor) -> dict[str, Diagnostic]:
     """Exercise real L2 gates; injected outputs are simulations, not real test executions."""
     flags = SelfImproveFlags(enabled=True, verifiers=True)
@@ -37,28 +52,9 @@ def repair_observations(workspace: Path, executor: CommandExecutor) -> dict[str,
     mypy_case = workspace / "mypy-case"
     for directory in (pytest_case, bandit_case, mypy_case):
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    pytest_gate = VerificationGate(
-        flags,
-        budget,
-        [
-            PytestVerifier(flags, budget, pytest_case, executor=executor),
-        ],
-    )
-    bandit_gate = VerificationGate(
-        flags,
-        budget,
-        [
-            PytestVerifier(flags, budget, bandit_case, executor=executor),
-            BanditVerifier(flags, budget, bandit_case, executor=executor),
-        ],
-    )
-    mypy_gate = VerificationGate(
-        flags,
-        budget,
-        [
-            MypyVerifier(flags, budget, mypy_case, executor=executor),
-        ],
-    )
+    pytest_gate = _gate(flags, budget, pytest_case, executor, [PytestVerifier])
+    bandit_gate = _gate(flags, budget, bandit_case, executor, [PytestVerifier, BanditVerifier])
+    mypy_gate = _gate(flags, budget, mypy_case, executor, [MypyVerifier])
     task = TaskSpec("repair-benchmark", "verify the proposed repair")
     empty = VerificationGate(flags, budget, []).verify(task)
     return {

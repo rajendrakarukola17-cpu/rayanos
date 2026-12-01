@@ -57,30 +57,13 @@ class VerificationGate:
             return GateDecision(passed=False, blocked_reason="no_verifiers_configured", results=())
         results: list[VerifierResult] = []
         for verifier in self.verifiers:
-            try:
-                self.budget.check_wall_clock()
-                result = verifier.verify(task)
-                self.budget.check_wall_clock()
-                if not isinstance(result, VerifierResult):
-                    result = VerifierResult("verifier", "error", 0.0, "invalid verifier result")
-            except BudgetExceeded as exc:
-                results.append(VerifierResult("budget", "error", 0.0, exc.dimension))
+            result = self._run_verifier(verifier, task, results)
+            if result is None:  # budget was exhausted; the decision is already set
                 return GateDecision(
                     passed=False,
                     blocked_reason="budget_exceeded",
                     results=tuple(results),
                 )
-            except Exception as exc:
-                try:
-                    self.budget.check_wall_clock()
-                except BudgetExceeded as budget_error:
-                    results.append(VerifierResult("budget", "error", 0.0, budget_error.dimension))
-                    return GateDecision(
-                        passed=False,
-                        blocked_reason="budget_exceeded",
-                        results=tuple(results),
-                    )
-                result = VerifierResult("verifier", "error", 0.0, type(exc).__name__)
             results.append(result)
             if self.fail_fast and result.status != "pass":
                 return GateDecision(
@@ -90,3 +73,32 @@ class VerificationGate:
                 )
         passed = all(result.status == "pass" for result in results)
         return GateDecision(passed, "" if passed else "verifier_failed", tuple(results))
+
+    def _run_verifier(
+        self,
+        verifier: VerifierProtocol,
+        task: TaskSpec,
+        results: list[VerifierResult],
+    ) -> VerifierResult | None:
+        """Run one verifier, returning its result or None when the budget is spent.
+
+        On budget exhaustion a synthetic result is appended to ``results`` so the
+        caller can report the dimension; ``None`` tells it to stop and deny.
+        """
+        try:
+            self.budget.check_wall_clock()
+            result = verifier.verify(task)
+            self.budget.check_wall_clock()
+            if not isinstance(result, VerifierResult):
+                result = VerifierResult("verifier", "error", 0.0, "invalid verifier result")
+        except BudgetExceeded as exc:
+            results.append(VerifierResult("budget", "error", 0.0, exc.dimension))
+            return None
+        except Exception as exc:
+            try:
+                self.budget.check_wall_clock()
+            except BudgetExceeded as budget_error:
+                results.append(VerifierResult("budget", "error", 0.0, budget_error.dimension))
+                return None
+            result = VerifierResult("verifier", "error", 0.0, type(exc).__name__)
+        return result
