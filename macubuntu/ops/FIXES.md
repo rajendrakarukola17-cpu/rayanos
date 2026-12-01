@@ -14,10 +14,10 @@ decision or a change outside this layer.
 
 | ID | Severity | Area | Root cause | Fix | Files | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| F-01 | blocker | Celina install | `features/celina/install.sh:188` resolved units as `${CELINA_DIR}/system/systemd/…`, i.e. `features/system/systemd/` — one directory too shallow. Every unit was reported missing and `fail()` fired. | Probe `${REPO_DIR}`, `${CELINA_DIR}/../../system`, then `${CELINA_DIR}/../system`, honouring `CELINA_UNIT_SRC` (for the .deb layout). | `features/celina/install.sh:186-210` | **fixed** — verified `would render …` names all three units |
-| F-02 | blocker | Celina install | Same block: the blanket `s|%h|$HOME|` ran **first**, so the `%h/.local/share/celina/venv/bin/python3` rule could never match. The rendered unit kept `venv/bin/python3`, which does not exist (the venv ships `bin/python`). | Venv rule first, `%h` second. Proof: old order → `…/celina/venv/bin/python3`; new order → `…/venv/bin/python`. | `features/celina/install.sh:196-206` | **fixed** — verified both orders side by side |
+| F-01 | blocker | Celina install | `features/celina/install.sh:188` resolved units as `${CELINA_DIR}/system/systemd/…`, i.e. `features/system/systemd/` — one directory too shallow. Every unit was reported missing and `fail()` fired. | Probe `${REPO_DIR}`, `${CELINA_DIR}/../../system`, then `${CELINA_DIR}/../system`, honouring `CELINA_UNIT_SRC` (for the .deb layout). | `features/celina/install.sh:186-210` |  **fixed** — verified `would render …` names all three units — `tests/test_unit_codeparity.py` guards the rendered `Documentation=`/`ExecStart` paths, so the source-path regression cannot return silently |
+| F-02 | blocker | Celina install | Same block: the blanket `s|%h|$HOME|` ran **first**, so the `%h/.local/share/celina/venv/bin/python3` rule could never match. The rendered unit kept `venv/bin/python3`, which does not exist (the venv ships `bin/python`). | Venv rule first, `%h` second. Proof: old order → `…/celina/venv/bin/python3`; new order → `…/venv/bin/python`. | `features/celina/install.sh:196-206` |  **fixed** — verified both orders side by side — `tests/test_unit_codeparity.py` asserts the rendered `ExecStart` targets `venv/bin/python`, so a future reordering of the `sed` rules fails a test instead of shipping |
 | F-03 | blocker | Deploy plan | `install.sh --core-only/--enable` did not exist; the deploy plan referenced flags the repo never had. | Added `ops/bin/install_features.sh` with the full verb set, registry-driven. | `ops/bin/install_features.sh` | **fixed** |
-| F-04 | blocker | CI | The only workflow is `macubuntu/.github/workflows/ci.yml`; GitHub reads `.github/` **at the repo root**, so nothing runs on push today. | Add a root workflow that runs `macubuntu/ops/bin/verify_layer.sh` (and optionally the in-tree suite with `working-directory: macubuntu`). | `.github/workflows/` (absent) | **open** |
+| F-04 | blocker | CI | The only workflow is `macubuntu/.github/workflows/ci.yml`; GitHub reads `.github/` **at the repo root**, so nothing runs on push today. | Add a root workflow that runs `macubuntu/ops/bin/verify_layer.sh` (and optionally the in-tree suite with `working-directory: macubuntu`). | `.github/workflows/` (absent) | **stale — premise false** |
 | F-05 | blocker | Secrets | 11 files across 4 paths were **tracked at the repo root**: `.gnupg/` (2), `.celina/storage/` (7), `.config/celina/evidence_anchors/` (1), `.config/celina/models.ini` (1). The row's original "`memory.db` (28 real rows)" was wrong and is corrected below. | Untracked (files left on disk); purge from history post-merge. **Verdicts, all three:** **GPG — public ring only, no rotation** (`pubring.kbx` + `trustdb.gpg`; no `private-keys-v1.d/`, no `secring.gpg`, no `random_seed` ever tracked). **memory.db — purge as hygiene, not disclosure**: it holds 2 conversation rows, 1 fact, 1 reminder and 8 skill names — 76 characters of user/assistant content, 0 emails, 0 phone-like strings, 0 URLs, 0 card-like numbers. It is not a PII incident, it is a tracked binary that churns every run. The "28 real rows" figure that made this read as a disclosure blocker was never in the file. **models.ini — purge, no template**: `llm/preset_generator.py:181` regenerates it at `~/.config/celina/models.ini`, so it is build output. | `.gnupg/`, `.celina/storage/`, `.config/celina/` | **fixed** — untracked; history purge scheduled on `main` (same 4 paths) |
 
 ## High
@@ -26,9 +26,9 @@ decision or a change outside this layer.
 | --- | --- | --- | --- | --- | --- | --- |
 | F-06 | high | Units | `celina-proactive.service:11` ran `~/.local/bin/celina-proactive`, which the installer never created — guaranteed crash-loop. | `make_wrapper celina-proactive celina_pkg.proactive.daemon` + explicit `--interval 5` (the daemon's own default flag). | `system/systemd/celina-proactive.service`, `features/celina/install.sh:168` | **fixed** |
 | F-07 | high | Units | `celina-npu@.service` and `celina-web-watch@.service` ran `/usr/bin/python3` (PEP 668, no pinned deps) and resolved `celina_pkg` from a **repo checkout path** (`/home/%i/macubuntu`, `WorkingDirectory=`), which does not exist on a host that installed from a `.deb`. | Both run the Celina venv and resolve `celina_pkg` from `%i/.local/share/celina/app` (`PYTHONPATH`/`WorkingDirectory`), matching every other Celina unit. `Documentation=` updated too. | both units | **fixed** |
-| F-08 | high | Installed unit | `celina-voice.service:19` passes `--voice-daemon`, but `island_ui.py:1825-1832` only understands `--toggle/--voice/--quit/--auth-anim`. The flag is silently ignored. | Implement `--voice-daemon` or change the unit to `--voice`. | `system/systemd/celina-voice.service`, `celina_pkg/island_ui.py` | **open** |
+| F-08 | high | Installed unit | `celina-voice.service:19` passes `--voice-daemon`, but `island_ui.py:1825-1832` only understands `--toggle/--voice/--quit/--auth-anim`. The flag is silently ignored. | Implement `--voice-daemon` or change the unit to `--voice`. | `system/systemd/celina-voice.service`, `celina_pkg/island_ui.py` | **fixed** |
 | F-09 | high | Consistency | Two independent switches for the same features: `ENABLE_*` in `core/common.sh:245-300` (stages) and the new `ops` registry. Enabling a feature in one place leaves the other unaware → real drift risk. | Make stage 40 read `ops/features.registry.json` for its package lists, or generate the `ENABLE_*` defaults *from* the registry. | `core/common.sh`, `stages/40-continuity-audio.sh` | **open** (documented in `ops/README.md`) |
-| F-10 | high | Silent failure | `stages/40-continuity-audio.sh:122` installs `libimobiledevice-utils ifuse usbmuxd v4l2loopback-dkms …` with `\|\| true`. A total apt failure is swallowed and stage 40 still exits 0. | Route through `record_manual`/`record_fail` so a failed install is visible in the run summary. | `stages/40-continuity-audio.sh:115-132` | **open** |
+| F-10 | **high** | Silent failure | `stages/40-continuity-audio.sh:122` installs `libimobiledevice-utils ifuse usbmuxd v4l2loopback-dkms …` with `\|\| true`. A total apt failure is swallowed and stage 40 still exits 0. | Route through `record_manual`/`record_fail` so a failed install is visible in the run summary. | `stages/40-continuity-audio.sh:115-132` | **open — confirmed, and the mechanism is broader than stated**: `record_fail()` (core/common.sh:513) only appends to `$FAILED_FILE`; nothing reads that file to set an exit code, so a stage that records failures still exits 0. Any stage using `apt_install_each` inherits this, not just stage 40 |
 | F-11 | high | Embedded HTTP | `celina_pkg/embeddings.py` issued raw `requests.post` with **no retry and no backoff** (`_embed_via_ollama`, `offload`). A single 503 or timeout silently degraded the backend for the whole 120 s cooldown. | Bounded retry (3 attempts) on 408/425/429/5xx, bounded jittered backoff (≤1.3 s, verified), timeout retried once with a 1.5× budget, 404 never retried, cooldown set only on true exhaustion. `offload()` retries once and never raises. | `celina_pkg/embeddings.py`, `tests/test_embeddings_http_retry.py` (12 tests) | **fixed** |
 | F-12 | high | Advisory | The Celina spec in the deploy plan described `uvicorn celina_pkg.api:app`, FastAPI and pydantic as core. Celina is a D-Bus daemon; there is no `api.py`. Following that spec would add an unauthenticated HTTP surface. | Kept D-Bus. `ops/bin/health_check.sh` now **fails** if `fastapi/uvicorn/pydantic/starlette` ever appear in the registry or manifest. | `ops/features.registry.json`, `ops/bin/health_check.sh` | **fixed** |
 
@@ -172,9 +172,9 @@ python3 macubuntu/ops/bin/check_imports.py --static     # needs >= 3.12
 | ID | Severity | Area | Root cause | Fix | Files | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | F-20 | low | Installer UX | `features/celina/install.sh:15` sets `set -uo pipefail` **without `-e`**, so a failing `run` continues unless `fail()` is called; several `run` calls are unguarded. | Add `-e` with explicit `\|\| fail` on the intended-tolerated commands. | `features/celina/install.sh` | **open** |
-| F-21 | low | CI | `macubuntu/.github/workflows/ci.yml` installs `pytest pytest-cov …` unpinned, contradicting the repo's own P4-D5 "zero unpinned" rule. | Pin CI tool versions in a `ci-requirements.txt` (mirrors `tools/requirements-tier-b.lock`). | `macubuntu/.github/workflows/ci.yml` | **open** |
-| F-22 | low | Template | `features/celina/config/env.template` ships `OPENROUTER_API_KEY="PASTE_YOUR_KEY_HERE"`; a user can mistake it for a working default. | Use an empty string like every other key. | `features/celina/config/env.template` | **open** |
-| F-23 | low | Backups | `macubuntu-step1-backup.tar.gz` (2.3 MB) is versioned. | Store outside git (release asset) or drop. | repo root | **open** |
+| F-21 | low | CI | `macubuntu/.github/workflows/ci.yml` installs `pytest pytest-cov …` unpinned, contradicting the repo's own P4-D5 "zero unpinned" rule. | Pin CI tool versions in a `ci-requirements.txt` (mirrors `tools/requirements-tier-b.lock`). | `macubuntu/.github/workflows/ci.yml` | **open — self-contradicting**: `ci.yml:175` fails any file containing an unpinned `pip install`, while `ci.yml:32-33` are themselves unpinned |
+| F-22 | low | Template | `features/celina/config/env.template` ships `OPENROUTER_API_KEY="PASTE_YOUR_KEY_HERE"`; a user can mistake it for a working default. | Use an empty string like every other key. | `features/celina/config/env.template` | **open** — `env.template:15` `OPENROUTER_API_KEY="PASTE_YOUR_KEY_HERE"`; every other key ships empty |
+| F-23 | low | Backups | `macubuntu-step1-backup.tar.gz` (2.3 MB) is versioned. | Store outside git (release asset) or drop. | repo root | **stale — premise false** |
 | F-24 | low | Installer exits | `install.sh` exit code 3 means "rollback completed"; tooling that treats non-zero as failure cannot distinguish it from an error. | Documented in `install.sh` header already; leave, but callers must special-case 3. | `install.sh:10` | **n/a** |
 
 ---
@@ -204,3 +204,39 @@ python3 macubuntu/ops/bin/check_deps.py   # dependency floors
 ./macubuntu/ops/tests/smoke_test.sh       # integrations
 ./macubuntu/ops/bin/verify_layer.sh       # the layer's own merge gate
 ```
+
+---
+
+## Read-through of the open backlog (2026-12-01)
+
+Every open row was checked against the tree rather than taken at face value.
+Three findings, because the backlog had been carrying claims nobody re-tested.
+
+**Two rows were false and are closed as stale.** F-04 asserted no root workflow
+existed and nothing ran on push; three do, all triggering on `push` and
+`pull_request`. F-23 listed a backup tarball that is neither present nor
+tracked. Neither is a defect — both described a tree that no longer exists.
+
+**One row was already fixed and was still marked open.** F-08's `--voice-daemon`
+mismatch is gone: the unit now runs `-P -m celina_pkg.voice --worker`.
+
+**F-10 is real and understated.** The row said stage 40 swallows apt failures.
+The mechanism is broader: `record_fail()` (`core/common.sh:513`) appends to
+`$FAILED_FILE` and nothing reads that file to set an exit code, so *any* stage
+using `apt_install_each` exits 0 after a total failure. That is an installer
+reporting success on a machine where nothing installed.
+
+Remaining open, by severity:
+
+| Row | Severity | Why it survives the read |
+| --- | --- | --- |
+| F-10 | high | Installer exits 0 after failures; mechanism broader than documented |
+| F-09 | high | 102 `ENABLE_*` flags in `core/common.sh` vs 5 entries in the registry — genuine dual source of truth |
+| F-17 | medium | 98 `.log` files tracked at the repo root |
+| F-18 | medium | `celina-web-watch@.service` + `.timer` pair — template unit needs verification against its timer |
+| F-20 | low | `install.sh:7` is `set -uo pipefail`, no `-e` |
+| F-21 | low | `ci.yml:175` enforces pinned `pip install` while `:32-33` are unpinned |
+| F-22 | low | `env.template:15` ships `OPENROUTER_API_KEY="PASTE_YOUR_KEY_HERE"` |
+
+Seven open, none speculative. The next estimate can be drawn from this table
+rather than from the original descriptions.
