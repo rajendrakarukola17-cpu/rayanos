@@ -26,12 +26,6 @@ try:
 except ImportError:
     HAS_DBUS_FAST = False
 
-try:
-    from .vision_tools import analyze_screenshot
-    HAS_VISION_TOOLS = True
-except ImportError:
-    HAS_VISION_TOOLS = False
-
 
 async def capture_portal_screenshot(interactive: bool = True) -> Path:
     """
@@ -183,14 +177,6 @@ async def run_visual_intelligence(interactive: bool = True) -> dict:
             "action_label": "Add to Calendar",
             "action_payload": {"tool": "create_calendar_event", "source": str(image_path)},
         }
-
-        if HAS_VISION_TOOLS:
-            try:
-                vision_result = await analyze_screenshot(image_path)
-                if isinstance(vision_result, dict):
-                    extracted.update(vision_result)
-            except Exception:
-                pass  # Keep defaults if vision tools fail
 
         approved = await request_island_approval(
             extracted["title"],
