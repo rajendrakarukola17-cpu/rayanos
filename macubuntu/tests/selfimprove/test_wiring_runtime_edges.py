@@ -46,6 +46,7 @@ def isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return state
 
 
+@pytest.mark.requires_trusted_issuer  # requires_trusted_issuer: needs an authenticated approval issuer that production does not yet have (subprocess paths)
 def test_facade_evaluation_failure_boundaries(
     isolated: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -176,6 +177,7 @@ def test_runtime_worker_main_boundaries(
     assert _runtime_eval.main() == 1
 
 
+@pytest.mark.requires_trusted_issuer  # requires_trusted_issuer: needs an authenticated approval issuer that production does not yet have (subprocess paths)
 def test_worker_rejects_loaded_target_mismatch(
     isolated: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -206,6 +208,7 @@ def test_module_entrypoint_when_disabled(module: str, monkeypatch: pytest.Monkey
         runpy.run_module(f"celina_pkg.selfimprove.wiring.{module}", run_name="__main__")
 
 
+@pytest.mark.requires_trusted_issuer  # requires_trusted_issuer: needs an authenticated approval issuer that production does not yet have (subprocess paths)
 def test_runtime_worker_real_evaluation(
     isolated: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

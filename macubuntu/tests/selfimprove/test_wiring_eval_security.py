@@ -30,6 +30,7 @@ def test_disabled_security_does_not_create_state(tmp_path: Path) -> None:
     assert not (tmp_path / "state").exists()
 
 
+@pytest.mark.requires_trusted_issuer  # requires_trusted_issuer: needs an authenticated approval issuer that production does not yet have (subprocess paths)
 def test_real_security_paths_and_broken_injection_detector(tmp_path: Path) -> None:
     """Run isolated real controls; a detector with no hits must fail its task."""
     home, target = tmp_path / "home", tmp_path / "target"

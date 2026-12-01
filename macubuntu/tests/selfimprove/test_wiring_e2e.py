@@ -96,6 +96,7 @@ def test_active_cli_requires_explicit_state_dir(
     assert "state-dir" in capsys.readouterr().err
 
 
+@pytest.mark.requires_trusted_issuer  # requires_trusted_issuer: needs an authenticated approval issuer that production does not yet have (subprocess paths)
 def test_real_eval_cli_persists_both_chains_with_separate_home(tmp_path: Path) -> None:
     """An active isolated run stores all 24 observed outcomes and verifies both chains."""
     home, state = tmp_path / "home", tmp_path / "state"

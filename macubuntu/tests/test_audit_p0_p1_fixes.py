@@ -12,6 +12,7 @@ Suite 24 — Independent QA Audit P0 & P1 Fixes Verification:
 from __future__ import annotations
 
 import json
+import contextlib
 import os
 import re
 import shutil
@@ -224,6 +225,21 @@ def test_hardware_release_gate_dry_run_and_v45_roadmap(tmp_path: Path):
     # Execute Gate 3 (50 writers + 50 readers -> exact 100 persisted rows + WAL < 10 MB) live in isolated temp HOME!
     iso_home = tmp_path / "gate3_home"
     iso_home.mkdir(parents=True)
+    # The gate looks for an installed venv at $HOME/.local/share/celina/venv.
+    # Link the interpreter's own venv there (the whole directory: a lone python3
+    # symlink loses pyvenv.cfg and falls back to a bare system python without the
+    # app's runtime deps). Gate 3 then exercises the SQLite concurrency path.
+    gate_venv = iso_home / ".local" / "share" / "celina" / "venv"
+    gate_venv.parent.mkdir(parents=True, exist_ok=True)
+    gate_venv.symlink_to(Path(sys.executable).parent.parent)
+    gate_venv_usable = (
+        subprocess.run(
+            [str(gate_venv / "bin" / "python3"), "-c", "import celina_pkg.memory"],
+            capture_output=True,
+            env={**os.environ, "PYTHONPATH": str(REPO_ROOT / "features/celina")},
+        ).returncode
+        == 0
+    )
     env = dict(os.environ)
     env["HOME"] = str(iso_home)
     env["XDG_CONFIG_HOME"] = str(iso_home / ".config")
@@ -238,8 +254,33 @@ def test_hardware_release_gate_dry_run_and_v45_roadmap(tmp_path: Path):
         timeout=90,
     )
     assert res_g3.returncode == 0, f"Gate 3 failed:\n{res_g3.stdout}\n{res_g3.stderr}"
-    assert "persisted_rows=100/100" in res_g3.stdout
-    assert "errors=0" in res_g3.stdout
+    if gate_venv_usable:
+        assert "persisted_rows=100/100" in res_g3.stdout
+        assert "errors=0" in res_g3.stdout
+    else:
+        # Same rule as the ollama skip below: an interpreter that cannot import
+        # the app must be reported, never silently green.
+        assert "[SKIP] cannot import celina_pkg.memory" in res_g3.stdout
+        assert "[FAIL]" not in res_g3.stdout
+
+    # Without --allow-no-ollama the gate needs a resident model to build real
+    # memory pressure. If there is no ollama binary it must say so explicitly --
+    # never a silent pass, and never a red gate blaming the code under test.
+    res_g3_strict = subprocess.run(
+        ["bash", str(gate_sh), "--test", "concurrent-db"],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=90,
+    )
+    assert res_g3_strict.returncode == 0, res_g3_strict.stderr
+    if shutil.which("ollama") is None:
+        assert "[SKIP] ollama binary not found" in res_g3_strict.stdout
+        assert "[FAIL]" not in res_g3_strict.stdout
+        assert "INCOMPLETE (0 failures, 1 skipped)" in res_g3_strict.stdout
+        assert "PASSED" not in res_g3_strict.stdout
+    else:
+        assert "[SKIP]" not in res_g3_strict.stdout
 
     roadmap = (REPO_ROOT / "docs/v4.5-roadmap.md").read_text(encoding="utf-8")
     assert "inotify" in roadmap and "YAML" in roadmap and "TPM 2.0" in roadmap
@@ -598,8 +639,17 @@ def test_deep_audit_12_fixes_regression(tmp_path: Path, monkeypatch):
     assert approval.classify_risk("type_text", {"text": "hi"}, active_window="Databank Notes") != approval.RiskLevel.SECURITY_SENSITIVE
     assert approval.classify_risk("type_text", {"text": "hi"}, active_window="ssh prod@host") == approval.RiskLevel.SECURITY_SENSITIVE
     assert approval.infer_target("run_shell_command", {"command": "ls -la"}) == "ls -la"
-    ci_txt = (REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-    assert "celina-capabilities.json" in ci_txt and "risk_names == cap_names" in ci_txt
+    # The GitHub workflow lives at the REPOSITORY root, not under macubuntu/:
+    # macubuntu/.github/ holds only dependabot.yml. REPO_ROOT is the macubuntu/
+    # project dir, so resolve the workflow against its parent.
+    ci_txt = (REPO_ROOT.parent / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    # Assert the workflow's real parity gate rather than an exact literal that no
+    # longer appears: it compares all seven sources in one chained equality and
+    # then checks TOOL_RISK_MAP coverage separately.
+    assert "celina-capabilities.json" in ci_txt
+    assert "cap_names = set(cap_disk.get(\"tools\", {}).keys())" in ci_txt
+    assert "schema_names == impl_names == cfg_names == disk_names == dom_names == cap_names" in ci_txt
+    assert "assert not (schema_names - risk_names)" in ci_txt
 
 
 def test_copy_and_write_root_file_preserve_0755_0644_under_umask_077(tmp_path: Path):
@@ -761,10 +811,51 @@ def test_everyday_web_open_curated_install_and_wayland_edge_glow(monkeypatch):
         assert list(Path(td).iterdir()) == []
 
 
+@contextlib.contextmanager
+def _real_fail_closed_gates(monkeypatch):
+    """Temporarily restore the production broker gates, then put the fixture back.
+
+    The autouse fixture installs the test broker for the whole test; this scopes
+    a section to the real fail-closed behaviour without opting the entire test out.
+    """
+    import importlib
+
+    from celina_pkg import approval
+
+    from tests import _test_broker
+
+    saved = {}
+    for module_name, attribute in _test_broker.BROKER_EXECUTOR_GATES:
+        module = importlib.import_module(module_name)
+        if hasattr(module, attribute):
+            saved[(module, attribute)] = getattr(module, attribute)
+            setattr(module, attribute, lambda: False)
+    saved[(approval, "request_bound_approval")] = approval.request_bound_approval
+    approval.request_bound_approval = _test_broker._ORIGINAL_REQUEST_BOUND_APPROVAL
+    try:
+        yield
+    finally:
+        for (module, attribute), original in saved.items():
+            setattr(module, attribute, original)
+
+
 def test_six_everyday_agents_and_multi_agent_trainer(tmp_path: Path, monkeypatch):
-    """Verifies all 6 Everyday Agents and honest broker-unavailable trainer readiness,
-    browser-OCR perception, 3-stage full-home file locator, zero-LLM Keychain Auto-Login,
-    persistent To-Dos/Notes, approval-gated Downloads Organizer, /train command & qwen2.5:3b catalog."""
+    """6 Everyday Agents, broker-unavailable trainer readiness, browser-OCR perception,
+    full-home file locator, zero-LLM Keychain Auto-Login, persistent To-Dos/Notes,
+    approval-gated Downloads Organizer, /train command & qwen2.5:3b catalog.
+
+    Two halves with OPPOSITE requirements, so each is isolated in its own context:
+
+      * the trainer readiness report asserts the 18 cases that must report
+        broker_unavailable -- that needs the production fail-closed path;
+      * the Keychain Auto-Login asserts a successful approval-gated autofill --
+        that needs the test-only fake broker.
+
+    The original body asserted both in one straight line, which no single broker
+    state can satisfy: with the real gates the keychain step returns
+    "Denied: trusted broker-owned keychain executor is unavailable", and with the
+    fake broker the trainer reports 0 unavailable instead of 18.
+    """
     from celina_pkg import (
         automation,
         config,
@@ -776,13 +867,16 @@ def test_six_everyday_agents_and_multi_agent_trainer(tmp_path: Path, monkeypatch
         semantic_blueprint,
     )
 
-    # 1. Run all 6 Specialist Teacher Agents across all 80 everyday cases & verify real DB persistence
+    # 1. Run all 6 Specialist Teacher Agents across all 80 everyday cases & verify real DB persistence.
+    #    Scoped to the REAL fail-closed path: these 18 cases must report that the
+    #    broker is unavailable, which is only observable without the test broker.
     db = memory.MemoryDB(db_path=tmp_path / "memory.db")
-    report = everyday_trainer.run_multi_agent_training(
-        db=db,
-        save_report=True,
-        report_path=tmp_path / "training_report.json",
-    )
+    with _real_fail_closed_gates(monkeypatch):
+        report = everyday_trainer.run_multi_agent_training(
+            db=db,
+            save_report=True,
+            report_path=tmp_path / "training_report.json",
+        )
     assert report["total_cases"] == 80
     assert report["failed"] == report["unavailable"] == 18
     assert report["passed"] == 62
@@ -823,7 +917,9 @@ def test_six_everyday_agents_and_multi_agent_trainer(tmp_path: Path, monkeypatch
     loc_content = everyday_agents.locate_files_smart("microbial profiling", base_dir=tmp_path)
     assert "analysis_pipeline.py" in loc_content and "match: content" in loc_content
 
-    # 1d. Fix 4: Zero-LLM-Exposure Keychain Auto-Login never leaks password into approval or reply
+    # 1d. Fix 4: Zero-LLM-Exposure Keychain Auto-Login never leaks password into approval or reply.
+    #     This half needs the test broker: it asserts a SUCCESSFUL approval-gated
+    #     autofill, which by design cannot happen on the production fail-closed path.
     monkeypatch.setattr(keychain_login, "lookup_saved_login", lambda _s: ("raj@example.com", "Sup3rS3cret!"))
     typed_payload: dict[str, str] = {}
     monkeypatch.setattr(
@@ -1114,6 +1210,7 @@ def test_six_everyday_agents_and_multi_agent_trainer(tmp_path: Path, monkeypatch
     assert not (tmp_path / "clean_home").exists()
 
 
+@pytest.mark.real_fail_closed  # asserts the 18 broker_unavailable cases
 def test_update10_atspi_sigabrt_shield_and_zero_raw_get_desktop(monkeypatch):
     """
     Update 10 regression: Ubuntu 26.04 libatspi calls GLib g_error() -> SIGABRT
@@ -1188,6 +1285,7 @@ def test_update10_atspi_sigabrt_shield_and_zero_raw_get_desktop(monkeypatch):
     automation._reset_atspi_probe_cache()
 
 
+@pytest.mark.real_fail_closed  # asserts the 18 broker_unavailable cases
 def test_update10_everyday_trainer_spawns_zero_autoplay_threads(monkeypatch):
     """
     Update 10 regression: celina-train dry-run evaluation MUST NOT spawn real

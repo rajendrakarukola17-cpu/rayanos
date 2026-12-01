@@ -14,6 +14,8 @@ Covers every v5 autonomous subsystem end-to-end:
 
 from __future__ import annotations
 
+import pytest
+
 import json
 import sys
 import xml.etree.ElementTree as ET
@@ -155,14 +157,19 @@ def test_autonomy_engine_observe_only_approval_checkpoint_and_evidence_tamper(tm
         obs_leaf = graph.get_children(root_obs)[0]
         assert obs_leaf["status"] == "observed"
 
-        # 2. observe_only=False with headless ApprovalEngine() (no callback) -> fail-closed 'blocked'
+        # 2. observe_only=False with headless ApprovalEngine() (no callback) -> fail-closed 'blocked'.
+        #    Scoped to the REAL broker gates: this step asserts the production denial,
+        #    which only exists when the test-only broker is not installed.
+        from tests.test_audit_p0_p1_fixes import _real_fail_closed_gates
+
         root_blk = TreePlanner(None, graph).plan("update notes blocked", available_tools=["write_file"])
-        eng_blk = AutonomyEngine(graph, executor, _FakeRouter(write_decision), ApprovalEngine(None), observe_only=False)
-        assert eng_blk.run_until_idle() == 1
-        assert target_file.read_text(encoding="utf-8") == "original content"
-        blk_leaf = graph.get_children(root_blk)[0]
-        assert blk_leaf["status"] == "blocked"
-        assert blk_leaf["last_error"] == "approval_broker_unavailable"
+        with _real_fail_closed_gates(monkeypatch):
+            eng_blk = AutonomyEngine(graph, executor, _FakeRouter(write_decision), ApprovalEngine(None), observe_only=False)
+            assert eng_blk.run_until_idle() == 1
+            assert target_file.read_text(encoding="utf-8") == "original content"
+            blk_leaf = graph.get_children(root_blk)[0]
+            assert blk_leaf["status"] == "blocked"
+            assert blk_leaf["last_error"] == "approval_broker_unavailable"
 
         # 3. Test-only logic fixture: local temporary-file handler, not a trusted broker.
         from celina_pkg.autonomy import engine as engine_module

@@ -13,7 +13,6 @@ from __future__ import annotations
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
-
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "features" / "celina"))
@@ -22,19 +21,25 @@ from celina_pkg.approval import ApprovalToken, RiskLevel
 
 
 def _make_token():
-    from celina_pkg.approval import compute_arguments_hash
+    """Mint a broker-backed token for the race.
 
-    args_hash = compute_arguments_hash("write_file", None)
-    return ApprovalToken(
-        tool="write_file",
+    Built through request_bound_approval rather than by hand: these tests assert
+    the atomic-consumption race (exactly one winner), and a hand-built token has
+    no issuer backing so verify_and_consume_atomic refuses it before the race
+    starts -- zero successes. The test-only issuer supplies the backing; the race
+    semantics still come from production's locked verify/consume.
+    """
+    from celina_pkg import approval
+
+    token, error = approval.request_bound_approval(
+        "write_file",
+        None,
+        lambda *_a, **_k: True,
         target="/home/user/test.txt",
-        arguments_hash=args_hash,
-        risk=RiskLevel.FILE_WRITE,
-        expires_at=9999999999.0,
-        expires_at_monotonic=9999999999.0,
-        single_use=True,
-        consumed=False,
+        ttl_seconds=300.0,
     )
+    assert error is None and token is not None, error
+    return token
 
 
 def test_verify_and_consume_atomic_exactly_one_succeeds():

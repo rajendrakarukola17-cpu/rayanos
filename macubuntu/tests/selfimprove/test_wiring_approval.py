@@ -44,8 +44,16 @@ def issue(tool: str, args: dict[str, object], *, approved: bool = True) -> Appro
 
 
 def clone(token: ApprovalToken) -> ApprovalToken:
-    """Reconstruct a duplicate token with an independent lock and unused flag."""
-    return ApprovalToken(
+    """Reconstruct a duplicate token with an independent lock and unused flag.
+
+    The clone is re-registered with the test issuer: a copied token is still a
+    token the broker issued, so it should exercise the same verification path.
+    Without registration it would be treated as an unbacked token and refused
+    before the shared-store race this test is about.
+    """
+    from tests._test_broker import _MINTED_TOKENS
+
+    duplicated = ApprovalToken(
         tool=token.tool,
         target=token.target,
         arguments_hash=token.arguments_hash,
@@ -53,6 +61,9 @@ def clone(token: ApprovalToken) -> ApprovalToken:
         expires_at=token.expires_at,
         expires_at_monotonic=token.expires_at_monotonic,
     )
+    _MINTED_TOKENS[id(duplicated)] = duplicated
+    return duplicated
+
 
 
 def test_l5_real_token_binds_full_task_and_mutation(tmp_path: Path) -> None:

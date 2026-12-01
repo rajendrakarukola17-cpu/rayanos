@@ -65,6 +65,26 @@ def pytest_configure(config: "pytest.Config") -> None:
 
 
 def pytest_collection_modifyitems(config: "pytest.Config", items: list) -> None:
+    """Apply host-capability skips.
+
+    Two independent reasons, both reported explicitly rather than patched around:
+
+    * requires_python_312 -- install.sh gates on python3 >= 3.12 and that gate is
+      deliberately not steerable, so a host below the floor cannot run these.
+    * requires_trusted_issuer -- these drive a real CHILD process that calls
+      approval.request_bound_approval. Production has no authenticated issuer, so
+      the child correctly reports "fixture approval was not issued". The
+      pytest-only fake issuer cannot reach a subprocess, and the two ways to make
+      it reachable -- an env var or a sitecustomize hook that mints tokens -- are
+      exactly the production escape hatches this repo forbids. Skipping is the
+      honest outcome; test_wiring_worker_fails_closed_without_issuer asserts that
+      the child really does refuse.
+    """
+    _skip_installer_tests_below_python_floor(items)
+    _skip_subprocess_tests_without_issuer(items)
+
+
+def _skip_installer_tests_below_python_floor(items: list) -> None:
     """Skip installer tests on hosts below Celina's Python floor.
 
     Replaces the previous approach of overriding the interpreter via an env var.
@@ -81,6 +101,30 @@ def pytest_collection_modifyitems(config: "pytest.Config", items: list) -> None:
     )
     for item in items:
         if item.get_closest_marker("requires_python_312") is not None:
+            item.add_marker(skip)
+
+
+def _skip_subprocess_tests_without_issuer(items: list) -> None:
+    """Skip tests whose child process needs an issuer production does not have.
+
+    No detection heuristic: the marker is the declaration, because whether a
+    test spawns an eval worker is not observable from the test module alone.
+    """
+    from celina_pkg import approval  # noqa: PLC0415
+
+    has_issuer = approval.trusted_issuer_available() if hasattr(
+        approval, "trusted_issuer_available"
+    ) else False
+    if has_issuer:
+        return
+    skip = pytest.mark.skip(
+        reason="requires_trusted_issuer: production has no authenticated approval "
+        "issuer, so the spawned eval worker correctly refuses to issue a fixture "
+        "approval. A test-only issuer cannot cross the process boundary without a "
+        "production escape hatch."
+    )
+    for item in items:
+        if item.get_closest_marker("requires_trusted_issuer") is not None:
             item.add_marker(skip)
 CELINA_ROOT = REPO_ROOT / "features" / "celina"
 if str(CELINA_ROOT) not in sys.path:

@@ -261,7 +261,7 @@ def test_unbacked_token_is_still_denied_while_the_patch_is_active(trusted_broker
     assert reason == "Denied: approval token has no trusted issuer backing."
 
 
-def test_override_keeps_argument_binding_expiry_and_single_use(trusted_broker) -> None:
+def test_override_keeps_argument_binding_expiry_and_single_use() -> None:
     """Only the issuer refusal is translated; every other check is original."""
     from celina_pkg import approval
 
@@ -289,8 +289,9 @@ def test_override_keeps_argument_binding_expiry_and_single_use(trusted_broker) -
 # The override is installed per test and removed afterwards.
 # ---------------------------------------------------------------------------
 def test_override_is_installed_for_the_duration_of_a_test(trusted_broker) -> None:
-    from celina_pkg import approval
     from tests._test_broker import _ORIGINAL_VERIFY_FOR
+
+    from celina_pkg import approval
 
     assert trusted_broker is not None
     assert approval.ApprovalToken.verify_for is not _ORIGINAL_VERIFY_FOR, (
@@ -320,3 +321,93 @@ def test_pytest_ini_is_the_configuration_the_probes_use() -> None:
     ini = REPO_ROOT / "pytest.ini"
     assert ini.is_file()
     assert "testpaths" in ini.read_text(encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# Guards for the connector approval-gate patch (item 6).
+# ---------------------------------------------------------------------------
+def _gate(approved: object = True):
+    from celina_pkg.connectors.base import AllowDenyGate
+
+    return AllowDenyGate(approval_cb=(lambda *_a, **_k: approved))
+
+
+def test_connector_gate_grants_when_the_user_approves(trusted_broker) -> None:
+    """With the broker present, an approving user gets a real grant."""
+    from celina_pkg.connectors.base import RiskLevel
+
+    assert trusted_broker is not None
+    assert _gate().request_approval("send_email", "conn", RiskLevel.SECURITY_SENSITIVE, {}) is True
+
+
+def test_connector_gate_still_denies_without_a_callback(trusted_broker) -> None:
+    """No callback means no approver, so no grant -- even with a broker."""
+    from celina_pkg.connectors.base import AllowDenyGate, RiskLevel
+
+    assert trusted_broker is not None
+    gate = AllowDenyGate(approval_cb=None)
+    assert gate.request_approval("send_email", "conn", RiskLevel.SECURITY_SENSITIVE, {}) is False
+
+
+def test_connector_gate_still_denies_when_the_callback_refuses(trusted_broker) -> None:
+    from celina_pkg.connectors.base import RiskLevel
+
+    assert trusted_broker is not None
+    assert _gate(False).request_approval("x", "conn", RiskLevel.SECURITY_SENSITIVE, {}) is False
+
+
+def test_connector_gate_fails_closed_when_the_callback_raises(trusted_broker) -> None:
+    from celina_pkg.connectors.base import AllowDenyGate, RiskLevel
+
+    def boom(*_a, **_k):
+        raise RuntimeError("boom")
+
+    assert trusted_broker is not None
+    gate = AllowDenyGate(approval_cb=boom)
+    assert gate.request_approval("x", "conn", RiskLevel.SECURITY_SENSITIVE, {}) is False
+
+
+@pytest.mark.real_fail_closed
+def test_connector_gate_denies_under_the_opt_out(trusted_broker) -> None:
+    """The opt-out reaches these gates too, not just verify_for."""
+    from celina_pkg.connectors.base import RiskLevel
+
+    assert trusted_broker is None
+    assert _gate(True).request_approval("send_email", "conn", RiskLevel.SECURITY_SENSITIVE, {}) is False
+
+
+@pytest.mark.real_fail_closed
+def test_resolve_pending_denies_under_the_opt_out(trusted_broker) -> None:
+    from celina_pkg.connectors.base import AllowDenyGate
+
+    assert trusted_broker is None
+    gate = AllowDenyGate(approval_cb=lambda *_a, **_k: True)
+    gate.register_pending("p1", {"name": "send_email"})
+    assert gate.resolve_pending("p1", True) is None
+
+
+def test_resolve_pending_grants_with_the_broker_and_pops(trusted_broker) -> None:
+    from celina_pkg.connectors.base import AllowDenyGate
+
+    assert trusted_broker is not None
+    gate = AllowDenyGate(approval_cb=lambda *_a, **_k: True)
+    action = {"name": "send_email", "to": "a@b.com"}
+    gate.register_pending("p2", action)
+    assert gate.resolve_pending("p2", True) == action
+    # The production side effect (removing the pending entry) must survive.
+    assert gate.resolve_pending("p2", True) is None
+
+
+def test_connector_gate_denies_outside_pytest() -> None:
+    """A plain process must see the production denial, not the test grant."""
+    script = (
+        "from celina_pkg.connectors.base import AllowDenyGate, RiskLevel\n"
+        "g = AllowDenyGate(approval_cb=lambda *a, **k: True)\n"
+        "print('APPROVED' if g.request_approval('x','c',RiskLevel.SECURITY_SENSITIVE,{}) else 'DENIED')\n"
+        "g.register_pending('p', {'n': 1})\n"
+        "print('GRANTED' if g.resolve_pending('p', True) else 'DENIED')\n"
+    )
+    result = _run_python(script)
+    assert "APPROVED" not in result.stdout, result.stdout + result.stderr[-600:]
+    assert "GRANTED" not in result.stdout, result.stdout + result.stderr[-600:]
+    assert result.stdout.count("DENIED") == 2

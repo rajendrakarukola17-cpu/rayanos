@@ -52,6 +52,7 @@ def test_disabled_web_comms_stays_fail_closed(connector, monkeypatch):
         connector._check_web_comms("https://public.example/")
 
 
+@pytest.mark.real_fail_closed  # asserts the broker denial; needs the real path
 def test_true_boolean_callback_does_not_run_sensitive_action(connector):
     connector.list_actions = lambda: [SimpleNamespace(
         name="send", description="Send", parameters={},

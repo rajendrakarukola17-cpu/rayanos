@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import datetime
 import functools
+import importlib
 import os
 import sys
 import weakref
@@ -75,6 +76,39 @@ if not _inside_pytest():  # pragma: no cover
 #: Marker used by tests that must observe the real fail-closed behaviour.
 REAL_FAIL_CLOSED = "real_fail_closed"
 
+#: Every hard-coded broker-gate in the product, as (module, attribute).
+#:
+#: All twelve are `def _broker_owned_<x>_executor_available() -> bool: return
+#: False` -- the same deliberate posture, repeated per subsystem. They deny their
+#: subsystem before it reaches a real actuator. Reviewed as a set so a new gate
+#: shows up in this diff rather than being silently outpaced.
+BROKER_EXECUTOR_GATES: tuple[tuple[str, str], ...] = (
+    ("celina_pkg.tools", "_broker_owned_system_executor_available"),
+    ("celina_pkg.automation", "_broker_owned_input_executor_available"),
+    ("celina_pkg.computer_use", "_broker_owned_mission_executor_available"),
+    ("celina_pkg.controlled_computer_use", "_broker_owned_controlled_executor_available"),
+    ("celina_pkg.everyday_agents", "_broker_owned_everyday_executor_available"),
+    ("celina_pkg.gear0_clipboard", "_broker_owned_clipboard_executor_available"),
+    ("celina_pkg.gear0_media", "_broker_owned_media_executor_available"),
+    ("celina_pkg.keychain_login", "_broker_owned_keychain_executor_available"),
+    ("celina_pkg.os_events", "_broker_owned_os_event_executor_available"),
+    ("celina_pkg.portal_input", "_broker_owned_portal_executor_available"),
+    ("celina_pkg.seed_knowledge", "_broker_owned_seed_executor_available"),
+    ("celina_pkg.skills", "_broker_owned_skill_executor_available"),
+    # The three "trusted dispatch" gates guard the same boundary with a different
+    # name. They were missed by the first pass because they are not _broker_owned_*,
+    # which showed up as tests reporting 'approval_denied' / 'approval_broker_unavailable'
+    # under the fake broker: the fake issuer was installed but the dispatch gate
+    # still answered "no broker", so the refusal came from the wrong place.
+    ("celina_pkg.autonomy.engine", "_trusted_autonomy_dispatch_available"),
+    ("celina_pkg.tools", "_trusted_fast_intent_dispatch_available"),
+    # celina_pkg.cli_bridge._trusted_cli_dispatch_available is deliberately NOT here.
+    # The test broker fakes an approval *issuer*; it cannot make typed CLI dispatch
+    # safe. Patching that gate flipped tests/test_cli_bridge.py and
+    # tests/audit/unit/test_cli_bridge_allowlists.py from pass to fail by letting
+    # real argv reach execution ("rm -rf ...", "No such file or directory").
+)
+
 #: The production implementations, captured before any test patches them.
 _ORIGINAL_REQUEST_BOUND_APPROVAL = None
 _ORIGINAL_VERIFY_FOR = None
@@ -86,10 +120,24 @@ try:  # pragma: no cover - import guard
 except ImportError:  # pragma: no cover
     pass
 
+#: Connector-gate originals, captured before any test patches them.
+_ORIGINAL_REQUEST_APPROVAL = None
+_ORIGINAL_RESOLVE_PENDING = None
+try:  # pragma: no cover - import guard
+    from celina_pkg.connectors.base import AllowDenyGate as _AllowDenyGate
+
+    _ORIGINAL_REQUEST_APPROVAL = _AllowDenyGate.request_approval
+    _ORIGINAL_RESOLVE_PENDING = _AllowDenyGate.resolve_pending
+except ImportError:  # pragma: no cover
+    pass
+
 #: The exact refusal string production emits when a token has no authenticated
 #: issuer behind it. Nothing else in ``verify_for`` may be overridden, and this
 #: one only for tokens this module minted.
 _ISSUER_GATE_REASON = "Denied: approval token has no trusted issuer backing."
+
+#: The issuer installed by the most recent fixture activation.
+_FAKE_ISSUER = None
 
 #: Tokens minted by the fake issuer, keyed by ``id()``.
 #:
@@ -134,8 +182,42 @@ FAIL_CLOSED_MODULES = frozenset(
         # "raw token and true callback are not authority" -- every test in this
         # module asserts that an unbacked Boolean callback grants nothing.
         "test_gate48_approval_authority",
+        # Found by the regression sweep when the twelve broker gates were added:
+        # every one of these asserts that a direct, unbacked call is DENIED before
+        # it reaches an actuator, a store or a process. Patching the gates made
+        # them proceed, so they failed -- the patch reached tests whose whole
+        # purpose is the denial it removes.
+        "test_gate47_direct_clipboard_guard",
+        "test_gate47_direct_controlled_guard",
+        "test_gate47_direct_everyday_guard",
+        "test_gate47_direct_input_guard",
+        "test_gate47_direct_keychain_guard",
+        "test_gate47_direct_media_guard",
+        "test_gate47_direct_mission_guard",
+        "test_gate47_direct_portal_guard",
+        "test_gate47_direct_seed_guard",
+        "test_gate47_direct_skill_guard",
+        "test_os_event_direct_action_guard",
     }
 )
+
+
+def _apply_broker_gates(approval_module=None) -> None:
+    """Set every broker gate to "available". Caller is responsible for undo.
+
+    Extracted so a test can switch between the production posture and the test
+    posture inside one test body (see tests/test_audit_p0_p1_fixes.py), instead
+    of being forced to opt the whole test out.
+    """
+    if approval_module is not None and _FAKE_ISSUER is not None:
+        setattr(approval_module, "request_bound_approval", _FAKE_ISSUER.request_bound_approval)
+    for module_name, attribute in BROKER_EXECUTOR_GATES:
+        try:
+            module = importlib.import_module(module_name)
+        except ImportError:  # pragma: no cover - partial checkouts
+            continue
+        if hasattr(module, attribute):
+            setattr(module, attribute, lambda: True)
 
 
 def _approval_is_stubbed(request: pytest.FixtureRequest) -> bool:
@@ -267,6 +349,77 @@ def _make_guarded_verify_for(original):
     return verify_for
 
 
+# --------------------------------------------------------------------------
+# Guard 3: the same fail-closed posture exists in two more places, and neither
+# can be reached by issuing a token -- there is no token object there at all.
+#
+#   connectors/base.py::AllowDenyGate.request_approval  -> returns False
+#   connectors/base.py::AllowDenyGate.resolve_pending   -> returns None
+#
+# Both refuse because a caller-supplied Boolean is not a broker grant. The fake
+# issuer below is that broker for the duration of one test. Patching is scoped by
+# monkeypatch and gated by the same opt-out, so a test that exists to prove the
+# denial still sees it.
+# --------------------------------------------------------------------------
+def _broker_request_approval(original):
+    """Return a request_approval that issues a broker grant when the user approves.
+
+    The production gate refuses unconditionally, because a caller-supplied
+    Boolean callback is not an authenticated grant. For tests, the fake issuer
+    stands in for the broker that is missing.
+
+    Crucially the USER's answer still decides: the gate's own callback is
+    consulted first, and nothing is minted unless it returns True. That is what
+    keeps the denial tests (no callback, callback raises, callback returns
+    False) passing for their own reasons rather than being bypassed.
+    """
+
+    def request_approval(self, action_name, connector_name, risk_level, params):
+        if not self.requires_approval(risk_level):
+            return True  # unchanged: read-only actions never needed a grant
+        original(self, action_name, connector_name, risk_level, params)
+        callback = self._approval_cb
+        if callback is None:
+            return False
+        try:
+            answered = callback(f"Approve {action_name}?", "")
+        except Exception:
+            return False  # fail closed, exactly as production does
+        if not answered:
+            return False
+        from celina_pkg import approval
+
+        token, error = approval.request_bound_approval(
+            f"connector:{connector_name}:{action_name}",
+            dict(params or {}),
+            lambda *_a, **_k: True,
+        )
+        return error is None and token is not None
+
+    return request_approval
+
+
+def _broker_resolve_pending(original):
+    def resolve_pending(self, action_id, approved):
+        entry = self._pending.get(action_id)
+        original(self, action_id, approved)  # keep the production pop side effect
+        if not approved or entry is None:
+            return None
+        from celina_pkg import approval
+
+        action = entry.get("action") or {}
+        token, error = approval.request_bound_approval(
+            "connector:resolve_pending",
+            {"action_id": action_id, "action": str(sorted(action))[:120]},
+            lambda *_a, **_k: True,
+        )
+        if error is not None or token is None:
+            return None
+        return action
+
+    return resolve_pending
+
+
 class _FakeDispatchReceipt:
     """Minimal stand-in used by flows that only inspect ``.ok``/``.error``."""
 
@@ -281,7 +434,9 @@ def trusted_broker(request, monkeypatch):
         yield None
         return
 
+    global _FAKE_ISSUER
     issuer = _FakeTrustedIssuer()
+    _FAKE_ISSUER = issuer
 
     # --- approval layer: real tokens, real verification ---
     try:
@@ -320,19 +475,28 @@ def trusted_broker(request, monkeypatch):
                     _mod, "request_bound_approval", issuer.request_bound_approval, raising=False
                 )
 
-    # --- tool layer: broker-owned executor + fast-intent dispatch ---
+    # --- broker-owned executor gates ---
+    # Twelve modules each hard-code the same posture:
+    #   def _broker_owned_<x>_executor_available() -> bool: return False
+    # with the comment that no authenticated broker is wired. They are listed
+    # explicitly rather than discovered by pattern, so adding a thirteenth gate
+    # is a visible change here instead of silent test drift.
+    for module_name, attribute in BROKER_EXECUTOR_GATES:
+        try:
+            module = importlib.import_module(module_name)
+        except ImportError:  # pragma: no cover - partial checkouts
+            continue
+        if not hasattr(module, attribute):  # pragma: no cover - renamed gate
+            continue
+        monkeypatch.setattr(module, attribute, lambda: True, raising=False)
+
     try:
         from celina_pkg import tools
     except ImportError:  # pragma: no cover
         yield issuer
         return
 
-    monkeypatch.setattr(
-        tools, "_broker_owned_system_executor_available", lambda: True, raising=False
-    )
-    monkeypatch.setattr(
-        tools, "_trusted_fast_intent_dispatch_available", lambda: True, raising=False
-    )
+    monkeypatch.setattr(tools, "_trusted_fast_intent_dispatch_available", lambda: True, raising=False)
 
     # --- autonomy engine dispatch ---
     try:
@@ -341,6 +505,28 @@ def trusted_broker(request, monkeypatch):
         monkeypatch.setattr(
             autonomy_engine, "_trusted_autonomy_dispatch_available", lambda: True, raising=False
         )
+    except ImportError:  # pragma: no cover
+        pass
+
+    # --- connector approval gates (same fail-closed posture, no token object) ---
+    try:
+        from celina_pkg.connectors import base as connector_base
+
+        gate_cls = connector_base.AllowDenyGate
+        if _ORIGINAL_REQUEST_APPROVAL is not None:
+            monkeypatch.setattr(
+                gate_cls,
+                "request_approval",
+                _broker_request_approval(_ORIGINAL_REQUEST_APPROVAL),
+                raising=False,
+            )
+        if _ORIGINAL_RESOLVE_PENDING is not None:
+            monkeypatch.setattr(
+                gate_cls,
+                "resolve_pending",
+                _broker_resolve_pending(_ORIGINAL_RESOLVE_PENDING),
+                raising=False,
+            )
     except ImportError:  # pragma: no cover
         pass
 

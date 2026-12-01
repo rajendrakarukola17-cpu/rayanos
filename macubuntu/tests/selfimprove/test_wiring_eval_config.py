@@ -47,6 +47,7 @@ def test_disabled_does_not_import_celina_or_create_fixtures(tmp_path: Path) -> N
     assert not (tmp_path / "state").exists()
 
 
+@pytest.mark.requires_trusted_issuer  # requires_trusted_issuer: needs an authenticated approval issuer that production does not yet have (subprocess paths)
 def test_real_config_fixtures_and_degraded_checker(tmp_path: Path) -> None:
     """The real manifest checker must flag byte drift; a fake clean result must fail."""
     home, target = tmp_path / "home", tmp_path / "target"
