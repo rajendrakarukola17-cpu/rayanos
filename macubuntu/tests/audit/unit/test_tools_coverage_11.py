@@ -196,18 +196,27 @@ def test_edit_file_stat_oserror(tmp_path, monkeypatch):
     target = tmp_path / "stat_err.txt"
     target.write_text("content")
 
-    # Patch os.stat at the tools module level - fail only on the stat().st_size call
-    # (second call), not on is_file() (first call)
-    orig_os_stat = tools_mod.os.stat
-    call_count = [0]
+    # Fail only the size-check stat() (the second Path.stat on this target),
+    # not the is_file() check that runs first.
+    # Fail the size-check stat() issued directly by edit_file, while letting
+    # resolve()/is_file() pre-checks through (they also stat this target).
+    import inspect
 
-    def fake_os_stat(path, *a, **k):
-        call_count[0] += 1
-        if call_count[0] == 2 and str(path).endswith("stat_err.txt"):
-            raise OSError("Permission denied")
-        return orig_os_stat(path, *a, **k)
+    resolved_target = target.resolve()
+    orig_stat = Path.stat
 
-    monkeypatch.setattr(tools_mod.os, "stat", fake_os_stat)
+    def fake_stat(self, *a, **k):
+        if self == resolved_target:
+            frame = inspect.currentframe()
+            try:
+                caller = frame.f_back.f_code.co_name if frame.f_back else ""
+            finally:
+                del frame
+            if caller == "edit_file":
+                raise OSError("Permission denied")
+        return orig_stat(self, *a, **k)
+
+    monkeypatch.setattr(Path, "stat", fake_stat)
 
     with patch.object(config, "HOME", tmp_path):
         result = tools.edit_file(str(target), "content", "new", approval_cb=lambda *a, **k: True)

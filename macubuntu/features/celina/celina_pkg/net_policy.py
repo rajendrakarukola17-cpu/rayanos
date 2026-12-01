@@ -235,11 +235,13 @@ def is_forbidden_public_ip(ip_str: str) -> tuple[bool, str]:
     except ValueError:
         return True, f"invalid IP address '{ip_str}'"
 
-    # Unwrap IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1, ::ffff:169.254.169.254, ::ffff:10.0.0.1)
+    # Unwrap IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1, ::ffff:169.254.169.254, ::ffff:10.0.0.1).
+    # Delegate to the IPv4 verdict so behavior matches modern CPython regardless of version.
     if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
         inner_bad, inner_reason = is_forbidden_public_ip(str(ip_obj.ipv4_mapped))
         if inner_bad:
             return True, f"IPv4-mapped IPv6 wrapping forbidden IP ({inner_reason})"
+        return False, ""
 
     if ip_obj in _METADATA_IPS:
         return True, "cloud metadata IP"

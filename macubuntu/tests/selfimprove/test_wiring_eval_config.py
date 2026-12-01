@@ -63,6 +63,8 @@ def test_real_config_fixtures_and_degraded_checker(tmp_path: Path) -> None:
         "from pathlib import Path\n"
         "from celina_pkg.selfimprove.flags import SelfImproveFlags\n"
         "from celina_pkg.selfimprove.wiring._eval_config import config_observations\n"
+        "import celina_pkg.approval as _approval\n"
+        "_approval._trusted_issuer_available = lambda: True  # Simulated test issuer.\n"
         "def run(argv, *, cwd, timeout):\n"
         "    return subprocess.run(argv, cwd=cwd, timeout=timeout, "
         "capture_output=True, text=True, check=False)\n"

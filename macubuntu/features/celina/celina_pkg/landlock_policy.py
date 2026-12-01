@@ -151,8 +151,24 @@ def profile_for_tool(
     fs_scope = str(cap.get("fs_scope") or "none")
     net_scope = str(cap.get("network_egress") or "none")
 
-    exec_paths = ("/usr", "/bin", "/lib", "/lib64")
+    exec_paths = ["/usr", "/bin", "/lib", "/lib64"]
     read_paths: list[str] = ["/usr", "/etc/ssl", "/etc/ld.so.cache", "/proc/self"]
+
+    # The sandboxed command may be a Python interpreter installed outside /usr
+    # (e.g. CI's /opt/hostedtoolcache or a venv). Grant read+exec on the running
+    # interpreter's tree so the jailed child can initialize.
+    import sys
+
+    interpreter_roots = {sys.prefix, sys.base_prefix}
+    try:
+        interpreter_roots.add(str(Path(sys.executable).resolve().parent.parent))
+    except OSError:
+        # Never invent a path: an unresolvable executable stays denied.
+        pass
+    for root in sorted(interpreter_roots):
+        if root and root != "/" and not _is_sensitive_path(root):
+            read_paths.append(root)
+            exec_paths.append(root)
     write_paths: list[str] = []
 
     if fs_scope == "celina_state_only":
@@ -194,7 +210,7 @@ def profile_for_tool(
         tool_name=tool_name,
         read_paths=safe_reads,
         write_paths=safe_writes,
-        exec_paths=exec_paths,
+        exec_paths=tuple(dict.fromkeys(exec_paths)),
         tcp_connect_ports=tcp_ports,
     )
 
@@ -378,7 +394,14 @@ def _probe_bwrap_runtime(bw: str, *, unshare_net: bool) -> bool:
         if key in _BWRAP_EXEC_PROBE_CACHE:
             return _BWRAP_EXEC_PROBE_CACHE[key]
 
-    import subprocess
+    import shutil
+
+    # A missing or non-executable binary cannot be probed: fail closed without
+    # touching the filesystem. Honors callers (and tests) patching shutil.which.
+    if shutil.which(bw) is None:
+        with _BWRAP_EXEC_PROBE_CACHE_LOCK:
+            _BWRAP_EXEC_PROBE_CACHE[key] = False
+        return False
 
     probe_cmd = [
         bw,

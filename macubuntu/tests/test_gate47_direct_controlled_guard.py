@@ -1,5 +1,9 @@
 """Gate 47: controlled action helpers cannot bypass trusted broker dispatch."""
 
+import pytest
+
+pytestmark = pytest.mark.fail_closed_boundary
+
 from celina_pkg import controlled_computer_use as controlled
 
 

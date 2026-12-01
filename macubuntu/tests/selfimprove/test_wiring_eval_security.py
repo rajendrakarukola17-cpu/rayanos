@@ -46,6 +46,8 @@ def test_real_security_paths_and_broken_injection_detector(tmp_path: Path) -> No
         "from pathlib import Path\n"
         "from celina_pkg.selfimprove.flags import SelfImproveFlags\n"
         "from celina_pkg.selfimprove.wiring._eval_security import security_observations\n"
+        "import celina_pkg.approval as _approval\n"
+        "_approval._trusted_issuer_available = lambda: True  # Simulated test issuer.\n"
         "flags = SelfImproveFlags(enabled=True, eval_harness=True)\n"
         "target = Path(os.environ['TEST_TARGET'])\n"
         "out = security_observations(flags, target / 'first')\n"

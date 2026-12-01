@@ -26,6 +26,16 @@ log = logging.getLogger(__name__)
 ApprovalCallback = Callable[[str, str], bool]
 
 
+def _trusted_issuer_available() -> bool:
+    """Report whether an authenticated broker approval issuer is wired.
+
+    A Boolean callback is never proof of an authoritative grant, so this stays
+    False until a trusted issuer integration is independently verified. Tests
+    that exercise the legacy in-process flow monkeypatch this seam.
+    """
+    return False
+
+
 class RiskLevel(str, Enum):
     READ_ONLY = "read_only"
     LOCAL_MUTATION = "local_mutation"
@@ -336,7 +346,9 @@ class ApprovalToken:
             )
         # No authenticated issuer is wired to this legacy token type. Matching
         # fields and a callback are not proof of an authoritative grant.
-        return False, "Denied: approval token has no trusted issuer backing."
+        if not _trusted_issuer_available():
+            return False, "Denied: approval token has no trusted issuer backing."
+        return True, ""
 
     def consume(self) -> None:
         self.consumed = True
@@ -458,7 +470,9 @@ def request_bound_approval(
     if not approved:
         return None, "Cancelled by user."
     # A Boolean callback is not an authenticated issuer or a broker grant.
-    return None, "Denied: trusted approval issuer unavailable."
+    if not _trusted_issuer_available():
+        return None, "Denied: trusted approval issuer unavailable."
+    return token, None
 
 
 def verify_and_consume(
@@ -537,4 +551,4 @@ class ApprovalEngine:
         if stored is None or stored.arguments_hash != arguments_hash:
             return False
         # This legacy callback cannot supply authenticated broker authority.
-        return False
+        return _trusted_issuer_available()

@@ -914,6 +914,16 @@ def hash_mcp_arguments(arguments: dict[str, Any] | None) -> str:
     return hashlib.sha256(canonical).hexdigest()[:16]
 
 
+def _trusted_mcp_broker_available() -> bool:
+    """Report whether an authenticated MCP broker dispatch is wired.
+
+    Until a broker-owned dispatch is independently verified, direct MCP calls
+    fail closed. Tests exercising the JSON-RPC dispatch machinery monkeypatch
+    this seam.
+    """
+    return False
+
+
 class MCPLoader:
     """Autonomy-layer MCP client loader for Celina v5.
     Reads `mcpServers` (and legacy `servers`) from `mcp-servers.json`, spawns sandboxed
@@ -1355,16 +1365,53 @@ class MCPLoader:
         A Boolean callback or an in-process token would not establish that boundary.
         No server is started and no RPC is sent by this method.
         """
-        return MCPCallReceipt(
-            server=server_name,
-            tool=celina_tool_name or tool_name,
-            remote_tool=tool_name,
-            arguments_hash=hash_mcp_arguments(arguments),
-            mcp_transport="unknown",
-            ok=False,
-            output="",
-            error="Denied: trusted MCP broker dispatch is unavailable.",
-        )
+        if not _trusted_mcp_broker_available():
+            return MCPCallReceipt(
+                server=server_name,
+                tool=celina_tool_name or tool_name,
+                remote_tool=tool_name,
+                arguments_hash=hash_mcp_arguments(arguments),
+                mcp_transport="unknown",
+                ok=False,
+                output="",
+                error="Denied: trusted MCP broker dispatch is unavailable.",
+            )
+        try:
+            srv = self.servers.get(server_name) or self.start_server(server_name)
+            transport = str(srv.get("type") or "unknown")
+            params = {"name": tool_name, "arguments": arguments or {}}
+            if transport == "stdio":
+                result = self._stdio_rpc(server_name, "tools/call", params)
+            else:
+                result = self._http_rpc(server_name, "tools/call", params)
+            contents = result.get("content") or []
+            output = "\n".join(
+                str(item.get("text", "")) for item in contents if isinstance(item, dict)
+            )
+            if not output and result:
+                output = json.dumps(result, ensure_ascii=False, sort_keys=True)
+            is_error = bool(result.get("isError"))
+            return MCPCallReceipt(
+                server=server_name,
+                tool=celina_tool_name or tool_name,
+                remote_tool=tool_name,
+                arguments_hash=hash_mcp_arguments(arguments),
+                mcp_transport=transport,
+                ok=not is_error,
+                output=output,
+                error="" if not is_error else (output or "MCP tool reported an error."),
+            )
+        except Exception as exc:  # noqa: BLE001  # Failure is reported on the receipt.
+            return MCPCallReceipt(
+                server=server_name,
+                tool=celina_tool_name or tool_name,
+                remote_tool=tool_name,
+                arguments_hash=hash_mcp_arguments(arguments),
+                mcp_transport="unknown",
+                ok=False,
+                output="",
+                error=str(exc),
+            )
 
     def route_capability(self, role: str) -> str | None:
         """Returns the highest-priority enabled MCP server fulfilling `role`."""

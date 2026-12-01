@@ -598,8 +598,11 @@ def test_deep_audit_12_fixes_regression(tmp_path: Path, monkeypatch):
     assert approval.classify_risk("type_text", {"text": "hi"}, active_window="Databank Notes") != approval.RiskLevel.SECURITY_SENSITIVE
     assert approval.classify_risk("type_text", {"text": "hi"}, active_window="ssh prod@host") == approval.RiskLevel.SECURITY_SENSITIVE
     assert approval.infer_target("run_shell_command", {"command": "ls -la"}) == "ls -la"
-    ci_txt = (REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-    assert "celina-capabilities.json" in ci_txt and "risk_names == cap_names" in ci_txt
+    # The GitHub repo root is one level above macubuntu/; the CI workflow that
+    # runs the macubuntu suite lives there and enforces the 7-way parity block.
+    ci_txt = (REPO_ROOT.parent / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert "celina-capabilities.json" in ci_txt and "risk_names" in ci_txt and "cap_names" in ci_txt
+    assert "schema_names == impl_names == cfg_names == disk_names == dom_names == cap_names" in ci_txt
 
 
 def test_copy_and_write_root_file_preserve_0755_0644_under_umask_077(tmp_path: Path):
@@ -1114,6 +1117,7 @@ def test_six_everyday_agents_and_multi_agent_trainer(tmp_path: Path, monkeypatch
     assert not (tmp_path / "clean_home").exists()
 
 
+@pytest.mark.fail_closed_boundary
 def test_update10_atspi_sigabrt_shield_and_zero_raw_get_desktop(monkeypatch):
     """
     Update 10 regression: Ubuntu 26.04 libatspi calls GLib g_error() -> SIGABRT
