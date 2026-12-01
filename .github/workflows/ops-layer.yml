@@ -81,12 +81,13 @@ jobs:
             rm -rf "$TMP_HOME"
           done
 
-      - name: Pytest — unit/code parity + embeddings HTTP retry
+      - name: Pytest — unit/code parity, embeddings retry, import-gate allowlist
         # Targeted suites that gate this branch's fixes (fast, no network).
         run: |
           PYTHONPATH=features/celina python3 -m pytest -q \
             tests/test_unit_codeparity.py \
-            tests/test_embeddings_http_retry.py
+            tests/test_embeddings_http_retry.py \
+            tests/test_import_gate_allowlist.py
 
       - name: Pytest
         # The full in-tree suite is large; this job tracks it as a signal and
