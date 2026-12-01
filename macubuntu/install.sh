@@ -513,6 +513,14 @@ if [[ ${#FAILED_STAGES[@]} -gt 0 ]]; then
     exit 1
 fi
 
+if [[ -n "${WARN_FILE:-}" && -s "$WARN_FILE" ]]; then
+    echo ""
+    echo "================================================================"
+    echo "  ⚠️  macubuntu WARNINGS (non-fatal)"
+    sed 's/^/  • /' "$WARN_FILE"
+    echo "================================================================"
+fi
+
 if [[ -n "${FAILED_FILE:-}" && -s "$FAILED_FILE" ]]; then
     echo "" >&2
     echo "================================================================" >&2

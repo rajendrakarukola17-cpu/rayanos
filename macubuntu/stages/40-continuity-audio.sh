@@ -38,7 +38,7 @@ else
 fi
 
 step "Installing GSConnect (Android + KDE Connect iOS Clipboard, Trackpad, Notifications & Battery)..."
-apt_install gnome-shell-extension-gsconnect || true
+    apt_install gnome-shell-extension-gsconnect || record_fail "40-continuity-audio: apt_install gnome-shell-extension-gsconnect failed"
 install_ext "gsconnect@andyholmes.github.io" "GSConnect"
 echo "      Tip: Install the open-source 'KDE Connect' iOS app to pair iPhone/iPad with GSConnect!"
 
@@ -172,7 +172,7 @@ if is_true "$ENABLE_PHONE_HFP"; then
         echo "      [dry-run] would enable bluetooth.service and set ControllerConfig = Discoverable, Pairable"
     else
         # Enable BlueHFP (hfp-ofono or similar) via PipeWire
-        apt_install bluez bluez-tools pipewire-audio-client-libraries || true
+        apt_install bluez bluez-tools pipewire-audio-client-libraries || record_fail "40-continuity-audio: apt_install bluez bluez-tools pipewire-audio-client-libraries failed"
         # Configure BlueZ for HFP
         run sudo install -d -m 755 /etc/bluetooth
         if [[ -f /etc/bluetooth/main.conf ]]; then

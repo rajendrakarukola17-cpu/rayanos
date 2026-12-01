@@ -47,17 +47,17 @@ fi
 
 if is_true "$ENABLE_KEEPASSXC"; then
     step "Installing KeePassXC (FIDO2 + Secret Service + Browser Passkeys local vault)..."
-    apt_install keepassxc || true
+    apt_install keepassxc || record_fail "45-apps-backups-search: apt_install keepassxc failed"
 fi
 
 if is_true "$ENABLE_DISTROBOX"; then
     step "Installing Distrobox (89luca89/distrobox GPL-3.0 — seamless multi-distro dev containers)..."
-    apt_install_each podman distrobox || true
+    apt_install_each podman distrobox || record_fail "45-apps-backups-search: apt_install_each podman distrobox failed"
 fi
 
 if is_true "$ENABLE_NAUTILUS_QUICK_ACTIONS"; then
     step "Installing Finder-style Nautilus Quick Actions (Summarize / Convert to PDF / LocalSend)..."
-    apt_install python3-nautilus || true
+    apt_install python3-nautilus || record_fail "45-apps-backups-search: apt_install python3-nautilus failed"
     copy_user_file \
         "$REPO_DIR/system/nautilus/celina_quick_actions.py" \
         "$HOME/.local/share/nautilus-python/extensions/celina_quick_actions.py" \
@@ -85,7 +85,7 @@ else
     if [[ "$ROOT_FS" == "btrfs" ]]; then
         step "Btrfs root filesystem detected — enabling APFS-style instant snapshot boot integration (grub-btrfs)..."
         if apt_has grub-btrfs; then
-            apt_install grub-btrfs || true
+            apt_install grub-btrfs || record_warn "45-apps-backups-search: apt_install grub-btrfs failed"
         fi
         record_manual "Btrfs APFS-style snapshots ready: open Timeshift -> select BTRFS mode for instant zero-space OS rollback snapshots"
     fi
@@ -188,7 +188,7 @@ case "$SEARCH_BACKEND" in
             done
         fi
         apt_install_first "GNOME Search Indexer" localsearch tracker-miner-fs
-        apt_install recoll || true ;;
+        apt_install recoll || record_warn "45-apps-backups-search: apt_install recoll failed" ;;
     *)
         record_fail "Unknown SEARCH_BACKEND=$SEARCH_BACKEND (expected lightweight|gnome-indexer)" ;;
 esac
