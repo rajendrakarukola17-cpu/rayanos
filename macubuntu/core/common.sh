@@ -481,6 +481,7 @@ init_runtime_state() {
         export WORKDIR="${WORKDIR:-/tmp/macubuntu-dryrun-virtual}"
         export MANUAL_FILE="${MANUAL_FILE:-/dev/null}"
         export FAILED_FILE="${FAILED_FILE:-/dev/null}"
+        export WARN_FILE="${WARN_FILE:-/dev/null}"
         return 0
     fi
     if [[ -z "${WORKDIR:-}" || ! -d "${WORKDIR:-}" ]]; then
@@ -490,8 +491,10 @@ init_runtime_state() {
     fi
     export MANUAL_FILE="${MANUAL_FILE:-$WORKDIR/manual.list}"
     export FAILED_FILE="${FAILED_FILE:-$WORKDIR/failed.list}"
+    export WARN_FILE="${WARN_FILE:-$WORKDIR/warn.list}"
     export SNAPSHOT_DIR="${SNAPSHOT_ROOT:-/var/lib/macubuntu/snapshots}"
-    touch "$MANUAL_FILE" "$FAILED_FILE"
+    touch "$MANUAL_FILE" "$FAILED_FILE" "$WARN_FILE"
+    chmod 600 "$WARN_FILE"
     chmod 600 "$MANUAL_FILE" "$FAILED_FILE"
 
     # P5: Per-run transaction snapshot ID — generated once per run so all
@@ -517,6 +520,16 @@ record_fail() {
         return 0
     fi
     echo "$1" >> "$FAILED_FILE"
+}
+
+record_warn() {
+    init_runtime_state
+    if [[ "${DRY_RUN:-0}" == "1" ]]; then
+        echo "      [dry-run][warn] $1"
+        return 0
+    fi
+    echo "    ⚠️  WARN: $1"
+    echo "$1" >> "$WARN_FILE"
 }
 
 section() {

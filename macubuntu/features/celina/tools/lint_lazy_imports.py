@@ -18,6 +18,7 @@ import importlib
 import json
 import os
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -30,6 +31,12 @@ CELINA_ROOT = Path(__file__).resolve().parent.parent
 CELINA_PKG = CELINA_ROOT / "celina_pkg"
 
 # Tier-A allowlist: stdlib modules safe for top-level import (fast, no I/O, no native extensions)
+#
+# Membership is a deliberate judgement, not "anything in the stdlib": an
+# extension module that loads a shared library is slow to import even though its
+# name ships with CPython. `ctypes` is the one flagged here in practice --
+# `import ctypes` costs ~10ms -- so it stays out on purpose and gear0_utils.py
+# gets a lead-in comment explaining why it is lazy.
 TIER_A_ALLOWLIST = frozenset(
     {
         "__future__",
@@ -169,6 +176,15 @@ def audit_file(path: Path) -> dict:
                     heavy_violations.append({"module": top, "line": node.lineno, "import": line})
                 else:
                     unknown_violations.append({"module": top, "line": node.lineno, "import": line})
+        elif node.level > 0:
+            # Relative import (`from .model_integrity import x`, `from . import
+            # config`). `node.module` is None when a package is imported itself,
+            # which used to render as "from  import config" and land in
+            # unknown_violations. These are first-party modules inside the same
+            # package -- not the heavy third-party imports this gate exists to
+            # keep lazy -- so they are neither HEAVY nor UNKNOWN. Flagging them
+            # as UNKNOWN made the gate fail on correct code.
+            continue
         else:
             module = node.module or ""
             top = module.split(".")[0] if module else ""
@@ -297,6 +313,13 @@ def main() -> int:
         "results": audit_results,
     }
     report_path = CELINA_ROOT / "lazy_import_audit.json"
+    if os.environ.get("CELINA_LAZY_AUDIT_REPORT"):
+        report_path = Path(os.environ["CELINA_LAZY_AUDIT_REPORT"])
+    else:
+        # Do not dirty a checked-in artifact on every run. The report is a
+        # byproduct, not an input; regenerating it in place made `git status`
+        # noisy after every local test run and every CI job.
+        report_path = Path(tempfile.gettempdir()) / "lazy_import_audit.json"
     report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(f"Audit report written to: {report_path}")
 

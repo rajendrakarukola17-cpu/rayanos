@@ -23,14 +23,10 @@ OUT_DIR="$REPO_DIR/releases"
 DRY_RUN=0
 
 # --- Default version from version.toml (single source of truth) ---------------
-# [celina].version takes priority; falls back to VERSION file; then hardcoded.
-DEB_VERSION_DEFAULT="4.4.0"
-if [[ -f "$REPO_DIR/version.toml" ]]; then
-    toml_ver="$(grep -E '^version\s*=' "$REPO_DIR/version.toml" | head -n1 | sed -E 's/^version\s*=\s*"([^"]+)".*/\1/' || true)"
-    [[ -n "$toml_ver" ]] && DEB_VERSION_DEFAULT="$toml_ver"
-elif [[ -f "$REPO_DIR/VERSION" ]]; then
-    DEB_VERSION_DEFAULT="$(cat "$REPO_DIR/VERSION" | tr -d '[:space:]' || echo "$DEB_VERSION_DEFAULT")"
-fi
+# [release].semver takes priority; falls back to VERSION file; then hardcoded.
+# shellcheck source=lib/read_version.sh
+source "$SCRIPT_DIR/lib/read_version.sh"
+DEB_VERSION_DEFAULT="$(read_release_semver "$REPO_DIR")"
 VERSION="$DEB_VERSION_DEFAULT"
 
 usage() {

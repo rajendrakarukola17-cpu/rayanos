@@ -35,7 +35,10 @@ for arg in "$@"; do
 done
 
 log()  { echo "[celina-install] $*"; }
-fail() { echo "[celina-install] ERROR: $*" >&2; FAILURES=$((FAILURES + 1)); if [ "$FAIL_FAST" = true ]; then exit 1; fi; }
+REQUIRED_FAILURES=()
+OPTIONAL_WARNINGS=()
+fail() { echo "[celina-install] ERROR: $*" >&2; FAILURES=$((FAILURES + 1)); REQUIRED_FAILURES+=("$*"); if [ "$FAIL_FAST" = true ]; then exit 1; fi; }
+warn_optional() { echo "[celina-install] WARN (optional): $*" >&2; OPTIONAL_WARNINGS+=("$*"); }
 
 # is_true() fallback for standalone mode (when not sourced from core/common.sh)
 if ! declare -f is_true >/dev/null 2>&1; then
@@ -286,5 +289,18 @@ log "Services: ${SYSTEMD_DIR}/celina.service, ${SYSTEMD_DIR}/celina-eventd.servi
 log "Helper scripts: ${CELINA_BIN}/celina-{island,dbus,npu-runner,memory,autonomy,writing-tools,live-text,voice,spotlight,train,turbo,login-save,ocr}, ${CELINA_BIN}/celly"
 log "Config: ${CELINA_CONFIG_DIR}/ (0700), configs 0600"
 log ""
+if [ "${#OPTIONAL_WARNINGS[@]}" -gt 0 ]; then
+    log "Optional warnings (${#OPTIONAL_WARNINGS[@]}):"
+    for w in "${OPTIONAL_WARNINGS[@]}"; do
+        log "  • $w"
+    done
+fi
+if [ "$FAILURES" -gt 0 ]; then
+    echo "[celina-install] FAILED (${FAILURES} required failure(s)):" >&2
+    for f in "${REQUIRED_FAILURES[@]}"; do
+        echo "  • $f" >&2
+    done
+    exit 1
+fi
 log "To start: systemctl --user start celina.service celina-eventd.service"
 log "On upgrade: systemctl --user restart celina-eventd.service"

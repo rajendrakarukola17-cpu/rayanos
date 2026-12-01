@@ -9,13 +9,9 @@ umask 022
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # --- Default version from version.toml (single source of truth) ---------------
-RELEASE_VERSION_DEFAULT="4.4.0"
-if [[ -f "$REPO_DIR/version.toml" ]]; then
-    toml_ver="$(grep -E '^version\s*=' "$REPO_DIR/version.toml" | head -n1 | sed -E 's/^version\s*=\s*"([^"]+)".*/\1/' || true)"
-    [[ -n "$toml_ver" ]] && RELEASE_VERSION_DEFAULT="$toml_ver"
-elif [[ -f "$REPO_DIR/VERSION" ]]; then
-    RELEASE_VERSION_DEFAULT="$(cat "$REPO_DIR/VERSION" | tr -d '[:space:]' || echo "$RELEASE_VERSION_DEFAULT")"
-fi
+# shellcheck source=lib/read_version.sh
+source "$SCRIPT_DIR/lib/read_version.sh"
+RELEASE_VERSION_DEFAULT="$(read_release_semver "$REPO_DIR")"
 VERSION="${RELEASE_VERSION:-$RELEASE_VERSION_DEFAULT}"
 OUT_DIR="$REPO_DIR/releases"
 DRY_RUN="${DRY_RUN:-0}"

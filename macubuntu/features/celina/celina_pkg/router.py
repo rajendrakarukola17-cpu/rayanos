@@ -2175,7 +2175,6 @@ class CelinaRouter:
         consent_cb: PrivacyConsentCallback | None,
         task_glow_cb: TaskGlowCallback | None,
     ) -> tuple[str | None, str | None]:
-
         t0 = time.monotonic()
         # ---- Memory v2: /context slash command (Gear 0 reflex) ----
         if clean.strip().lower() == "/context":

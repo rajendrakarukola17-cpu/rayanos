@@ -70,7 +70,7 @@ if is_true "$ENABLE_CLIPBOARD_HISTORY"; then
 fi
 
 if is_true "$ENABLE_DESKTOP_ICONS"; then
-    apt_install gnome-shell-extension-desktop-icons-ng || true
+    apt_install gnome-shell-extension-desktop-icons-ng || record_fail "25-desktop-dock: apt_install gnome-shell-extension-desktop-icons-ng failed"
     install_ext "ding@rastersoft.com" "Desktop Icons NG"
 fi
 
@@ -232,7 +232,7 @@ fi
 if [[ "$DRY_RUN" == "1" ]]; then
     echo "      [dry-run] install iio-sensor-proxy for ambient light auto-brightness when hardware supports it"
 else
-    apt_install iio-sensor-proxy || true
+    apt_install iio-sensor-proxy || record_warn "25-desktop-dock: apt_install iio-sensor-proxy failed"
 fi
 
 step "Configuring Spotlight & Built-In Assistant shortcuts..."

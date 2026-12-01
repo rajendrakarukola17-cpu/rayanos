@@ -12,12 +12,12 @@ init_runtime_state
 
 section "[50] Power Management ($POWER_BACKEND), 80% Charge Limit & VA-API Decode"
 
-apt_install powertop || true
+apt_install powertop || record_warn "50-power: apt_install powertop failed"
 
 case "$POWER_BACKEND" in
     ppd)
         step "Enabling power-profiles-daemon (and disabling conflicting TLP)..."
-        apt_install power-profiles-daemon || true
+        apt_install power-profiles-daemon || record_fail "50-power: apt_install power-profiles-daemon failed"
         systemctl_disable tlp
         run sudo systemctl unmask power-profiles-daemon 2>/dev/null || true
         systemctl_enable power-profiles-daemon || record_fail "systemctl enable power-profiles-daemon" ;;
@@ -92,13 +92,13 @@ fi
 
 if is_true "$ENABLE_VAAPI_GPU_DECODE"; then
     step "Installing hardware-accelerated VA-API video decode & Mesa Vulkan drivers (Mac-grade video + AMD Radeon AI offload)..."
-    apt_install_each vainfo mesa-va-drivers mesa-vulkan-drivers vulkan-tools || true
+    apt_install_each vainfo mesa-va-drivers mesa-vulkan-drivers vulkan-tools || record_fail "50-power: apt_install_each VA-API/Vulkan drivers failed"
     if [[ "$DRY_RUN" == "1" ]]; then
         echo "      [dry-run] detect Intel/AMD GPU and install vendor acceleration drivers when present"
         echo "      [dry-run] probe vainfo for H.264/VP9 VLD decode; disable Firefox VA-API pref if unsupported"
     else
         if command -v lspci >/dev/null 2>&1 && lspci 2>/dev/null | grep -qiE 'VGA|Display' && lspci 2>/dev/null | grep -qi 'Intel'; then
-            apt_install intel-media-va-driver || true
+            apt_install intel-media-va-driver || record_fail "50-power: apt_install intel-media-va-driver failed"
         fi
         if detect_vaapi_decode_supported; then
             echo "      VA-API hardware H.264/VP9 decode verified via vainfo."
@@ -238,7 +238,7 @@ if is_true "$ENABLE_SILENT_BOOT"; then
         fi
         write_root_file "$GRUB_DROPIN" 644 < "$tmp_grub_dropin"
         if [[ "$DUALBOOT_WIN" -eq 1 ]]; then
-            apt_install os-prober || true
+            apt_install os-prober || record_fail "50-power: apt_install os-prober failed"
             echo "      ✅ Windows dual-boot entry preserved (GRUB_DISABLE_OS_PROBER=false + os-prober)."
         fi
         run sudo update-grub || record_fail "update-grub failed to apply boot drop-in"

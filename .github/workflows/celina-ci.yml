@@ -36,10 +36,11 @@ jobs:
             exit 1
           fi
       - name: Install lint tools
-        # Pin ruff: an unpinned install means the format gate changes meaning
-        # whenever ruff publishes, and the repo cannot be simultaneously
-        # formatted for two formatter versions (they disagree on real files).
-        run: pip install ruff==0.17.6 bandit
+        # ruff 0.8.4 cannot parse this repo's [tool.ruff.lint] config: it
+        # rejects the UP045 selector (added in 0.9.0) and exits before
+        # linting anything, so the gate was red on every commit. 0.11.0 is
+        # the oldest pin that parses the config and finds the tree clean.
+        run: pip install ruff==0.11.0 bandit==1.8.0
       - name: Ruff check (F, E9, B)
         run: ruff check --select F,E9,B celina_pkg/ tools/
       - name: Ruff format check
@@ -59,7 +60,7 @@ jobs:
       - name: Install dependencies
         run: |
           set -o pipefail
-          if ! pip install -r requirements.txt pytest 2>&1 | tee /tmp/pip.log; then
+          if ! pip install -r requirements.txt pytest==8.3.4 2>&1 | tee /tmp/pip.log; then
             echo "::error title=pip-install-failed-test::$(tail -c 1200 /tmp/pip.log | tr '\n' ' ')"
             exit 1
           fi
@@ -73,15 +74,46 @@ jobs:
   security:
     runs-on: ubuntu-latest
     steps:
+      # fetch-depth: 0 is required by gitleaks, not an optimisation. The action
+      # runs `gitleaks detect` in history mode with
+      # `--log-opts=--no-merges --first-parent <base>^..<head>`, which needs the
+      # full commit graph. A default (depth 1) checkout only has the merge
+      # commit, so that revision range does not resolve and gitleaks exits 1 --
+      # which the action reports as "ERROR: Unexpected exit code [1]". Exit 1 is
+      # a gitleaks *error*; 2 means leaks were found. The distinction matters:
+      # with depth 1 this step can never pass, no matter what it finds.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.13"
       - name: Install pip-audit
-        run: pip install pip-audit
+        run: pip install pip-audit==2.7.3
       - name: Run pip-audit
         # Gate on real vulnerabilities; do not mask with `|| true`.
-        run: pip-audit -r requirements.txt -r requirements-optional.txt
+        #
+        # Distinguish "found a CVE" from "could not resolve/install the pinned
+        # set". Both are non-zero exits, but they need very different fixes, and
+        # a bare invocation reports them identically -- which is how an
+        # unresolvable pin can sit in the tree looking like a security finding.
+        run: |
+          set -o pipefail
+          status=0
+          pip-audit -r requirements.txt -r requirements-optional.txt 2>&1 | tee /tmp/audit.log || status=$?
+          if [ "$status" -eq 0 ]; then
+            echo "pip-audit: no known vulnerabilities"
+            exit 0
+          fi
+          if grep -qiE 'Failed to install packages|Could not find a version|No matching distribution|Failed to build|internal pip failure' /tmp/audit.log; then
+            reason=$(grep -oiE 'Could not find a version that satisfies the requirement [^ ]+|No matching distribution found for [^ ]+|Failed to build .[a-z0-9_.-]+|RuntimeError: [^\n]+|fatal error: [^\n]+' /tmp/audit.log | head -3 | tr '\n' '|')
+            echo "::error title=pip-audit-could-not-resolve::pip-audit could not resolve or install the pinned set, so no vulnerability scan happened. This is a packaging bug, not a CVE. Cause: ${reason:-see log}"
+            grep -iE 'ERROR|Could not find|No matching distribution|Failed to build' /tmp/audit.log | head -20
+          else
+            echo "::error title=pip-audit-vulnerabilities::pip-audit found known vulnerabilities in the pinned set."
+            grep -E 'GHSA-|CVE-|PYSEC-' /tmp/audit.log | head -20
+          fi
+          exit 1
       - name: Run gitleaks
         uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc # v2
         env:

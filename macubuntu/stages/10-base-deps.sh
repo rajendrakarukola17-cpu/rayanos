@@ -40,13 +40,13 @@ if is_true "$ENABLE_CELINA"; then
 fi
 
 step "Ensuring user-scoped Flathub remote..."
-run flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
+run flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || record_warn "10-base-deps: flatpak flathub remote-add failed"
 
 step "Ensuring gnome-extensions-cli (gext) via pipx..."
-run pipx ensurepath >/dev/null 2>&1 || true
+run pipx ensurepath || record_warn "10-base-deps: pipx ensurepath failed"
 if [[ "$DRY_RUN" != "1" ]] && ! command -v gext >/dev/null 2>&1; then
-    run pipx install gnome-extensions-cli==1.4.0 >/dev/null 2>&1 \
-        || record_manual "Install gext manually: pipx install gnome-extensions-cli==1.4.0"
+    run pipx install gnome-extensions-cli==1.4.0 \
+        || { record_warn "10-base-deps: pipx install gnome-extensions-cli==1.4.0 failed"; record_manual "Install gext manually: pipx install gnome-extensions-cli==1.4.0"; }
     hash -r 2>/dev/null || true
 fi
 
