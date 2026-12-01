@@ -60,6 +60,9 @@ _LANDLOCK_FS_WRITE = (
     | _LANDLOCK_ACCESS_FS_MAKE_REG
     | _LANDLOCK_ACCESS_FS_MAKE_SYM
 )
+_LANDLOCK_FS_FILE_ONLY = (
+    _LANDLOCK_ACCESS_FS_EXECUTE | _LANDLOCK_ACCESS_FS_WRITE_FILE | _LANDLOCK_ACCESS_FS_READ_FILE
+)
 _LANDLOCK_FS_ALL_V1 = (1 << 13) - 1
 
 # Re-export for backward compatibility; canonical source is policy.py.
@@ -276,7 +279,12 @@ def apply_landlock_profile(profile: LandlockProfile, *, strict: bool = False) ->
             except OSError:
                 continue
             try:
-                rule = _LandlockPathBeneathAttr(allowed_access=access_mask, parent_fd=p_fd)
+                effective_mask = (
+                    access_mask if os.path.isdir(p_str) else (access_mask & _LANDLOCK_FS_FILE_ONLY)
+                )
+                if not effective_mask:
+                    continue
+                rule = _LandlockPathBeneathAttr(allowed_access=effective_mask, parent_fd=p_fd)
                 rc = int(
                     libc.syscall(
                         _SYS_LANDLOCK_ADD_RULE,

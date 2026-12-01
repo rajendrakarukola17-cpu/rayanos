@@ -16,6 +16,7 @@ Covers:
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 from pathlib import Path
 from unittest import mock
@@ -214,7 +215,12 @@ def test_sharness_ai_jail_bwrap_ro_git_and_self_healing_executor(tmp_path: Path)
     assert r_native.success is True and len(r_native.policy_hash) == 64
 
     r_sub = ex.run_sandboxed_command("cache_status", [sys.executable, "-c", "print('jailed_ok')"], workdir=tmp_path)
-    assert r_sub.success is True and "jailed_ok" in r_sub.summary and len(r_sub.policy_hash) == 64
+    assert r_sub.success is True, (
+        f"run_sandboxed_command failed: driver={r_sub.sandbox_driver!r} "
+        f"exit={r_sub.exit_code} error={r_sub.error!r} "
+        f"abi={landlock_policy.probe_landlock_abi()} bwrap={shutil.which('bwrap')!r}"
+    )
+    assert "jailed_ok" in r_sub.summary and len(r_sub.policy_hash) == 64
 
 
 def test_agentlog_traccia_otel_otlp_and_octuma_adaptq(tmp_path: Path):
