@@ -73,12 +73,32 @@ jobs:
           bandit -r features/celina/celina_pkg -lll
 
       - name: "Security: pip-audit vulnerability scan (fail on vulns)"
+        # One invocation per requirements file, deliberately.
+        #
+        # These files are independent install sets that may legitimately share a
+        # pin: features/celina/requirements.txt and tools/requirements-tier-b.txt
+        # both pin requests==2.34.2. Passing two `-r` flags to a single pip-audit
+        # merges them into one resolution set, which then rejects the shared pin
+        # as a duplicate and exits 1 without scanning anything:
+        #
+        #   ERROR: package requests has duplicate requirements: requests==2.34.2
+        #          (from ... tools/requirements-tier-b.txt)
+        #
+        # That is how this gate was failing -- not because a vulnerability was
+        # found. Per-file invocation audits each set as it is actually installed.
         run: |
           # Run per file: requirements may list the same package (requests is in both),
           # and a single invocation with duplicate requirements errors out instead of auditing.
-          pip-audit --no-deps --disable-pip -r features/celina/requirements.txt
-          pip-audit --no-deps --disable-pip -r tools/requirements-tier-b.txt
-          pip-audit --no-deps --disable-pip -r tests/audit/requirements-tools.txt
+          set -euo pipefail
+          for req in \
+            features/celina/requirements.txt \
+            tools/requirements-tier-b.txt \
+            tests/audit/requirements-tools.txt
+          do
+            echo "::group::pip-audit $req"
+            pip-audit --no-deps --disable-pip -r "$req"
+            echo "::endgroup::"
+          done
 
       - name: "Security: detect-secrets scan (fail on new secrets)"
         run: |
