@@ -7,6 +7,7 @@ This test verifies that:
 4. Python config uses TARGET_HOME instead of Path.home()
 """
 import os
+import pwd
 import subprocess
 import tempfile
 from pathlib import Path
@@ -76,7 +77,19 @@ def test_target_user_resolution():
     uid = next(l.split("=", 1)[1] for l in lines if l.startswith("UID="))
     home = next(l.split("=", 1)[1] for l in lines if l.startswith("HOME="))
 
-    expected_user = os.environ.get("SUDO_USER", os.environ.get("USER"))
+    # Mirror core/common.sh's resolution order exactly:
+    #   SUDO_USER  ->  PKEXEC_UID  ->  current user (id -un)
+    # The previous assertion used os.environ.get("USER"), which is not part of
+    # that chain at all: it returned None (not "") when USER was unset, so the
+    # test failed on any runner that does not export USER -- GitHub Actions
+    # containers, for example. Resolve from the same sources the shell does.
+    if os.environ.get("SUDO_USER"):
+        expected_user = os.environ["SUDO_USER"]
+    elif os.environ.get("PKEXEC_UID"):
+        expected_user = pwd.getpwuid(int(os.environ["PKEXEC_UID"])).pw_name
+    else:
+        expected_user = pwd.getpwuid(os.getuid()).pw_name
+
     assert user == expected_user, f"TARGET_USER={user}, expected {expected_user}"
     assert uid.isdigit(), f"TARGET_UID={uid} is not numeric"
     assert Path(home).exists(), f"TARGET_HOME={home} does not exist"
