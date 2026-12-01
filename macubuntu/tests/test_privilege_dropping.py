@@ -90,25 +90,6 @@ def test_target_user_resolution():
     else:
         expected_user = pwd.getpwuid(os.getuid()).pw_name
 
-    if user != expected_user:
-        diag = (
-            f"TARGET_USER={user!r} expected={expected_user!r} "
-            f"SUDO_USER={os.environ.get('SUDO_USER')!r} "
-            f"PKEXEC_UID={os.environ.get('PKEXEC_UID')!r} "
-            f"USER={os.environ.get('USER')!r} "
-            f"getuid_user={pwd.getpwuid(os.getuid()).pw_name!r} "
-            f"rc={result.returncode} stderr={result.stderr.strip()[:400]!r} "
-            f"stdout={output.strip()[:400]!r}"
-        )
-        print(f"::error title=privdrop-diag::{diag}")
-        # Jobs logs are not readable in this environment; persist the diagnosis
-        # so it can be retrieved from the uploaded artifact.
-        try:
-            with open("/tmp/privdrop-diag.txt", "w", encoding="utf-8") as fh:
-                fh.write(diag + "\n")
-        except OSError:
-            pass
-        raise AssertionError(diag)
     assert user == expected_user, f"TARGET_USER={user}, expected {expected_user}"
     assert uid.isdigit(), f"TARGET_UID={uid} is not numeric"
     assert Path(home).exists(), f"TARGET_HOME={home} does not exist"
