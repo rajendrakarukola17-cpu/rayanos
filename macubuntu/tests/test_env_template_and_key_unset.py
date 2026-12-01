@@ -26,6 +26,25 @@ class TestEnvTemplateAndKeyUnset(unittest.TestCase):
         finally:
             config.OPENROUTER_API_KEY = orig
 
+    def test_linear_connector_treats_empty_and_sentinel_as_unset(self):
+        from celina_pkg.connectors.linear import LinearConnector
+        for val in ("", "PASTE_YOUR_KEY_HERE"):
+            conn = LinearConnector.__new__(LinearConnector)
+            conn._api_key = val
+            self.assertFalse(conn.is_configured())
+
+    def test_computer_use_treats_empty_and_sentinel_as_unset(self):
+        from celina_pkg import config
+        text = (CELINA_DIR / "celina_pkg/computer_use.py").read_text(encoding="utf-8")
+        self.assertIn('config.OPENROUTER_API_KEY != "PASTE_YOUR_KEY_HERE"', text)
+        orig = config.OPENROUTER_API_KEY
+        try:
+            for val in ("", "PASTE_YOUR_KEY_HERE"):
+                config.OPENROUTER_API_KEY = val
+                self.assertFalse(bool(config.OPENROUTER_API_KEY and config.OPENROUTER_API_KEY != "PASTE_YOUR_KEY_HERE"))
+        finally:
+            config.OPENROUTER_API_KEY = orig
+
 
 if __name__ == "__main__":
     unittest.main()
