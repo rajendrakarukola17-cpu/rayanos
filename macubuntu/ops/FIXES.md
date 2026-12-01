@@ -44,7 +44,7 @@ decision or a change outside this layer.
 | F-18 | medium | Units | `celina-web-watch.timer` has no `Unit=`; the matching unit is `celina-web-watch@.service` (needs an instance). Already tracked in `macubuntu-pending-work.md:35`. | Explicit opt-in model; do not enable by default. | `system/systemd/celina-web-watch.*` | **open** (pre-existing) |
 | F-19 | medium | apt | `stages/40:47` installs `scrcpy` whenever `ENABLE_ANDROID_MIRROR` is on, but `99-verify` treats scrcpy as an *Android* mirror while the deploy plan calls the feature `iphone-mirror`. Naming implies iPhone support that scrcpy does not provide (iOS devices are handled by libimobiledevice/ifuse instead). | Keep the registry name `iphone-mirror` (deploy-plan compatibility) but document: scrcpy = Android, ifuse/libimobiledevice = iPhone. | `ops/features.registry.json` (`notes`) | **fixed** (documented) |
 
-| F-25 | high | Missing modules | `celina_pkg/security/` and `celina_pkg/plugins/` have **no `__init__.py`** (namespace packages), yet 5 modules do `from .security import mcp_guard` and `router.py:82` does `from .plugins import …`. Stale `__pycache__/` masks this in a developer checkout; a clean install (and any non-cached run) raises `ModuleNotFoundError`. | Add `celina_pkg/security/__init__.py` and `celina_pkg/plugins/__init__.py` (empty, docstring only). Low risk: every import is of a submodule, never of a re-exported name. | `celina_pkg/security/`, `celina_pkg/plugins/` | **open** — one-line fix, withheld on purpose (below) |
+| F-25 | low | Missing modules | `celina_pkg/security/` and `celina_pkg/plugins/` have **no `__init__.py`** (namespace packages), yet 5 modules do `from .security import mcp_guard` and `router.py:82` does `from .plugins import …`. Stale `__pycache__/` masks this in a developer checkout; a clean install (and any non-cached run) raises `ModuleNotFoundError`. | Add `celina_pkg/security/__init__.py` and `celina_pkg/plugins/__init__.py` (empty, docstring only). Low risk: every import is of a submodule, never of a re-exported name. | `celina_pkg/security/`, `celina_pkg/plugins/` | **fixed** — zero-byte markers added; severity lowered high→low (does not reproduce as a crash, see correction below) |
 | F-26 | high | Broken imports | `celina_pkg/llm/lifecycle_router.py:380` imports `.evidence` (resolves to `celina_pkg.llm.evidence`) and `celina_pkg/tools/visual_intelligence.py:30` imports `.vision_tools`; **neither module exists** in the tree. **Correction to the original row:** neither import is at module scope — both sit inside a `try:` (the first inside `except Exception: pass`, the second inside `except ImportError`), so neither raises at import time. The real damage is silent: the first makes every cloud-escalation audit receipt a no-op while `cloud_escalation` still executes, and the second disables visual analysis while the tool reports success. | Implement the two modules, or delete the imports and their call sites if the features were dropped. Cannot be guessed safely from the call sites alone. | `celina_pkg/llm/lifecycle_router.py`, `celina_pkg/tools/visual_intelligence.py` | **fixed** — 1 renamed/retargeted, 1 dead code deleted (classification above) |
 | F-27 | medium | CI blind spot | `macubuntu/.github/workflows/ci.yml` ran `compileall` (syntax) and a handful of selected imports, but never resolved the package's *own* import graph, so F-25/F-26 could not fail CI. | Added `ops/bin/check_imports.py` — **tier 1** resolves every celina-internal import with `ast` against the tree (no third-party deps, needs py3.12 for the six PEP 701 files; never allowlistable, since a missing `celina_pkg.*` is always a repo defect) and **tier 2** (`--runtime`) sweeps real imports, excusing a module only when `ops/import_allowlist.txt` names the exact dependency that is *actually* missing **and** that dependency is genuinely absent. Wired into `verify_layer.sh` and the root `ops-layer` workflow. Landed **red** on purpose: it names F-26's two sites and nothing else, and goes green only when they are fixed. | `ops/bin/check_imports.py`, `ops/import_allowlist.txt`, `ops/bin/verify_layer.sh`, `.github/workflows/ops-layer.yml` | **fixed — landed red** (2 broken internal imports reported) |
 
@@ -119,20 +119,52 @@ dependency-complete image every one of them imports.
 `Namespace/` concern in the original row was never tested; there is no
 `Namespace/` directory in this tree.
 
-### Note on F-25 (why not fixed in this branch)
+### Note on F-25 (originally withheld, now fixed)
 
 Two empty `__init__.py` files would fix it, and the blast radius is small (every
 import is of a *submodule*, so adding an empty package marker only changes
-whether the import resolves — it cannot shadow an existing module). It is left
+whether the import resolves — it cannot shadow an existing module). It was originally left
 open because it changes the shape of a security-path package in the assistant's
-own source tree, and this branch's mandate was the install/ops layer. Say the
-word and it is a two-file change.
+own source tree, and that branch's mandate was the install/ops layer. It is now
+fixed — but note that the paragraphs above were written before anyone tested the
+claim, and the correction section below supersedes them.
 
-Reproduce the finding:
+Reproduce (now fixed — the files exist and are empty):
 
 ```bash
-ls macubuntu/features/celina/celina_pkg/security/__init__.py      # absent
-grep -c 'from .security import mcp_guard' macubuntu/features/celina/celina_pkg/*.py
+wc -c macubuntu/features/celina/celina_pkg/{security,plugins}/__init__.py   # 0 0
+```
+
+To confirm the *non*-finding, strip the caches and import from a clean copy:
+
+```bash
+cp -r macubuntu/features/celina /tmp/nsA
+find /tmp/nsA -name __pycache__ -type d -exec rm -rf {} +
+PYTHONPATH=/tmp/nsA python3 -P -c 'from celina_pkg.security import mcp_guard; print("OK")'
+# OK   <- also worked before the .pyc marker was added; see the correction above
+```
+
+### F-26 — verify the fix end to end
+
+```bash
+# The retargeted import now writes a real audit receipt instead of no-op'ing.
+PYTHONPATH=features/celina python3 -c '
+from celina_pkg.llm.lifecycle_router import _log_cloud_egress
+_log_cloud_egress(model="cloud-frontier", redacted_bytes=12, token_estimate=3,
+                  latency_ms=1.5, approval_id="ap-1", redacted_count=1, ok=True)
+'
+# Pre-fix: silently nothing (ModuleNotFoundError swallowed by `except ... pass`).
+# Post-fix: one line appended to ~/.local/share/celina/evidence/ledger.jsonl.
+
+# The dead reference is gone rather than stubbed.
+grep -rn 'vision_tools' macubuntu/features/celina/celina_pkg/ ; echo "rc=$? (1 = no matches)"
+```
+
+### F-27 — verify the gate
+
+```bash
+python3 macubuntu/ops/bin/check_imports.py --static     # needs >= 3.12
+# imports: static OK (257 modules, 166 third-party import statements)
 ```
 
 ## Low
