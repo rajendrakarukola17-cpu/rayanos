@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import os
 import subprocess
+
+import pytest
 import threading
 import tracemalloc
 from pathlib import Path
@@ -205,6 +207,7 @@ def test_anisette_docker_digest_and_gnome_extension_lockfile(repo_root: Path):
         assert r.stdout.strip() == expected_tag
 
 
+@pytest.mark.requires_python_312  # drives install.sh, which gates on python3 >= 3.12
 def test_doctor_split_flags_swap_preservation_luks_and_dualboot(repo_root: Path, tmp_path: Path):
     fake_home = tmp_path / "doc_home"
     fake_home.mkdir()

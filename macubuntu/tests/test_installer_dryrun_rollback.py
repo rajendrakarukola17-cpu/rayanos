@@ -108,6 +108,7 @@ class TestSupplyChainLockfileAndCloneGuard:
 
 
 class TestDryRunZeroSideEffects:
+    @pytest.mark.requires_python_312  # drives install.sh, which gates on python3 >= 3.12
     def test_install_dry_run_produces_zero_side_effects_in_clean_home(self, repo_root: Path, tmp_path: Path):
         fake_home = tmp_path / "home"
         fake_home.mkdir()

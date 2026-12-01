@@ -301,6 +301,7 @@ def test_celina_migrate_diff_and_fail_closed_tier2_promotion(repo_root: Path, tm
     assert (data_dir / "memory.db").is_file() and (data_dir / "spotlight_index.db").is_file()
 
 
+@pytest.mark.requires_python_312  # drives install.sh, which gates on python3 >= 3.12
 def test_locale_audit_and_upgrade_simulation_diff_zero_side_effects(repo_root: Path, tmp_path: Path):
     fake_home = tmp_path / "loc_home"
     fake_home.mkdir()

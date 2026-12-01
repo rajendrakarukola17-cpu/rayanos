@@ -154,6 +154,7 @@ class TestDryRunZeroSideEffects:
                 "Dry-run created new snapshot files in SNAPSHOT_ROOT"
             )
 
+    @pytest.mark.requires_python_312  # drives install.sh, which gates on python3 >= 3.12
     def test_dry_run_no_home_leakage(self, repo_root: Path, tmp_path: Path):
         """DRY_RUN=1 must not create any files in HOME."""
         fake_home = tmp_path / "home_dry"

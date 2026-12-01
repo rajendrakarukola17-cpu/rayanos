@@ -39,6 +39,7 @@ def _run_bash(cmd: str, env_extra: dict[str, str] | None = None) -> subprocess.C
     return subprocess.run(["bash", "-c", cmd], capture_output=True, text=True, timeout=60, env=env)
 
 
+@pytest.mark.requires_python_312  # drives install.sh, which gates on python3 >= 3.12
 def test_secure_boot_detection_stage00_warning_and_enroll_mok_dry_run(repo_root: Path, tmp_path: Path):
     detect = repo_root / "core" / "detect.sh"
 

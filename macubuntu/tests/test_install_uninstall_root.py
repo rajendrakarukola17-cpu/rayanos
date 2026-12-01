@@ -63,6 +63,7 @@ class TestInstallRootHardening:
             assert len(parts) == 2, f"stage missing description: {line!r}"
             assert parts[1].strip(), f"empty description for: {parts[0]!r}"
 
+    @pytest.mark.requires_python_312  # drives install.sh, which gates on python3 >= 3.12
     def test_dry_run_zero_side_effects(self):
         clean_home = Path("/tmp/macubuntu-test-clean-home")
         clean_home.mkdir(parents=True, exist_ok=True)

@@ -28,16 +28,63 @@ os.environ["XDG_CONFIG_HOME"] = str(_TEST_XDG_CONFIG)
 os.environ["XDG_DATA_HOME"] = str(_TEST_XDG_DATA)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _python3_meets_celina_floor() -> tuple[bool, str]:
+    """Does the ``python3`` the installer would find on PATH satisfy >= 3.12?
+
+    Stages 00 and 70 gate on the host ``python3``. Faking that check would be
+    the same mistake as faking a version string: the gate exists precisely to
+    stop a 3.11 host from getting a broken Celina install. So rather than
+    override it, tests that drive install.sh are skipped when this host cannot
+    satisfy it, with the real version in the reason.
+    """
+    import shutil
+    import subprocess
+
+    exe = shutil.which("python3")
+    if exe is None:
+        return False, "no python3 on PATH"
+    proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
+        [exe, "-c", "import sys; print('%d.%d' % sys.version_info[:2])"],
+        capture_output=True, text=True, check=False, timeout=30,
+    )
+    version = proc.stdout.strip() or "unknown"
+    try:
+        major, minor = (int(part) for part in version.split(".")[:2])
+    except ValueError:
+        return False, f"unparseable python3 version {version!r}"
+    return (major, minor) >= (3, 12), f"host python3 is {version} ({exe})"
+
+
+def pytest_configure(config: "pytest.Config") -> None:
+    """Register this suite's markers (kept here as well as pytest.ini)."""
+    from tests._test_broker import register_markers  # noqa: PLC0415
+
+    register_markers(config)
+
+
+def pytest_collection_modifyitems(config: "pytest.Config", items: list) -> None:
+    """Skip installer tests on hosts below Celina's Python floor.
+
+    Replaces the previous approach of overriding the interpreter via an env var.
+    That override could point the gate at *any* interpreter, which is exactly the
+    kind of production escape hatch this repo forbids; skipping keeps the real
+    gate intact and states why.
+    """
+    ok, reason = _python3_meets_celina_floor()
+    if ok:
+        return
+    skip = pytest.mark.skip(
+        reason=f"requires Python >= 3.12 for install.sh; {reason}. "
+        "Not overridden deliberately: the version gate is a real product check."
+    )
+    for item in items:
+        if item.get_closest_marker("requires_python_312") is not None:
+            item.add_marker(skip)
 CELINA_ROOT = REPO_ROOT / "features" / "celina"
 if str(CELINA_ROOT) not in sys.path:
     sys.path.insert(0, str(CELINA_ROOT))
-
-
-def pytest_configure(config: pytest.Config) -> None:
-    """Register this suite's custom markers."""
-    from tests._test_broker import register_markers
-
-    register_markers(config)
 
 
 # Import for its side effects: `trusted_broker` is an autouse fixture that
