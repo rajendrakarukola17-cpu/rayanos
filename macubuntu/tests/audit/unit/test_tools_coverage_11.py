@@ -188,8 +188,33 @@ def test_write_file_undo_finalize_failure(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 
 
+def _is_size_check_frame(frame) -> bool:
+    """True when `frame` is edit_file's `fsize = target.stat().st_size` line."""
+    try:
+        import inspect
+
+        source = inspect.getframeinfo(frame).code_context or []
+    except OSError:
+        return False
+    return any("st_size" in line for line in source)
+
+
 def test_edit_file_stat_oserror(tmp_path, monkeypatch):
-    """CB: edit_file target.stat().st_size raises OSError inside try block."""
+    """CB: edit_file's size guard returns an error when stat() raises OSError.
+
+    This used to inject the OSError on the *second* os.stat call, assuming call 1
+    was `is_file()` and call 2 the size check. That ordinal was never stable:
+    edit_file currently issues 7 stat calls before reaching the guard (resolve,
+    _is_within_home x2, is_file, _is_sensitive_path x2, then `fsize = ...`), so the
+    error landed inside `_is_within_home` and surfaced as "File not found".
+
+    The old assertion still passed, because it accepted any message containing
+    "Error" -- and every denial path starts with "Error:". So the test was green
+    while never reaching the branch it names. Both halves are fixed here: the
+    injection targets the stat issued directly by edit_file (main's approach,
+    which patches Path.stat on the resolved target), and the assertion demands
+    the specific message and rejects a success result.
+    """
     import celina_pkg.config as config
     import celina_pkg.tools as tools_mod
 
@@ -220,7 +245,14 @@ def test_edit_file_stat_oserror(tmp_path, monkeypatch):
 
     with patch.object(config, "HOME", tmp_path):
         result = tools.edit_file(str(target), "content", "new", approval_cb=lambda *a, **k: True)
-        assert "Cannot stat file" in result or "Error" in result
+
+    # The guard must have actually run: without this, a future drift in which
+    # stat call fires would let the test pass through a different denial path.
+    assert "Cannot stat file" in result, result
+    assert "Edited" not in result, f"stat failure must not report success: {result}"
+    assert "File not found" not in result, (
+        f"the error was swallowed by an earlier pre-check instead of the size guard: {result}"
+    )
 
 
 def test_edit_file_replace_err_toctou(tmp_path, monkeypatch):
