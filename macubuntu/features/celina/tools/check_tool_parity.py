@@ -42,12 +42,15 @@ TOOLS_PY = CELINA_ROOT / "celina_pkg" / "tools" / "__init__.py"
 CAPS_JSON = CELINA_ROOT / "config" / "celina-capabilities.json"
 APPROVAL_PY = CELINA_ROOT / "celina_pkg" / "approval.py"
 
-# Names that are risk-classified but deliberately not tools, mirroring
-# KNOWN_UNCLASSIFIED_RISK in stages/00-preflight.sh so the two gates agree on
-# exactly one reviewed exception rather than inventing a second decision.
-# Deciding whether Celina exposes Android automation is a product call; see the
-# `artemis_run_task` section in ops/FIXES.md.
-KNOWN_UNCLASSIFIED_RISK = frozenset({"artemis_run_task"})
+# Names that are risk-classified but deliberately not tools.
+#
+# Empty since `artemis_run_task` was reconciled upstream (commit 6f5bbc1,
+# "reconcile artemis_run_task risk-map parity (106==106)"): the product decision
+# was not to expose Android automation, so the entry was removed from
+# TOOL_RISK_MAP rather than being excluded here. The set is kept so a future
+# reviewed exception has a named place to live, and a test asserts it stays
+# empty unless someone deliberately adds to it.
+KNOWN_UNCLASSIFIED_RISK: frozenset[str] = frozenset()
 
 
 def _literal(node: ast.AST) -> object:

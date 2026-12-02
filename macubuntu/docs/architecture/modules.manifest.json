@@ -4,9 +4,9 @@
   "package": "celina_pkg",
   "root": "features/celina/celina_pkg",
   "counts": {
-    "total": 246,
+    "total": 248,
     "core": 25,
-    "optional": 108,
+    "optional": 110,
     "experimental": 113
   },
   "core_roots": [
@@ -45,9 +45,17 @@
       "class": "core",
       "inbound": 9
     },
+    "celina_pkg.approval_audit": {
+      "class": "optional",
+      "inbound": 2
+    },
     "celina_pkg.approval_broker": {
       "class": "optional",
-      "inbound": 7
+      "inbound": 8
+    },
+    "celina_pkg.approval_broker_daemon": {
+      "class": "optional",
+      "inbound": 0
     },
     "celina_pkg.approval_coordinator": {
       "class": "optional",
@@ -63,7 +71,7 @@
     },
     "celina_pkg.approval_transport": {
       "class": "optional",
-      "inbound": 5
+      "inbound": 6
     },
     "celina_pkg.approval_worker": {
       "class": "optional",

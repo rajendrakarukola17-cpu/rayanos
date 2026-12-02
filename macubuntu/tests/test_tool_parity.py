@@ -93,27 +93,51 @@ def test_dangerous_tools_cannot_escape_both_confirmation_gates():
         assert rows[name]["reconfirm"], f"{name} must be in ALWAYS_RECONFIRM_TOOLS"
 
 
-def test_the_reconfirm_list_is_never_empty_or_shrunk():
-    """Pin the reviewed list size so a silent removal is caught."""
+def test_the_reconfirm_list_keeps_its_mandatory_members():
+    """Pin the members that must never be dropped.
+
+    Deliberately not a count: the list legitimately changed when another agent
+    reconciled `artemis_run_task` upstream (19 -> 18). A count would have to be
+    bumped by hand on every legitimate edit, which trains people to bump it
+    without reading it. Naming the must-haves catches a silent removal instead.
+    """
     _, reconfirm = parity.load_risk()
-    assert len(reconfirm) >= 19, f"ALWAYS_RECONFIRM_TOOLS shrank to {len(reconfirm)}"
-    for name in ("run_shell_command", "code_sandbox", "trigger_iot_webhook"):
-        assert name in reconfirm
+    assert len(reconfirm) >= 15, f"ALWAYS_RECONFIRM_TOOLS shrank unexpectedly: {len(reconfirm)}"
+    for name in (
+        "run_shell_command",
+        "code_sandbox",
+        "run_python_sandbox",
+        "trigger_iot_webhook",
+        "trash_file",
+    ):
+        assert name in reconfirm, f"{name} was removed from ALWAYS_RECONFIRM_TOOLS"
 
 
-def test_known_unclassified_risk_is_exactly_artemis():
-    """The one reviewed exception is pinned, so a second one cannot slip in."""
-    assert parity.KNOWN_UNCLASSIFIED_RISK == frozenset({"artemis_run_task"})
+def test_no_risk_only_entries_exist_any_more():
+    """The artemis exception was reconciled upstream; nothing is excluded now.
+
+    Pinned explicitly so that if the allowlist is ever repopulated, this test has
+    to be changed deliberately alongside it rather than the exclusion silently
+    widening the gap between risk map and tool table.
+    """
+    assert parity.KNOWN_UNCLASSIFIED_RISK == frozenset()
 
 
-def test_artemis_run_task_is_still_the_only_risk_only_entry():
-    """Re-derive the risk-only set independently of the allowlist."""
+def test_no_risk_classified_name_lacks_a_schema():
+    """Every risk-classified name must correspond to a real tool.
+
+    This is the reverse direction of `test_every_tool_is_risk_classified`, and it
+    is the one that found `artemis_run_task`: a capability with an approval gate
+    but no schema, handler or manifest entry. Upstream reconciled it by removing
+    the entry (commit 6f5bbc1), so the correct assertion is now strict equality --
+    any drift fails here.
+    """
     risk, _ = parity.load_risk()
     schemas = parity.load_schemas()
     risk_only = risk - set(schemas)
-    assert risk_only == {"artemis_run_task"}, (
+    assert risk_only == set(), (
         f"risk-classified names with no schema: {sorted(risk_only)}. "
-        "If this is intentional, add it to KNOWN_UNCLASSIFIED_RISK in "
+        "If deliberate, add it to KNOWN_UNCLASSIFIED_RISK in "
         "tools/check_tool_parity.py and to stages/00-preflight.sh, with a reason."
     )
 

@@ -152,9 +152,7 @@ def mint_approval_token(
     resolved_risk = risk if risk is not None else classify_risk(tool, arguments)
     resolved_target = target or infer_target(tool, arguments)
     resolved_hash = (
-        arguments_hash
-        if arguments_hash is not None
-        else compute_arguments_hash(tool, arguments)
+        arguments_hash if arguments_hash is not None else compute_arguments_hash(tool, arguments)
     )
     return ApprovalToken(
         tool=tool,
@@ -485,9 +483,7 @@ class ApprovalToken:
         expected = _token_signature(
             self.tool, self.target, self.arguments_hash, self.risk, self.expires_at_monotonic
         )
-        if not self.issuer_signature or not hmac.compare_digest(
-            self.issuer_signature, expected
-        ):
+        if not self.issuer_signature or not hmac.compare_digest(self.issuer_signature, expected):
             return False, "Denied: approval token lacks a valid issuer signature."
         return True, ""
 

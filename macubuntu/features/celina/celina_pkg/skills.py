@@ -67,9 +67,7 @@ def _untrusted_skill_refusal(name: str, source_trust: str) -> str | None:
             "It is routed to Quarantine and refused trusted activation. "
             "Review and promote via approve_quarantined_skill() before use."
         )
-    return (
-        f"[DENIED] Skill '{name}' has untrusted source '{source_trust}' — trusted activation refused."
-    )
+    return f"[DENIED] Skill '{name}' has untrusted source '{source_trust}' — trusted activation refused."
 
 
 def is_trusted_source(source_trust: str) -> bool:

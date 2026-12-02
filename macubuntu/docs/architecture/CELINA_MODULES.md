@@ -7,7 +7,7 @@
 
 ## Why this file exists
 
-`celina_pkg` is 246 modules. Nothing said which of them the
+`celina_pkg` is 248 modules. Nothing said which of them the
 daemon actually needs. Without that, an experimental subsystem can become a
 hard dependency of startup and no test notices.
 
@@ -17,7 +17,7 @@ hard dependency of startup and no test notices.
 | --- | --- | --- |
 | core | 25 | reachable from a daemon entry point without
  passing through an experimental module |
-| optional | 108 | only reachable from a feature entry point;
+| optional | 110 | only reachable from a feature entry point;
  safe to be absent |
 | experimental | 113 | default-off subsystem |
 
@@ -187,13 +187,14 @@ Ordered by inbound imports (how much of the package depends on them).
 
 <details><summary>expand</summary>
 
+- `celina_pkg.approval_broker` (inbound 8)
 - `celina_pkg.schema_migrations` (inbound 8)
 - `celina_pkg.sqlite_utils` (inbound 8)
-- `celina_pkg.approval_broker` (inbound 7)
-- `celina_pkg.approval_transport` (inbound 5)
+- `celina_pkg.approval_transport` (inbound 6)
 - `celina_pkg.runtime.tier_policy` (inbound 5)
 - `celina_pkg.security` (inbound 5)
 - `celina_pkg.evidence` (inbound 3)
+- `celina_pkg.approval_audit` (inbound 2)
 - `celina_pkg.shortcuts.engine` (inbound 2)
 - `celina_pkg.approval_coordinator` (inbound 1)
 - `celina_pkg.automation` (inbound 1)
@@ -205,6 +206,7 @@ Ordered by inbound imports (how much of the package depends on them).
 - `celina_pkg.__main__` (inbound 0)
 - `celina_pkg.api_actuators` (inbound 0)
 - `celina_pkg.app_intents` (inbound 0)
+- `celina_pkg.approval_broker_daemon` (inbound 0)
 - `celina_pkg.approval_gtk_view` (inbound 0)
 - `celina_pkg.approval_review` (inbound 0)
 - `celina_pkg.approval_worker` (inbound 0)
