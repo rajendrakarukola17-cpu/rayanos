@@ -64,11 +64,15 @@ review decision, and still requires the schema lock below.
 
 ## 3. What is NOT verified (read this before "fixing" anything)
 
-- npm `integrity` values are consumed only by the *cached* npx resolution
-  path (`resolve_cached_npx_command`). A cold cache downloads without a local
-  tarball-hash check by the loader; closing that fully means a
-  hash-checked offline mirror or npm `--integrity` plumbing, which is not
-  implemented. Keep servers disabled.
+- Registry launchers (uvx/npx) are now fail-closed on **both** spawn paths
+  (WP6): `validate_server_policy` requires an exact version pin plus a real
+  `sha256:<64-hex>` integrity hash, and neither MCPLoader nor MCPManager will
+  spawn the original argv when hash-verified cached resolution fails — the
+  previous fall-through (cold cache ⇒ unverified registry download) is closed.
+  All recorded pins were re-verified against PyPI/npm on 2026-12-01
+  (wheel digests and npm tarball SHA-256 all match, including the legacy
+  `servers` section). Servers remain disabled; this changes nothing about
+  enablement.
 - The uvx cached path *does* verify the wheel SHA-256 before first cache use.
 - The lock file proves nothing until populated from a real, reviewed server
   run; the catalog install commands are documentation, not provenance.

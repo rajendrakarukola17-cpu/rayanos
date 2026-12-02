@@ -288,6 +288,18 @@ class _StdioMCPProcess:
             _loader.validate_server_policy(self.name, policy_spec)
         except _loader.MCPPolicyError as exc:
             return f"Error: MCP server '{self.name}' blocked by policy: {exc}"
+        # Registry launchers (uvx/npx) must resolve to hash-verified cache;
+        # never spawn the original argv, which downloads unverified code (WP6).
+        resolved = _loader.resolve_registry_launcher_command(
+            list(self.command), self.spec.get("integrity")
+        )
+        if resolved is None:
+            return (
+                f"Error: MCP server '{self.name}' could not be resolved to a "
+                "hash-verified cached package; refusing unverified registry download."
+            )
+        if resolved != list(self.command):
+            self.command = list(resolved)
         # Sandbox is not optional. If bubblewrap is absent, never spawn raw.
         try:
             spawn_argv = _loader.build_sandboxed_stdio_cmd(

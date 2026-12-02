@@ -64,8 +64,8 @@ def test_advanced_mcp_servers_catalog_and_role_routing(tmp_path: Path):
             {
                 "mcpServers": {
                     "vadgr-computer-use": {"enabled": True, "command": "vadgr-computer-use", "args": ["mcp"]},
-                    "kwin-mcp": {"enabled": True, "command": "uvx", "args": ["kwin-mcp"]},
-                    "linux-system-mcp": {"enabled": True, "command": "npx", "args": ["-y", "linux-system-mcp"]},
+                    "kwin-mcp": {"enabled": True, "command": "uvx", "args": ["--from", "kwin-mcp==0.12.0", "kwin-mcp"], "integrity": "sha256:" + "a" * 64},
+                    "linux-system-mcp": {"enabled": True, "command": "npx", "args": ["-y", "linux-system-mcp@1.2.1"], "integrity": "sha256:" + "b" * 64},
                     "swadb-memory": {"enabled": True, "command": "celina-memory-mcp", "args": []},
                 }
             }

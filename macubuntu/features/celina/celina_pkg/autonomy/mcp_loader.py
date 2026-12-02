@@ -200,6 +200,71 @@ def resolve_cached_npx_command(
     return ["npx", "--no-install", "--prefix", str(MCP_CACHE_DIR), f"{package}@{version}"]
 
 
+_REGISTRY_LAUNCHERS = ("uvx", "npx")
+
+
+def _registry_pin(argv: list[str]) -> tuple[str, str, str] | None:
+    """Extracts (launcher, package, version) from a uvx/npx argv, or None.
+
+    Returns None when argv is not a registry launcher at all; returns
+    (launcher, "", "") when it IS a launcher but carries no exact pin.
+    """
+    if not argv:
+        return None
+    launcher = Path(str(argv[0])).name
+    if launcher not in _REGISTRY_LAUNCHERS:
+        return None
+    rest = [str(a) for a in argv[1:]]
+    if launcher == "uvx":
+        for i, tok in enumerate(rest):
+            spec = ""
+            if tok == "--from" and i + 1 < len(rest):
+                spec = rest[i + 1]
+            elif tok.startswith("--from="):
+                spec = tok.split("=", 1)[1]
+            elif i == 0 and "==" in tok:
+                spec = tok
+            if spec:
+                if "==" in spec:
+                    pkg, ver = spec.split("==", 1)
+                    return (launcher, pkg, ver)
+                return (launcher, "", "")
+        return (launcher, "", "")
+    # npx: package spec is the first non-flag token (typically after -y)
+    for tok in rest:
+        if tok.startswith("-"):
+            continue
+        if "@" in tok[1:]:  # allow leading @scope/
+            pkg, ver = tok.rsplit("@", 1)
+            return (launcher, pkg, ver)
+        return (launcher, "", "")
+    return (launcher, "", "")
+
+
+def resolve_registry_launcher_command(
+    argv: list[str], integrity: str | None
+) -> list[str] | None:
+    """Resolves a uvx/npx argv to its hash-verified cached form.
+
+    Returns the argv unchanged for non-registry launchers, the cached argv
+    for registry launchers, or None when a registry launcher cannot be
+    resolved to hash-verified cache (fail closed — never spawn the original,
+    which would download unverified code from the registry).
+    """
+    pin = _registry_pin(argv)
+    if pin is None:
+        return list(argv)
+    launcher, package, version = pin
+    if not package or not version:
+        return None
+    expected = None
+    if integrity and integrity.startswith("sha256:"):
+        expected = integrity.split(":", 1)[1]
+    if launcher == "uvx":
+        return resolve_cached_uvx_command(package, version, expected)
+    return resolve_cached_npx_command(package, version, expected)
+
+
 # Complete ordered 7-server catalog (priority order matching 8 GB rollout discipline)
 MCP_SERVER_CATALOG: tuple[dict[str, Any], ...] = (
     {
@@ -724,6 +789,29 @@ def validate_server_policy(
             f"MCP server '{server_name}' carries a placeholder integrity pin; fill the real "
             "hash recorded by the lock tooling or do not enable it.",
         )
+    # Registry launchers (uvx/npx) download third-party code at spawn time:
+    # require an exact version pin AND a real sha256 integrity hash (WP6).
+    _cmd = spec.get("command")
+    _argv: list[str] = []
+    if isinstance(_cmd, (list, tuple)):
+        _argv = [str(a) for a in _cmd]
+    elif isinstance(_cmd, str) and _cmd.strip():
+        _argv = [_cmd.strip(), *(str(a) for a in (spec.get("args") or []))]
+    _pin = _registry_pin(_argv)
+    if _pin is not None:
+        _launcher, _pkg, _ver = _pin
+        if not _pkg or not _ver or _ver.lower() == "latest":
+            raise MCPPolicyError(
+                f"MCP server '{server_name}' uses {_launcher} without an exact version pin; "
+                "pin pkg==version (uvx) or pkg@version (npx) before it can start."
+            )
+        import re as _re
+
+        if not _re.fullmatch(r"sha256:[0-9a-f]{64}", str(spec.get("integrity") or "")):
+            raise MCPPolicyError(
+                f"MCP server '{server_name}' uses {_launcher} but has no valid sha256 integrity "
+                "pin; record the verified package hash (see docs/security/MCP_SUPPLY_CHAIN.md)."
+            )
     sname = server_name.strip().lower()
 
     # Shadow Vision: NEVER allow screenshots to leave loopback Ollama
@@ -1112,11 +1200,22 @@ class MCPLoader:
                                 )
                             break
 
+                _launcher_name = (
+                    Path(str(cmd_val)).name if isinstance(cmd_val, str) else ""
+                )
                 if cached_cmd is not None:
                     # Replace command/args with cached version
                     spec = dict(spec)
                     spec["command"] = cached_cmd[0]
                     spec["args"] = cached_cmd[1:]
+                elif _launcher_name in _REGISTRY_LAUNCHERS:
+                    # WP6 fail-closed: a registry launcher that could not be
+                    # resolved to hash-verified cache must never spawn the
+                    # original argv (npx -y / uvx would download unverified).
+                    raise MCPPolicyError(
+                        f"MCP server '{server_name}' could not be resolved to a "
+                        "hash-verified cached package; refusing unverified registry download."
+                    )
 
                 argv = build_sandboxed_stdio_cmd(server_name, spec, bwrap_bin=self._bwrap_bin)
                 env = self._expand_env(spec.get("env"))
