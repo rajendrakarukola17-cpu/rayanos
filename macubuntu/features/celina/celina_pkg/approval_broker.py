@@ -18,6 +18,8 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from .approval_audit import ApprovalAudit
+
 
 class ApprovalProtocolError(ValueError):
     """A request cannot be represented safely or exceeds broker limits."""
@@ -160,9 +162,12 @@ class ApprovalBroker:
         *,
         clock: Callable[[], float] = time.monotonic,
         ttl: float = 60.0,
+        audit: ApprovalAudit | None = None,
     ) -> None:
         if not math.isfinite(ttl) or not 0 < ttl <= 300:
             raise ValueError("invalid broker timeout")
+        if audit is not None and type(audit) is not ApprovalAudit:
+            raise ValueError("audit must be an ApprovalAudit sink or None")
         if any(
             type(name) is not str
             or not name
@@ -180,9 +185,20 @@ class ApprovalBroker:
         self._actions = dict(actions)
         self._clock = clock
         self._ttl = ttl
+        self.audit = audit
         self._lock = threading.Lock()
         self._pending: dict[str, tuple[ApprovalCard, float, str]] = {}
         self._grants: dict[str, tuple[bytes, float, str, _ApprovalSession | None]] = {}
+
+    def _audit(self, kind: str, **fields: Any) -> bool:
+        """Append one audit event; return False on sink failure (caller fails closed)."""
+        if self.audit is None:
+            return True
+        try:
+            self.audit.append(kind, **fields)
+        except Exception:
+            return False
+        return True
 
     def _new_session(self, peer_alive: Callable[[], bool]) -> _ApprovalSession:
         """Trusted channel only; probe must be nonblocking and not reenter broker."""
@@ -238,6 +254,17 @@ class ApprovalBroker:
             if len(self._pending) + len(self._grants) >= 128:
                 raise ApprovalProtocolError("approval queue full")
             self._pending[card.request_id] = (card, now + self._ttl, principal)
+            audited = self._audit(
+                "request_created",
+                request_id=card.request_id,
+                tool=tool,
+                payload_hash=card.payload_hash,
+                target=target,
+                principal=principal,
+            )
+            if not audited:
+                self._pending.pop(card.request_id, None)
+                raise ApprovalProtocolError("audit unavailable: refusing to create request")
         return card
 
     def accept_ui_response(
@@ -264,6 +291,7 @@ class ApprovalBroker:
             self._prune(now)
             pending = self._pending.pop(request_id, None)
             if pending is None:
+                self._audit("decision_ignored", request_id=request_id, reason="unknown_or_expired")
                 return None
             card, deadline, principal = pending
             if (
@@ -273,9 +301,31 @@ class ApprovalBroker:
                 or not hmac.compare_digest(card.payload_hash, payload_hash)
                 or not self._session_live_locked(session)
             ):
+                self._audit(
+                    "decision_denied",
+                    request_id=request_id,
+                    payload_hash=card.payload_hash if type(card) is ApprovalCard else None,
+                    reason="mismatch_or_refusal",
+                )
+                return None
+            if not self._audit(
+                "decision_approved",
+                request_id=request_id,
+                payload_hash=card.payload_hash,
+                principal=principal,
+            ):
                 return None
             handle = secrets.token_hex(32)
             self._grants[handle] = (card.canonical_bytes, deadline, principal, session)
+            if not self._audit(
+                "grant_minted",
+                request_id=request_id,
+                payload_hash=card.payload_hash,
+                grant_sha256=hashlib.sha256(handle.encode("ascii")).hexdigest(),
+                principal=principal,
+            ):
+                self._grants.pop(handle, None)
+                return None
             return Grant(handle)
 
     def revoke_session(self, session: _ApprovalSession) -> None:
@@ -292,6 +342,7 @@ class ApprovalBroker:
             self._grants = {
                 handle: entry for handle, entry in self._grants.items() if entry[3] is not session
             }
+            self._audit("session_revoked")
 
     def execute(self, grant: Grant | None, canonical_bytes: bytes, *, principal: str) -> Any:
         """Legacy prototype result: denial and a returned None are ambiguous."""
@@ -325,22 +376,42 @@ class ApprovalBroker:
                 or not hmac.compare_digest(raw, canonical_bytes)
                 or not self._session_live_locked(session)
             ):
+                self._audit(
+                    "execute_denied",
+                    tool=None,
+                    reason="principal_bytes_or_session_mismatch",
+                    grant_sha256=hashlib.sha256(grant.handle.encode("ascii")).hexdigest(),
+                )
                 return denied
         payload = json.loads(raw)
         action = self._actions[payload["tool"]]
         try:
             current_target = action.target(_snapshot(payload["arguments"]))
             if type(current_target) is not str or current_target != payload["target"]:
+                self._audit("execute_denied", tool=payload.get("tool"), reason="target_changed")
                 return denied
             # Recheck display policy on a fresh copy; this is not a complete
             # execution policy or atomic host binding.
             if action.may_display(_snapshot(payload["arguments"])) is not True:
+                self._audit("execute_denied", tool=payload.get("tool"), reason="display_recheck")
                 return denied
             with self._lock:
                 if not self._session_live_locked(session) or not self._clock() < deadline:
+                    self._audit(
+                        "execute_denied", tool=payload.get("tool"), reason="revoked_or_expired"
+                    )
                     return denied
         except Exception:
+            self._audit("execute_denied", tool=payload.get("tool"), reason="recheck_error")
             return denied
         # Revocation or target identity can still change after the check and
         # before actuation; production needs an atomic host mechanism.
+        if not self._audit(
+            "execute_allowed",
+            tool=payload["tool"],
+            target=payload.get("target"),
+            payload_hash=hashlib.sha256(raw).hexdigest(),
+            principal=principal,
+        ):
+            return denied
         return DispatchOutcome(True, action.execute(payload["arguments"]))

@@ -1,0 +1,80 @@
+# Celina approval broker — SEPARATE PROCESS TRUST BOUNDARY (GATE47, WP2)
+#
+# !!! DEFAULT-OFF. NOTHING IN THIS REPOSITORY ENABLES, INSTALLS OR STARTS THIS UNIT. !!!
+# The installer does not reference it. Enabling it is a deliberate, reviewed,
+# per-host action by the owner:
+#
+#   1. Install Celina per its normal flow (this unit is not part of it).
+#   2. Create the launcher environment file, mode 0600, owner-only:
+#        install -m 0600 /dev/null ~/.config/celina/approval-broker.env
+#        printf 'CELINA_BROKER_UI_SECRET=%s\n' "$(openssl rand -hex 32)" \
+#          > ~/.config/celina/approval-broker.env
+#   3. Decide which trusted actions (if any) this host may dispatch. The
+#      default ships with ZERO registered actions — every request denies.
+#      A reviewed actions module may be installed mode 0600 under
+#      ~/.config/celina/approval-broker-actions.py and wired below.
+#   4. Hand the same CELINA_BROKER_UI_SECRET to the trusted approval-UI
+#      process out of band (its own unit/drop-in), NEVER to the router.
+#   5. systemctl --user daemon-reload
+#      systemctl --user enable --now celina-approval-broker.service
+#
+# Zero actions registered by default = the broker authorizes NOTHING.
+# This unit is not production verification. Verify on the target host first
+# (peer-UID checks, socket modes, audit chain, UI shows full payloads).
+
+[Unit]
+Description=Celina approval broker (separate-process trust boundary, default-off)
+Documentation=file:///usr/share/doc/celina/GATE47_APPROVAL_SECURITY_DESIGN.md
+After=default.target
+
+[Service]
+Type=simple
+# Never root. Same UID as the desktop session is required by SO_PEERCRED checks.
+EnvironmentFile=-%h/.config/celina/approval-broker.env
+UMask=0077
+
+# No network at all: the broker speaks AF_UNIX only.
+PrivateNetwork=true
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=true
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+
+# Filesystem lockdown: read-only everything except the state dir used for the audit chain.
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.local/state/celina
+PrivateTmp=true
+ProtectProc=invisible
+ProtectClock=true
+ProtectHostname=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+
+# Core dumps can carry secrets.
+LimitCORE=0
+
+# ExecStart line is a placeholder until the owner explicitly opts in and wires
+# the reviewed actions module (or leaves --actions-module out for deny-all).
+# The Celina venv provides celina-approval-broker; substitute the actual path.
+# WITHOUT the launcher environment (CELINA_BROKER_UI_SECRET) this daemon exits
+# immediately with status 2 and authorizes nothing — that is the intended
+# default-off outcome.
+ExecStart=%h/.local/share/celina/venv/bin/python -m celina_pkg.approval_broker_daemon \
+    --command-socket %h/.local/state/celina/approval-broker-cmd.sock \
+    --ui-socket %h/.local/state/celina/approval-broker-ui.sock \
+    --audit-log %h/.local/state/celina/approval-audit.jsonl \
+    --decision-timeout 60
+Restart=on-failure
+RestartSec=5
+
+# Deliberately NO [Install] section: `systemctl --user enable` refuses this
+# unit until the owner adds one (and reviews actions.module + env file).
+# Starting it by hand is always possible for testing; auto-start is not.
