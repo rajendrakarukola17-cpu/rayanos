@@ -1,7 +1,8 @@
-# `macubuntu` v4.4 Hardware, Protocol & OS Compatibility Matrix
+# `macubuntu` Hardware, Protocol & OS Compatibility Matrix
 
-Target baseline: **Ubuntu 26.04 LTS (Wayland / GNOME)**, x86_64, 8 GB+ RAM.  
-For hard Apple cryptographic/hardware ceilings and Tier B risk boundaries, read **[`LIMITATIONS.md`](LIMITATIONS.md)** first.
+- **Python Requirement:** **Python >= 3.12** (hard requirement enforced by `stages/00-preflight.sh` and `ops/bin/check_imports.py`; hosts on Python 3.11 such as Debian 12 fail Celina preflight and only support `--profile macos-only` dry-runs).
+- **CI vs. Bare-Metal Verification:** Automated GitHub Actions CI runs on **Ubuntu 24.04 LTS (Python 3.12)**. Live bare-metal **Ubuntu 26.04 LTS (Wayland / GNOME)** installation, hardware GPU/NPU offload, and 8 GB OOM/soak behavior are **`NOT VERIFIED`** in CI — see [`../docs/STATUS.md`](../docs/STATUS.md) and [`../docs/RELEASE_READINESS.md`](../docs/RELEASE_READINESS.md).
+- For hard Apple cryptographic/hardware ceilings, fail-closed production actuation defaults, and Tier B risk boundaries, read **[`LIMITATIONS.md`](LIMITATIONS.md)** first.
 
 ---
 

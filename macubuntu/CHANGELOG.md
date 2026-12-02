@@ -1,6 +1,23 @@
 # Changelog — `macubuntu`
 
-All notable changes to `macubuntu` (Ubuntu 26.04 LTS → macOS OS Ecosystem + Built-In Celina AI) are documented in this file.
+All notable changes to `macubuntu` (`rayanos`) are documented in this file.
+Versioning follows three explicit release tracks defined in [`../docs/RELEASE_READINESS.md`](../docs/RELEASE_READINESS.md):
+- **`0.x`** — Ops layer + Installer (`macos-only` / Celina actuation disabled)
+- **`1.0.0`** — Celina Core (gated on full G0–G4 closure and production approval broker)
+- **Experimental** — Opt-in autonomy / GUI / Tier B Apple research (no stability guarantee)
+
+---
+
+## [Unreleased] — Post-v4.4.0 Hardening & Independent Verification (2026-12-01)
+
+### Verified Hardening & Test Coverage
+- Expanded automated test suite to **3,900+ tests** including Agent 5 offline adversarial & red-team acceptance tests (`tests/acceptance/test_agent5_adversarial_verification.py`).
+- Production Tier-2 actuation remains **fail-closed by default** (`approval._trusted_issuer_available() == False`) until an out-of-process approval broker is shipped and verified.
+- Added single-source-of-truth release governance docs at repository root: `docs/STATUS.md`, `docs/RELEASE_READINESS.md`, `docs/RELEASE_NOTES_TEMPLATE.md`.
+
+### Known Open Issues Before Release Cut
+- **High:** `#34` (ambient env/secret leakage into Landlock/self-healing/MCP child processes), `#35` (connector `_http_request` IP pinning & redirect SSRF), `#41` (in-process `ApprovalToken` forgery).
+- **Medium / Low:** `#36` (zero-width/homoglyph prompt-injection evasion & `</tool_result>` escaping), `#37` (`migrate-memory-v45.py` crashes on 2nd in-place run — **do not run twice in-place on the same DB until fixed**), `#38` (`install.sh` empty `--profile`, `TARGET_USER`/`--name` metachars, unmatched `--only`), `#39` (`bandit -ll` B108 in `plugins/self_heal.py:332`), `#40` (`read_file` unhandled `ValueError` on NUL-byte paths).
 
 ---
 

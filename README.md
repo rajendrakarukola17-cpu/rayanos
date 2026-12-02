@@ -1,85 +1,123 @@
-# rayanos
+# rayanos (`macubuntu`)
 
-Turn **Ubuntu 26.04 LTS** into a hardened, macOS-like desktop ecosystem with
-**Celina**, a local-first AI assistant built into the OS.
+An Ubuntu desktop customization, continuity, and local-first AI assistant (**Celina**) repository rooted in [`macubuntu/`](macubuntu/).
 
-> The project lives in **[`macubuntu/`](macubuntu/)**. This file exists because
-> GitHub only renders a README at the repository root — the full documentation
-> (architecture, compatibility, limitations, changelog) is in
-> [`macubuntu/README.md`](macubuntu/README.md).
+> **Current Release Status (2026-12-01):** **NO-GO for `1.0` Celina Core; CONDITIONAL NO-GO for `0.x` Ops + Installer.**
+> Production Tier-2 actuation in Celina is **disabled / fail-closed by default** because no trusted out-of-process approval broker is shipped yet (`_trusted_issuer_available()` returns `False`). See **[`docs/STATUS.md`](docs/STATUS.md)** for the live gate table and **[`docs/RELEASE_READINESS.md`](docs/RELEASE_READINESS.md)** for the full go/no-go review.
 
-## Quick start
+---
+
+## Honest Feature Matrix
+
+Every capability below is classified strictly as **`Stable`**, **`Experimental (off by default)`**, or **`Not available`**, backed by real verification evidence at baseline commit `5613c84`.
+
+| Capability | Status | Evidence / Notes |
+| --- | --- | --- |
+| **Ops layer verification (`verify_layer.sh`, `preflight.sh`, `check_deps.py`, `rollback.sh`)** | **Stable** (CI-verified on Ubuntu 24.04; bare-metal Ubuntu 26.04 `NOT VERIFIED`) | CI [`ops-layer`](.github/workflows/ops-layer.yml) run `46839411366` (pass); local `verify_layer.sh` pass on Debian 12 with host gates skipped. |
+| **Installer dry-run & rollback (`install.sh --dry-run`, `uninstall.sh --dry-run`)** | **Stable** (with open input-validation fixes in [#38](https://github.com/rajendrakarukola17-cpu/rayanos/issues/38)) | Zero-mutation dry-run verified in `tests/test_installer_dryrun_rollback.py` & `tests/acceptance/test_agent5_adversarial_verification.py`. Live bare-metal Ubuntu 26.04 install is `NOT VERIFIED` in CI. |
+| **macOS desktop theming & continuity (`--profile macos-only`, LocalSend, GSConnect, UxPlay, Shairport-Sync)** | **Stable** (installer scripts & pinned lockfiles verified; live desktop/hardware `NOT VERIFIED` in CI) | Pinned SHAs in [`macubuntu/system/download-locks.sha256`](macubuntu/system/download-locks.sha256). Hardware AirPlay/ANCS/VA-API require a real Ubuntu desktop host. |
+| **Celina Core — read-only, offline tools, hybrid memory, evidence ledger** | **Stable** (unit/acceptance verified; Python >= 3.12 required) | CI [`CI`](.github/workflows/ci.yml) run `46839411310` & [`celina-ci`](.github/workflows/celina-ci.yml) run `46839411275` (pass on Python 3.12). Note open migration bug [#37](https://github.com/rajendrakarukola17-cpu/rayanos/issues/37) on repeat in-place DB upgrades. |
+| **Celina Tier-2 Actuation (file writes, shell/sandbox execution, messaging, webhooks, GUI clicks)** | **Not available** in production (fail-closed by design) | `celina_pkg/approval.py::_trusted_issuer_available()` returns `False` in production; all Tier-2 calls return `"Denied: trusted approval issuer unavailable."` Blocked on out-of-process broker + [#34](https://github.com/rajendrakarukola17-cpu/rayanos/issues/34), [#35](https://github.com/rajendrakarukola17-cpu/rayanos/issues/35), [#41](https://github.com/rajendrakarukola17-cpu/rayanos/issues/41). |
+| **Celina Autonomy / Proactive Daemon / Self-Improve (`CELINA_AUTONOMY_OBSERVE_ONLY=1`)** | **Experimental (off by default)** | Defaults to `observe_only=True`; requires explicit opt-in and lacks production approval broker. |
+| **External Web Comms (`web_comms.enabled`) & MCP Servers (`mcp-servers.json`)** | **Experimental (off by default)** | `web_comms.enabled=false` with empty `allowed_hosts` by default. All 8 opt-in MCP server entries currently contain unpinned `@latest` / placeholder hashes and fail closed until pinned. |
+| **Tier B Apple Protocol Research (`tools/experimental-deep-stack.sh`: AWDL `owl`, `opendrop`, `FindMy.py`)** | **Experimental (off by default — lab-only)** | Strictly excluded from `install.sh`. Requires supported Wi-Fi chipset (`ath9k`/`mt76`) and **disposable Apple ID only**. See [`macubuntu/LIMITATIONS.md`](macubuntu/LIMITATIONS.md). |
+| **Native iMessage / FaceTime / Apple Secure Enclave / True Tone RGB Sensor / macOS `.app` GUI binaries** | **Not available** (hardware/cryptographic ceiling) | Cannot be emulated natively on Linux without Apple silicon/SEP. See [`macubuntu/LIMITATIONS.md`](macubuntu/LIMITATIONS.md) and [`macubuntu/docs/imessage-safe-path.md`](macubuntu/docs/imessage-safe-path.md). |
+| **Cross-Device Multi-Node Actuation (mTLS gRPC)** | **Not available** (planned roadmap only) | Spec-only in [`macubuntu/docs/v5-roadmap-cross-device-actuation.md`](macubuntu/docs/v5-roadmap-cross-device-actuation.md). |
+
+---
+
+## Plain-Language Security Model
+
+1. **What Celina can do by default:** Answer questions using a local Ollama model, run read-only OS/status queries inside your home directory (excluding sensitive credential paths like `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.netrc`), search local SQLite/FTS5 memory, and run read-only diagnostics.
+2. **What Celina refuses by default:**
+   - **All mutating / Tier-2 actions in production** (writing/editing/moving/trashing files, running sandboxed code, sending messages, invoking webhooks, clicking GUI elements) are **denied fail-closed** until a trusted out-of-process approval broker is implemented and enabled.
+   - **Outbound network access (`web_comms`)** is **off by default** (`enabled=false`, `allowed_hosts=[]`). Even when enabled, `net_policy.py` blocks private, loopback, link-local, metadata (`169.254.169.254`), non-HTTPS, and embedded-credential URLs.
+   - **Symlinks and path traversal** targeting sensitive credential files or outside `$HOME` are blocked in file tools.
+   - **Tampered or deleted audit logs** fail closed on startup (`EvidenceIntegrityError`).
+3. **How approvals work:** Every Tier-2 tool requires a single-use `ApprovalToken` bound to the exact tool name and SHA-256 hash of its arguments (`approval.py`). Currently, **no trusted issuer is available in production**, so callbacks cannot authorize mutations. (See [#41](https://github.com/rajendrakarukola17-cpu/rayanos/issues/41) for in-process forgery hardening required before enabling a broker.)
+4. **Where your data lives (all `0700` dirs / `0600` files):**
+   - Configuration & optional env secrets: `~/.config/celina/` (`env` provisioned from [`macubuntu/features/celina/config/env.template`](macubuntu/features/celina/config/env.template); desktop keyring preferred over plaintext files)
+   - Evidence ledger anchor: `~/.config/celina/evidence_anchors/`
+   - Local SQLite databases, undo snapshots & hash-chained evidence log: `~/.local/share/celina/` (`memory.db`, `evidence/ledger.jsonl`, `undo/`)
+   - Runtime/install state: `~/.local/state/macubuntu/`
+
+---
+
+## Getting Started (Safe Read-Only First)
+
+**Requirements:** Ubuntu 24.04 / 26.04 LTS (x86_64, 8 GB+ RAM recommended), **Python >= 3.12** (hard requirement enforced by Stage 00 preflight and `ops/bin/check_imports.py`), non-root user account.
 
 ```bash
 git clone https://github.com/rajendrakarukola17-cpu/rayanos.git
 cd rayanos/macubuntu
 
-# 1. Validate the host (read-only)
+# 1. Read-only preflight & health validation (zero system writes)
 ./ops/bin/preflight.sh --strict
 python3 ops/bin/check_deps.py
 ./ops/tests/smoke_test.sh
 
-# 2. Preview, then install the core
+# 2. Preview installer actions with zero side effects
+./install.sh --dry-run --profile macos-only      # Desktop + continuity only (Celina disabled)
+./install.sh --dry-run --profile default-8gb     # Includes Celina (requires Python >= 3.12)
+
+# 3. Preview modular feature install, then apply (only on a machine with backups)
 ./ops/bin/install_features.sh --dry-run --core-only
 ./ops/bin/install_features.sh --core-only
 
-# 3. Add optional continuity features, one at a time
-./ops/bin/install_features.sh --enable airdrop
-./ops/bin/install_features.sh --enable airplay
-./ops/bin/install_features.sh --enable iphone-mirror
-
-# 4. Verify (and roll back if needed)
+# 4. Verify live health
+./install.sh --doctor
 ./ops/bin/health_check.sh
-./ops/bin/rollback.sh <feature> --dry-run
 ```
 
-The full system install (appearance, kernel, ZRAM, security, Celina, verify) is
-still the staged orchestrator:
+---
 
-```bash
-./install.sh --dry-run          # zero side effects, every profile
-./install.sh --profile default-8gb
-./install.sh --doctor           # read-only health check
-```
+## Troubleshooting
 
-## Feature matrix
-
-| Feature | External dependencies | Status |
+| Symptom | Cause | Fix |
 | --- | --- | --- |
-| `core` | `python3` (≥3.12), `python3-pip`, `python3-venv` | ✅ available — `--core-only` |
-| `celina-ai` | enables `celina.service` + `celina-eventd.service` | ✅ available |
-| `airdrop` | `flatpak` + `org.localsend.localsend_app` (LAN only) | ✅ available |
-| `airplay` | `shairport-sync` (audio), `uxplay` (video, not in every archive), `avahi-daemon` | ✅ available |
-| `iphone-mirror` | `scrcpy` + `adb` (Android), `libimobiledevice-utils`, `ifuse`, `usbmuxd`, `v4l2loopback-dkms` (needs MOK for Secure Boot) | ✅ available |
+| `Stage 00` or `check_imports.py` exits with `Python >= 3.12 required` | Host default `python3` is 3.11 or older (e.g., Debian 12) | Install Python 3.12+ or use Ubuntu 24.04/26.04 LTS. For desktop-only dry-run without Celina, use `--profile macos-only`. |
+| Celina responds `"Denied: trusted approval issuer unavailable."` | Expected production fail-closed behavior | No production approval broker is shipped yet; read-only tools remain available. Tracked in [`docs/RELEASE_READINESS.md`](docs/RELEASE_READINESS.md). |
+| `v4l2loopback` fails with `Key was rejected by service` | UEFI Secure Boot requires DKMS MOK enrollment | Run `./tools/enroll-mok.sh`, reboot to enroll MOK, then verify with `./tools/enroll-mok.sh --verify`. Never disable Secure Boot. |
+| `EvidenceIntegrityError` on startup | `~/.local/share/celina/evidence/ledger.jsonl` was edited, truncated, or deleted while anchored | Inspect tampering (`celina evidence verify`), export audit trail, or explicitly reset anchor only after investigation. |
+| Repeat `migrate-memory-v45.py` fails with `table compiled_knowledge_fts already exists` | Known bug [#37](https://github.com/rajendrakarukola17-cpu/rayanos/issues/37) on repeated in-place runs | Back up `memory.db` first (`celina-export`) and run migration once on a fresh v4.4 copy until [#37](https://github.com/rajendrakarukola17-cpu/rayanos/issues/37) is fixed. |
 
-`⬜` is impossible to report honestly from a file — the registry is the source of
-truth and `./ops/bin/install_features.sh --status` prints the live state of this
-machine.
+---
 
-## Documentation map
+## Uninstall & Rollback
 
-| Document | What it covers |
-| --- | --- |
-| [`macubuntu/README.md`](macubuntu/README.md) | project overview, macOS-parity matrix, full install guide |
-| [`macubuntu/ARCHITECTURE.md`](macubuntu/ARCHITECTURE.md) | stage-by-stage design, security invariants |
-| [`macubuntu/ops/README.md`](macubuntu/ops/README.md) | the install/rollback/health layer |
-| [`macubuntu/ops/DEPLOY.md`](macubuntu/ops/DEPLOY.md) | staged rollout + rollback playbook |
-| [`macubuntu/ops/FIXES.md`](macubuntu/ops/FIXES.md) | prioritized defect backlog with file:line |
-| [`macubuntu/ops/AUDIT_SECRETS.md`](macubuntu/ops/AUDIT_SECRETS.md) | **read before publishing this repo** |
-| [`macubuntu/LIMITATIONS.md`](macubuntu/LIMITATIONS.md) | what this project cannot do (and will not pretend to) |
-
-## Configuration
-
-Runtime configuration is **not** a committed `.env`. Celina reads
-`~/.config/celina/env` (mode 0600) provisioned from
-[`macubuntu/features/celina/config/env.template`](macubuntu/features/celina/config/env.template);
-provider keys belong in the desktop keyring, not in files.
-
-## Contributing
+Always preview with `--dry-run` before rolling back:
 
 ```bash
 cd macubuntu
-./ops/bin/verify_layer.sh     # bash -n, shellcheck, JSON, deps, self-test, smoke
+
+# Modular feature rollback
+./ops/bin/rollback.sh <feature> --dry-run
+./ops/bin/rollback.sh <feature>
+
+# Full macubuntu uninstall (keeps ~/.config/celina & ~/.local/share/celina by default)
+./uninstall.sh --dry-run
+./uninstall.sh
+
+# Full uninstall INCLUDING personal Celina data & configs (irreversible — export backup first!)
+./uninstall.sh --purge-data
+```
+
+---
+
+## Versioning & Documentation Map
+
+- **Versioning scheme:** Semantic Versioning across three distinct release tracks — **`0.x`** (`0.1.0`, etc.) for Ops + Installer with Celina actuation disabled, **`1.0.0`** for Celina Core only after all G0–G4 gates and production approval broker pass, and **`Experimental`** (`0.x-exp` / opt-in flags) with no stability guarantee.
+- **Live Status & Gate Truth:** [`docs/STATUS.md`](docs/STATUS.md)
+- **Release Readiness Review (G0–G4 & Go/No-Go):** [`docs/RELEASE_READINESS.md`](docs/RELEASE_READINESS.md)
+- **Release Notes Template:** [`docs/RELEASE_NOTES_TEMPLATE.md`](docs/RELEASE_NOTES_TEMPLATE.md)
+- **Deep Technical Docs (`macubuntu/`):** [`macubuntu/README.md`](macubuntu/README.md) · [`macubuntu/ARCHITECTURE.md`](macubuntu/ARCHITECTURE.md) · [`macubuntu/LIMITATIONS.md`](macubuntu/LIMITATIONS.md) · [`macubuntu/COMPATIBILITY.md`](macubuntu/COMPATIBILITY.md) · [`macubuntu/CHANGELOG.md`](macubuntu/CHANGELOG.md) · [`macubuntu/ops/DEPLOY.md`](macubuntu/ops/DEPLOY.md)
+
+## Contributing & Verification
+
+```bash
+cd macubuntu
+./ops/bin/verify_layer.sh
+PYTHONPATH=features/celina pytest -q tests/
 ```
 
 ## License

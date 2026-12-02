@@ -1,6 +1,11 @@
-# macubuntu — Hardened Ubuntu 26.04 → macOS OS Ecosystem (with Built-In Celina v4.4)
+# macubuntu — Ubuntu Desktop Ecosystem & Built-In Celina AI
 
-**One single-source-of-truth, security-hardened project** that transforms **Ubuntu 26.04 LTS (Wayland, 8GB+ RAM)** into a cohesive, deep macOS-grade desktop & cross-platform ecosystem — with **Celina (nickname: Celly)** architected natively inside it as its built-in **Siri / Apple Intelligence** subsystem (`features/celina/`), backed by a structured OS hardware & capability-gated biometric layer (`celina_hardware/`).
+> **Honest Status Notice (2026-12-01):** Read **[`../docs/STATUS.md`](../docs/STATUS.md)** and **[`../docs/RELEASE_READINESS.md`](../docs/RELEASE_READINESS.md)** before installing.
+> - **Celina Tier-2 Actuation is fail-closed / disabled in production** (`approval._trusted_issuer_available() == False`) until an out-of-process approval broker ships and open security issues (`#34`, `#35`, `#41`) are resolved.
+> - **Python >= 3.12** is required by Stage 00 preflight and `ops/bin/check_imports.py`.
+> - Live bare-metal Ubuntu 26.04 LTS desktop/hardware tests are currently `NOT VERIFIED` in automated CI.
+
+**One single-source-of-truth project** that customizes **Ubuntu 24.04 / 26.04 LTS (Wayland, 8GB+ RAM)** into a macOS-inspired desktop & cross-platform continuity environment — with **Celina (nickname: Celly)** architected inside `features/celina/` (106 capability-mapped tools; read-only/offline tools active, mutating Tier-2 tools fail-closed in production) and hardware adapters in `celina_hardware/`.
 
 ---
 
@@ -58,7 +63,7 @@ Beyond visual polish, `macubuntu` closes the core **system-level** and **cross-p
 6. **Verification, Rollback & Automated CI (`stages/99-verify.sh`, `uninstall.sh`, `tests/`, `.github/workflows/ci.yml`):**
    - 5-state verification classifier (`HEALTHY`, `INSTALLED (INACTIVE)`, `NOT INSTALLED`, `NOT SELECTED`, `FAILED`) that exits nonzero on any required failure.
    - Full rollback utility (`./uninstall.sh --dry-run` / `--purge-data`) cleaning all services, udev rules, `oomd` drop-ins, Nautilus extensions, and optional Tier B research venv/sandbox.
-   - **215 automated `pytest` tests** across 24 test suites (including live Linux Landlock ABI 2 kernel enforcement, `systemd-analyze security < 5.0`, fail-closed evidence ledger anchors, `TaskGraph` crash recovery, Gear 0 AST math, Secure Boot MOK, LUMOS semantic blueprints, OS capability manifest & kernel bwrap isolation, operational-trust export/import/undo/migrate/checkpoints/locale, 50W+50R SQLite WAL concurrency & soak) + hard Stage 00 **7-way** 99-tool (`92` offline / `7` web-gated) schema/config/handler/domain/risk/capability parity gate.
+   - **3,900+ automated `pytest` tests** across unit, security, continuity, hardware, and adversarial acceptance suites (verified flake-free on Python 3.12 in GitHub Actions; see `../docs/STATUS.md` for live pass/xfail/skip counts and unverified desktop-VM checks) + hard Stage 00 **7-way** capability/schema/config/handler/domain/risk parity gate (106 tools in `celina-capabilities.json`, evolved from 99 in v4.4).
 
 ---
 
