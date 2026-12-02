@@ -209,6 +209,33 @@ def validate_json_schema(text: str) -> dict[str, Any] | None:
     return None
 
 
+def _log_request(
+    *,
+    resolved_at: str,
+    task_shape: str,
+    latency_ms: float,
+    db_path: Path | None,
+) -> None:
+    """Best-effort telemetry write. Never let bookkeeping break the fast path.
+
+    L0 is the <10ms path; a full disk, a read-only home or a bad
+    ``telemetry_db_path`` (e.g. a parent that is a file) used to raise straight
+    out of ``check()`` and turn a cache hit into a failed request. Telemetry is
+    diagnostic -- losing a row is strictly better than failing the query.
+    """
+    try:
+        telemetry.log_request(
+            resolved_at=resolved_at,
+            task_shape=task_shape,
+            router_confidence=1.0,
+            latency_ms=latency_ms,
+            user_accepted=True,
+            db_path=db_path,
+        )
+    except Exception:  # noqa: BLE001 - see docstring; telemetry must not raise
+        pass
+
+
 def check(
     user_input: str,
     *,
@@ -224,12 +251,10 @@ def check(
         m = pat.match(text)
         if m:
             latency_ms = (time.perf_counter() - t0) * 1000.0
-            telemetry.log_request(
+            _log_request(
                 resolved_at="L0",
                 task_shape="pattern",
-                router_confidence=1.0,
                 latency_ms=latency_ms,
-                user_accepted=True,
                 db_path=telemetry_db_path,
             )
             return Response(content=fn(m), source="L0:pattern", latency_ms=latency_ms)
@@ -248,12 +273,10 @@ def check(
             ).fetchone()
             if row is not None:
                 latency_ms = (time.perf_counter() - t0) * 1000.0
-                telemetry.log_request(
+                _log_request(
                     resolved_at="L0",
                     task_shape="exact",
-                    router_confidence=1.0,
                     latency_ms=latency_ms,
-                    user_accepted=True,
                     db_path=telemetry_db_path,
                 )
                 return Response(content=str(row[0]), source="L0:exact", latency_ms=latency_ms)
@@ -264,12 +287,10 @@ def check(
     math_val = _safe_eval_math(text)
     if math_val is not None:
         latency_ms = (time.perf_counter() - t0) * 1000.0
-        telemetry.log_request(
+        _log_request(
             resolved_at="L0",
             task_shape="math",
-            router_confidence=1.0,
             latency_ms=latency_ms,
-            user_accepted=True,
             db_path=telemetry_db_path,
         )
         return Response(content=math_val, source="L0:math", latency_ms=latency_ms)
@@ -278,12 +299,10 @@ def check(
     parsed_json = validate_json_schema(text)
     if parsed_json is not None and "schema_validate" in parsed_json:
         latency_ms = (time.perf_counter() - t0) * 1000.0
-        telemetry.log_request(
+        _log_request(
             resolved_at="L0",
             task_shape="json_schema",
-            router_confidence=1.0,
             latency_ms=latency_ms,
-            user_accepted=True,
             db_path=telemetry_db_path,
         )
         return Response(
