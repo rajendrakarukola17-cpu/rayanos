@@ -8,16 +8,16 @@ Versioning follows three explicit release tracks defined in [`../docs/RELEASE_RE
 
 ---
 
-## [Unreleased] — Post-v4.4.0 Hardening & Independent Verification (2026-12-01)
+## [Unreleased] — Post-v4.4.0 Hardening & Independent Verification (2026-12-02)
 
-### Verified Hardening & Test Coverage
-- Expanded automated test suite to **3,900+ tests** including Agent 5 offline adversarial & red-team acceptance tests (`tests/acceptance/test_agent5_adversarial_verification.py`).
-- Production Tier-2 actuation remains **fail-closed by default** (`approval._trusted_issuer_available() == False`) until an out-of-process approval broker is shipped and verified.
+### Verified Hardening & Test Coverage (`main` `61a4963`)
+- Expanded automated test suite to **4,014 tests** (0 flakiness across fresh-clone double runs) including Agent 5 offline adversarial & red-team acceptance tests (`tests/acceptance/test_agent5_adversarial_verification.py`).
+- **Verified fixed since `5613c84`:** PR `#46` shipped HMAC issuer-bound `ApprovalToken` + `approval_broker_daemon.py` (`#41`), scrubbed child subprocess environments in Landlock/self-healing/MCP (`#34`), connector SSRF IP-pinning & per-hop redirect validation (`#35`), and pinned `mcp-servers.json` hashes; PR `#48` fixed zero-width/homoglyph & `</tool_result>` sanitization (`#36`) and `gear0_utils` dispatch (`#45`); PR `#33` purged tracked `.log`/`.tar.gz` artifacts.
 - Added single-source-of-truth release governance docs at repository root: `docs/STATUS.md`, `docs/RELEASE_READINESS.md`, `docs/RELEASE_NOTES_TEMPLATE.md`.
 
-### Known Open Issues Before Release Cut
-- **High:** `#34` (ambient env/secret leakage into Landlock/self-healing/MCP child processes), `#35` (connector `_http_request` IP pinning & redirect SSRF), `#41` (in-process `ApprovalToken` forgery).
-- **Medium / Low:** `#36` (zero-width/homoglyph prompt-injection evasion & `</tool_result>` escaping), `#37` (`migrate-memory-v45.py` crashes on 2nd in-place run — **do not run twice in-place on the same DB until fixed**), `#38` (`install.sh` empty `--profile`, `TARGET_USER`/`--name` metachars, unmatched `--only`), `#39` (`bandit -ll` B108 in `plugins/self_heal.py:332`), `#40` (`read_file` unhandled `ValueError` on NUL-byte paths).
+### Known Open Blockers & Issues Before Release Cut (`61a4963`)
+- **Blockers (currently breaking `main` CI):** `#49` (`evidence.py` protected-core hash mismatch), `#50` (`.github/CODEOWNERS` line 57 stale path), `#51` (`approval.py` Ruff F841 + 6 unformatted `celina_pkg` files), `#52` (PR `#47` `test_migrate_memory_idempotent.py` `TypeError` + strict XPASS on `test_installer_rejects_empty_profile_string`).
+- **Medium / Low:** `#53` (root `.github/dependabot.yml` missing `/macubuntu/` paths + `requirements-dev.txt` `pytest==8.3.4` `PYSEC-2026-1845`), `#37` (`migrate-memory-v45.py` still crashes on 2nd in-place run — **do not run twice in-place on the same DB until fixed**), `#38` (partial: `--only 999` still exits 0 & `TARGET_USER`/`--name` metachars accepted), `#39` (`bandit -ll` B108 in `plugins/self_heal.py:332`), `#40` (`read_file` unhandled `ValueError` on NUL-byte paths).
 
 ---
 
