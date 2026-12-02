@@ -143,20 +143,21 @@ run "${CELINA_VENV}/bin/python" -P -c "import sys; sys.path.insert(0, '${CELINA_
 # ------------------------------------------------------------------
 # 5. Create helper scripts (all use python -P to prevent cwd import hijacking)
 # ------------------------------------------------------------------
-run mkdir -p "${CELINA_BIN}"
+run mkdir -p "${CELINA_BIN}" || fail "Failed to create ${CELINA_BIN}"
 
 WRAPPER_PYTHON="${CELINA_VENV}/bin/python -P"
 
 make_wrapper() {
     local name="$1" module="$2"
     log "Creating helper script: ${name}"
-    run tee "${CELINA_BIN}/${name}" >/dev/null <<'EOF'
+    run tee "${CELINA_BIN}/${name}" >/dev/null <<'EOF' || fail "Failed to write wrapper ${name}"
 #!/usr/bin/env bash
 exec "{{VENV_PYTHON}}" -m "{{MODULE}}" "$@"
 EOF
     # Replace placeholders with actual values (safe: no $@ expansion in heredoc)
-    run sed -i "s|{{VENV_PYTHON}}|${WRAPPER_PYTHON}|g; s|{{MODULE}}|${module}|g" "${CELINA_BIN}/${name}"
-    run chmod +x "${CELINA_BIN}/${name}"
+    run sed -i "s|{{VENV_PYTHON}}|${WRAPPER_PYTHON}|g; s|{{MODULE}}|${module}|g" "${CELINA_BIN}/${name}" \
+        || fail "Failed to render wrapper ${name}"
+    run chmod +x "${CELINA_BIN}/${name}" || fail "Failed to make wrapper ${name} executable"
 }
 
 make_wrapper celina-island celina_pkg.island_ui

@@ -381,3 +381,72 @@ un-skipping it when the broker work lands.
 
 `tests/audit/unit` now fails only on `test_approval_concurrency.py`, which is
 Category A (it deliberately does not patch `verify_and_consume_atomic`).
+
+## Found while closing the backlog: `artemis_run_task` is risk-gated but not a tool (2026-12-02)
+
+`macubuntu-pending-work.md` tracks a "risk-map-only extra": 106 tool names in
+the schema/implementation/config/disk/domain/manifest surfaces versus 107
+entries in `approval.TOOL_RISK_MAP`. It was recorded as a cosmetic count
+mismatch. It is not — it is a real inventory inconsistency.
+
+The extra entry is `artemis_run_task`. It is declared as
+`RiskLevel.SECURITY_SENSITIVE` in `TOOL_RISK_MAP` and listed in
+`ALWAYS_RECONFIRM_TOOLS`, and `ArtemisBridge.run_task()` gates itself on
+`request_bound_approval` + `verify_and_consume`. But it appears in **none** of
+the tool-surface declarations:
+
+| Surface | Contains it? |
+| --- | --- |
+| `approval.TOOL_RISK_MAP` | **yes** — SECURITY_SENSITIVE |
+| `approval.ALWAYS_RECONFIRM_TOOLS` | **yes** |
+| `config.TIER2_APPROVAL_TOOLS` (from neural-schema) | no |
+| `neural-schema.json` `tier2_approval_tools` | no |
+| `neural-schema.json` `tool_domains` | no |
+| `tools.TOOL_SCHEMAS` | no |
+| `tools._APPROVAL_TOOL_MAP` / `_AUTO_TOOL_MAP` | no |
+| `celina-capabilities.json` | no |
+
+So it is upstream of the schema: a capability with a risk classification and an
+approval gate, but no schema, no handler, and no manifest entry.
+
+**Why this is not exploitable today.** Two independent reasons:
+
+1. It is not reachable from LLM tool dispatch — nothing in `router*.py`,
+   `tools/__init__.py` or `gear0*.py` references Artemis, so no model turn can
+   select it.
+2. If it ever were dispatched, the boundary fails closed before it matters:
+   `capabilities.check_tool_execution_boundary("artemis_run_task", ...)` returns
+   `(False, "Blocked by OS capability manifest: tool 'artemis_run_task' has no
+   capability declaration.")`. Verified by direct invocation.
+
+**Why it should still be fixed.** The declaration order is backwards. If
+someone wires Artemis into the tool surface later, or reorders the checks so the
+manifest gate is not first, the approval tier list will not know about it — the
+tool would carry an approval gate nobody declared in the tier vocabulary. An
+undeclared-but-live Android actuation surface (install APKs, send SMS, place
+calls, delete data) is the wrong thing to leave implicit.
+
+**Why it was not fixed here.** Making the counts agree is a five-surface change
+(risk map, tier list, `tool_domains`, `TOOL_SCHEMAS`, handler map) plus the
+`celina-capabilities.json` entry, its semantic hash and its raw checksum. That
+is *adding a tool*, which is a product/security decision — it decides whether
+Celina exposes Android automation to the model at all — not a bug fix. The
+attempt was made, pushed through three of the five surfaces, and the repo's own
+parity gate correctly refused it at `TOOL_SCHEMAS`; that is the gate working.
+Reverted rather than forced.
+
+**Recommended resolution**, in either direction:
+
+- *Expose it*: add the `TOOL_SCHEMAS` entry, an `_APPROVAL_TOOL_MAP` handler,
+  `tier2_approval_tools`, `tool_domains`, the manifest entry (tier `tier2`,
+  `network_egress` `lan_mdns`, `auth_operation` `host_shell_override` — the same
+  class as `computer_click`/`mcp_call_tool`), then re-sign the semantic hash and
+  rewrite `celina-capabilities.sha256`.
+- *Keep it internal*: drop it from `TOOL_RISK_MAP` and `ALWAYS_RECONFIRM_TOOLS`
+  so those maps describe only declared tools, keeping the bridge's own
+  `request_bound_approval` gate.
+
+Either way the parity gate should then assert equality of the two counts, which
+it does not today — it compares each surface against `TOOL_SCHEMAS`, so
+`TOOL_RISK_MAP` is the one surface nothing checks. Adding that assertion is the
+durable fix and is worth doing whichever direction is chosen.
