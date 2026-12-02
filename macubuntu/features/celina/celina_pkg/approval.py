@@ -165,8 +165,6 @@ TOOL_RISK_MAP: dict[str, RiskLevel] = {
     # Skill management & security scanning
     "ponytail_evaluate": RiskLevel.LOCAL_MUTATION,
     "skilspector_scan": RiskLevel.SECURITY_SENSITIVE,
-    # Android device automation via Artemis (ADB — can install APKs, send SMS, place calls, delete data)
-    "artemis_run_task": RiskLevel.SECURITY_SENSITIVE,
 }
 
 # Sensitive window keywords where typing / synthetic input must ALWAYS re-confirm (or be refused)
@@ -222,7 +220,6 @@ ALWAYS_RECONFIRM_TOOLS: frozenset[str] = frozenset(
         "drag_and_drop",
         "ponytail_evaluate",
         "skilspector_scan",
-        "artemis_run_task",
     }
 )
 
