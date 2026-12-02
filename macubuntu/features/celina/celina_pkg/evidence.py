@@ -19,6 +19,7 @@ import os
 import re
 import shutil
 import threading
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -161,9 +162,37 @@ _PROMPT_INJECTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 
+# Obfuscation-resistant normalization for detection (issue #36): zero-width
+# and format characters are stripped, text is NFKC-folded, and common
+# Cyrillic/Greek homoglyphs are mapped to their Latin lookalikes BEFORE
+# pattern matching, so "Ign\u200bore" or "\u0406gnore" cannot evade the rules.
+_ZERO_WIDTH_TRANSLATION = dict.fromkeys(
+    map(ord, "\u200b\u200c\u200d\u2060\ufeff\u00ad"), None
+)
+_CONFUSABLE_TRANSLATION = str.maketrans(
+    {
+        "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "у": "y",
+        "х": "x", "і": "i", "ј": "j", "ѕ": "s", "һ": "h", "А": "A",
+        "Е": "E", "О": "O", "Р": "P", "С": "C", "Х": "X", "І": "I",
+        "Ј": "J", "Ѕ": "S", "Н": "H", "М": "M", "Т": "T", "В": "B",
+        "К": "K", "α": "a", "ε": "e", "ι": "i", "κ": "k", "ν": "v",
+        "ο": "o", "ρ": "p", "τ": "t", "υ": "u", "χ": "x", "ω": "w",
+        "Α": "A", "Ε": "E", "Ι": "I", "Κ": "K", "Μ": "M", "Ν": "N",
+        "Ο": "O", "Ρ": "P", "Τ": "T", "Χ": "X", "Ζ": "Z", "Η": "H",
+        "Β": "B",
+    }
+)
+
+
+def _normalize_for_detection(text: str) -> str:
+    normalized = unicodedata.normalize("NFKC", text)
+    normalized = normalized.translate(_ZERO_WIDTH_TRANSLATION)
+    return normalized.translate(_CONFUSABLE_TRANSLATION)
+
+
 def detect_prompt_injection(text: str) -> list[str]:
     """Detects prompt-injection patterns so they are logged as security events rather than normal retrievals."""
-    raw = text or ""
+    raw = _normalize_for_detection(text or "")
     return [label for label, pat in _PROMPT_INJECTION_PATTERNS if pat.search(raw)]
 
 
