@@ -53,4 +53,4 @@ psutil==6.0.0
 # gear0_5_micro.py uses Draft202012Validator, which is stable across both.
 
 # HTTP client (used by macubuntu Center backend.py)
-httpx==0.27.0
+httpx==0.29.0
