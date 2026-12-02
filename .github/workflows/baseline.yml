@@ -47,9 +47,9 @@ jobs:
 
       - name: Generate baseline CSV from junit.xml
         run: |
-          set -x
           ls -l /tmp/junit.xml || true
-          python3 - <<'PYEOF'
+          set +e
+          python3 - > /tmp/csvgen.log 2>&1 <<'PYEOF'
           import csv, xml.etree.ElementTree as ET
           tree = ET.parse("/tmp/junit.xml")
           root = tree.getroot()
@@ -73,6 +73,17 @@ jobs:
                       cat, owner, note = "unknown", "A4", msg[:120].replace("\n", " ")
                   w.writerow([tid, status, cat, owner, note])
           PYEOF
+          rc=$?
+          set -e
+          cat /tmp/csvgen.log
+          if [ "$rc" -ne 0 ]; then
+            # Surface the real message. A bare "exit code 1" with the traceback
+            # buried in stderr is unreadable from the API, which is how this
+            # step stayed undiagnosed across several runs.
+            msg=$(tail -3 /tmp/csvgen.log | tr '\n' ' ' | tr -d '\r' | cut -c1-400)
+            echo "::error file=.github/workflows/baseline.yml::baseline CSV generation failed: $msg"
+            exit 1
+          fi
 
       - name: Upload junit.xml and baseline.csv
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
