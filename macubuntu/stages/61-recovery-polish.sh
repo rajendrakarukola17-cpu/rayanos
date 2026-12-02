@@ -46,7 +46,7 @@ if is_true "$ENABLE_BTRFS_SNAPPER"; then
     step "Verifying Snapper + grub-btrfs bootable rollback..."
     ROOT_FS="$(detect_root_fstype 2>/dev/null || echo unknown)"
     if [[ "$ROOT_FS" != "btrfs" ]]; then
-        echo "      ⏭️  Snapper skipped: root filesystem is ${ROOT_FS} (not btrfs)"
+        record_warn "Snapper verification skipped: root filesystem is ${ROOT_FS}, not btrfs — bootable rollback menu unavailable (see ENV_BLOCKERS.md #2)"
     elif command -v snapper >/dev/null 2>&1; then
         echo "      ✅ snapper installed"
         if [[ "$DRY_RUN" != "1" ]] && sudo snapper -c root list >/dev/null 2>&1; then
