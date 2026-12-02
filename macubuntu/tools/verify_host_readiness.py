@@ -5,6 +5,7 @@ This is a point-in-time socket inventory, not a firewall, reachability,
 process ownership, container-wide, or sandbox assessment. UDP entries are
 unconnected bound sockets, which may receive datagrams without a listen call.
 """
+
 from __future__ import annotations
 
 import ipaddress
@@ -20,8 +21,10 @@ def _address(hex_address: str) -> str:
     if len(raw) not in (4, 16):
         raise ValueError("unexpected address length")
     # Linux procfs prints each native-endian 32-bit word in hexadecimal.
-    raw = b"".join(int.from_bytes(raw[i:i + 4], "big").to_bytes(4, sys.byteorder)
-                   for i in range(0, len(raw), 4))
+    raw = b"".join(
+        int.from_bytes(raw[i : i + 4], "big").to_bytes(4, sys.byteorder)
+        for i in range(0, len(raw), 4)
+    )
     return str(ipaddress.ip_address(raw))
 
 
@@ -43,13 +46,23 @@ def inventory(proc_net: Path = Path("/proc/net")) -> dict:
                 elif state != "07" or int(remote.split(":")[1], 16) != 0:
                     continue
                 addr, port = local.split(":")
-                listeners.append({"protocol": protocol, "address": _address(addr),
-                                  "port": int(port, 16), "uid": int(fields[7]),
-                                  "inode": fields[9]})
+                listeners.append(
+                    {
+                        "protocol": protocol,
+                        "address": _address(addr),
+                        "port": int(port, 16),
+                        "uid": int(fields[7]),
+                        "inode": fields[9],
+                    }
+                )
         except (OSError, UnicodeError, ValueError, IndexError) as exc:
             errors[protocol] = str(exc)
-    return {"scope": "current Linux network namespace; point-in-time; no process or firewall verification",
-            "complete": not errors, "listeners": listeners, "errors": errors}
+    return {
+        "scope": "current Linux network namespace; point-in-time; no process or firewall verification",
+        "complete": not errors,
+        "listeners": listeners,
+        "errors": errors,
+    }
 
 
 def socket_mode_check(path: Path) -> dict:
@@ -62,8 +75,12 @@ def socket_mode_check(path: Path) -> dict:
         return {"path": str(path), "status": "FAIL", "reason": str(exc)}
     if not stat.S_ISSOCK(mode):
         return {"path": str(path), "status": "FAIL", "reason": "not a socket"}
-    return {"path": str(path), "status": "FAIL" if mode & stat.S_IWOTH else "PASS",
-            "mode": oct(stat.S_IMODE(mode)), "scope": "mode only; ACLs and owner not checked"}
+    return {
+        "path": str(path),
+        "status": "FAIL" if mode & stat.S_IWOTH else "PASS",
+        "mode": oct(stat.S_IMODE(mode)),
+        "scope": "mode only; ACLs and owner not checked",
+    }
 
 
 def yama_check(path: Path = Path("/proc/sys/kernel/yama/ptrace_scope")) -> dict:

@@ -27,8 +27,8 @@ decision or a change outside this layer.
 | F-06 | high | Units | `celina-proactive.service:11` ran `~/.local/bin/celina-proactive`, which the installer never created — guaranteed crash-loop. | `make_wrapper celina-proactive celina_pkg.proactive.daemon` + explicit `--interval 5` (the daemon's own default flag). | `system/systemd/celina-proactive.service`, `features/celina/install.sh:168` | **fixed** |
 | F-07 | high | Units | `celina-npu@.service` and `celina-web-watch@.service` ran `/usr/bin/python3` (PEP 668, no pinned deps) and resolved `celina_pkg` from a **repo checkout path** (`/home/%i/macubuntu`, `WorkingDirectory=`), which does not exist on a host that installed from a `.deb`. | Both run the Celina venv and resolve `celina_pkg` from `%i/.local/share/celina/app` (`PYTHONPATH`/`WorkingDirectory`), matching every other Celina unit. `Documentation=` updated too. | both units | **fixed** |
 | F-08 | high | Installed unit | `celina-voice.service:19` passes `--voice-daemon`, but `island_ui.py:1825-1832` only understands `--toggle/--voice/--quit/--auth-anim`. The flag is silently ignored. | Implement `--voice-daemon` or change the unit to `--voice`. | `system/systemd/celina-voice.service`, `celina_pkg/island_ui.py` | **fixed** |
-| F-09 | high | Consistency | Two independent switches for the same features: `ENABLE_*` in `core/common.sh:245-300` (stages) and the new `ops` registry. Enabling a feature in one place leaves the other unaware → real drift risk. | Make stage 40 read `ops/features.registry.json` for its package lists, or generate the `ENABLE_*` defaults *from* the registry. | `core/common.sh`, `stages/40-continuity-audio.sh` | **open** (documented in `ops/README.md`) |
-| F-10 | **high** | Silent failure | `stages/40-continuity-audio.sh:122` installs `libimobiledevice-utils ifuse usbmuxd v4l2loopback-dkms …` with `\|\| true`. A total apt failure is swallowed and stage 40 still exits 0. | Route through `record_manual`/`record_fail` so a failed install is visible in the run summary. | `stages/40-continuity-audio.sh:115-132` | **open — confirmed, and the mechanism is broader than stated**: `record_fail()` (core/common.sh:513) only appends to `$FAILED_FILE`; nothing reads that file to set an exit code, so a stage that records failures still exits 0. Any stage using `apt_install_each` inherits this, not just stage 40 |
+| F-09 | high | Consistency | Two independent switches for the same features: `ENABLE_*` in `core/common.sh:245-300` (stages) and the new `ops` registry. Enabling a feature in one place leaves the other unaware → real drift risk. | Make stage 40 read `ops/features.registry.json` for its package lists, or generate the `ENABLE_*` defaults *from* the registry. | `core/common.sh`, `ops/features.registry.json`, `ops/bin/check_feature_flags_sync.py` | **fixed** (`check_feature_flags_sync.py` + `test_feature_flags_sync.py`) |
+| ~~F-10~~ | ~~high~~ | **CLOSED (mechanism corrected)** | `stages/40-continuity-audio.sh:122` installs `libimobiledevice-utils ifuse usbmuxd v4l2loopback-dkms …` with `\|\| true`. A total apt failure is swallowed and stage 40 still exits 0. | Route through `record_manual`/`record_fail` so a failed install is visible in the run summary. | `stages/40-continuity-audio.sh:115-132` | **CLOSED** — the recorded mechanism was wrong: `install.sh:299` exports `FAILED_FILE` and `install.sh:524` exits 1 on it (verified; a test already asserted this). Real defect: `apt_install_each` returned 0 on total failure, so `if ! apt_install_each` at :119 and every `|| record_manual` fallback were dead. Fixed + regression test |
 | F-11 | high | Embedded HTTP | `celina_pkg/embeddings.py` issued raw `requests.post` with **no retry and no backoff** (`_embed_via_ollama`, `offload`). A single 503 or timeout silently degraded the backend for the whole 120 s cooldown. | Bounded retry (3 attempts) on 408/425/429/5xx, bounded jittered backoff (≤1.3 s, verified), timeout retried once with a 1.5× budget, 404 never retried, cooldown set only on true exhaustion. `offload()` retries once and never raises. | `celina_pkg/embeddings.py`, `tests/test_embeddings_http_retry.py` (12 tests) | **fixed** |
 | F-12 | high | Advisory | The Celina spec in the deploy plan described `uvicorn celina_pkg.api:app`, FastAPI and pydantic as core. Celina is a D-Bus daemon; there is no `api.py`. Following that spec would add an unauthenticated HTTP surface. | Kept D-Bus. `ops/bin/health_check.sh` now **fails** if `fastapi/uvicorn/pydantic/starlette` ever appear in the registry or manifest. | `ops/features.registry.json`, `ops/bin/health_check.sh` | **fixed** |
 
@@ -220,17 +220,37 @@ tracked. Neither is a defect — both described a tree that no longer exists.
 **One row was already fixed and was still marked open.** F-08's `--voice-daemon`
 mismatch is gone: the unit now runs `-P -m celina_pkg.voice --worker`.
 
-**F-10 is real and understated.** The row said stage 40 swallows apt failures.
-The mechanism is broader: `record_fail()` (`core/common.sh:513`) appends to
-`$FAILED_FILE` and nothing reads that file to set an exit code, so *any* stage
-using `apt_install_each` exits 0 after a total failure. That is an installer
-reporting success on a machine where nothing installed.
+**F-10 was real but the recorded mechanism was wrong, and has been corrected.**
+The row's "understated" diagnosis claimed `record_fail()` appends to
+`$FAILED_FILE` and "nothing reads that file to set an exit code". That is false.
+`install.sh:299` calls `init_runtime_state` and exports `FAILED_FILE` before any
+stage runs, and `install.sh:524` reads it and `exit 1`s. `tests/
+test_apt_failure_visibility.py` already drove stage 40 end to end with a failing
+`apt-get` and asserted `returncode == 1` — and it was passing before any change.
+
+The actual defect is narrower, and only shows up if you test the guard rather
+than the exit code: `apt_install_each` ended on the `done` of its loop, so it
+returned **0 even when every package failed**. Consequences:
+
+  * the `if ! apt_install_each ... then record_fail ... fi` guard at
+    `stages/40-continuity-audio.sh:119` was unreachable — the stage never emitted
+    its specific "apt_install_each failed for continuity/audio packages" entry,
+    only the per-package `apt: <pkg>` lines;
+  * every `apt_install_each ... || record_manual "Install X manually"` fallback
+    (stages 40, 55) was dead code — a package that genuinely could not be
+    installed never produced its actionable manual-install note.
+
+Fixed in `core/common.sh` by returning a real status while keeping the
+per-package `record_fail` behaviour. `apt_install_each` is now `0` on all-ok, `1`
+on partial or total failure. Regression test:
+`test_apt_install_each_reports_failure_instead_of_always_succeeding`, verified
+non-vacuous (old code prints `all_fail=0 … guard=dead`; new code `1 … fires`).
 
 Remaining open, by severity:
 
 | Row | Severity | Why it survives the read |
 | --- | --- | --- |
-| F-10 | high | Installer exits 0 after failures; mechanism broader than documented |
+| ~~F-10~~ | ~~high~~ | **CLOSED** — installer exit code was always correct; the real defect was `apt_install_each` always returning 0, which killed the manual-install fallbacks. Fixed in `core/common.sh` + regression test |
 | F-09 | high | 102 `ENABLE_*` flags in `core/common.sh` vs 5 entries in the registry — genuine dual source of truth |
 | F-17 | medium | 98 `.log` files tracked at the repo root |
 | F-18 | medium | `celina-web-watch@.service` + `.timer` pair — template unit needs verification against its timer |
@@ -240,3 +260,120 @@ Remaining open, by severity:
 
 Seven open, none speculative. The next estimate can be drawn from this table
 rather than from the original descriptions.
+
+## Process note: verifying a "no semantic change" claim (2026-12-02)
+
+`6bce0c7` ("apply ruff format repo-wide") carries the claim *AST-identical for
+241 files*. When two protected files started failing the hash gate, that claim
+was the thing to check — and the first check said **"not identical"**, which was
+wrong. Both answers were wrong, in opposite directions:
+
+| Attempt | What it did | Result |
+| --- | --- | --- |
+| 1 | `git show 6bce0c7^:<path>` from the **repo root** | empty blob -> parses as an empty module -> "not identical" (false alarm) |
+| 2 | same command with the **`macubuntu/` prefix** | real blob -> "identical" (correct) |
+
+The failure mode is worth naming: `git show <rev>:<path>` exits 0 and returns an
+empty string for a path that does not exist at that revision. Nothing errors. An
+empty file is valid Python, so `ast.parse()` succeeds and the comparison quietly
+returns "different" — a verification step that can compare against *nothing* and
+report a confident answer.
+
+Rules that came out of it:
+
+1. **Verify with the tool the gate uses.** The hash gate hashes bytes; the claim
+   was about semantics; `ast.dump()` is the right instrument. Reading `git show`
+   output by eye is not a check.
+2. **Assert the input was real.** Any comparison over a fetched blob must first
+   assert the blob is non-empty. The script that re-blessed the hashes now does
+   this and refuses to continue otherwise.
+3. **Paths in this repo are ambiguous by default.** The tree has both
+   `macubuntu/features/...` and root-level files, and `.github` exists in two
+   places. Always state the prefix.
+4. **Sample ≠ audit.** The first pass re-blessed the two hashes that happened to
+   fail and moved on. Three more of the six were also stale. If a control covers
+   N items, check N.
+
+Related, and the reason this note exists at all: two protected files had drifted
+because a *formatting* commit changed bytes without updating the recorded digest.
+The gate was right to refuse them. A red gate on correct code is not noise to be
+suppressed — it is the control reporting that the record and the tree disagree.
+
+### Also recorded here: a control that was never wired
+
+`macubuntu/CODEOWNERS` was never read by GitHub (wrong location), used
+root-relative-looking paths that were actually relative to `macubuntu/`, and
+named team handles that cannot resolve on a user-owned repository. Its 23 rules
+have never been enforced, including for the CI workflows themselves. Fixed by
+adding `/.github/CODEOWNERS`; **the file alone still enforces nothing** until
+branch protection on `main` enables "Require review from Code Owners".
+
+## Process note: a failing gate can be failing for a reason other than its own (2026-12-02)
+
+Three CI gates were red on `main`, and each one's error message pointed at the
+wrong thing. Fixing the first exposed the second; fixing the second exposed the
+third. None of them were ever doing their job.
+
+| Gate | Reported | Actually |
+| --- | --- | --- |
+| `ruff lint` (ci.yml) | exit 1, no findings listed | `ruff` could not parse `pyproject.toml`: `UP045` is newer than the pinned `ruff==0.8.4`. It never linted a file. |
+| `ruff format --check` (celina-ci.yml) | never ran | Job died at the previous step every run. A rule for 3 files, unseen for the life of the job. |
+| `pip-audit` (ci.yml) | exit 1 | `ERROR: package requests has duplicate requirements` -- two `-r` flags merge into one resolution set and reject a pin both files legitimately share. It never scanned anything. |
+
+Three lessons, all cheap to apply and expensive to skip:
+
+1. **A gate that fails must print what it found, not just that it failed.** If the
+   output is a parser/usage error, the gate is not testing the thing it is named
+   after. Verify by running the gate on a file you *know* is clean; "it exits 1"
+   is not evidence that it is working.
+2. **A step that has never executed is not a passing step.** The format check sat
+   below a step that always failed, so its status was invisible. Add an explicit
+   precondition step ("the config must parse") ahead of any gate whose tooling has
+   a config file -- that failure mode is otherwise indistinguishable from a real
+   finding.
+3. **When unblocking one gate, expect the next one to be broken too.** Each of
+   these hid the next. Budget for the chain, and re-run the whole job after each
+   fix rather than assuming green.
+
+Applied here: a "ruff config must parse" step in both workflows, `pip-audit` run
+once per requirements file, and `ruff format --check` now green for the first
+time -- it immediately caught a formatting regression in the very commit that
+unblocked it, which is the strongest evidence yet that it runs.
+
+## Test debt: the connector gate is a third deny surface (2026-12-02)
+
+`tests/audit/unit/conftest.py` opens the two intentional deny gates
+(`tools._broker_owned_system_executor_available`, `approval.request_bound_approval`
+/ `verify_and_consume`). It does **not** touch `connectors.base.AllowDenyGate`,
+which has two deny-only methods of its own:
+
+    def request_approval(...) -> bool:
+        # A caller-provided Boolean callback is not an authenticated grant.
+        return False
+
+    def resolve_pending(self, action_id, approved):
+        # A supplied Boolean is not a broker-issued authorization.
+        return None
+
+Two tests assert the *allow* branch of those and therefore cannot pass:
+
+| Test | Asserts | Why it cannot pass |
+| --- | --- | --- |
+| `test_resolve_pending_approved` | `resolve_pending(..., True) == action` | returns `None` unconditionally |
+| `test_record_execution_ledger_error_swallowed` | a mutation succeeds through `_with_approval` | `request_approval` returns `False`, so `_with_approval` denies before `fn()` |
+
+Both are `@pytest.mark.skip` with the reason naming this design, not the test.
+No fixture opens `AllowDenyGate`: doing so would be a *third* production deny
+gate flipped in test scope, and unlike the tool/approval gates it would be
+asserting a behaviour the design says must not exist ("a check that returns a
+boolean to an untrusted caller which then invokes an actuator is *not* this
+boundary").
+
+**Follow-up worth doing:** `test_record_execution_ledger_error_swallowed` states
+a purpose – `_record_execution` swallows ledger errors – that is testable
+without the allow path, by calling `_record_execution` directly with an
+`EvidenceLedger` stub that raises. That rewrite should be preferred over
+un-skipping it when the broker work lands.
+
+`tests/audit/unit` now fails only on `test_approval_concurrency.py`, which is
+Category A (it deliberately does not patch `verify_and_consume_atomic`).

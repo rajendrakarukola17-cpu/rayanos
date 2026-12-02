@@ -232,6 +232,35 @@ def test_is_forbidden_public_ip(ip, expected_forbidden):
     )
 
 
+def test_ipv4_mapped_addresses_are_judged_only_on_the_inner_ipv4():
+    """The mapped-IPv6 wrapper must not change the verdict by itself.
+
+    `::ffff:0:0/96` is flagged `is_reserved` by the ipaddress module, so an
+    implementation that unwraps the mapped address and then *falls through* to
+    the generic checks classifies every IPv4-mapped address as forbidden --
+    public ones included. The bug is invisible for mapped loopback/metadata
+    (correctly denied by the unwrap) and only shows on public addresses.
+
+    Both directions matter, so assert both here rather than relying on the
+    parametrised case above, which only covers the public one.
+    """
+    # The wrapper alone must not make a public address forbidden.
+    for public in ("::ffff:93.184.216.34", "::ffff:1.1.1.1", "::ffff:8.8.8.8"):
+        forbidden, reason = is_forbidden_public_ip(public)
+        assert forbidden is False, f"{public} is public but was denied ({reason})"
+
+    # And the wrapper must not hide a dangerous inner address.
+    for hostile, why in (
+        ("::ffff:127.0.0.1", "loopback"),
+        ("::ffff:10.0.0.1", "private"),
+        ("::ffff:169.254.169.254", "metadata"),
+        ("::ffff:192.168.1.1", "private"),
+    ):
+        forbidden, reason = is_forbidden_public_ip(hostile)
+        assert forbidden is True, f"{hostile} ({why}) was allowed"
+        assert "IPv4-mapped" in reason, (hostile, reason)
+
+
 # ---------------------------------------------------------------------------
 # Connect-time DNS rebinding tests (safe_get peer-IP checking)
 # ---------------------------------------------------------------------------

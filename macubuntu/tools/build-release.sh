@@ -10,6 +10,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 # --- Default version from version.toml (single source of truth) ---------------
+# `read_version.sh` lives next to this script in tools/lib/. Sourcing it from
+# $REPO_DIR would look in macubuntu/lib/, which does not exist; sourcing it from
+# an undefined $SCRIPT_DIR aborted the script outright under `set -u`:
+#   tools/build-release.sh: line 13: SCRIPT_DIR: unbound variable
+# so the packager failed before it could even print --help.
 # shellcheck source=lib/read_version.sh
 source "$SCRIPT_DIR/lib/read_version.sh"
 RELEASE_VERSION_DEFAULT="$(read_release_semver "$REPO_DIR")"

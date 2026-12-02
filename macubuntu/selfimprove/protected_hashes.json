@@ -4,5 +4,5 @@
   "features/celina/celina_pkg/connectors/base.py": "c9757d4cef21663ff7ef0d768b592084d4931354e81007ba0504d4ddcf2ed51f",
   "features/celina/celina_pkg/evidence.py": "f278bbbadff037b9eea545b91b520ea82f2f40a450e7b7346f037a0f90b67ba4",
   "features/celina/celina_pkg/landlock_policy.py": "fa67705c0b7043f5a0ba820ad463406e440eb3930b012dec03ef666f61624574",
-  "features/celina/celina_pkg/net_policy.py": "84f7bc2983a0162f2eba2bde9e12d78186b3e1934ac1352446a8c0fbaec31b6a"
+  "features/celina/celina_pkg/net_policy.py": "2ba6e7071d57d7782d65537db41a2da38fc6208595949c92ae4a4b5ee3cbc9e9"
 }

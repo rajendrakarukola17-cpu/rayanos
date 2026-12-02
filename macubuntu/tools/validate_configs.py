@@ -21,6 +21,7 @@ Exit codes:
     1 = validation failure (whitespace, schema, or parse error)
     2 = usage error
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -41,7 +42,16 @@ CONFIG_FILES: List[Tuple[Path, Optional[Dict[str, Any]], Optional[set]]] = [
     (
         REPO_ROOT / "features" / "celina" / "config" / "celina-capabilities.json",
         "celina-capabilities",
-        {"tier", "fs_scope", "network_egress", "kernel_boundary", "credential_access", "auth_operation", "domain", "_audit_note"},
+        {
+            "tier",
+            "fs_scope",
+            "network_egress",
+            "kernel_boundary",
+            "credential_access",
+            "auth_operation",
+            "domain",
+            "_audit_note",
+        },
     ),
     (
         REPO_ROOT / "features" / "celina" / "config" / "neural-schema.json",
@@ -60,7 +70,14 @@ CELINA_CAPABILITIES_SCHEMA: Dict[str, Any] = {
     "title": "Celina OS Capability Manifest",
     "type": "object",
     "additionalProperties": False,
-    "required": ["manifest_version", "celina_version", "enforcement_model", "never_exposed_paths", "tools", "integrity"],
+    "required": [
+        "manifest_version",
+        "celina_version",
+        "enforcement_model",
+        "never_exposed_paths",
+        "tools",
+        "integrity",
+    ],
     "properties": {
         "manifest_version": {"type": "string", "pattern": r"^\d+\.\d+$"},
         "celina_version": {"type": "string", "pattern": r"^\d+\.\d+$"},
@@ -76,17 +93,41 @@ CELINA_CAPABILITIES_SCHEMA: Dict[str, Any] = {
                 "^[a-z][a-z0-9_]*$": {
                     "type": "object",
                     "additionalProperties": False,
-                    "required": ["domain", "tier", "fs_scope", "network_egress", "credential_access", "pipewire", "auth_operation"],
+                    "required": [
+                        "domain",
+                        "tier",
+                        "fs_scope",
+                        "network_egress",
+                        "credential_access",
+                        "pipewire",
+                        "auth_operation",
+                    ],
                     "properties": {
                         "domain": {"type": "string", "minLength": 1},
-                        "tier": {"type": "string", "enum": ["tier0", "tier0_5", "tier1", "tier2", "tier3"]},
+                        "tier": {
+                            "type": "string",
+                            "enum": ["tier0", "tier0_5", "tier1", "tier2", "tier3"],
+                        },
                         "fs_scope": {
                             "type": "string",
-                            "enum": ["none", "celina_state_only", "home_ro", "home_rw_approval_undo", "bwrap_workdir"],
+                            "enum": [
+                                "none",
+                                "celina_state_only",
+                                "home_ro",
+                                "home_rw_approval_undo",
+                                "bwrap_workdir",
+                            ],
                         },
                         "network_egress": {
                             "type": "string",
-                            "enum": ["none", "loopback_ollama", "https_public_only", "lan_mdns", "iot_allowlist", "mcp_declared"],
+                            "enum": [
+                                "none",
+                                "loopback_ollama",
+                                "https_public_only",
+                                "lan_mdns",
+                                "iot_allowlist",
+                                "mcp_declared",
+                            ],
                         },
                         "dbus_buses": {
                             "type": "array",
@@ -96,7 +137,13 @@ CELINA_CAPABILITIES_SCHEMA: Dict[str, Any] = {
                                     {
                                         "type": "object",
                                         "additionalProperties": False,
-                                        "required": ["bus", "service", "path", "interface", "methods"],
+                                        "required": [
+                                            "bus",
+                                            "service",
+                                            "path",
+                                            "interface",
+                                            "methods",
+                                        ],
                                         "properties": {
                                             "bus": {"type": "string", "minLength": 1},
                                             "service": {"type": "string", "minLength": 1},
@@ -117,7 +164,12 @@ CELINA_CAPABILITIES_SCHEMA: Dict[str, Any] = {
                                 {
                                     "type": "object",
                                     "additionalProperties": False,
-                                    "required": ["direction", "portal_mediated", "node_classes", "capture"],
+                                    "required": [
+                                        "direction",
+                                        "portal_mediated",
+                                        "node_classes",
+                                        "capture",
+                                    ],
                                     "properties": {
                                         "direction": {"type": "string", "minLength": 1},
                                         "portal_mediated": {"type": "boolean"},
@@ -131,7 +183,10 @@ CELINA_CAPABILITIES_SCHEMA: Dict[str, Any] = {
                             ],
                         },
                         "kernel_boundary": {"type": "string", "minLength": 1},
-                        "credential_access": {"type": "string", "enum": ["none", "secret_material"]},
+                        "credential_access": {
+                            "type": "string",
+                            "enum": ["none", "secret_material"],
+                        },
                         "auth_operation": {"type": "string", "minLength": 1},
                         "_audit_note": {"type": "string", "minLength": 1},
                         "mcp_server": {"type": "string", "minLength": 1},
@@ -176,7 +231,12 @@ NEURAL_SCHEMA_SCHEMA: Dict[str, Any] = {
         "security_policy": {
             "type": "object",
             "additionalProperties": False,
-            "required": ["max_file_backups", "tier1_auto_tools", "tier2_approval_tools", "protected_paths"],
+            "required": [
+                "max_file_backups",
+                "tier1_auto_tools",
+                "tier2_approval_tools",
+                "protected_paths",
+            ],
             "properties": {
                 "max_file_backups": {"type": "integer", "minimum": 0},
                 "tier1_auto_tools": {"type": "array", "items": {"type": "string"}},
@@ -258,7 +318,9 @@ def validate_schema(obj: Any, schema: Dict[str, Any], path: str, errors: List[st
         errors.append(f"{path}: invalid schema — {exc.message}")
 
 
-def validate_file(path: Path, schema_name: Optional[str], structural_keys: Optional[set]) -> List[str]:
+def validate_file(
+    path: Path, schema_name: Optional[str], structural_keys: Optional[set]
+) -> List[str]:
     errors: List[str] = []
     if not path.is_file():
         return [f"{path}: file not found"]
@@ -362,16 +424,16 @@ def main(argv: Optional[List[str]] = None) -> int:
                                 )
                             overlap = tier1 & tier2
                             if overlap:
-                                all_errors.append(
-                                    f"parity: tier1 & tier2 not disjoint: {overlap}"
-                                )
+                                all_errors.append(f"parity: tier1 & tier2 not disjoint: {overlap}")
                         except json.JSONDecodeError:
                             pass
             except json.JSONDecodeError:
                 pass
 
     if all_errors:
-        print(f"\nCONFIG INTEGRITY VALIDATION FAILED ({len(all_errors)} error(s)):", file=sys.stderr)
+        print(
+            f"\nCONFIG INTEGRITY VALIDATION FAILED ({len(all_errors)} error(s)):", file=sys.stderr
+        )
         for err in all_errors:
             print(f"   • {err}", file=sys.stderr)
         print("\n   Fail-closed: refusing to continue. Fix the config(s) above.", file=sys.stderr)

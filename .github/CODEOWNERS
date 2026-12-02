@@ -1,0 +1,94 @@
+# CODEOWNERS — rayanos
+#
+# Why this file is at `.github/CODEOWNERS`
+# ----------------------------------------
+# GitHub only reads CODEOWNERS from three locations, first match wins:
+#
+#     .github/CODEOWNERS      <- this file
+#     CODEOWNERS
+#     docs/CODEOWNERS
+#
+# The repository previously had exactly one CODEOWNERS, at
+# `macubuntu/CODEOWNERS`. That location is **not** one of the three, so GitHub
+# never read it: none of its 23 rules have ever been enforced. That is worth
+# stating plainly because the file looks authoritative — it declares owners for
+# the approval layer, the evidence ledger, the egress policy, the L7 manifest,
+# and the CI workflows.
+#
+# Two further problems made those rules inert even in principle:
+#
+#   1. Every path in `macubuntu/CODEOWNERS` is written as `/features/...`,
+#      `/.github/workflows/` etc., i.e. relative to `macubuntu/`. GitHub matches
+#      CODEOWNERS paths from the repository root, so those patterns pointed at
+#      paths that do not exist at the root.
+#   2. The owners `@security-core` and `@audit` are teams. Team mentions only
+#      resolve inside an organisation; this repository is owned by a user
+#      account, where they are undefined names.
+#
+# This file fixes (1) by using root-relative paths, and (2) by naming the
+# account that can actually be matched. `@rajendrakarukola17-cpu` is
+# self-review at the moment — with one maintainer there is no second party to
+# approve — but it is resolvable, so enabling "Require review from Code Owners"
+# in branch protection will do something real instead of silently matching
+# nobody.
+#
+# This file controls nothing on its own. GitHub only enforces owners when the
+# branch protection rule or ruleset has "Require a pull request before merging"
+# with "Require review from Code Owners" enabled. As of this commit the
+# repository has no rulesets and both recent PRs (#13, #17) were merged with
+# `reviewDecision: ""` and zero reviews, so nothing is enforced yet.
+
+# ---------------------------------------------------------------------------
+# Repository-root defaults
+# ---------------------------------------------------------------------------
+
+*                                   @rajendrakarukola17-cpu
+
+# ---------------------------------------------------------------------------
+# CI and supply chain
+#
+# These define the gates that judge every other change, so a change to them
+# should not be mergeable on its own authority. They were entirely unowned after
+# 6a713b3 relocated them out of macubuntu/.
+# ---------------------------------------------------------------------------
+
+/.github/workflows/                 @rajendrakarukola17-cpu
+/.github/CODEOWNERS                 @rajendrakarukola17-cpu
+/macubuntu/.github/dependabot.yml   @rajendrakarukola17-cpu
+/.gitleaks.toml                     @rajendrakarukola17-cpu
+
+# ---------------------------------------------------------------------------
+# Celina security core
+#
+# Mirrors the intent of macubuntu/CODEOWNERS, translated to root-relative paths.
+# ---------------------------------------------------------------------------
+
+/macubuntu/features/celina/celina_pkg/approval.py            @rajendrakarukola17-cpu
+/macubuntu/features/celina/celina_pkg/evidence.py            @rajendrakarukola17-cpu
+/macubuntu/features/celina/celina_pkg/config.py              @rajendrakarukola17-cpu
+/macubuntu/features/celina/celina_pkg/connectors/base.py     @rajendrakarukola17-cpu
+/macubuntu/features/celina/celina_pkg/net_policy.py          @rajendrakarukola17-cpu
+/macubuntu/features/celina/celina_pkg/landlock_policy.py     @rajendrakarukola17-cpu
+/macubuntu/features/celina/celina_pkg/cli_bridge.py          @rajendrakarukola17-cpu
+/macubuntu/features/celina/celina_pkg/tools/                 @rajendrakarukola17-cpu
+
+# Integrity manifests: the files that decide what the other files should be.
+/macubuntu/features/celina/config/celina-capabilities.json   @rajendrakarukola17-cpu
+/macubuntu/features/celina/config/celina-capabilities.sha256 @rajendrakarukola17-cpu
+/macubuntu/system/capabilities/manifest.sha256               @rajendrakarukola17-cpu
+/macubuntu/selfimprove/protected_hashes.json                 @rajendrakarukola17-cpu
+/macubuntu/selfimprove/l7_sensitive_paths.json               @rajendrakarukola17-cpu
+
+# Verification tooling — if these can be edited freely, every other check is
+# advisory.
+/macubuntu/scripts/verify_all.sh                             @rajendrakarukola17-cpu
+/macubuntu/tools/manifest_integrity.py                       @rajendrakarukola17-cpu
+/macubuntu/tools/validate_configs.py                         @rajendrakarukola17-cpu
+/macubuntu/.secrets.baseline                                 @rajendrakarukola17-cpu
+/macubuntu/.pre-commit-config.yaml                           @rajendrakarukola17-cpu
+/macubuntu/pyproject.toml                                    @rajendrakarukola17-cpu
+
+# Tests that guard the guards.
+/macubuntu/tests/selfimprove/test_protected_core.py          @rajendrakarukola17-cpu
+/macubuntu/tests/selfimprove/test_layering.py                @rajendrakarukola17-cpu
+/macubuntu/tests/audit/unit/test_system_executor_gate.py     @rajendrakarukola17-cpu

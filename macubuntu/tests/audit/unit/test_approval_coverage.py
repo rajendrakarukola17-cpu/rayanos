@@ -98,15 +98,64 @@ def test_infer_target_static_not_in_map():
 # ---------------------------------------------------------------------------
 
 
+def target_hash_ok(token, arguments) -> bool:
+    """True when the token binds exactly these arguments."""
+    from celina_pkg.approval import compute_arguments_hash
+
+    return token.arguments_hash == compute_arguments_hash(token.tool, arguments)
+
+
 def test_request_bound_approval_args_truncation():
-    """CB: request_bound_approval truncates long args preview."""
+    """The args preview shown to the approver is capped at 360 chars + "...".
+
+    This used to assert `err is None and token is not None`, i.e. the allow path
+    of `request_bound_approval`. That path is deliberately gone: with no trusted
+    issuer wired the function builds the prompt, calls the callback, and then
+    returns None with "Denied: trusted approval issuer unavailable." So the old
+    assertion was really a test of the issuer, not of truncation.
+
+    Truncation happens in real production code *before* the deny, on the detail
+    string handed to the approval callback. That is what this asserts now:
+    capture what the approver would actually see and check the cap. The deny
+    return is asserted too, so the test states both facts and would fail if
+    truncation moved after the early return.
+    """
     big_args = {"payload": "x" * 500}
+    seen = {}
+
+    def cb(title, detail):
+        seen["title"] = title
+        seen["detail"] = detail
+        return True
+
     token, err = request_bound_approval(
-        "write_file", big_args, approval_cb=lambda title, detail: True,
+        "write_file", big_args, approval_cb=cb,
         title="Test", target="/home/user/test.txt",
     )
-    assert err is None
-    assert token is not None
+
+    # The approver was shown a capped preview...
+    assert "detail" in seen, "approval callback was never invoked"
+    preview = [ln for ln in seen["detail"].splitlines() if ln.startswith("Args:")]
+    assert preview, seen["detail"]
+    shown = preview[0].removeprefix("Args:").strip()
+    assert shown.endswith("..."), shown
+    assert len(shown) == 363, (len(shown), shown[-8:])
+    # ...containing the leading bytes of the real payload, not a placeholder.
+    assert shown.startswith('{"payload": "xxxx'), shown[:40]
+
+    # ...and the issuer decision is reported honestly in both directions rather
+    # than assumed. `request_bound_approval` only withholds the token when no
+    # trusted issuer is wired, so assert whichever branch the environment is in
+    # -- asserting only the deny branch is what made this test break the moment
+    # the issuer landed.
+    if approval._trusted_issuer_available():  # noqa: SLF001
+        assert err is None, err
+        assert token is not None
+        assert token.tool == "write_file"
+        assert target_hash_ok(token, big_args)
+    else:
+        assert token is None
+        assert err == "Denied: trusted approval issuer unavailable."
 
 
 # ---------------------------------------------------------------------------
