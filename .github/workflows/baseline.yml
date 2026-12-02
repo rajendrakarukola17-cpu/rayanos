@@ -1,0 +1,73 @@
+name: Baseline Test Suite (Python 3.12 Non-Root)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "macubuntu/**"
+      - ".github/workflows/baseline.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python3 -m pip install --upgrade pip==24.3.1
+          pip install -r macubuntu/features/celina/requirements.txt -r macubuntu/requirements-dev.txt
+
+      - name: Run full suite as non-root on writable copy
+        run: |
+          id tester >/dev/null 2>&1 || sudo useradd -m -s /bin/bash tester
+          sudo rm -rf /tmp/work-macubuntu
+          sudo cp -a macubuntu /tmp/work-macubuntu
+          sudo chown -R tester:tester /tmp/work-macubuntu
+          sudo -u tester bash -c '
+            cd /tmp/work-macubuntu
+            PYTHONPATH=features/celina pytest tests/ -q -p no:cacheprovider --junitxml=/tmp/junit.xml || true
+          '
+
+      - name: Generate baseline CSV from junit.xml
+        run: |
+          python3 - <<'PYEOF'
+          import csv, xml.etree.ElementTree as ET
+          tree = ET.parse("/tmp/junit.xml")
+          root = tree.getroot()
+          with open("/tmp/baseline.csv", "w", newline="") as f:
+              w = csv.writer(f)
+              w.writerow(["test_id", "status", "root_cause_category", "owner_agent", "investigation_note"])
+              for tc in root.iter("testcase"):
+                  tid = f"{tc.attrib.get('classname', '')}::{tc.attrib.get('name', '')}"
+                  fail = tc.find("failure")
+                  err = tc.find("error")
+                  node = fail if fail is not None else err
+                  if node is None:
+                      continue
+                  status = "failed" if fail is not None else "error"
+                  msg = (node.attrib.get("message", "") + " " + (node.text or "")).strip()
+                  if "Do NOT run as root" in msg:
+                      cat, owner, note = "env", "A1", "installer refused root"
+                  elif "async def functions are not natively supported" in msg:
+                      cat, owner, note = "env", "A1", "missing pytest-asyncio"
+                  else:
+                      cat, owner, note = "unknown", "A4", msg[:120].replace("\n", " ")
+                  w.writerow([tid, status, cat, owner, note])
+          PYEOF
+
+      - name: Upload junit.xml and baseline.csv
+        uses: actions/upload-artifact@ea165f8d65b6e2a5b564a7141796e0587667e995 # v4
+        with:
+          name: baseline-py312-nonroot
+          path: |
+            /tmp/junit.xml
+            /tmp/baseline.csv
