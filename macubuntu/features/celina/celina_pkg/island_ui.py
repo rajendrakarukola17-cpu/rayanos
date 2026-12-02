@@ -371,6 +371,11 @@ class DynamicIsland(Gtk.Window):
         # LAZY: Never instantiate AI router, SQLite DBs, or fullscreen overlay at login!
         self._router: Any = None
         self._edge_glow: Any = None
+        # Outcome of the most recent background RAM-reclaim cycle. None means
+        # "not run yet"; the worker sets True/False so a failed reclaim is not
+        # indistinguishable from a successful one.
+        self.last_offload_ok: bool | None = None
+        self.last_offload_error: str | None = None
         self._has_pending_reminders = False
         self._reminder_timer_id: int | None = None
         self._media_timer_id: int | None = None
@@ -1079,7 +1084,15 @@ class DynamicIsland(Gtk.Window):
 
     # --- Timely Offload + OS Heap Purge (malloc_trim) ---
     def _run_timely_offload(self) -> bool:
-        """Periodically offloads idle hot RAM cache, stops idle MCP/Whisper, and trims OS heap."""
+        """Periodically offloads idle hot RAM cache, stops idle MCP/Whisper, and trims OS heap.
+
+        Returns True when the offload work *started*. It used to return True
+        unconditionally, including when the worker thread died on its first
+        statement, which made a silently-failing RAM reclaim look identical to a
+        successful one. The worker now records its own outcome so the failure is
+        observable via ``last_offload_ok`` and the ``CELINA_DEBUG`` trace, while
+        still never propagating into the GTK main loop.
+        """
 
         def worker() -> None:
             try:
@@ -1096,8 +1109,15 @@ class DynamicIsland(Gtk.Window):
                     GLib.idle_add(self._destroy_idle_edge_glow)
                 self._check_proactive_world_triggers()
                 _release_os_memory()
-            except Exception:
-                pass
+            except Exception as exc:
+                # Must not reach the GTK main loop, but must not vanish either.
+                self.last_offload_ok = False
+                self.last_offload_error = repr(exc)
+                if os.environ.get("CELINA_DEBUG"):
+                    print(f"[celina-island] timely offload failed: {exc!r}", file=sys.stderr)
+            else:
+                self.last_offload_ok = True
+                self.last_offload_error = None
 
         threading.Thread(target=worker, daemon=True).start()
         return True
