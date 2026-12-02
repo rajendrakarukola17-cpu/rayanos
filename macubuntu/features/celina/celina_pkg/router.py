@@ -3747,9 +3747,7 @@ class CelinaRouter:
                 "escalation_requested",
                 {"mode": mode, "outcome": "unknown_mode"},
             )
-            logger.warning(
-                "CELINA_ESCALATION=%r is not a known mode; treating as 'none'", mode
-            )
+            logger.warning("CELINA_ESCALATION=%r is not a known mode; treating as 'none'", mode)
             return None, None
 
         try:
@@ -3763,9 +3761,7 @@ class CelinaRouter:
                 multi_turn=False,
             )
         except Exception as exc:  # noqa: BLE001 - escalation must not break a reply
-            logger.warning(
-                "escalate() raised: %s; falling back to no_match", exc
-            )
+            logger.warning("escalate() raised: %s; falling back to no_match", exc)
             _agent4_log_event(
                 "escalation_requested",
                 {"mode": mode, "outcome": f"raised:{type(exc).__name__}"},

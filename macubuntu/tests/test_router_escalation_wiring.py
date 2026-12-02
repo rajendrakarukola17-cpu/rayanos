@@ -32,8 +32,13 @@ def stated(monkeypatch):
 
     # Force Tier 0 reflex to miss and pin the tier walk to the exhausted path.
     monkeypatch.setattr(r, "_tier1_available", lambda: False)
-    for name in ("_tier0_5_micro_classify", "_tier0_5_smollm_generate",
-                 "_tier1_local_fast", "_tier2_local_heavy", "_tier3_cloud"):
+    for name in (
+        "_tier0_5_micro_classify",
+        "_tier0_5_smollm_generate",
+        "_tier1_local_fast",
+        "_tier2_local_heavy",
+        "_tier3_cloud",
+    ):
         monkeypatch.setattr(
             r, name, lambda *a, **kw: (None, "declined for test", None), raising=False
         )
@@ -167,7 +172,9 @@ def test_failed_escalation_falls_through_to_the_honest_dead_end(monkeypatch, sta
 
     def failing(*a, **kw):
         return Response(
-            text="", resolved_at="L4_failed", error="model_unavailable",
+            text="",
+            resolved_at="L4_failed",
+            error="model_unavailable",
             metadata={"reason": "model_file_absent"},
         )
 
@@ -299,9 +306,9 @@ def test_escalation_failure_logs_info_and_falls_through(monkeypatch, stated, cap
 
     assert source == "no_match"
     assert "couldn't process that request" in reply
-    assert any(
-        "L4_failed" in r.message and r.levelno == logging.INFO for r in caplog.records
-    ), f"expected an INFO mentioning L4_failed, got {[r.message for r in caplog.records]}"
+    assert any("L4_failed" in r.message and r.levelno == logging.INFO for r in caplog.records), (
+        f"expected an INFO mentioning L4_failed, got {[r.message for r in caplog.records]}"
+    )
 
 
 def test_escalation_raise_logs_warning(monkeypatch, stated, caplog):
@@ -321,8 +328,7 @@ def test_escalation_raise_logs_warning(monkeypatch, stated, caplog):
     assert source == "no_match"
     assert "couldn't process that request" in reply
     assert any(
-        r.levelno == logging.WARNING and "escalate() raised" in r.message
-        for r in caplog.records
+        r.levelno == logging.WARNING and "escalate() raised" in r.message for r in caplog.records
     ), f"expected a WARNING, got {[(r.levelno, r.message) for r in caplog.records]}"
 
 
@@ -368,14 +374,17 @@ def test_escalation_never_replaces_tier3(monkeypatch):
     calls = _escalation_calls(monkeypatch)
 
     r = R.CelinaRouter()
-    for name in ("_tier0_5_micro_classify", "_tier0_5_smollm_generate",
-                 "_tier1_local_fast", "_tier2_local_heavy"):
-        monkeypatch.setattr(
-            r, name, lambda *a, **kw: (None, None, None), raising=False
-        )
+    for name in (
+        "_tier0_5_micro_classify",
+        "_tier0_5_smollm_generate",
+        "_tier1_local_fast",
+        "_tier2_local_heavy",
+    ):
+        monkeypatch.setattr(r, name, lambda *a, **kw: (None, None, None), raising=False)
     monkeypatch.setattr(r, "_tier1_available", lambda: False)
     monkeypatch.setattr(
-        r, "_tier3_cloud",
+        r,
+        "_tier3_cloud",
         lambda *a, **kw: ("a cloud answer", None, "tier3_cloud"),
         raising=False,
     )
