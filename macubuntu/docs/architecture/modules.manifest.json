@@ -4,9 +4,9 @@
   "package": "celina_pkg",
   "root": "features/celina/celina_pkg",
   "counts": {
-    "total": 254,
+    "total": 256,
     "core": 29,
-    "optional": 112,
+    "optional": 114,
     "experimental": 113
   },
   "core_roots": [
@@ -27,7 +27,7 @@
   "modules": {
     "celina_pkg": {
       "class": "core",
-      "inbound": 83
+      "inbound": 85
     },
     "celina_pkg.__main__": {
       "class": "optional",
@@ -281,6 +281,10 @@
       "class": "optional",
       "inbound": 0
     },
+    "celina_pkg.gear05": {
+      "class": "optional",
+      "inbound": 0
+    },
     "celina_pkg.gear0_5_1_mirage": {
       "class": "experimental",
       "inbound": 0
@@ -451,7 +455,7 @@
     },
     "celina_pkg.llama_server": {
       "class": "optional",
-      "inbound": 1
+      "inbound": 2
     },
     "celina_pkg.llm": {
       "class": "core",
@@ -1028,6 +1032,10 @@
     "celina_pkg.voice": {
       "class": "optional",
       "inbound": 1
+    },
+    "celina_pkg.voice_backends": {
+      "class": "optional",
+      "inbound": 0
     },
     "celina_pkg.web_scraper": {
       "class": "optional",
