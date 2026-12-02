@@ -567,6 +567,28 @@ def build_kernel_sandbox_cmd(
     return (list(cmd), "landlock_ctypes", p_hash)
 
 
+# Minimal allowlist for sandboxed children (issue #34): ambient secrets and
+# loader/startup injection variables must never leak into jailed processes.
+_CHILD_ENV_KEYS = (
+    "PATH", "HOME", "USER", "LOGNAME", "LANG", "LANGUAGE", "TERM", "TMPDIR",
+    "XDG_RUNTIME_DIR",
+)
+
+
+def scrubbed_child_env(extra: dict[str, str] | None = None) -> dict[str, str]:
+    """Returns a minimal allowlisted environment for a sandboxed child.
+
+    Only benign locale/path variables survive; API keys, tokens and loader
+    injection variables (LD_PRELOAD, PYTHONSTARTUP, PYTHONPATH, BASH_ENV, ...)
+    are stripped. Explicit `extra` entries are the caller's reviewed additions.
+    """
+    env = {k: os.environ[k] for k in _CHILD_ENV_KEYS if k in os.environ}
+    env.update({k: v for k, v in os.environ.items() if k.startswith("LC_")})
+    if extra:
+        env.update(extra)
+    return env
+
+
 def run_under_landlock(
     cmd: list[str],
     profile: LandlockProfile,
@@ -586,6 +608,7 @@ def run_under_landlock(
         capture_output=True,
         text=True,
         timeout=float(timeout),
+        env=scrubbed_child_env(),
         preexec_fn=build_landlock_preexec(profile, strict=strict),
     )
     return {

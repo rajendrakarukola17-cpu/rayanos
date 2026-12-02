@@ -11,9 +11,12 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import hmac
 import json
 import logging
+import os
 import re
+import secrets
 import threading
 import time
 from collections.abc import Callable
@@ -34,6 +37,88 @@ def _trusted_issuer_available() -> bool:
     that exercise the legacy in-process flow monkeypatch this seam.
     """
     return False
+
+
+_ISSUER_KEY: bytes | None = None
+_ISSUER_KEY_LOCK = threading.Lock()
+
+
+def _issuer_key() -> bytes:
+    """Returns the approval-issuer HMAC key (issue #41).
+
+    Sourced from CELINA_APPROVAL_ISSUER_KEY when the broker supplies one;
+    otherwise a per-process random key. Self-constructed ApprovalToken
+    instances carry no valid signature and are rejected even when an issuer
+    is wired. NOTE: an in-process attacker who can read this module's memory
+    can still forge — the durable boundary is the out-of-process broker
+    holding the key; this binding stops plugin/token forgery via the public
+    dataclass constructor, which is the filed repro.
+    """
+    global _ISSUER_KEY
+    if _ISSUER_KEY is None:
+        with _ISSUER_KEY_LOCK:
+            if _ISSUER_KEY is None:
+                raw = os.environ.get("CELINA_APPROVAL_ISSUER_KEY", "")
+                if raw:
+                    try:
+                        _ISSUER_KEY = bytes.fromhex(raw)
+                    except ValueError:
+                        _ISSUER_KEY = raw.encode("utf-8")
+                else:
+                    _ISSUER_KEY = secrets.token_bytes(32)
+    return _ISSUER_KEY
+
+
+def _token_signature(
+    tool: str, target: str, arguments_hash: str, risk: "RiskLevel", expires_at_monotonic: float
+) -> str:
+    canonical = json.dumps(
+        {
+            "tool": tool,
+            "target": target,
+            "arguments_hash": arguments_hash,
+            "risk": risk.value,
+            "expires_at_monotonic": repr(float(expires_at_monotonic)),
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hmac.new(_issuer_key(), canonical.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def mint_approval_token(
+    tool: str,
+    arguments: dict[str, Any] | None = None,
+    *,
+    target: str = "",
+    risk: "RiskLevel | None" = None,
+    ttl_seconds: float = 120.0,
+    arguments_hash: str | None = None,
+) -> "ApprovalToken":
+    """Mints an issuer-signed ApprovalToken. This is the ONLY path that
+    produces a token `verify_and_consume` will accept (when an issuer is
+    wired); direct ApprovalToken construction is unsigned and rejected."""
+    ttl = max(5.0, min(300.0, float(ttl_seconds)))
+    exp_mono = time.monotonic() + ttl
+    resolved_risk = risk if risk is not None else classify_risk(tool, arguments)
+    resolved_target = target or infer_target(tool, arguments)
+    resolved_hash = (
+        arguments_hash
+        if arguments_hash is not None
+        else compute_arguments_hash(tool, arguments)
+    )
+    return ApprovalToken(
+        tool=tool,
+        target=resolved_target,
+        arguments_hash=resolved_hash,
+        risk=resolved_risk,
+        expires_at=time.time() + ttl,
+        expires_at_monotonic=exp_mono,
+        single_use=True,
+        issuer_signature=_token_signature(
+            tool, resolved_target, resolved_hash, resolved_risk, exp_mono
+        ),
+    )
 
 
 class RiskLevel(str, Enum):
@@ -309,6 +394,7 @@ class ApprovalToken:
     expires_at_monotonic: float  # monotonic, authoritative expiry check
     single_use: bool = True
     consumed: bool = False
+    issuer_signature: str = ""
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def to_record(self) -> dict[str, Any]:
@@ -345,6 +431,15 @@ class ApprovalToken:
         # fields and a callback are not proof of an authoritative grant.
         if not _trusted_issuer_available():
             return False, "Denied: approval token has no trusted issuer backing."
+        # Issuer binding (issue #41): only tokens minted via mint_approval_token
+        # carry a valid HMAC signature; self-constructed tokens are rejected.
+        expected = _token_signature(
+            self.tool, self.target, self.arguments_hash, self.risk, self.expires_at_monotonic
+        )
+        if not self.issuer_signature or not hmac.compare_digest(
+            self.issuer_signature, expected
+        ):
+            return False, "Denied: approval token lacks a valid issuer signature."
         return True, ""
 
     def consume(self) -> None:
@@ -432,15 +527,16 @@ def request_bound_approval(
     expires_at = time.time() + ttl  # wall-clock, display only
     expires_at_monotonic = time.monotonic() + ttl  # monotonic, authoritative
 
-    token = ApprovalToken(
-        tool=tool,
+    token = mint_approval_token(
+        tool,
+        arguments,
         target=tgt,
-        arguments_hash=arg_hash,
         risk=risk,
-        expires_at=expires_at,
-        expires_at_monotonic=expires_at_monotonic,
-        single_use=True,
+        ttl_seconds=ttl,
+        arguments_hash=arg_hash,
     )
+    expires_at = token.expires_at
+    expires_at_monotonic = token.expires_at_monotonic
 
     record = token.to_record()
     args_preview = json.dumps(arguments or {}, ensure_ascii=False, sort_keys=True)
@@ -514,14 +610,12 @@ class ApprovalEngine:
         # Bind the hash: create a token and store it keyed by arguments_hash
         risk = TOOL_RISK_MAP.get(tool, RiskLevel.SECURITY_SENSITIVE)
         ttl = max(5.0, min(300.0, float(timeout)))
-        token = ApprovalToken(
-            tool=tool,
+        token = mint_approval_token(
+            tool,
             target=f"autonomy:{tool}",
-            arguments_hash=arguments_hash,
             risk=risk,
-            expires_at=time.time() + ttl,
-            expires_at_monotonic=time.monotonic() + ttl,
-            single_use=True,
+            ttl_seconds=ttl,
+            arguments_hash=arguments_hash,
         )
         self._pending[arguments_hash] = token
 

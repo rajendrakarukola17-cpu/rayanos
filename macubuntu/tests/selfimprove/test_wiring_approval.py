@@ -52,6 +52,7 @@ def clone(token: ApprovalToken) -> ApprovalToken:
         risk=token.risk,
         expires_at=token.expires_at,
         expires_at_monotonic=token.expires_at_monotonic,
+        issuer_signature=token.issuer_signature,
     )
 
 
