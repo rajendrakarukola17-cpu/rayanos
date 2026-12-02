@@ -19,7 +19,6 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
-import re
 import sqlite3
 import sys
 from datetime import datetime, timezone
@@ -243,40 +242,16 @@ def migrate_memory_db(
                 ddl = unrecognized_schema[tbl]
                 if ddl:
                     # Use IF NOT EXISTS so in-place migration (dst == src) doesn't
-                    # fail when the table already exists in the destination.
-                    #
-                    # VIRTUAL tables must be handled first: FTS/shadow tables emit
-                    # `CREATE VIRTUAL TABLE ... USING fts5(...)`, which does not
-                    # match `CREATE TABLE`. Replacing the shorter form first turns
-                    # `CREATE VIRTUAL TABLE` into `CREATE TABLE IF NOT EXISTS VIRTUAL
-                    # TABLE`, which is a syntax error -- so match the longer form.
-                    if ddl.lstrip().upper().startswith("CREATE VIRTUAL TABLE"):
-                        ddl = re.sub(
-                            r"^\s*CREATE\s+VIRTUAL\s+TABLE",
-                            "CREATE VIRTUAL TABLE IF NOT EXISTS",
-                            ddl,
-                            count=1,
-                            flags=re.IGNORECASE,
-                        )
-                    else:
-                        ddl = ddl.replace("CREATE TABLE", "CREATE TABLE IF NOT EXISTS", 1)
+                    # fail when the table or virtual table already exists in the destination.
+                    ddl = re.sub(
+                        r"\bCREATE\s+(VIRTUAL\s+)?TABLE\b(?!\s+IF\s+NOT\s+EXISTS)",
+                        r"CREATE \1TABLE IF NOT EXISTS",
+                        ddl,
+                        count=1,
+                        flags=re.IGNORECASE,
+                    )
                     dst_conn.execute(ddl)
                 rows = unrecognized_rows[tbl]
-                if rows and dst == src:
-                    # In-place re-run: the rows are already there. The bulk copy
-                    # below is INSERT OR REPLACE keyed on the rowid, but for an
-                    # FTS5 table `SELECT *` returns no rowid, so every run inserted
-                    # fresh rowids and the table doubled: 2 -> 4 rows. Skipping a
-                    # table that is already populated makes the run idempotent
-                    # without ever merging two different row sets. (For a
-                    # different --dst the destination starts empty, so the copy
-                    # below still runs.)
-                    try:
-                        existing = dst_conn.execute(f'SELECT COUNT(*) FROM "{tbl}"').fetchone()[0]
-                    except sqlite3.Error:
-                        existing = 0
-                    if existing:
-                        continue
                 if rows:
                     # Build column list from first row keys (Row objects support .keys())
                     first = rows[0]

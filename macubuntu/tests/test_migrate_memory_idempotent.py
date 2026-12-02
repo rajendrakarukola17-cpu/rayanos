@@ -26,11 +26,13 @@ class TestMigrateMemoryIdempotent(unittest.TestCase):
             conn.execute("INSERT INTO facts (key, value, updated_at) VALUES ('k1', 'v1', 1000.0)")
             conn.execute("CREATE TABLE custom_tbl (id INTEGER PRIMARY KEY, name TEXT)")
             conn.execute("INSERT INTO custom_tbl (id, name) VALUES (1, 'alpha')")
+            conn.execute("CREATE VIRTUAL TABLE compiled_knowledge_fts USING fts5(content)")
+            conn.execute("INSERT INTO compiled_knowledge_fts (content) VALUES ('fts-entry')")
             conn.commit()
             conn.close()
 
-            mod.migrate_memory_db(src, dst, dry_run=False)
-            mod.migrate_memory_db(src, dst, dry_run=False)
+            mod.migrate_memory_db(src, dst=dst, dry_run=False)
+            mod.migrate_memory_db(src, dst=dst, dry_run=False)
 
             dconn = sqlite3.connect(str(dst))
             custom_count = dconn.execute("SELECT COUNT(*) FROM custom_tbl").fetchone()[0]
