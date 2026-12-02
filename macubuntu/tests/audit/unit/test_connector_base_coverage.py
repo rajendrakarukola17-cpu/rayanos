@@ -292,33 +292,61 @@ def test_status_row(tmp_path):
     assert row["status"] == "not_configured"
 
 
-@pytest.mark.skip(
-    reason=(
-        "Blocked on the trusted-issuer/broker design, not on test code. Driving "
-        "_with_approval to a successful mutation requires AllowDenyGate.request_approval to "
-        "return True, and that method returns False unconditionally ('A caller-provided "
-        "Boolean callback is not an authenticated grant'). The stated purpose -- that "
-        "_record_execution swallows ledger errors -- is testable on its own, but the test as "
-        "written routes through the unreachable allow path. Rewriting it to call "
-        "_record_execution directly is a real option and should be preferred when this is "
-        "picked up; see the follow-up note in ops/FIXES.md."
-    )
-)
-def test_record_execution_ledger_error_swallowed(tmp_path):
-    """CB: _record_execution swallows evidence ledger errors (S110 catch-and-swallow)."""
-    conn = _TestConnector(approval_cb=lambda *a, **k: True)
-    conn._status = ConnectorStatus.CONFIGURED
-    action = ConnectorAction(
-        name="test_action", description="desc", parameters={}, risk_level=RiskLevel.LOCAL_MUTATION
-    )
-    conn._actions = [action]
+def test_record_execution_ledger_error_swallowed(tmp_path, monkeypatch):
+    """CB: _record_execution swallows evidence ledger errors (S110 catch-and-swallow).
 
-    def fn():
-        return ActionResult(success=True, data={"ok": True})
+    The original version drove this through _with_approval, which needs
+    AllowDenyGate.request_approval to return True -- an allow branch that is
+    structurally unreachable in production. The stated purpose was always that
+    _record_execution swallows ledger failures, which is testable directly, so
+    this exercises the function under test instead of a deny gate it can never
+    pass. ops/FIXES.md records this as the preferred rewrite.
+    """
+    import celina_pkg.connectors.base as base_mod
+    from celina_pkg.connectors.base import ActionResult
 
-    # Should not raise even if evidence ledger fails
-    result = conn._with_approval("test_action", {}, fn)
-    assert result.success is True
+    conn = _TestConnector()
+    result = ActionResult(success=True, data={"ok": True})
+
+    class _ExplodingLedger:
+        def record_execution(self, **_kwargs):
+            raise RuntimeError("evidence ledger unavailable")
+
+    # EvidenceLedger() is constructed inside _record_execution, so the failure
+    # has to come from the constructed instance, not the constructor.
+    monkeypatch.setattr(
+        base_mod.evidence, "EvidenceLedger", lambda *_a, **_k: _ExplodingLedger()
+    )
+
+    # A ledger failure must never propagate into the connector flow.
+    conn._record_execution("test_action", {"a": 1}, result)
+
+
+def test_record_execution_records_expected_fields(tmp_path, monkeypatch):
+    """CB: _record_execution reports the connector tool name and policy decision."""
+    import celina_pkg.connectors.base as base_mod
+    from celina_pkg.connectors.base import ActionResult
+
+    conn = _TestConnector()
+    captured = {}
+
+    class _CaptureLedger:
+        def record_execution(self, **kwargs):
+            captured.update(kwargs)
+
+    monkeypatch.setattr(
+        base_mod.evidence, "EvidenceLedger", lambda *_a, **_k: _CaptureLedger()
+    )
+
+    conn._record_execution("test_action", {"a": 1}, ActionResult(success=True, data={"ok": 1}))
+    assert captured["tool_name"] == "connector.test_connector.test_action"
+    assert captured["policy_decision"] == "allow"
+    assert captured["tier"] == "tier2"
+    assert captured["event_type"] == "connector_execution"
+
+    captured.clear()
+    conn._record_execution("test_action", {}, ActionResult(success=False, error="nope"))
+    assert captured["policy_decision"] == "deny"
 
 
 # ---------------------------------------------------------------------------

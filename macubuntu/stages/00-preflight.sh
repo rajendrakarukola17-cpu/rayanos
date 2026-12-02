@@ -99,6 +99,30 @@ for label, candidate in (
 missing_risk = sorted(schema_names - risk_names)
 if missing_risk:
     errors.append(f"approval.TOOL_RISK_MAP missing tools: {missing_risk}")
+# The reverse direction was never checked, which is how a capability with a risk
+# classification and an approval gate but no schema/handler/manifest entry
+# (artemis_run_task) stayed invisible. A risk entry for a tool that does not
+# exist is either dead vocabulary or a surface still to be wired -- both need a
+# person to decide, so fail closed and name it.
+# Known, reviewed exceptions. A risk entry here has a risk classification and
+# an approval gate but no schema/handler/manifest entry -- it is not reachable
+# from tool dispatch (so it cannot be selected by a model turn) and the
+# capability boundary fails closed on it. Listed explicitly, with the reason,
+# so the gate stays green while still failing on any NEW undeclared entry.
+# Shrink this set to empty when the artemis question is decided.
+KNOWN_UNCLASSIFIED_RISK = {
+    # ArtemisBridge.run_task: risk-gated + approval-gated, but not wired into
+    # TOOL_SCHEMAS/_APPROVAL_TOOL_MAP/tier2/tool_domains/manifest. Deciding
+    # whether Celina exposes Android automation is a product call; see the
+    # `artemis_run_task` section in ops/FIXES.md.
+    "artemis_run_task",
+}
+extra_risk = sorted(risk_names - schema_names - KNOWN_UNCLASSIFIED_RISK)
+if extra_risk:
+    errors.append(
+        f"approval.TOOL_RISK_MAP declares unclassified tools: {extra_risk} "
+        f"(risk-classified but absent from TOOL_SCHEMAS; see ops/FIXES.md)"
+    )
 
 # 7th check: OS-level capability manifest parity & Shadow-AI anti-bypass invariants
 cap_path = celina_root / "config" / "celina-capabilities.json"

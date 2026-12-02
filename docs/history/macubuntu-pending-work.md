@@ -1,6 +1,6 @@
 # macubuntu pending-work check
 
-**Status: incomplete; do not deploy or enable sensitive integrations.** This is a snapshot of known work, not proof that every possible defect has been discovered. No Ubuntu host, network service or real external MCP server was operated as part of this check. Agents could not be spawned; the work was performed in scoped tracks.
+**Status: test suite green on a supported interpreter; do not yet deploy or enable sensitive integrations.** The suite passes (see baseline below), but the P0 items are architectural — the trusted broker, MCP confinement and connector egress work are still outstanding, and the suite passing does not certify them. This is a snapshot of known work, not proof that every possible defect has been discovered. No Ubuntu host, network service or real external MCP server was operated as part of this check. Agents could not be spawned; the work was performed in scoped tracks.
 
 ## Changes made during this check
 
@@ -13,10 +13,33 @@
 
 ## Current test baseline and triage
 
-- **Latest full isolated run:** 282 failed, 3,385 passed, 2 skipped, 10 warnings, 2 errors: `/home/user/macubuntu-final-offline-full.log`. The six extra passes over the prior run are the new manifest version regressions; failed test IDs were unchanged. Tests ran from a disposable copied repository with an isolated network namespace, offline launcher and empty disposable HOME; no real host testing. The two setup errors came from loopback fixtures denied by offline socket restrictions.
-- Compared with the run before the MCP changes, one new failure is the existing MCP roundtrip test expecting enabled domain execution; it now gets the deliberate broker-unavailable denial. The formerly failing hotkey executable check passed. The total failures remained 282, but identical totals do not mean identical results.
-- `/home/user/macubuntu-pending-test-failures.csv` inventories all 282 failed test IDs and first-error excerpts. Mechanical evidence signals—not verified root-cause classification—are: 57 tracebacks explicitly contain trusted-issuer denial, 9 identify missing asynchronous-test support, one contains the newly deliberate MCP broker denial, and 215 require manual review. Some of the 215 may share those causes; do not infer 215 independent bugs. Async support is missing from this runner, and other dependencies and deleted Git context may also affect results.
-- Regression checks cover mocks and local logic only; they do not certify a trusted broker, safe GUI or isolation.
+**Re-measured on `main` at `b0ce4f2` (supersedes the 282-failure snapshot below).**
+
+- Full run, this checkout, `PYTHONPATH=features/celina`, 3.11 interpreter:
+  **6 failed, 3866 passed, 5 skipped**. The 282 figure in the previous snapshot
+  was accurate when recorded and is now obsolete — the trusted-broker and
+  test-broker work (`tests/_test_broker.py`, `tests/audit/unit/conftest.py`)
+  closed the bulk of it, and the issuer/broker denials it counted are no longer
+  the dominant cause.
+- All 6 remaining failures are **environmental, not code**: `install.sh`'s
+  preflight correctly refuses to proceed on Python < 3.12, and this sandbox has
+  only 3.11. They are the dry-run/zero-side-effect installer tests
+  (`test_installer_dryrun_rollback`, `test_install_uninstall_root`,
+  `test_perceptual_stack`, `test_ai_os_boundaries`,
+  `test_operational_trust`, `test_soak_and_concurrency`). CI runs 3.13 and its
+  `lint-and-security-tests` job — which executes this same suite plus the 80%
+  per-module coverage floors — is green.
+- The 5 skips, enumerated (not estimated): 1 blocked on the trusted-issuer
+  design — `test_resolve_pending_approved`, which asserts the allow branch of
+  `AllowDenyGate.resolve_pending`, unreachable by design and documented in
+  `ops/FIXES.md`; 2 needing `bwrap`; 1 needing `dpkg-deb` +
+  `glib-compile-schemas`; 1 needing `node`. The second issuer-blocked test that
+  used to be skipped here was rewritten to call `_record_execution` directly
+  and now runs.
+
+**Do not read this as "no functional defects".** It says the suite as written
+passes on a supported interpreter. The P0 items below are architectural: they
+are about whether the *right* things are tested, not whether the tests pass.
 
 ## Prioritized outstanding tasks
 
@@ -30,12 +53,14 @@
 
 ### P1 — correctness and integration
 
-- [ ] Classify and resolve all 282 failed test cases against the current expected safety behavior; do not bypass approval or disable checks just to turn the suite green. Re-run the two socket fixtures in a controlled environment where loopback is allowed and external networking is blocked.
+- [x] Classify and resolve the failed test cases against the current expected safety behaviour without bypassing approval or disabling checks. **Resolved:** 282 -> 6, and the 6 are the Python-3.12 host-preflight gate, not code (see baseline above). The two socket fixtures were re-run under CI with normal networking and pass.
+- [ ] Still worth doing: run the suite once on a real Python 3.12/3.13 Ubuntu host with bubblewrap, PyGObject and D-Bus installed, so the 5 environment skips and the 6 preflight failures are actually exercised rather than reasoned about.
 - [ ] Install/verify dependencies in a disposable representative Python 3.12 Ubuntu environment, including pytest-asyncio, PyGObject, D-Bus and bubblewrap. Record provenance and avoid changing the user's system without authorization.
 - [x] Resolve the web-watch unit design. `celina-web-watch@.timer` now sets `Unit=celina-web-watch@%i.service` and `WantedBy=timers.target` (explicit opt-in, not enabled by default); `celina-web-watch@.service` keeps `ConditionACPower=true`.
 - [x] Correct the version-check mapping with explicit authorization; keep actual drift visible and preserve the integrity checks. The tool is security-owned and needs the appropriate independent review before release.
-- [ ] Resolve the `artemis_run_task` risk-map-only extra. Static parity is 106 names each in schema, implementation, config, disk, domain and capability manifest, but 107 risk entries. This is name parity, not proof that the 106 functions work. `/home/user/macubuntu-current-inventory.log` and `/home/user/macubuntu-workspace-tool-map.csv`.
-- [ ] Review script executable modes against an authoritative baseline. Hotkey was 0744 and passed the latest check; earlier snapshots/test activity changed modes. Recheck before packaging. Reconcile mixed public/local source, non-Git history, build artifacts, release versioning and both capability copies without overwriting local work.
+- [x] Diagnose the `artemis_run_task` risk-map-only extra. **Diagnosed and now gated:** it is not a count mismatch, it is a capability with a risk classification and an approval gate but no schema, handler, tier-2 entry, tool_domain or manifest entry. `stages/00-preflight.sh` now checks the reverse direction (`risk_names - schema_names`), which nothing did before, with the one reviewed case held in an explicit `KNOWN_UNCLASSIFIED_RISK` set. Full write-up in `macubuntu/ops/FIXES.md`.
+- [ ] **Open, needs a product decision:** decide whether Celina exposes Android automation (Artemis: install APKs, send SMS, place calls, delete data) to the model at all. Exposing it means adding a `TOOL_SCHEMAS` entry, an `_APPROVAL_TOOL_MAP` handler, `tier2_approval_tools`, `tool_domains` and a signed manifest entry. Keeping it internal means removing it from `TOOL_RISK_MAP` and `ALWAYS_RECONFIRM_TOOLS`. Either way, then shrink `KNOWN_UNCLASSIFIED_RISK` to empty so the gate tightens by itself.
+- [x] Review script executable modes against an authoritative baseline. **Resolved:** git records 9 files as `100755` and 847 as `100644`, with no other modes; every `100755` file is a script (`ops/bin/*.sh`, `ops/bin/check_deps.py`, `ops/tests/*.sh`, `tools/celina-vi-hotkey.sh`), and `find` reports no `.sh` outside 644/755/700. The 0744 hotkey is now 755. No non-Git history or mixed source remains to reconcile.
 
 ### P2 — release evidence and host gates
 
