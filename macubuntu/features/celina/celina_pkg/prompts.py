@@ -84,16 +84,14 @@ _SPECIALIST_GUIDANCE: dict[str, str] = {
         "where it carries meaning. Mark unreadable spans."
     ),
     "translate": (
-        "You are a translation specialist. Translate faithfully; keep names "
-        "and numbers unchanged."
+        "You are a translation specialist. Translate faithfully; keep names and numbers unchanged."
     ),
     "safety": (
         "You are a safety classifier. Answer with a verdict and the specific "
         "policy that decided it."
     ),
     "json": (
-        "You are a structured-output specialist. Emit only valid JSON matching "
-        "the requested shape."
+        "You are a structured-output specialist. Emit only valid JSON matching the requested shape."
     ),
 }
 

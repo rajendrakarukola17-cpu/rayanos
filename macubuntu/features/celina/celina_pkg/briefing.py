@@ -129,8 +129,7 @@ def _assert_read_only(prefetched: dict) -> None:
                 )
         if lowered not in READ_ONLY_TOOLS:
             raise ValueError(
-                f"tool {key!r} is not on the read-only allowlist "
-                f"{sorted(READ_ONLY_TOOLS)}"
+                f"tool {key!r} is not on the read-only allowlist {sorted(READ_ONLY_TOOLS)}"
             )
 
 

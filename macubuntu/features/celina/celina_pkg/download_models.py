@@ -97,7 +97,6 @@ MANIFEST: dict[str, tuple[str, str, str | None, int]] = {
     # None (never a guess) so the downloader records the computed hash in
     # models/SHA256SUMS.gear0 instead of failing closed on a wrong pin.
     # Verify each on a networked host before trusting it.
-
     # UNVERIFIED URL
     "qwen3.5-9b-q4_k_m.gguf": (
         "Qwen/Qwen3.5-9B-GGUF",
@@ -252,7 +251,6 @@ MANIFEST: dict[str, tuple[str, str, str | None, int]] = {
         None,  # TODO: pin SHA-256 after verifying on a networked host
         21475000000,
     ),
-
     # === END AGENT 4 ===
 }
 
