@@ -443,6 +443,8 @@ def seed_compiled_everyday_brain(db: memory.MemoryDB | None = None) -> dict[str,
                 description=sk["description"],
                 triggers=list(sk["triggers"]),
                 steps=list(sk["steps"]),
+                # Built-in seed skills ship with the application source.
+                source_trust="user_direct",
             )
             skills_saved += 1
         except (ValueError, OSError):

@@ -27,6 +27,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "features" / "celina"))
 
 from celina_pkg import (  # noqa: E402
+
     inference_adaptive,
     landlock_policy,
     memory_mcp_server,
@@ -38,12 +39,23 @@ from celina_pkg.autonomy.self_healing import ExecResult, SelfHealingExecutor  # 
 from celina_pkg.planner.task_graph import TaskGraph  # noqa: E402
 
 
+def _make_fake_bwrap(tmp_path):
+    """Hermetic stand-in for bubblewrap: strips the wrapper args up to `--`, execs the rest.
+
+    Only for exercising the spawn path with fake servers in tests; production
+    always uses the real bwrap (MCPPolicyError when absent).
+    """
+    stub = tmp_path / "bwrap-stub"
+    stub.write_text("#!/bin/sh\nwhile [ $# -gt 0 ] && [ \"$1\" != \"--\" ]; do shift; done\nshift\nexec \"$@\"\n", encoding="utf-8")
+    stub.chmod(0o755)
+    return str(stub)
+
 def test_advanced_mcp_servers_catalog_and_role_routing(tmp_path: Path):
     for name in ("kwin-mcp", "linux-system-mcp", "vadgr-computer-use", "swadb-memory"):
         assert name in mcp_loader.MCP_CATALOG_BY_NAME
         preset = mcp_loader.get_catalog_preset(name)
         assert preset["enabled"] is False
-        argv = mcp_loader.build_sandboxed_stdio_cmd(name, preset, bwrap_bin="/usr/bin/bwrap", enable_sandbox=True)
+        argv = mcp_loader.build_sandboxed_stdio_cmd(name, preset, bwrap_bin="/usr/bin/bwrap")
         assert argv[0] == "/usr/bin/bwrap" and "--unshare-net" in argv
 
     cfg_path = tmp_path / "mcp.json"
@@ -52,15 +64,15 @@ def test_advanced_mcp_servers_catalog_and_role_routing(tmp_path: Path):
             {
                 "mcpServers": {
                     "vadgr-computer-use": {"enabled": True, "command": "vadgr-computer-use", "args": ["mcp"]},
-                    "kwin-mcp": {"enabled": True, "command": "uvx", "args": ["kwin-mcp"]},
-                    "linux-system-mcp": {"enabled": True, "command": "npx", "args": ["-y", "linux-system-mcp"]},
+                    "kwin-mcp": {"enabled": True, "command": "uvx", "args": ["--from", "kwin-mcp==0.12.0", "kwin-mcp"], "integrity": "sha256:" + "a" * 64},
+                    "linux-system-mcp": {"enabled": True, "command": "npx", "args": ["-y", "linux-system-mcp@1.2.1"], "integrity": "sha256:" + "b" * 64},
                     "swadb-memory": {"enabled": True, "command": "celina-memory-mcp", "args": []},
                 }
             }
         ),
         encoding="utf-8",
     )
-    loader = mcp_loader.MCPLoader(config_path=cfg_path, use_sandbox=False)
+    loader = mcp_loader.MCPLoader(config_path=cfg_path, bwrap_bin=_make_fake_bwrap(tmp_path))
     assert loader.route_capability("actuation") == "vadgr-computer-use"
     assert loader.route_capability("isolated_execution") == "kwin-mcp"
     assert loader.route_capability("system_bridge") == "linux-system-mcp"

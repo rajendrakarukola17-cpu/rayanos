@@ -109,14 +109,15 @@ if missing_risk:
 # from tool dispatch (so it cannot be selected by a model turn) and the
 # capability boundary fails closed on it. Listed explicitly, with the reason,
 # so the gate stays green while still failing on any NEW undeclared entry.
-# Shrink this set to empty when the artemis question is decided.
-KNOWN_UNCLASSIFIED_RISK = {
-    # ArtemisBridge.run_task: risk-gated + approval-gated, but not wired into
-    # TOOL_SCHEMAS/_APPROVAL_TOOL_MAP/tier2/tool_domains/manifest. Deciding
-    # whether Celina exposes Android automation is a product call; see the
-    # `artemis_run_task` section in ops/FIXES.md.
-    "artemis_run_task",
-}
+# Decided: empty. `artemis_run_task` (Android automation via ADB) is not
+# wired into TOOL_SCHEMAS/_APPROVAL_TOOL_MAP/tier2/tool_domains/manifest, so
+# it is not reachable from tool dispatch. Its TOOL_RISK_MAP and
+# ALWAYS_RECONFIRM_TOOLS entries were removed rather than registering the
+# tool (registering would expose Android automation to the model, which is not
+# authorized); the capability boundary is unchanged and fails closed on it.
+# This set stays empty on purpose: any NEW risk-classified-but-unwired tool
+# must be a deliberate, reviewed PR, not a silent pass.
+KNOWN_UNCLASSIFIED_RISK: set[str] = set()
 extra_risk = sorted(risk_names - schema_names - KNOWN_UNCLASSIFIED_RISK)
 if extra_risk:
     errors.append(

@@ -11,9 +11,12 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import hmac
 import json
 import logging
+import os
 import re
+import secrets
 import threading
 import time
 from collections.abc import Callable
@@ -34,6 +37,137 @@ def _trusted_issuer_available() -> bool:
     that exercise the legacy in-process flow monkeypatch this seam.
     """
     return False
+
+
+_ISSUER_KEY: bytes | None = None
+_ISSUER_KEY_SOURCE: str | None = None
+_ISSUER_KEY_LOCK = threading.Lock()
+
+_BROKER_MODE_ENV = "CELINA_APPROVAL_BROKER_MODE"
+_ISSUER_KEY_ENV = "CELINA_APPROVAL_ISSUER_KEY"
+
+
+def approval_broker_available() -> bool:
+    """Whether the trusted approval broker is up and usable for Tier-2 tools.
+
+    Tier-2 execution is broker-mandatory: when the broker is down or disabled
+    this returns False and Tier-2 calls deny. No broker client is wired into
+    this process yet, so this stays False; a verified broker integration is
+    the only thing that may flip it (tests monkeypatch this seam).
+    """
+    return False
+
+
+def broker_mode_enabled() -> bool:
+    """True when the trusted launcher has enabled the out-of-process broker.
+
+    In broker mode the broker daemon is the ONLY holder of the issuer key:
+    this (assistant) process must neither mint nor verify legacy
+    ApprovalTokens — it requests one-use grants over the broker's command
+    socket instead. The launcher sets CELINA_APPROVAL_BROKER_MODE=1 in the
+    assistant's environment and deliberately does NOT give it the issuer key.
+    """
+    return os.environ.get(_BROKER_MODE_ENV, "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
+def _issuer_key() -> bytes | None:
+    """Returns the approval-issuer HMAC key, or None when this process must
+    not hold one (issue #41 follow-up).
+
+    Key custody rules:
+    * Broker mode (assistant process): ALWAYS None — even if
+      CELINA_APPROVAL_ISSUER_KEY is somehow present in this process's
+      environment, it is ignored here; only the broker daemon holds the key,
+      so nothing this process mints can verify.
+    * Broker disabled (legacy/test mode): the key is read from
+      CELINA_APPROVAL_ISSUER_KEY when provisioned; otherwise a per-process
+      random key is generated so the test/simulated issuer can mint and
+      verify within one process. This provides NO production protection by
+      itself: with the broker disabled, _trusted_issuer_available() is False
+      and every bound approval is denied regardless of signatures.
+    """
+    global _ISSUER_KEY, _ISSUER_KEY_SOURCE
+    if broker_mode_enabled():
+        return None
+    raw = os.environ.get(_ISSUER_KEY_ENV, "")
+    source = f"env:{raw}" if raw else "process-random"
+    if _ISSUER_KEY is None or _ISSUER_KEY_SOURCE != source:
+        with _ISSUER_KEY_LOCK:
+            if _ISSUER_KEY is None or _ISSUER_KEY_SOURCE != source:
+                if raw:
+                    try:
+                        _ISSUER_KEY = bytes.fromhex(raw)
+                    except ValueError:
+                        _ISSUER_KEY = raw.encode("utf-8")
+                else:
+                    _ISSUER_KEY = secrets.token_bytes(32)
+                _ISSUER_KEY_SOURCE = source
+    return _ISSUER_KEY
+
+
+def _token_signature(
+    tool: str, target: str, arguments_hash: str, risk: "RiskLevel", expires_at_monotonic: float
+) -> str:
+    canonical = json.dumps(
+        {
+            "tool": tool,
+            "target": target,
+            "arguments_hash": arguments_hash,
+            "risk": risk.value,
+            "expires_at_monotonic": repr(float(expires_at_monotonic)),
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    key = _issuer_key()
+    if key is None:
+        return ""
+    return hmac.new(key, canonical.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def mint_approval_token(
+    tool: str,
+    arguments: dict[str, Any] | None = None,
+    *,
+    target: str = "",
+    risk: "RiskLevel | None" = None,
+    ttl_seconds: float = 120.0,
+    arguments_hash: str | None = None,
+) -> "ApprovalToken":
+    """Mints an issuer-signed ApprovalToken. This is the ONLY path that
+    produces a token `verify_and_consume` will accept (when an issuer is
+    wired); direct ApprovalToken construction is unsigned and rejected.
+
+    In broker mode this process holds no issuer key, so the returned token
+    is unsigned and can never verify — minting is broker-only; callers must
+    use broker grants instead. See broker_mode_enabled().
+    """
+    ttl = max(5.0, min(300.0, float(ttl_seconds)))
+    exp_mono = time.monotonic() + ttl
+    resolved_risk = risk if risk is not None else classify_risk(tool, arguments)
+    resolved_target = target or infer_target(tool, arguments)
+    resolved_hash = (
+        arguments_hash
+        if arguments_hash is not None
+        else compute_arguments_hash(tool, arguments)
+    )
+    return ApprovalToken(
+        tool=tool,
+        target=resolved_target,
+        arguments_hash=resolved_hash,
+        risk=resolved_risk,
+        expires_at=time.time() + ttl,
+        expires_at_monotonic=exp_mono,
+        single_use=True,
+        issuer_signature=_token_signature(
+            tool, resolved_target, resolved_hash, resolved_risk, exp_mono
+        ),
+    )
 
 
 class RiskLevel(str, Enum):
@@ -165,8 +299,6 @@ TOOL_RISK_MAP: dict[str, RiskLevel] = {
     # Skill management & security scanning
     "ponytail_evaluate": RiskLevel.LOCAL_MUTATION,
     "skilspector_scan": RiskLevel.SECURITY_SENSITIVE,
-    # Android device automation via Artemis (ADB — can install APKs, send SMS, place calls, delete data)
-    "artemis_run_task": RiskLevel.SECURITY_SENSITIVE,
 }
 
 # Sensitive window keywords where typing / synthetic input must ALWAYS re-confirm (or be refused)
@@ -222,7 +354,6 @@ ALWAYS_RECONFIRM_TOOLS: frozenset[str] = frozenset(
         "drag_and_drop",
         "ponytail_evaluate",
         "skilspector_scan",
-        "artemis_run_task",
     }
 )
 
@@ -312,6 +443,7 @@ class ApprovalToken:
     expires_at_monotonic: float  # monotonic, authoritative expiry check
     single_use: bool = True
     consumed: bool = False
+    issuer_signature: str = ""
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def to_record(self) -> dict[str, Any]:
@@ -348,6 +480,15 @@ class ApprovalToken:
         # fields and a callback are not proof of an authoritative grant.
         if not _trusted_issuer_available():
             return False, "Denied: approval token has no trusted issuer backing."
+        # Issuer binding (issue #41): only tokens minted via mint_approval_token
+        # carry a valid HMAC signature; self-constructed tokens are rejected.
+        expected = _token_signature(
+            self.tool, self.target, self.arguments_hash, self.risk, self.expires_at_monotonic
+        )
+        if not self.issuer_signature or not hmac.compare_digest(
+            self.issuer_signature, expected
+        ):
+            return False, "Denied: approval token lacks a valid issuer signature."
         return True, ""
 
     def consume(self) -> None:
@@ -435,15 +576,16 @@ def request_bound_approval(
     expires_at = time.time() + ttl  # wall-clock, display only
     expires_at_monotonic = time.monotonic() + ttl  # monotonic, authoritative
 
-    token = ApprovalToken(
-        tool=tool,
+    token = mint_approval_token(
+        tool,
+        arguments,
         target=tgt,
-        arguments_hash=arg_hash,
         risk=risk,
-        expires_at=expires_at,
-        expires_at_monotonic=expires_at_monotonic,
-        single_use=True,
+        ttl_seconds=ttl,
+        arguments_hash=arg_hash,
     )
+    expires_at = token.expires_at
+    expires_at_monotonic = token.expires_at_monotonic
 
     record = token.to_record()
     args_preview = json.dumps(arguments or {}, ensure_ascii=False, sort_keys=True)
@@ -517,14 +659,12 @@ class ApprovalEngine:
         # Bind the hash: create a token and store it keyed by arguments_hash
         risk = TOOL_RISK_MAP.get(tool, RiskLevel.SECURITY_SENSITIVE)
         ttl = max(5.0, min(300.0, float(timeout)))
-        token = ApprovalToken(
-            tool=tool,
+        token = mint_approval_token(
+            tool,
             target=f"autonomy:{tool}",
-            arguments_hash=arguments_hash,
             risk=risk,
-            expires_at=time.time() + ttl,
-            expires_at_monotonic=time.monotonic() + ttl,
-            single_use=True,
+            ttl_seconds=ttl,
+            arguments_hash=arguments_hash,
         )
         self._pending[arguments_hash] = token
 

@@ -86,16 +86,13 @@ def _issue_without_trusted_issuer(
     if not bool(approval_cb("title", "details")):
         return None, "Cancelled by user."
 
-    ttl = 60.0
     return (
-        approval.ApprovalToken(
-            tool=tool,
+        approval.mint_approval_token(
+            tool,
+            arguments,
             target=approval.infer_target(tool, arguments),
-            arguments_hash=approval.compute_arguments_hash(tool, arguments),
             risk=approval.classify_risk(tool, arguments),
-            expires_at=time.time() + ttl,
-            expires_at_monotonic=time.monotonic() + ttl,
-            single_use=True,
+            ttl_seconds=60.0,
         ),
         None,
     )

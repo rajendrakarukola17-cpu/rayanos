@@ -268,7 +268,8 @@ class MemoryDB:
                     success_count INTEGER NOT NULL DEFAULT 0,
                     last_run_at REAL,
                     created_at REAL NOT NULL,
-                    updated_at REAL NOT NULL
+                    updated_at REAL NOT NULL,
+                    source_trust TEXT NOT NULL DEFAULT 'unknown'
                 );
                 CREATE TABLE IF NOT EXISTS skill_runs (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -418,6 +419,18 @@ class MemoryDB:
                 col_name = col_def.split()[0]
                 if col_name not in ck_cols:
                     self._conn.execute(f"ALTER TABLE compiled_knowledge ADD COLUMN {col_def}")
+
+            # Memory v2 T1: skills provenance. Fail-closed migration — rows
+            # persisted before this column existed get 'unknown' (NOT
+            # 'user_direct'), because their origin cannot be verified.
+            skills_cols = {
+                row["name"]
+                for row in self._conn.execute("PRAGMA table_info(skills)").fetchall()
+            }
+            if "source_trust" not in skills_cols:
+                self._conn.execute(
+                    "ALTER TABLE skills ADD COLUMN source_trust TEXT NOT NULL DEFAULT 'unknown'"
+                )
 
             # Lightweight indexes for temporal filtering
             self._conn.execute(
@@ -1854,6 +1867,8 @@ class MemoryDB:
         triggers: list[str] | None = None,
         description: str = "",
         title: str = "",
+        *,
+        source_trust: str = "unknown",
     ) -> dict[str, Any]:
         slug = _slugify(name)
         display_title = title.strip() or name.strip() or slug
@@ -1862,18 +1877,20 @@ class MemoryDB:
             if auto_t and auto_t not in trig_list:
                 trig_list.append(auto_t)
 
+        trust = (source_trust or "unknown").strip().lower() or "unknown"
         now = time.time()
         with self._lock, self._conn:
             self._conn.execute(
                 """
-                INSERT INTO skills (name, title, description, triggers_json, steps_json, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO skills (name, title, description, triggers_json, steps_json, created_at, updated_at, source_trust)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(name) DO UPDATE SET
                     title=excluded.title,
                     description=excluded.description,
                     triggers_json=excluded.triggers_json,
                     steps_json=excluded.steps_json,
-                    updated_at=excluded.updated_at
+                    updated_at=excluded.updated_at,
+                    source_trust=excluded.source_trust
                 """,
                 (
                     slug,
@@ -1883,6 +1900,7 @@ class MemoryDB:
                     json.dumps(steps, ensure_ascii=False),
                     now,
                     now,
+                    trust,
                 ),
             )
         return self.get_skill(slug) or {}
@@ -1899,6 +1917,7 @@ class MemoryDB:
             "last_run_at": row["last_run_at"],
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
+            "source_trust": row["source_trust"] if "source_trust" in row.keys() else "unknown",
         }
 
     def get_skill(self, name: str) -> dict[str, Any] | None:

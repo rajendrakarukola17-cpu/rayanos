@@ -18,7 +18,6 @@ import json
 import os
 import re
 import time
-import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -26,15 +25,46 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
+import requests
+
 from celina_pkg import config, evidence
 from celina_pkg import approval
 from celina_pkg.approval import RiskLevel
 from celina_pkg.config import atomic_write_private_text
-from celina_pkg.net_policy import URLPolicyError, validate_public_url, validate_web_comms_host
+from celina_pkg import net_policy
+from celina_pkg.net_policy import (
+    DEFAULT_ALLOWED_CONTENT_TYPES,
+    URLPolicyError,
+    validate_public_url,
+    validate_web_comms_host,
+)
+
+
+# Response Content-Type allowlist for connector egress.
+#
+# net_policy.safe_request enforces exact-match membership in the allowlist it
+# is given, and DEFAULT_ALLOWED_CONTENT_TYPES is a public-web oriented set.
+# The shipped connectors advertise/return vendor structured-JSON types
+# (GitHub: application/vnd.github+json — see connectors/github.py). Without
+# widening the set here, every GitHub API call would fail closed on a valid
+# JSON response. Widening net_policy.DEFAULT_ALLOWED_CONTENT_TYPES itself is
+# out of scope (protected module), so the vendor types our connectors use
+# are added explicitly. Anything else still fails closed with a clear error.
+_CONNECTOR_ALLOWED_CONTENT_TYPES = frozenset(DEFAULT_ALLOWED_CONTENT_TYPES) | {
+    "application/vnd.github+json",
+    "application/vnd.github.v3+json",
+    "application/problem+json",  # RFC 7807 API error bodies
+}
 
 
 class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """Redirect handler that raises on any redirect — SSRF defense."""
+    """LEGACY redirect handler kept for API compatibility only.
+
+    The connector HTTP path no longer uses urllib; redirect validation happens
+    in net_policy.safe_request (each hop revalidated against the public-IP
+    policy, or denied outright when allow_redirects=False). This class must not
+    be wired back in.
+    """
 
     def redirect_request(  # type: ignore[no-untyped-def]  # overrides urllib.request.HTTPRedirectHandler.redirect_request; complex stdlib types
         self,
@@ -416,19 +446,17 @@ class BaseConnector:
     # ------------------------------------------------------------------
     # Bounded HTTP helper (no exponential backoff/jitter)
     # ------------------------------------------------------------------
-    class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
-        """Redirect handler that raises on any redirect — SSRF defense."""
+    # Connector egress is direct-only: a fresh trust_env=False session per
+    # request ignores HTTP(S)_PROXY / REQUESTS_CA_BUNDLE environment variables.
+    # Ambient proxies must never silently relay connector traffic (they would
+    # void both destination validation and peer verification).
+    @staticmethod
+    def _direct_session() -> "requests.Session":
+        session = requests.Session()
+        session.trust_env = False
+        return session
 
-        def redirect_request(  # type: ignore[no-untyped-def]  # overrides urllib.request.HTTPRedirectHandler.redirect_request; complex stdlib types
-            self,
-            req,
-            fp,
-            code,
-            msg,
-            headers,
-            newurl,
-        ):
-            raise URLPolicyError(f"HTTP redirect to {newurl} blocked (redirects not allowed).")
+    _RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
 
     def _http_request(
         self,
@@ -439,72 +467,76 @@ class BaseConnector:
         timeout: int = 10,
         max_bytes: int = 2 * 1024 * 1024,
         allow_redirects: bool = False,
+        *,
+        resolver: Any = None,
+        session: Any = None,
     ) -> tuple[int, dict[str, Any] | None, str | None]:
         """Execute a bounded HTTP request with SSRF, redirect, and size controls.
 
         Returns (status_code, parsed_json_or_None, error_detail_or_None).
 
-        Security properties:
-        - Redirects are rejected by default (SSRF via 30x hop).
-        - Response body is capped at max_bytes (memory DoS defense).
-        - Mutating methods (POST/PUT/PATCH/DELETE) are never retried.
-        - Idempotent methods (GET/HEAD) retry at most 3x on 429/5xx, no sleep.
-        - HTTP error bodies are captured and returned as error_detail.
+        Security properties (delegates to net_policy.safe_request):
+        - HTTPS only; embedded credentials rejected; non-443 blocked.
+        - DNS resolved at request time and EVERY resolved IP verified public;
+          a post-connect peer-IP verification (fail-closed) detects rebinding
+          to a forbidden address even if the resolver raced.
+        - Redirects are denied outright by default; when allow_redirects=True,
+          every hop is revalidated against the same public-IP policy.
+        - Proxies from the environment are ignored (trust_env=False); egress is direct.
+        - Response body capped at max_bytes; Content-Type allowlist enforced.
+        - Mutating methods are never retried; GET/HEAD retry at most 3x on 429/5xx.
         """
         self._check_web_comms(url)
 
-        handlers: list[urllib.request.BaseHandler] = []
-        if not allow_redirects:
-            handlers.append(_NoRedirectHandler())
-        opener = urllib.request.build_opener(*handlers)
-
-        data: bytes | None = None
         req_headers = dict(headers)
         if payload is not None:
-            data = json.dumps(payload).encode("utf-8")
             req_headers["Content-Type"] = "application/json"
 
-        req = urllib.request.Request(url, data=data, headers=req_headers, method=method)  # noqa: S310  # URL validated by check_web_comms/validate_public_url before this call; only https:// allowed
-
-        is_mutating = method.upper() in {"POST", "PUT", "PATCH", "DELETE"}
+        method_u = method.upper()
+        is_mutating = method_u in {"POST", "PUT", "PATCH", "DELETE"}
         max_attempts = 1 if is_mutating else 3
+        own_session = session if session is not None else self._direct_session()
 
-        last_status = 0
-        last_error: str | None = None
         for attempt in range(max_attempts):
             try:
-                with opener.open(req, timeout=timeout) as resp:
-                    raw = resp.read(max_bytes + 1)
-                    if len(raw) > max_bytes:
-                        return resp.status, None, f"Response body exceeds {max_bytes} bytes"
-                    body = raw.decode("utf-8", errors="replace")
-                    try:
-                        parsed = json.loads(body) if body else None
-                    except json.JSONDecodeError:
-                        parsed = None
-                    return resp.status, parsed, None
-            except urllib.error.HTTPError as exc:
-                last_status = exc.code
-                try:
-                    err_body = exc.read().decode("utf-8", errors="replace")
-                    last_error = err_body[:500] if err_body else None
-                except Exception:
-                    last_error = None
+                resp = net_policy.safe_request(
+                    method_u,
+                    url,
+                    policy="public",
+                    allow_redirects=allow_redirects,
+                    max_redirects=5 if allow_redirects else 0,
+                    max_bytes=max_bytes,
+                    timeout=(5.0, float(timeout)),
+                    headers=req_headers,
+                    json_body=payload,
+                    resolver=resolver,
+                    session=own_session,
+                    fail_closed_peer_ip=True,
+                    allowed_content_types=_CONNECTOR_ALLOWED_CONTENT_TYPES,
+                )
+            except URLPolicyError:
+                # Hard policy block (validation, redirect, rebinding, size, type): never retried.
+                raise
+            except Exception as exc:
+                if not is_mutating and attempt < max_attempts - 1:
+                    continue
+                return 0, None, str(exc)[:500]
+            status = int(resp.status_code)
+            body_text = resp.body.decode("utf-8", errors="replace") if resp.body else ""
+            if status >= 400:
                 if (
                     not is_mutating
-                    and exc.code in (429, 500, 502, 503, 504)
+                    and status in self._RETRYABLE_STATUS
                     and attempt < max_attempts - 1
                 ):
-                    # Bounded retry: no sleep, no jitter, just retry immediately
                     continue
-                return exc.code, None, last_error
-            except URLPolicyError:
-                raise
-            except Exception:
-                if attempt < max_attempts - 1 and not is_mutating:
-                    continue
-                return 0, None, last_error
-        return last_status, None, last_error
+                return status, None, body_text[:500] or None
+            try:
+                parsed = json.loads(body_text) if body_text else None
+            except json.JSONDecodeError:
+                parsed = None
+            return status, parsed, None
+        return 0, None, None
 
     def _http_get(
         self,

@@ -93,6 +93,7 @@ class TestSkillQuarantine:
         db = memory.MemoryDB(db_path=tmp_path / "mem.db")
         try:
             db.save_skill(
+                source_trust="user_direct",
                 name="mixed_workflow",
                 title="Mixed Workflow",
                 description="Read + Shell",

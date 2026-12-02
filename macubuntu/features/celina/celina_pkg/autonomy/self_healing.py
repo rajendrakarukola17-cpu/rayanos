@@ -162,6 +162,11 @@ def check_vainfo_display_ready() -> bool:
         return False
 
 
+def _child_env() -> dict[str, str]:
+    """Minimal allowlisted environment for sandboxed children (issue #34)."""
+    return landlock_policy.scrubbed_child_env()
+
+
 class SelfHealingExecutor:
     GUI_DOMAINS: frozenset[str] = frozenset({"wayland_gui"})
 
@@ -346,6 +351,7 @@ class SelfHealingExecutor:
                 text=True,
                 timeout=float(timeout),
                 check=False,
+                env=_child_env(),
             )
             res = {
                 "returncode": int(proc.returncode),

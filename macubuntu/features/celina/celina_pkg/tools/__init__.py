@@ -6113,6 +6113,13 @@ def execute_tool(
     except (ApprovalProtocolError, TypeError, ValueError, RecursionError):
         return "Denied: invalid or unsupported tool request."
     is_t2 = name in config.TIER2_APPROVAL_TOOLS
+    # Broker-mandatory Tier-2 gate: Tier-2 tools may execute only through the
+    # trusted approval broker. Broker down or disabled => deny, always.
+    if is_t2 and not approval.approval_broker_available():
+        return (
+            f"Denied: Tier-2 tool '{name}' requires the approval broker, "
+            "which is down or disabled."
+        )
     if (
         is_t2
         or name not in config.TIER1_AUTO_TOOLS

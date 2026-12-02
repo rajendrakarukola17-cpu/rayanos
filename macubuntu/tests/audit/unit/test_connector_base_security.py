@@ -234,20 +234,64 @@ def test_check_web_comms_host_not_allowed():
 # Test 7: _http_request — redirect blocking
 # ---------------------------------------------------------------------------
 
+PUBLIC_TEST_IP = "93.184.216.34"
+
+
+class _FakeRaw:
+    def __init__(self, peer_ip=PUBLIC_TEST_IP):
+        from types import SimpleNamespace
+
+        self._connection = SimpleNamespace(sock=SimpleNamespace(getpeername=lambda: (peer_ip, 443)))
+
+
+class _FakeResponse:
+    def __init__(self, status, body=b"{}", headers=None, peer_ip=PUBLIC_TEST_IP):
+        self.status_code = status
+        self.body = body
+        self.headers = headers if headers is not None else {"Content-Type": "application/json"}
+        self.raw = _FakeRaw(peer_ip)
+
+    def iter_content(self, chunk_size=16384):
+        yield self.body
+
+    def close(self):
+        pass
+
+
+class _FakeSession:
+    def __init__(self, responses):
+        self._responses = list(responses)
+        self.calls = []
+
+    def request(self, method, url, **kwargs):
+        self.calls.append((method, url, kwargs))
+        if not self._responses:
+            raise AssertionError("unexpected extra HTTP call")
+        return self._responses.pop(0)
+
+
+def _resolver(host, port):
+    return [PUBLIC_TEST_IP]
+
 
 def test_http_request_blocks_redirects():
     conn = _make_connector(tempfile.mkdtemp())
     conn._check_web_comms = MagicMock()
-    # _http_request re-raises URLPolicyError for redirects
-    with patch("celina_pkg.connectors.base.urllib.request.build_opener") as mock_build:
-        mock_opener = MagicMock()
-        mock_opener.open.side_effect = URLPolicyError("HTTP redirect to https://evil.com/ blocked")
-        mock_build.return_value = mock_opener
+    session = _FakeSession(
+        [_FakeResponse(302, b"", headers={"Location": "https://evil.example.com/"})]
+    )
 
-        with pytest.raises(URLPolicyError, match="redirect|blocked"):
-            conn._http_request(
-                "GET", "https://example.com/", {}, allow_redirects=False
-            )
+    # Redirects are denied by default; the 302 hop is never followed.
+    with pytest.raises(URLPolicyError, match="[Rr]edirect"):
+        conn._http_request(
+            "GET",
+            "https://example.com/",
+            {},
+            allow_redirects=False,
+            resolver=_resolver,
+            session=session,
+        )
+    assert len(session.calls) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -259,19 +303,28 @@ def test_http_request_post_no_retry():
     conn = _make_connector(tempfile.mkdtemp())
     conn._check_web_comms = MagicMock()
 
-    with patch("celina_pkg.connectors.base.urllib.request.build_opener") as mock_build:
-        mock_opener = MagicMock()
-        mock_opener.open.side_effect = Exception("connection error")
-        mock_build.return_value = mock_opener
+    class _RaisingSession:
+        def __init__(self):
+            self.calls = 0
 
-        status, parsed, error = conn._http_request(
-            "POST", "https://example.com/", {}, payload={"key": "val"}
-        )
-        # POST is mutating → max_attempts=1 → only one attempt, then error returned
-        assert status == 0
-        assert parsed is None
-        # General Exception (not HTTPError) leaves last_error as None
-        assert error is None
+        def request(self, method, url, **kwargs):
+            self.calls += 1
+            raise Exception("connection error")
+
+    session = _RaisingSession()
+    status, parsed, error = conn._http_request(
+        "POST",
+        "https://example.com/",
+        {},
+        payload={"key": "val"},
+        resolver=_resolver,
+        session=session,
+    )
+    # POST is mutating → max_attempts=1 → exactly one attempt, then error returned
+    assert session.calls == 1
+    assert status == 0
+    assert parsed is None
+    assert error is not None and "connection error" in error
 
 
 # ---------------------------------------------------------------------------
@@ -283,29 +336,23 @@ def test_http_request_size_cap():
     conn = _make_connector(tempfile.mkdtemp())
     conn._check_web_comms = MagicMock()
 
-    class FakeResp:
-        status = 200
+    class _BigResponse(_FakeResponse):
+        def iter_content(self, chunk_size=16384):
+            yield b"x" * 500  # single chunk larger than max_bytes
 
-        def __enter__(self):
-            return self
+    session = _FakeSession([_BigResponse(200, b"", headers={"Content-Type": "application/json"})])
 
-        def __exit__(self, *a):
-            return False
-
-        def read(self, n):
-            return b"x" * (n + 1)  # return more than max_bytes
-
-    with patch("celina_pkg.connectors.base.urllib.request.build_opener") as mock_build:
-        mock_opener = MagicMock()
-        mock_opener.open.return_value = FakeResp()
-        mock_build.return_value = mock_opener
-
-        status, parsed, error = conn._http_request(
-            "GET", "https://example.com/", {}, max_bytes=100
+    # Body cap is enforced by net_policy.safe_request; the violation is a hard
+    # policy error and propagates (never silently truncated, never retried).
+    with pytest.raises(URLPolicyError, match="[Ee]xceeded|too large"):
+        conn._http_request(
+            "GET",
+            "https://example.com/",
+            {},
+            max_bytes=100,
+            resolver=_resolver,
+            session=session,
         )
-        assert status == 200
-        assert parsed is None
-        assert error is not None and "exceeds" in error.lower()
 
 
 # ---------------------------------------------------------------------------
@@ -366,6 +413,8 @@ def test_with_approval_denied():
     conn._gate.requires_approval = MagicMock(return_value=True)
     conn._gate.request_approval = MagicMock(return_value=False)
 
-    result = conn._with_approval("send_message", {"to": "x", "body": "hi"}, lambda: MagicMock(success=True))
+    result = conn._with_approval(
+        "send_message", {"to": "x", "body": "hi"}, lambda: MagicMock(success=True)
+    )
     assert result.success is False
     assert "Denied" in result.error or "denied" in result.error.lower()

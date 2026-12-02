@@ -10,7 +10,7 @@ from celina_pkg import skills
 
 class FakeStore:
     def __init__(self, steps):
-        self.skill = {"name": "demo", "title": "Demo", "steps": steps}
+        self.skill = {"name": "demo", "title": "Demo", "steps": steps, "source_trust": "user_direct"}
         self.runs = []
 
     def get_skill(self, name):

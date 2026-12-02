@@ -54,6 +54,24 @@ TRUSTED_SOURCES: frozenset[str] = frozenset({"user_direct"})
 QUARANTINE_SOURCES: frozenset[str] = frozenset({"untrusted_web", "ocr_screen"})
 
 
+def _untrusted_skill_refusal(name: str, source_trust: str) -> str | None:
+    """Returns the T1 refusal message when source_trust is not trusted, else None.
+
+    Fail-closed: anything other than 'user_direct' is refused persistence/replay.
+    """
+    if source_trust in TRUSTED_SOURCES:
+        return None
+    if source_trust in QUARANTINE_SOURCES:
+        return (
+            f"[QUARANTINE] Skill '{name}' sourced from '{source_trust}' is untrusted. "
+            "It is routed to Quarantine and refused trusted activation. "
+            "Review and promote via approve_quarantined_skill() before use."
+        )
+    return (
+        f"[DENIED] Skill '{name}' has untrusted source '{source_trust}' — trusted activation refused."
+    )
+
+
 def is_trusted_source(source_trust: str) -> bool:
     """T1 gate: returns True ONLY for user_direct. Everything else is untrusted.
 
@@ -144,7 +162,9 @@ class ActionRecorder:
             "Guide me through the actions step-by-step, then say 'stop recording' to save!"
         )
 
-    def stop_and_save(self, db: memory.MemoryDB | None = None) -> str:
+    def stop_and_save(
+        self, db: memory.MemoryDB | None = None, *, source_trust: str = "user_direct"
+    ) -> str:
         with self._lock:
             if self._recording_meta is None:
                 return "No active learning/recording session."
@@ -155,12 +175,16 @@ class ActionRecorder:
 
         if not steps:
             return f"Recording stopped for '{meta['name']}', but no actions were captured."
+        refusal = _untrusted_skill_refusal(meta["name"], source_trust)
+        if refusal is not None:
+            return f"Recording discarded. {refusal}"
         store = db if db is not None else memory.get_db()
         saved = store.save_skill(
             name=meta["name"],
             steps=steps,
             triggers=meta["triggers"],
             description=meta["description"] or f"Recorded workflow with {len(steps)} steps.",
+            source_trust=source_trust,
         )
         return (
             f"✅ Learned & saved skill '{saved['name']}' ({len(steps)} steps). "
@@ -237,14 +261,9 @@ def learn_skill(
     routed to Quarantine and refused trusted activation.
     """
     # Memory v2: T1 taint enforcement — fail-closed
-    if source_trust not in TRUSTED_SOURCES:
-        if source_trust in QUARANTINE_SOURCES:
-            return (
-                f"[QUARANTINE] Skill '{name}' sourced from '{source_trust}' is untrusted. "
-                "It is routed to Quarantine and refused trusted activation. "
-                "Review and promote via approve_quarantined_skill() before use."
-            )
-        return f"[DENIED] Skill '{name}' has untrusted source '{source_trust}' — trusted activation refused."
+    refusal = _untrusted_skill_refusal(name, source_trust)
+    if refusal is not None:
+        return refusal
 
     clean_steps, err = _normalize_steps(steps)
     if err:
@@ -254,6 +273,7 @@ def learn_skill(
         steps=clean_steps,
         triggers=triggers,
         description=description or f"Learned {len(clean_steps)}-step workflow.",
+        source_trust=source_trust,
     )
     return (
         f"✅ Learned skill '{saved['name']}' ({len(clean_steps)} steps). "
@@ -265,8 +285,18 @@ def save_last_actions_as_skill(
     name: str,
     triggers: list[str] | None = None,
     description: str = "",
+    *,
+    source_trust: str = "user_direct",
 ) -> str:
-    """Saves the exact action sequence Celina just executed as a reusable learned skill."""
+    """Saves the exact action sequence Celina just executed as a reusable learned skill.
+
+    Provenance: the caller must declare source_trust for the trace. Anything
+    other than 'user_direct' is refused instead of silently persisted as
+    trusted (same T1 containment as learn_skill).
+    """
+    refusal = _untrusted_skill_refusal(name, source_trust)
+    if refusal is not None:
+        return refusal
     trace = recorder.get_last_trace()
     if not trace:
         return "No recent actions found to save. Perform an action first or use start_recording."
@@ -275,6 +305,7 @@ def save_last_actions_as_skill(
         steps=trace,
         triggers=triggers,
         description=description or f"Auto-learned from previous {len(trace)} action(s).",
+        source_trust=source_trust,
     )
 
 
@@ -331,8 +362,18 @@ def update_skill(
     new_step: dict[str, Any] | None = None,
     triggers: list[str] | None = None,
     description: str | None = None,
+    *,
+    source_trust: str = "user_direct",
 ) -> str:
-    """Refines/adapts an existing learned skill based on user feedback."""
+    """Refines/adapts an existing learned skill based on user feedback.
+
+    Provenance: the caller must declare source_trust for the new steps; anything
+    other than 'user_direct' is refused instead of silently re-persisting the
+    skill as trusted.
+    """
+    refusal = _untrusted_skill_refusal(name, source_trust)
+    if refusal is not None:
+        return refusal
     db = memory.get_db()
     existing = db.get_skill(name)
     if not existing:
@@ -364,12 +405,26 @@ def update_skill(
         steps=cur_steps,
         triggers=triggers if triggers is not None else existing["triggers"],
         description=description if description is not None else existing["description"],
+        source_trust=source_trust,
     )
     return f"✅ Updated skill '{saved['name']}' (now {len(saved['steps'])} steps)."
 
 
-def heal_skill_from_last_trace(name: str, db: memory.MemoryDB | None = None) -> str:
-    """Replaces a failed skill's steps with the most recent successful manual/agent action trace."""
+def heal_skill_from_last_trace(
+    name: str,
+    db: memory.MemoryDB | None = None,
+    *,
+    source_trust: str = "user_direct",
+) -> str:
+    """Replaces a failed skill's steps with the most recent successful manual/agent action trace.
+
+    Provenance: the caller must declare source_trust for the trace; anything
+    other than 'user_direct' is refused instead of re-persisting the skill as
+    trusted.
+    """
+    refusal = _untrusted_skill_refusal(name, source_trust)
+    if refusal is not None:
+        return refusal
     trace = recorder.get_last_trace()
     if not trace:
         return "No recent successful actions available to heal that skill."
@@ -383,6 +438,7 @@ def heal_skill_from_last_trace(name: str, db: memory.MemoryDB | None = None) -> 
         steps=trace,
         triggers=existing["triggers"],
         description=existing["description"],
+        source_trust=source_trust,
     )
     return f"🩹 Auto-healed skill '{existing['name']}' with {len(trace)} working step(s)!"
 
@@ -432,6 +488,7 @@ def run_skill(
         return f"[DENIED] Skill '{name}' has untrusted source '{source_trust}' — trusted activation refused."
 
     # A caller-supplied callback or executor is not broker-owned dispatch.
+    # Checked before touching the store (Gate 47 direct-callback guard).
     if not _broker_owned_skill_executor_available():
         return "Denied: trusted broker-owned skill execution is unavailable."
 
@@ -439,6 +496,15 @@ def run_skill(
     skill = store.get_skill(name)
     if not skill:
         return f"Skill '{name}' not found. Run list_skills to see learned skills."
+
+    # Memory v2 T1: fail-closed on the PERSISTED provenance, not the caller's
+    # claim. Rows without verified user_direct provenance never replay.
+    if skill.get("source_trust", "unknown") not in TRUSTED_SOURCES:
+        return (
+            f"Denied: Skill '{skill['name']}' has unverified provenance "
+            f"(source_trust={skill.get('source_trust', 'unknown')!r}); refusing replay. "
+            "Re-teach or re-approve the skill to restore trusted provenance."
+        )
 
     raw_steps = skill.get("steps") or []
     if not raw_steps:
@@ -635,6 +701,8 @@ def seed_builtin_skills(db: memory.MemoryDB | None = None) -> int:
                 steps=item["steps"],
                 triggers=item["triggers"],
                 description=item["description"],
+                # Built-in starter skills ship with the application source.
+                source_trust="user_direct",
             )
             added += 1
     store.set_fact("_builtin_skills_seeded", "3.2")

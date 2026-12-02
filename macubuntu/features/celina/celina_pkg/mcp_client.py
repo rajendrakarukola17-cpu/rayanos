@@ -249,9 +249,18 @@ _SAFE_STDIO_ENV_KEYS = (
 class _StdioMCPProcess:
     """Manages one ephemeral local MCP server subprocess over newline-delimited JSON-RPC 2.0."""
 
-    def __init__(self, name: str, command: list[str], extra_env: dict[str, str] | None = None):
+    def __init__(
+        self,
+        name: str,
+        command: list[str],
+        extra_env: dict[str, str] | None = None,
+        spec: dict[str, Any] | None = None,
+    ):
         self.name = name
         self.command = [_expand_env(c) for c in command]
+        # Full server config (for shared policy validation: blocklist, @latest/placeholder
+        # pins, loopback-only, n8n opt-in). Spawning without a policy pass is not possible.
+        self.spec = spec if isinstance(spec, dict) else {}
         self.extra_env = {k: _expand_env(v) for k, v in (extra_env or {}).items()}
         self._proc: subprocess.Popen | None = None
         self._read_buf = bytearray()
@@ -269,14 +278,50 @@ class _StdioMCPProcess:
             return (
                 f"Error: MCP binary '{self.command[0] if self.command else ''}' is not installed."
             )
+        # Shared policy (blocklist, @latest/placeholder pins, loopback-only, n8n opt-in).
+        # The same gate MCPLoader applies; a server that cannot pass it never spawns.
+        from .autonomy import mcp_loader as _loader
+
+        try:
+            policy_spec = dict(self.spec)
+            policy_spec.setdefault("command", list(self.command))
+            _loader.validate_server_policy(self.name, policy_spec)
+        except _loader.MCPPolicyError as exc:
+            return f"Error: MCP server '{self.name}' blocked by policy: {exc}"
+        # Registry launchers (uvx/npx) must resolve to hash-verified cache;
+        # never spawn the original argv, which downloads unverified code (WP6).
+        resolved = _loader.resolve_registry_launcher_command(
+            list(self.command), self.spec.get("integrity")
+        )
+        if resolved is None:
+            return (
+                f"Error: MCP server '{self.name}' could not be resolved to a "
+                "hash-verified cached package; refusing unverified registry download."
+            )
+        if resolved != list(self.command):
+            self.command = list(resolved)
+        # Sandbox is not optional. If bubblewrap is absent, never spawn raw.
+        try:
+            spawn_argv = _loader.build_sandboxed_stdio_cmd(
+                self.name,
+                {
+                    "command": list(self.command),
+                    "sandbox": self.spec.get("sandbox"),
+                },
+            )
+        except _loader.MCPPolicyError as exc:
+            return f"Error: MCP server '{self.name}' sandbox unavailable: {exc}"
         # Privacy-safe env: never inherit ambient API keys (e.g. OPENROUTER_API_KEY) into third-party MCP servers
         env = {k: os.environ[k] for k in _SAFE_STDIO_ENV_KEYS if k in os.environ}
-        env.update(self.extra_env)
+        extra = dict(self.extra_env)
+        if "UV_CACHE_DIR" in os.environ:
+            env.setdefault("UV_CACHE_DIR", os.environ["UV_CACHE_DIR"])
+        env.update(extra)
         self._read_buf.clear()
         try:
             # Unbuffered binary pipes so selectors + os.read() never deadlock or starve buffered lines
             self._proc = subprocess.Popen(
-                self.command,
+                spawn_argv,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
@@ -511,6 +556,7 @@ class MCPManager:
                     server_name,
                     list(scfg.get("command") or []),
                     scfg.get("env") if isinstance(scfg.get("env"), dict) else None,
+                    spec=scfg,
                 )
                 self._procs[server_name] = proc
         return proc.call(method, params)
