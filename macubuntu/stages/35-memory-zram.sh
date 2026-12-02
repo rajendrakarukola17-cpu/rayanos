@@ -427,6 +427,10 @@ stage_perf_fusion_wave_ab() {
                 log_error "Generated /etc/default/grub failed shell syntax check; aborting."
                 rm -f "$tmp_grub"
             else
+                # WP1(a): /etc/default/grub is boot-critical. Snapshot the true
+                # pre-run state BEFORE writing, so ./install.sh --rollback can
+                # restore these exact bytes (snapshot_file keeps the first entry).
+                snapshot_file /etc/default/grub
                 write_root_file /etc/default/grub 644 < "$tmp_grub"
                 rm -f "$tmp_grub"
                 if ! run sudo update-grub; then

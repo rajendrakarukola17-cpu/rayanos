@@ -163,3 +163,42 @@ export SCX_SCHEDULER=scx_bpfland
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestBootCriticalWritesAreReversible(unittest.TestCase):
+    """WP1(a): a stage that rewrites boot configuration must snapshot it before
+    writing, or it must not promise a rollback that cannot restore it.
+
+    NOTE: an earlier draft of this test also asserted that stage 35's s2idle
+    probe was an idempotency bug. That was wrong -- the probe is
+    `grep -q 'mem_sleep_default=s2idle'`, true only when the token is ALREADY
+    present, so the "already contains" message is accurate. The guard was
+    removed rather than the code.
+    """
+
+    def test_stage35_snapshots_grub_before_writing_it(self):
+        text = (MACUBUNTU_DIR / "stages/35-memory-zram.sh").read_text(encoding="utf-8")
+        self.assertTrue(
+            "snapshot_file /etc/default/grub" in text,
+            "stage 35 rewrites /etc/default/grub without snapshotting it first",
+        )
+
+    def test_rollback_claim_matches_a_real_capability(self):
+        """/etc/default/grub is written by stage 35; snapshot_file supports any
+        path, so the stage can and must snapshot it before the write."""
+        text = (MACUBUNTU_DIR / "stages/35-memory-zram.sh").read_text(encoding="utf-8")
+        if "restore snapshot" in text:
+            self.assertTrue(
+                "/etc/default/grub" in text and "snapshot_file /etc/default/grub" in text,
+                "stage promises rollback for /etc/default/grub but never snapshots it",
+            )
+
+    def test_snapshot_precedes_the_grub_write(self):
+        """Order matters: a snapshot taken after the write records the
+        post-write state and restores the wrong bytes."""
+        text = (MACUBUNTU_DIR / "stages/35-memory-zram.sh").read_text(encoding="utf-8")
+        snap = text.find("snapshot_file /etc/default/grub")
+        self.assertNotEqual(snap, -1, "snapshot of /etc/default/grub missing")
+        write = text.find('write_root_file /etc/default/grub')
+        self.assertNotEqual(write, -1, "the grub write itself disappeared")
+        self.assertLess(snap, write, "snapshot_file comes after the write it protects")
