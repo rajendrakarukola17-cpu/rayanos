@@ -153,7 +153,9 @@ jobs:
             tests/test_import_gate_allowlist.py
 
       - name: Pytest
-        # The full in-tree suite is large; this job tracks it as a signal and
-        # does not block the ops-layer gate. Remove `|| true` once it is green.
+        # The full in-tree suite. This was `|| true` ("remove once it is green")
+        # while nine pre-existing failures sat behind it. All nine are fixed and
+        # the suite is green, so the gate is real: a broken test now fails the
+        # job. Verified by deliberately breaking a test and watching it fail.
         run: |
-          PYTHONPATH=features/celina python3 -m pytest -q -W ignore tests/ || true
+          PYTHONPATH=features/celina python3 -m pytest -q -W ignore tests/
