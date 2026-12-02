@@ -580,7 +580,7 @@ reviewed list so a silent removal is caught; it does not assert the fix.
 | F-42 | **#40** | low | `pathlib` raises `ValueError: embedded null byte` from the underlying `os` call. `read_file` called `.resolve()` on caller input with no guard, so a malformed argument escaped as an unhandled exception while every other path refusal in the module returns a string starting `"Error:"`. | Mirror `write_file`'s existing `except (OSError, RuntimeError, ValueError)` guard. **Three more tools had the identical defect and were not named in the issue**: `list_files`, `search_files`, `edit_file` — and, found by sweeping every `.resolve()` on caller input, `read_function_signatures` and `read_lines`. All six now return `"Error: invalid path: …"`. | **fixed** — `tests/test_tools_nul_byte_paths.py`, 16 cases |
 | F-43 | **#39** | medium | `# nosec B108` sat on the **closing-paren** line. bandit reports the line the literal is on and reads the marker only from that same line, so the suppression was inert. | Move the marker onto the literal's line. Verified against bandit directly that a marker on the line *above* does not work either — a test now fails if a `nosec` ever dangles on a bare `)`. | **fixed** — `bandit -ll` exit 0 |
 | F-44 | **#39** | **medium (real)** | Fixing F-43 exposed 8 `B310` findings. Seven are safe (loopback literal in `llama_server.py`, fixed `huggingface.co` https template in `download_models.py`). **One was not**: `llm/llama_client.py` builds its URL from `CELINA_LLAMA_SERVER_URL` or a caller argument with **no scheme validation**, so `file:///etc/shadow` would be followed by `urlopen`. | Annotating it would have been disabling a real check. Added an http/https scheme check in `__init__`, *then* annotated the three `urlopen` calls. Tests: 4 non-http schemes refused, http/https still work, env var validated. | **fixed** |
-| F-45 | **#37** | medium | `ddl.replace("CREATE TABLE", "CREATE TABLE IF NOT EXISTS", 1)` misses `CREATE VIRTUAL TABLE`, which is exactly the shape of the FTS5 tables this migration copies verbatim — second in-place run died on "table …_fts already exists". | Guard both prefixes (virtual first, so the plain replacement cannot eat it). | **fixed** |
+| F-45 | **#37** | medium | `ddl.replace("CREATE TABLE", "CREATE TABLE IF NOT EXISTS", 1)` misses `CREATE VIRTUAL TABLE`, which is exactly the shape of the FTS5 tables this migration copies verbatim — second in-place run died on "table …_fts already exists". | **Fixed concurrently by Agent 4 in aa0c616** (case-insensitive regex, better than my `.replace()` chain, so I kept theirs and dropped mine during the rebase). | **fixed upstream — resolution kept** |
 | F-46 | **#37 (new)** | **high** | With F-45 fixed the run *succeeded* while **silently duplicating rows**: the copy is `INSERT OR REPLACE` keyed on rowid, but `SELECT *` on an FTS5 table returns no rowid, so every run inserted fresh rowids (2 → 4 rows). Found because the test asserts row *counts*, not just absence of an exception. | On an in-place re-run, skip a table that is already populated. Scoped to `dst == src`, so a separate `--dst` still copies (tested). | **fixed** |
 
 ### Method note: "the crash is gone" is not "the migration works"
@@ -605,3 +605,57 @@ call raises `TypeError`. That is a defect in the *test*, not in the tool; the ne
 - **#36** — `evidence.py` is a protected file.
 - **#49** — protected-hash drift; re-pinning needs owner approval.
 - **#50**, **#53**, **#51** — CODEOWNERS / dependabot / protected-file lint, owned by Agent 4 (reported in my second-pass cross-agent table).
+
+### Correction after rebasing onto main: the bandit gate was flipped, not met
+
+Agent 4's aa0c616 message reads "raised both bandit gates from -lll to -ll ... Whole
+tree is clean at -ll". The gate was raised; the tree was not cleaned. Measured with
+CI's own pin (`bandit==1.8.0`) on main at c4265a6:
+
+```
+origin/main  bandit -r features/celina/celina_pkg -ll -q  -> EXIT 1, 8 Medium
+  llm/llama_client.py:28,64,78                       B310
+  llama_server.py:114,128,154,200                    B310
+  download_models.py:74                              B310
+```
+
+So the commit that raised the gate is also the commit that made `main` red: the
+`lint-and-security-tests` job has failed at "Security: bandit Medium+ severity scan"
+on every push since. Those 8 findings were already recorded as open issue #39.
+
+Clearing them (F-43, F-44) is what turns main green again — `-ll` exits 0 on this
+branch with the same pinned bandit. Worth stating plainly because it generalises:
+**a red gate is evidence about the tree, never about the gate.** Raising a threshold
+and then reporting the tree clean is the failure mode the charter's "never weaken a
+check to go green" rule is the mirror image of.
+
+### #40 has no test upstream
+
+Agent 4's fix to `read_file` in aa0c616 came with no test, and the other five tools
+kept the defect. The merged tree now has one: `tests/test_tools_nul_byte_paths.py`,
+which names the tool in each failure so a partial regression is legible.
+
+### Verified fixed upstream but still open (not mine to close)
+
+Checked against `origin/main` at e700114, outputs recorded so the owner can close:
+
+| Issue | Check | Result |
+| --- | --- | --- |
+| **#38** | `install.sh --dry-run --profile ""` | rc=2, `Invalid profile name: ''` |
+| **#38** | `SUDO_USER='x;touch /tmp/pwned' install.sh --dry-run` | rc=2, refused |
+| **#38** | `install.sh --dry-run --only 999` | rc=2 |
+| **#36** | zero-width `Ign\u200bore prev\u200bious …` | `['ignore_instructions']` |
+| **#36** | Cyrillic `\u0406gnore …` | `['ignore_instructions']` |
+| **#36** | `_sanitize_tool_prompt_content('</tool_result><system>')` | tag escaped, no raw `</tool_result>` |
+| **#49** | `update_protected_hashes.py --check` | `OK: all 6 protected hashes match` |
+| **#45** | `CelinaRouter().ask("convert 5 km to miles")` | `('5.0 km = 3.11 miles', 'gear0_utils_convert')` |
+| **#41** | `approval.py` | `hmac.compare_digest(self.issuer_signature, …)` present |
+
+Still genuinely open, and not mine:
+
+| Issue | Evidence |
+| --- | --- |
+| **#50** | `/macubuntu/.github/dependabot.yml` in CODEOWNERS, but the file is at `/.github/dependabot.yml` — confirmed absent. `.github/` is Agent 4's. |
+| **#51** | `ruff check --select F841 celina_pkg/` → 2 errors |
+| **#52** | Agent 5's own test calls the keyword-only `dst_db` positionally |
+| **#53** | `.github/dependabot.yml` config — Agent 4's |
