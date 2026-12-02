@@ -1938,6 +1938,7 @@ class CelinaRouter:
         # Stream live across ALL gears (fast, tactical, deep); _format_stream_preview strips <analysis>
         want_stream = stream_cb is not None
 
+        # === AGENT 1: FOUNDATION ===
         # Deterministic L0 cache (<1ms) before any model is called
         l0_cache = get_l0_cache()
         telemetry = get_request_telemetry()
@@ -2000,6 +2001,7 @@ class CelinaRouter:
                     error=str(exc),
                 )
                 raise
+        # === END AGENT 1: FOUNDATION ===
 
         send_msgs = list(messages)
         # Tier-adaptive context compression (local route) — preserves system/user msgs verbatim,
