@@ -231,12 +231,20 @@ scenario_host_prereq_refusal() {
     # refused with a clear message and no writes. Runs the real preflight here.
     local name="host-prereq-refusal"
     local tmp; tmp="$(mktemp -d)"
+    # FORCE an unsupported host. Relying on the runner to be unsupported made
+    # this scenario report FAILED on any supported machine -- including every
+    # real target, where it would always fail for the wrong reason.
+    mkdir -p "$tmp/bin"
+    printf '#!/usr/bin/env bash\necho 20.04\n' > "$tmp/bin/lsb_release"
+    chmod 755 "$tmp/bin/lsb_release"
+    mkdir -p "$tmp/home" "$tmp/work"
     local before after
-    before="$(find "$tmp" -mindepth 1 | wc -l)"
+    before="$(find "$tmp/home" -mindepth 1 2>/dev/null | wc -l)"
     local rc=0
-    HOME="$tmp" WORKDIR="$tmp" DRY_RUN=1 bash "$REPO_ROOT/stages/00-preflight.sh" \
+    HOME="$tmp/home" WORKDIR="$tmp/work" DRY_RUN=1 PATH="$tmp/bin:$PATH" \
+        bash "$REPO_ROOT/stages/00-preflight.sh" \
         > "$EVIDENCE_DIR/$name-preflight.log" 2>&1 || rc=$?
-    after="$(find "$tmp" -mindepth 1 | wc -l)"
+    after="$(find "$tmp/home" -mindepth 1 2>/dev/null | wc -l)"
     if [[ "$rc" -ne 0 && "$after" -eq "$before" ]]; then
         record "$name" "PASSED" "$EVIDENCE_DIR/$name-preflight.log" "refused, zero writes"
         rm -rf "$tmp"; return 0

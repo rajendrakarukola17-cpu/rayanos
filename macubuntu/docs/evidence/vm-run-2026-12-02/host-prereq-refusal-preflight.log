@@ -1,5 +1,5 @@
 
-❌ macubuntu PREFLIGHT GATE FAILED: unsupported Ubuntu version: 12
+❌ macubuntu PREFLIGHT GATE FAILED: unsupported Ubuntu version: 20.04
    macubuntu requires Ubuntu 24.04 or newer.
    Older releases lack the kernel/systemd/AppArmor interfaces these stages drive.
    NOTHING HAS BEEN CHANGED. Fix the above and re-run.
@@ -10,6 +10,6 @@
    NOTHING HAS BEEN CHANGED. Fix the above and re-run.
     ⚠️  Low disk: 19 GB free (<20 GB) — snapshots and models want headroom.
     SecureBoot:   unknown
-    Gates:        ubuntu=12 arch=x86_64 ram=4GB disk=19GB fs=ext4
+    Gates:        ubuntu=20.04 arch=x86_64 ram=4GB disk=19GB fs=ext4
 
 ❌ 2 preflight gate(s) failed. Aborting before any change.
