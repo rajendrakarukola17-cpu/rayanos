@@ -39,13 +39,15 @@ jobs:
           # but it also hid "pytest: command not found" and left the CSV step
           # to fail on the missing artifact instead. Capture it so the next red
           # run says what the suite actually did.
-          # \`pytest\` is not on tester's PATH: setup-python only modifies PATH for
-          # the invoking user, so \`sudo -u tester ... pytest\` printed
-          # "bash: line 3: pytest: command not found" and the ``|| true`` turned
-          # that into a green step with no artifact. Invoke it through the
-          # interpreter that ran setup-python -- \`python3\` is on PATH for every
-          # user -- so the tester really does exercise the installed package.
-          sudo -u tester bash -c '
+          # Inside `sudo -u tester bash -c` you get tester's *default* PATH, not
+          # the workflow's, so neither `pytest` nor the setup-python interpreter
+          # is found -- it silently fell back to /usr/bin/python3, which has no
+          # pytest:
+          #   bash: line 3: pytest: command not found
+          #   /usr/bin/python3: No module named pytest
+          # Pass the workflow's PATH through explicitly so the non-root run uses
+          # the interpreter the dependencies were installed into.
+          sudo -u tester env PATH="$PATH" bash -c '
             cd /tmp/work-macubuntu
             PYTHONPATH=features/celina python3 -m pytest tests/ -q -p no:cacheprovider --junitxml=/tmp/junit.xml || true
           ' 2>&1 | tee /tmp/suite.log
