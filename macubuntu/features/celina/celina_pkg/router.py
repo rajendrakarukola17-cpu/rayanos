@@ -3614,7 +3614,7 @@ def main() -> None:
     mode_group.add_argument(
         "--auto", action="store_true", help="Cloud + privacy firewall + offline local fallback"
     )
-    mode_group.add_argument("--local", action="store_true", help="Force 100% offline local Ollama")
+    mode_group.add_argument("--local", action="store_true", help="Force 100%% offline local Ollama")
     mode_group.add_argument(
         "--cloud", action="store_true", help="Force OpenRouter cloud (still privacy-gated)"
     )
