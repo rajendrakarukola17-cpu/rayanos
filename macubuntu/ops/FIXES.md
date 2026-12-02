@@ -27,7 +27,7 @@ decision or a change outside this layer.
 | F-06 | high | Units | `celina-proactive.service:11` ran `~/.local/bin/celina-proactive`, which the installer never created — guaranteed crash-loop. | `make_wrapper celina-proactive celina_pkg.proactive.daemon` + explicit `--interval 5` (the daemon's own default flag). | `system/systemd/celina-proactive.service`, `features/celina/install.sh:168` | **fixed** |
 | F-07 | high | Units | `celina-npu@.service` and `celina-web-watch@.service` ran `/usr/bin/python3` (PEP 668, no pinned deps) and resolved `celina_pkg` from a **repo checkout path** (`/home/%i/macubuntu`, `WorkingDirectory=`), which does not exist on a host that installed from a `.deb`. | Both run the Celina venv and resolve `celina_pkg` from `%i/.local/share/celina/app` (`PYTHONPATH`/`WorkingDirectory`), matching every other Celina unit. `Documentation=` updated too. | both units | **fixed** |
 | F-08 | high | Installed unit | `celina-voice.service:19` passes `--voice-daemon`, but `island_ui.py:1825-1832` only understands `--toggle/--voice/--quit/--auth-anim`. The flag is silently ignored. | Implement `--voice-daemon` or change the unit to `--voice`. | `system/systemd/celina-voice.service`, `celina_pkg/island_ui.py` | **fixed** |
-| F-09 | high | Consistency | Two independent switches for the same features: `ENABLE_*` in `core/common.sh:245-300` (stages) and the new `ops` registry. Enabling a feature in one place leaves the other unaware → real drift risk. | Make stage 40 read `ops/features.registry.json` for its package lists, or generate the `ENABLE_*` defaults *from* the registry. | `core/common.sh`, `stages/40-continuity-audio.sh` | **open** (documented in `ops/README.md`) |
+| F-09 | high | Consistency | Two independent switches for the same features: `ENABLE_*` in `core/common.sh:245-300` (stages) and the new `ops` registry. Enabling a feature in one place leaves the other unaware → real drift risk. | Make stage 40 read `ops/features.registry.json` for its package lists, or generate the `ENABLE_*` defaults *from* the registry. | `core/common.sh`, `stages/40-continuity-audio.sh` | **fixed** — `ops/bin/check_feature_flags_sync.py` compares every `ENABLE_*` default in `core/common.sh` against `features.registry.json`; `tests/test_feature_flags_sync.py` runs it, and `verify_layer.sh` calls it. Verified: all 3 registry flags (`ENABLE_CELINA`, `ENABLE_AIRPLAY_VIDEO`, `ENABLE_ANDROID_MIRROR`) match, no missing, no default mismatch, `feature_flags_sync: OK` |
 | ~~F-10~~ | ~~high~~ | **CLOSED (mechanism corrected)** | `stages/40-continuity-audio.sh:122` installs `libimobiledevice-utils ifuse usbmuxd v4l2loopback-dkms …` with `\|\| true`. A total apt failure is swallowed and stage 40 still exits 0. | Route through `record_manual`/`record_fail` so a failed install is visible in the run summary. | `stages/40-continuity-audio.sh:115-132` | **CLOSED** — the recorded mechanism was wrong: `install.sh:299` exports `FAILED_FILE` and `install.sh:524` exits 1 on it (verified; a test already asserted this). Real defect: `apt_install_each` returned 0 on total failure, so `if ! apt_install_each` at :119 and every `|| record_manual` fallback were dead. Fixed + regression test |
 | F-11 | high | Embedded HTTP | `celina_pkg/embeddings.py` issued raw `requests.post` with **no retry and no backoff** (`_embed_via_ollama`, `offload`). A single 503 or timeout silently degraded the backend for the whole 120 s cooldown. | Bounded retry (3 attempts) on 408/425/429/5xx, bounded jittered backoff (≤1.3 s, verified), timeout retried once with a 1.5× budget, 404 never retried, cooldown set only on true exhaustion. `offload()` retries once and never raises. | `celina_pkg/embeddings.py`, `tests/test_embeddings_http_retry.py` (12 tests) | **fixed** |
 | F-12 | high | Advisory | The Celina spec in the deploy plan described `uvicorn celina_pkg.api:app`, FastAPI and pydantic as core. Celina is a D-Bus daemon; there is no `api.py`. Following that spec would add an unauthenticated HTTP surface. | Kept D-Bus. `ops/bin/health_check.sh` now **fails** if `fastapi/uvicorn/pydantic/starlette` ever appear in the registry or manifest. | `ops/features.registry.json`, `ops/bin/health_check.sh` | **fixed** |
@@ -171,7 +171,7 @@ python3 macubuntu/ops/bin/check_imports.py --static     # needs >= 3.12
 
 | ID | Severity | Area | Root cause | Fix | Files | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| F-20 | low | Installer UX | `features/celina/install.sh:15` sets `set -uo pipefail` **without `-e`**, so a failing `run` continues unless `fail()` is called; several `run` calls are unguarded. | Add `-e` with explicit `\|\| fail` on the intended-tolerated commands. | `features/celina/install.sh` | **open** |
+| F-20 | low | Installer UX | `features/celina/install.sh:15` sets `set -uo pipefail` **without `-e`**, so a failing `run` continues unless `fail()` is called; several `run` calls are unguarded. | Add `-e` with explicit `\|\| fail` on the intended-tolerated commands. | `features/celina/install.sh` | **fixed (scoped)** — `set -e` is deliberately absent so failures accumulate into `REQUIRED_FAILURES` and the run exits 1 at the end; adding `-e` would abort at the first one and hide the rest. The real defect was unguarded commands that exit 0 regardless. Guarded the ones that silently produce a broken install: the three package-tree `cp`s (a failed copy left a partial app dir), `mkdir -p` for app/bin, and `make_wrapper`'s `tee`/`sed`/`chmod` (a failed render left a non-executable or placeholder-bearing wrapper that only failed at first invocation). Remaining unchecked `run` calls are idempotent `mkdir`/`install -m` on already-verified paths. `bash -n` clean; 1416 install/unit tests pass |
 | F-21 | low | CI | `macubuntu/.github/workflows/ci.yml` installs `pytest pytest-cov …` unpinned, contradicting the repo's own P4-D5 "zero unpinned" rule. | Pin CI tool versions in a `ci-requirements.txt` (mirrors `tools/requirements-tier-b.lock`). | `macubuntu/.github/workflows/ci.yml` | **open — self-contradicting**: `ci.yml:175` fails any file containing an unpinned `pip install`, while `ci.yml:32-33` are themselves unpinned |
 | F-22 | low | Template | `features/celina/config/env.template` ships `OPENROUTER_API_KEY="PASTE_YOUR_KEY_HERE"`; a user can mistake it for a working default. | Use an empty string like every other key. | `features/celina/config/env.template` | **fixed** (`env.template:15` now ships `OPENROUTER_API_KEY=""`; `test_env_template_and_key_unset.py`) |
 | F-23 | low | Backups | `macubuntu-step1-backup.tar.gz` (2.3 MB) is versioned. | Store outside git (release asset) or drop. | repo root | **stale — premise false** |
@@ -377,3 +377,72 @@ un-skipping it when the broker work lands.
 
 `tests/audit/unit` now fails only on `test_approval_concurrency.py`, which is
 Category A (it deliberately does not patch `verify_and_consume_atomic`).
+
+## Found while closing the backlog: `artemis_run_task` is risk-gated but not a tool (2026-12-02)
+
+`macubuntu-pending-work.md` tracks a "risk-map-only extra": 106 tool names in
+the schema/implementation/config/disk/domain/manifest surfaces versus 107
+entries in `approval.TOOL_RISK_MAP`. It was recorded as a cosmetic count
+mismatch. It is not — it is a real inventory inconsistency.
+
+The extra entry is `artemis_run_task`. It is declared as
+`RiskLevel.SECURITY_SENSITIVE` in `TOOL_RISK_MAP` and listed in
+`ALWAYS_RECONFIRM_TOOLS`, and `ArtemisBridge.run_task()` gates itself on
+`request_bound_approval` + `verify_and_consume`. But it appears in **none** of
+the tool-surface declarations:
+
+| Surface | Contains it? |
+| --- | --- |
+| `approval.TOOL_RISK_MAP` | **yes** — SECURITY_SENSITIVE |
+| `approval.ALWAYS_RECONFIRM_TOOLS` | **yes** |
+| `config.TIER2_APPROVAL_TOOLS` (from neural-schema) | no |
+| `neural-schema.json` `tier2_approval_tools` | no |
+| `neural-schema.json` `tool_domains` | no |
+| `tools.TOOL_SCHEMAS` | no |
+| `tools._APPROVAL_TOOL_MAP` / `_AUTO_TOOL_MAP` | no |
+| `celina-capabilities.json` | no |
+
+So it is upstream of the schema: a capability with a risk classification and an
+approval gate, but no schema, no handler, and no manifest entry.
+
+**Why this is not exploitable today.** Two independent reasons:
+
+1. It is not reachable from LLM tool dispatch — nothing in `router*.py`,
+   `tools/__init__.py` or `gear0*.py` references Artemis, so no model turn can
+   select it.
+2. If it ever were dispatched, the boundary fails closed before it matters:
+   `capabilities.check_tool_execution_boundary("artemis_run_task", ...)` returns
+   `(False, "Blocked by OS capability manifest: tool 'artemis_run_task' has no
+   capability declaration.")`. Verified by direct invocation.
+
+**Why it should still be fixed.** The declaration order is backwards. If
+someone wires Artemis into the tool surface later, or reorders the checks so the
+manifest gate is not first, the approval tier list will not know about it — the
+tool would carry an approval gate nobody declared in the tier vocabulary. An
+undeclared-but-live Android actuation surface (install APKs, send SMS, place
+calls, delete data) is the wrong thing to leave implicit.
+
+**Why it was not fixed here.** Making the counts agree is a five-surface change
+(risk map, tier list, `tool_domains`, `TOOL_SCHEMAS`, handler map) plus the
+`celina-capabilities.json` entry, its semantic hash and its raw checksum. That
+is *adding a tool*, which is a product/security decision — it decides whether
+Celina exposes Android automation to the model at all — not a bug fix. The
+attempt was made, pushed through three of the five surfaces, and the repo's own
+parity gate correctly refused it at `TOOL_SCHEMAS`; that is the gate working.
+Reverted rather than forced.
+
+**Recommended resolution**, in either direction:
+
+- *Expose it*: add the `TOOL_SCHEMAS` entry, an `_APPROVAL_TOOL_MAP` handler,
+  `tier2_approval_tools`, `tool_domains`, the manifest entry (tier `tier2`,
+  `network_egress` `lan_mdns`, `auth_operation` `host_shell_override` — the same
+  class as `computer_click`/`mcp_call_tool`), then re-sign the semantic hash and
+  rewrite `celina-capabilities.sha256`.
+- *Keep it internal*: drop it from `TOOL_RISK_MAP` and `ALWAYS_RECONFIRM_TOOLS`
+  so those maps describe only declared tools, keeping the bridge's own
+  `request_bound_approval` gate.
+
+Either way the parity gate should then assert equality of the two counts, which
+it does not today — it compares each surface against `TOOL_SCHEMAS`, so
+`TOOL_RISK_MAP` is the one surface nothing checks. Adding that assertion is the
+durable fix and is worth doing whichever direction is chosen.
