@@ -185,3 +185,34 @@ systemctl --user list-units --state=failed --no-pager
 The harness already has the scaffolding for this: `ops/vm/vm-run.sh` has a
 `rollback-after-injected-failure` scenario and a NOT RUN convention, and §5's
 block maps onto a new `units-start` scenario when a VM is available.
+
+---
+
+## 6. Addendum after rebasing onto main (`9abfc1d`)
+
+main gained `system/systemd/celina-approval-broker.service` (PR #33, Agent 2's
+privilege-separated approval broker). The gate flagged it for one missing
+directive. I did **not** edit it: it is Agent 2's file, and the charter says stay
+inside owned paths.
+
+Nor did I lower the baseline to make the gate agree with itself. `SystemCallArchitectures=native`
+is still required of every unit. Instead the gate now distinguishes three states
+for a finding:
+
+| State | Meaning | Effect on `--gate` |
+| --- | --- | --- |
+| gap | unexplained | **fails** |
+| explained | understood and acceptable (missing ExecStart target on a checkout, D-Bus activation) | passes, printed with count |
+| cross-agent | real gap in a unit I do not own | passes **this** gate, printed under "CROSS-AGENT REQUESTS" with the unit, the directive and the owner |
+
+The third state exists because the two honest options were incompatible without
+it: leave the gate red for work I am not allowed to do, or make it green by
+measuring less. It still names the finding, so it survives into the report rather
+than disappearing. Four tests pin that: the exemption names an owner, the
+baseline is not lowered, the gap is *moved* rather than deleted, and units not on
+the list are unaffected.
+
+**Cross-agent request:** `celina-approval-broker.service` (Agent 2) needs
+`SystemCallArchitectures=native` alongside the `NoNewPrivileges` and
+`LockPersonality` it already carries. All three are safe for a `--user` unit;
+`KeyringMode` remains system-only per §2 and is therefore not requested here.

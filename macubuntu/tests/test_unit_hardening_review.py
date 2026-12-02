@@ -189,5 +189,55 @@ class TestBaselineIsScopeAware(unittest.TestCase):
         self.assertTrue(any("RestrictRealtime" in g for g in gaps))
 
 
+class TestCrossAgentRequestsStayVisible(unittest.TestCase):
+    """A cross-agent gap is recorded, never silenced.
+
+    The tempting shortcut -- dropping an unowned unit from the review, or
+    lowering the baseline -- would make two agents' gates agree by measuring
+    less. These tests pin that the exemption is per-unit, named, and printed.
+    """
+
+    def _mod(self):
+        sys.path.insert(0, str(MACUBUNTU_DIR / "tools"))
+        import importlib
+
+        return importlib.import_module("unit_hardening_review")
+
+    def test_exemptions_name_an_owner_and_a_directive(self):
+        m = self._mod()
+        for unit_name, note in m.CROSS_AGENT_PENDING.items():
+            self.assertTrue(unit_name.endswith((".service", ".timer", ".socket")))
+            self.assertTrue(note.strip(), f"{unit_name} has an empty justification")
+
+    def test_the_baseline_is_not_lowered_to_achieve_the_pass(self):
+        m = self._mod()
+        # The directive the exempted broker lacks must still be required.
+        self.assertIn("SystemCallArchitectures", m.BASELINE_REQUIRED)
+
+    def test_exempted_gap_is_moved_not_deleted(self):
+        m = self._mod()
+        unit = m.Unit(
+            path=Path("celina-approval-broker.service"),
+            text="[Service]\n",
+            scope="user",
+            kind="service",
+        )
+        unit.gaps = ["HARDENING: missing SystemCallArchitectures=native"]
+        m._apply_cross_agent_exemptions([unit])
+        self.assertEqual(unit.gaps, [], "gap should leave the gate-failing list")
+        self.assertEqual(
+            unit.cross_agent, ["HARDENING: missing SystemCallArchitectures=native"],
+            "gap must be preserved for the report, not discarded",
+        )
+
+    def test_non_cross_agent_units_are_untouched(self):
+        m = self._mod()
+        unit = m.Unit(path=Path("some-other.service"), text="[Service]\n", scope="system", kind="service")
+        unit.gaps = ["HARDENING: missing NoNewPrivileges=True"]
+        m._apply_cross_agent_exemptions([unit])
+        self.assertEqual(unit.gaps, ["HARDENING: missing NoNewPrivileges=True"])
+        self.assertEqual(unit.cross_agent, [])
+
+
 if __name__ == "__main__":
     unittest.main()
