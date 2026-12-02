@@ -197,6 +197,11 @@ if [[ -n "${PROFILE:-}" ]]; then
     esac
 fi
 
+if [[ -n "${TARGET_USER:-}" && ! "${TARGET_USER}" =~ ^[a-z_][a-z0-9_-]*\$?$ ]]; then
+    echo "❌ Invalid TARGET_USER: '${TARGET_USER}'" >&2
+    exit 2
+fi
+
 # shellcheck source=core/common.sh
 source "$REPO_DIR/core/common.sh"
 
@@ -482,11 +487,6 @@ for st in "${ALL_STAGES[@]}"; do
     fi
     SELECTED+=("$st")
 done
-
-if [[ -n "${TARGET_USER:-}" && ! "${TARGET_USER}" =~ ^[a-z_][a-z0-9_-]*\$?$ ]]; then
-    echo "❌ Invalid TARGET_USER: '${TARGET_USER}'" >&2
-    exit 2
-fi
 
 if [[ ${#SELECTED[@]} -eq 0 ]]; then
     echo "⚠️  No stages matched your filter (--only '${ONLY_LIST:-}'/--skip/--from)." >&2
