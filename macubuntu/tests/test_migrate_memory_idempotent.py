@@ -22,8 +22,16 @@ class TestMigrateMemoryIdempotent(unittest.TestCase):
             src = t / "src.db"
             dst = t / "dst.db"
             conn = sqlite3.connect(str(src))
-            conn.execute("CREATE TABLE facts (id INTEGER PRIMARY KEY, key TEXT, value TEXT, updated_at REAL)")
-            conn.execute("INSERT INTO facts (key, value, updated_at) VALUES ('k1', 'v1', 1000.0)")
+            # Match the real v4.4 `facts` schema (celina_pkg/memory.py): the
+            # migration selects `confidence`, so a fixture without it is not a
+            # v4.4 database and fails before the behaviour under test (#52).
+            conn.execute(
+                "CREATE TABLE facts (key TEXT PRIMARY KEY, value TEXT NOT NULL, "
+                "updated_at REAL NOT NULL, confidence REAL NOT NULL DEFAULT 1.0)"
+            )
+            conn.execute(
+                "INSERT INTO facts (key, value, updated_at, confidence) VALUES ('k1', 'v1', 1000.0, 0.9)"
+            )
             conn.execute("CREATE TABLE custom_tbl (id INTEGER PRIMARY KEY, name TEXT)")
             conn.execute("INSERT INTO custom_tbl (id, name) VALUES (1, 'alpha')")
             conn.execute("CREATE VIRTUAL TABLE compiled_knowledge_fts USING fts5(content)")
@@ -31,8 +39,10 @@ class TestMigrateMemoryIdempotent(unittest.TestCase):
             conn.commit()
             conn.close()
 
-            mod.migrate_memory_db(src, dst=dst, dry_run=False)
-            mod.migrate_memory_db(src, dst=dst, dry_run=False)
+            # The parameter is keyword-only and named `dst_db`; this test was
+            # written against an earlier draft that called it `dst` (#52).
+            mod.migrate_memory_db(src, dst_db=dst, dry_run=False)
+            mod.migrate_memory_db(src, dst_db=dst, dry_run=False)
 
             dconn = sqlite3.connect(str(dst))
             custom_count = dconn.execute("SELECT COUNT(*) FROM custom_tbl").fetchone()[0]

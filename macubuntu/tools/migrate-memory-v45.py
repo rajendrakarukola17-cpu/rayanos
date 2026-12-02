@@ -35,6 +35,19 @@ from celina_pkg.memory import CelinaMemory  # noqa: E402
 _MIGRATED_TABLES = {"facts", "episodes", "kg_triples", "goals"}
 
 
+# SQLite stores a virtual table's internal "shadow" tables (fts5's _config,
+# _content, _data, _docsize, _idx, ...) with the name SINGLE-quoted in
+# sqlite_master, whereas a user/tool table is stored unquoted or
+# double-quoted. Copying a shadow table verbatim corrupts the FTS index.
+_SHADOW_DDL = re.compile(r"^\s*CREATE\s+(?:VIRTUAL\s+)?TABLE\s+'")
+
+
+def _is_shadow_table(table: str, ddl: str | None, virtual_tables: set[str]) -> bool:
+    if not ddl or not _SHADOW_DDL.match(ddl):
+        return False
+    return any(table.startswith(f"{vt}_") for vt in virtual_tables)
+
+
 def _parse_timestamp(value: Any) -> float | None:
     """Parse a v4.4 updated_at/created_at value into a unix timestamp (float).
 
@@ -111,11 +124,15 @@ def migrate_memory_db(
     src_conn = sqlite3.connect(str(src), timeout=5.0)
     src_conn.row_factory = sqlite3.Row
     try:
-        tables = {
-            str(r[0])
-            for r in src_conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table'"
-            ).fetchall()
+        schema_rows = src_conn.execute(
+            "SELECT name, sql FROM sqlite_master WHERE type='table'"
+        ).fetchall()
+        tables = {str(r[0]) for r in schema_rows}
+        ddl_by_table = {str(r[0]): r[1] for r in schema_rows}
+        virtual_tables = {
+            name
+            for name, ddl in ddl_by_table.items()
+            if ddl and "CREATE VIRTUAL TABLE" in ddl.upper()
         }
 
         def _cols(table: str) -> set[str]:
@@ -151,7 +168,10 @@ def migrate_memory_db(
         # (skills, reminders, conversations, habit_patterns, sensory_schemas, …)
         # Exclude SQLite internal tables (sqlite_*) which are managed by SQLite itself.
         unrecognized_tables = sorted(
-            t for t in (tables - _MIGRATED_TABLES) if not t.startswith("sqlite_")
+            t
+            for t in (tables - _MIGRATED_TABLES)
+            if not t.startswith("sqlite_")
+            and not _is_shadow_table(t, ddl_by_table.get(t), virtual_tables)
         )
         unrecognized_schema: dict[str, str] = {}
         unrecognized_rows: dict[str, list] = {}
@@ -284,8 +304,14 @@ def migrate_memory_db(
                     }
                     src_cols = [c for c in first.keys() if c != "rowid"]
                     if dst_cols and not set(src_cols).issubset(dst_cols | {"rowid"}):
-                        summary.setdefault("unrecognized_tables_skipped_incompatible", []).append(
-                            tbl
+                        summary.setdefault("unrecognized_tables_schema_conflict", []).append(
+                            {
+                                "table": tbl,
+                                "reason": "destination table exists with incompatible columns",
+                                "missing_in_destination": sorted(
+                                    set(src_cols) - (dst_cols | {"rowid"})
+                                ),
+                            }
                         )
                         continue
                     cols = ", ".join(f'"{c}"' for c in first.keys())

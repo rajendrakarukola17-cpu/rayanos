@@ -108,3 +108,86 @@ def test_dry_run_still_writes_nothing(mod, tmp_path):
     before = db.read_bytes()
     mod.migrate_memory_db(db, dry_run=True, backup=False)
     assert db.read_bytes() == before
+
+
+# ---------------------------------------------------------------------------
+# Regressions found while clearing the ops-layer gate (#66). Each of these
+# crashed or corrupted data on main; none had a test.
+# ---------------------------------------------------------------------------
+
+
+def test_fts_shadow_tables_are_not_copied_verbatim(mod, tmp_path):
+    """An FTS5 table owns hidden shadow tables; copying them corrupts the index.
+
+    SQLite exposes `x_fts_config`, `x_fts_content`, ... as ordinary type='table'
+    rows, so the verbatim copy treated them as user data. They must be derived
+    from the virtual table, never transported.
+    """
+    src = tmp_path / "src.db"
+    c = sqlite3.connect(src)
+    c.execute("CREATE VIRTUAL TABLE standalone_fts USING fts5(content)")
+    c.execute("INSERT INTO standalone_fts(content) VALUES ('entry')")
+    c.commit()
+    c.close()
+
+    dst = tmp_path / "dst.db"
+    summary = mod.migrate_memory_db(src, dst_db=dst, dry_run=False, backup=False)
+
+    assert summary["unrecognized_tables_copied"] == ["standalone_fts"]
+    # The shadow tables must have been recreated by fts5, not copied from src.
+    d = sqlite3.connect(dst)
+    names = {r[0] for r in d.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    d.close()
+    assert "standalone_fts_config" in names, "fts5 did not rebuild its shadow tables"
+
+
+def test_destination_schema_conflict_is_reported_not_fatal(mod, tmp_path):
+    """A source table whose columns do not fit the v4.5 destination must be
+    reported, not allowed to abort a migration that has already written rows.
+
+    v4.4 had `compiled_knowledge_fts(content)`; v4.5 creates the same name as
+    fts5(ck_id, query_pattern, verified_answer). `CREATE ... IF NOT EXISTS` keeps
+    the destination shape, so the INSERT raised "no column named content" and
+    killed the whole run.
+    """
+    src = tmp_path / "src.db"
+    c = sqlite3.connect(src)
+    c.execute(
+        "CREATE TABLE facts (key TEXT PRIMARY KEY, value TEXT NOT NULL, "
+        "updated_at REAL NOT NULL, confidence REAL NOT NULL DEFAULT 1.0)"
+    )
+    c.execute("INSERT INTO facts VALUES ('k1', 'v1', 1000.0, 0.9)")
+    c.execute("CREATE VIRTUAL TABLE compiled_knowledge_fts USING fts5(content)")
+    c.execute("INSERT INTO compiled_knowledge_fts(content) VALUES ('old')")
+    c.commit()
+    c.close()
+
+    dst = tmp_path / "dst.db"
+    summary = mod.migrate_memory_db(src, dst_db=dst, dry_run=False, backup=False)
+
+    conflicts = summary.get("unrecognized_tables_schema_conflict") or []
+    assert [c["table"] for c in conflicts] == ["compiled_knowledge_fts"]
+    assert conflicts[0]["missing_in_destination"] == ["content"]
+    # The migration still completed its real work.
+    assert summary["facts_migrated"] == 1
+
+
+def test_regex_module_is_imported_where_it_is_used():
+    """`re.sub` was used in the DDL guard with no `import re`, so every run with
+    an unrecognized table died with NameError *after* partial writes."""
+    import ast
+
+    tree = ast.parse((MACUBUNTU_DIR / "tools" / "migrate-memory-v45.py").read_text(encoding="utf-8"))
+    imported = {
+        alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+    }
+    used = {
+        node.value.id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
+    }
+    assert "re" in imported, "tools/migrate-memory-v45.py uses re.* but never imports re"
+    assert "re" in used
