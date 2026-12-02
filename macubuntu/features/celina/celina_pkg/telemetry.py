@@ -427,6 +427,104 @@ def get_tracer() -> CelinaTracer:
     return _DEFAULT_TRACER
 
 
+# === AGENT 1: FOUNDATION ===
+_REQUEST_LOG_LOCK = threading.Lock()
+
+
+def _default_request_log_db() -> Path:
+    base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
+    return base / "celina" / "telemetry" / "request_log.db"
+
+
+def _ensure_request_log_table(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS request_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts REAL NOT NULL,
+            resolved_at TEXT NOT NULL,
+            task_shape TEXT NOT NULL,
+            router_confidence REAL NOT NULL,
+            latency_ms REAL NOT NULL,
+            user_accepted INTEGER NOT NULL
+        )
+        """
+    )
+
+
+def log_request(
+    resolved_at: str,
+    task_shape: str = "general",
+    router_confidence: float = 1.0,
+    latency_ms: float = 0.0,
+    user_accepted: bool = True,
+    *,
+    db_path: Path | None = None,
+) -> None:
+    """Write one per-request telemetry row to SQLite table `request_log`."""
+    target = db_path or _default_request_log_db()
+    with _REQUEST_LOG_LOCK:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(str(target))
+        try:
+            _ensure_request_log_table(conn)
+            conn.execute(
+                """
+                INSERT INTO request_log
+                    (ts, resolved_at, task_shape, router_confidence, latency_ms, user_accepted)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    time.time(),
+                    str(resolved_at),
+                    str(task_shape),
+                    float(router_confidence),
+                    float(latency_ms),
+                    1 if user_accepted else 0,
+                ),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+
+def weekly_rollup(
+    *,
+    days: int = 7,
+    db_path: Path | None = None,
+) -> dict[str, float]:
+    """Compute local_resolution_rate (L0/L1/L3) and local_quality over the last `days`."""
+    target = db_path or _default_request_log_db()
+    if not target.exists():
+        return {"local_resolution_rate": 0.0, "local_quality": 0.0}
+    cutoff = time.time() - (max(1, int(days)) * 86400.0)
+    with _REQUEST_LOG_LOCK:
+        conn = sqlite3.connect(str(target))
+        try:
+            _ensure_request_log_table(conn)
+            rows = conn.execute(
+                "SELECT resolved_at, user_accepted FROM request_log WHERE ts >= ?",
+                (cutoff,),
+            ).fetchall()
+        finally:
+            conn.close()
+    total = len(rows)
+    if total == 0:
+        return {"local_resolution_rate": 0.0, "local_quality": 0.0}
+    local_rows = [r for r in rows if str(r[0]) in {"L0", "L1", "L3"}]
+    local_resolution_rate = len(local_rows) / total
+    local_quality = (
+        sum(1 for r in local_rows if int(r[1]) == 1) / len(local_rows)
+        if local_rows
+        else 0.0
+    )
+    return {
+        "local_resolution_rate": float(local_resolution_rate),
+        "local_quality": float(local_quality),
+    }
+# === END AGENT 1: FOUNDATION ===
+
+
 class OTLPJsonExporter:
     """agentlog-ai / Traccia compatible local OTLP HTTP/JSON span exporter.
     Strict security invariant: only permits loopback collector endpoints

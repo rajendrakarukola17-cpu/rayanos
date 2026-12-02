@@ -1,0 +1,296 @@
+"""Deterministic L0 in-memory cache for Celina (<1 ms lookup before any model is called)."""
+
+from __future__ import annotations
+
+import ast
+import datetime
+import hashlib
+import json
+import operator
+import os
+import re
+import sqlite3
+import threading
+import time
+from collections import OrderedDict
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from . import telemetry
+
+
+class L0Cache:
+    """Fast, deterministic, in-memory LRU+TTL cache for normalized prompts."""
+
+    def __init__(self, max_entries: int = 512, ttl_seconds: float = 300.0) -> None:
+        self._max_entries = max(1, int(max_entries))
+        self._ttl_seconds = max(0.0, float(ttl_seconds))
+        self._lock = threading.Lock()
+        self._entries: OrderedDict[str, tuple[float, dict[str, Any]]] = OrderedDict()
+        self._hits = 0
+        self._misses = 0
+
+    @staticmethod
+    def _normalize_text(text: str) -> str:
+        return " ".join(text.strip().lower().split())
+
+    def make_key(
+        self,
+        *,
+        messages: list[dict[str, Any]],
+        gear: str = "fast",
+        model: str = "",
+    ) -> str:
+        """Build a deterministic SHA-256 key from normalized messages, gear, and model."""
+        parts: list[str] = [f"gear={gear}", f"model={model}"]
+        for msg in messages:
+            role = str(msg.get("role", "")).strip().lower()
+            content = self._normalize_text(str(msg.get("content", "")))
+            parts.append(f"{role}:{content}")
+        raw = "\n".join(parts)
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+    def lookup(self, key: str) -> dict[str, Any] | None:
+        """Return cached response dict if present and unexpired, else None."""
+        now = time.monotonic()
+        with self._lock:
+            item = self._entries.get(key)
+            if item is None:
+                self._misses += 1
+                return None
+            expires_at, payload = item
+            if self._ttl_seconds > 0 and now > expires_at:
+                del self._entries[key]
+                self._misses += 1
+                return None
+            self._entries.move_to_end(key)
+            self._hits += 1
+            return dict(payload)
+
+    def store(self, key: str, payload: dict[str, Any]) -> None:
+        """Store a deterministic response in the L0 cache."""
+        expires_at = time.monotonic() + self._ttl_seconds if self._ttl_seconds > 0 else float("inf")
+        with self._lock:
+            self._entries[key] = (expires_at, dict(payload))
+            self._entries.move_to_end(key)
+            while len(self._entries) > self._max_entries:
+                self._entries.popitem(last=False)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._entries.clear()
+
+    def stats(self) -> dict[str, Any]:
+        with self._lock:
+            total = self._hits + self._misses
+            return {
+                "hits": self._hits,
+                "misses": self._misses,
+                "hit_rate": round(self._hits / total, 4) if total else 0.0,
+                "size": len(self._entries),
+                "max_entries": self._max_entries,
+            }
+
+
+_DEFAULT_L0_CACHE: L0Cache | None = None
+
+
+def get_l0_cache() -> L0Cache:
+    global _DEFAULT_L0_CACHE
+    if _DEFAULT_L0_CACHE is None:
+        _DEFAULT_L0_CACHE = L0Cache()
+    return _DEFAULT_L0_CACHE
+
+
+# === AGENT 1: FOUNDATION ===
+@dataclass
+class Response:
+    content: str
+    source: str = "L0"
+    latency_ms: float = 0.0
+    metadata: dict[str, Any] | None = None
+
+
+_PATTERN_TABLE: list[tuple[re.Pattern[str], Any]] = [
+    (
+        re.compile(r"^\s*(hi|hello|hey|good\s+(morning|afternoon|evening))\s*[!.]*\s*$", re.I),
+        lambda _m: "Hello! How can I help you?",
+    ),
+    (
+        re.compile(r"^\s*(status|health|ping)\s*[?!.]*\s*$", re.I),
+        lambda _m: "Celina OS is online and ready.",
+    ),
+    (
+        re.compile(r"^\s*(what\s+time\s+is\s+it|current\s+time|time)\s*[?!.]*\s*$", re.I),
+        lambda _m: f"Current time: {datetime.datetime.now().strftime('%H:%M:%S')}",
+    ),
+    (
+        re.compile(r"^\s*(what\s+date\s+is\s+it|today'?s?\s+date|date)\s*[?!.]*\s*$", re.I),
+        lambda _m: f"Today's date: {datetime.date.today().isoformat()}",
+    ),
+]
+
+_SAFE_OPS: dict[type[ast.operator], Any] = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.FloorDiv: operator.floordiv,
+    ast.Mod: operator.mod,
+    ast.Pow: operator.pow,
+}
+
+
+def _safe_eval_math(expr: str) -> str | None:
+    cleaned = expr.strip()
+    if not cleaned or not re.fullmatch(r"[0-9\s\+\-\*\/\%\(\)\.\^]+", cleaned):
+        return None
+    try:
+        import sympy  # type: ignore[import-untyped]
+
+        val = sympy.sympify(cleaned.replace("^", "**"))
+        return str(val)
+    except Exception:
+        pass
+    try:
+        node = ast.parse(cleaned.replace("^", "**"), mode="eval")
+
+        def _eval(n: ast.AST) -> float:
+            if isinstance(n, ast.Expression):
+                return _eval(n.body)
+            if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)):
+                return float(n.value)
+            if isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.USub):
+                return -_eval(n.operand)
+            if isinstance(n, ast.BinOp) and type(n.op) in _SAFE_OPS:
+                return float(_SAFE_OPS[type(n.op)](_eval(n.left), _eval(n.right)))
+            raise ValueError("Unsupported AST node")
+
+        res = _eval(node)
+        return str(int(res)) if res.is_integer() else str(res)
+    except Exception:
+        return None
+
+
+def _default_l0_db() -> Path:
+    base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
+    return base / "celina" / "cache" / "l0_exact.db"
+
+
+def store_exact(prompt: str, response: str, *, db_path: Path | None = None) -> None:
+    target = db_path or _default_l0_db()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    key = " ".join(prompt.strip().lower().split())
+    conn = sqlite3.connect(str(target))
+    try:
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS l0_exact (key TEXT PRIMARY KEY, response TEXT NOT NULL)"
+        )
+        conn.execute(
+            "INSERT OR REPLACE INTO l0_exact (key, response) VALUES (?, ?)",
+            (key, response),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def validate_json_schema(text: str) -> dict[str, Any] | None:
+    stripped = text.strip()
+    if not (stripped.startswith("{") and stripped.endswith("}")):
+        return None
+    try:
+        parsed = json.loads(stripped)
+        if isinstance(parsed, dict):
+            return parsed
+    except Exception:
+        return None
+    return None
+
+
+def check(
+    user_input: str,
+    *,
+    db_path: Path | None = None,
+    telemetry_db_path: Path | None = None,
+) -> Response | None:
+    """Try (a) regex pattern table, (b) SQLite l0_exact, (c) SymPy/math, (d) JSON-schema helper."""
+    t0 = time.perf_counter()
+    text = str(user_input or "")
+
+    # (a) Regex pattern table
+    for pat, fn in _PATTERN_TABLE:
+        m = pat.match(text)
+        if m:
+            latency_ms = (time.perf_counter() - t0) * 1000.0
+            telemetry.log_request(
+                resolved_at="L0",
+                task_shape="pattern",
+                router_confidence=1.0,
+                latency_ms=latency_ms,
+                user_accepted=True,
+                db_path=telemetry_db_path,
+            )
+            return Response(content=fn(m), source="L0:pattern", latency_ms=latency_ms)
+
+    # (b) Exact-match SQLite cache (l0_exact)
+    target = db_path or _default_l0_db()
+    if target.exists():
+        norm_key = " ".join(text.strip().lower().split())
+        conn = sqlite3.connect(str(target))
+        try:
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS l0_exact (key TEXT PRIMARY KEY, response TEXT NOT NULL)"
+            )
+            row = conn.execute(
+                "SELECT response FROM l0_exact WHERE key = ?", (norm_key,)
+            ).fetchone()
+            if row is not None:
+                latency_ms = (time.perf_counter() - t0) * 1000.0
+                telemetry.log_request(
+                    resolved_at="L0",
+                    task_shape="exact",
+                    router_confidence=1.0,
+                    latency_ms=latency_ms,
+                    user_accepted=True,
+                    db_path=telemetry_db_path,
+                )
+                return Response(content=str(row[0]), source="L0:exact", latency_ms=latency_ms)
+        finally:
+            conn.close()
+
+    # (c) SymPy / arithmetic evaluation
+    math_val = _safe_eval_math(text)
+    if math_val is not None:
+        latency_ms = (time.perf_counter() - t0) * 1000.0
+        telemetry.log_request(
+            resolved_at="L0",
+            task_shape="math",
+            router_confidence=1.0,
+            latency_ms=latency_ms,
+            user_accepted=True,
+            db_path=telemetry_db_path,
+        )
+        return Response(content=math_val, source="L0:math", latency_ms=latency_ms)
+
+    # (d) JSON-schema validation helper
+    parsed_json = validate_json_schema(text)
+    if parsed_json is not None and "schema_validate" in parsed_json:
+        latency_ms = (time.perf_counter() - t0) * 1000.0
+        telemetry.log_request(
+            resolved_at="L0",
+            task_shape="json_schema",
+            router_confidence=1.0,
+            latency_ms=latency_ms,
+            user_accepted=True,
+            db_path=telemetry_db_path,
+        )
+        return Response(
+            content=json.dumps({"valid": True, "keys": sorted(parsed_json.keys())}),
+            source="L0:json_schema",
+            latency_ms=latency_ms,
+        )
+
+    return None
+# === END AGENT 1: FOUNDATION ===

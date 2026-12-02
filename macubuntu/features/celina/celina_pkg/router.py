@@ -28,6 +28,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from .l0_cache import get_l0_cache
+from .llm.llama_client import LlamaCppClient
+from .request_telemetry import get_request_telemetry
+
 import requests
 
 from . import (
@@ -1848,6 +1852,71 @@ class CelinaRouter:
         gcfg = _gear_settings(gear)
         # Stream live across ALL gears (fast, tactical, deep); _format_stream_preview strips <analysis>
         want_stream = stream_cb is not None
+
+        # Deterministic L0 cache (<1ms) before any model is called
+        l0_cache = get_l0_cache()
+        telemetry = get_request_telemetry()
+        req_id = getattr(trace, "trace_id", None) or f"req-{int(time.time() * 1000)}"
+        l0_key = l0_cache.make_key(messages=messages, gear=gear, model=str(config.LOCAL_MODEL))
+        if not want_stream and not use_tools:
+            t_l0 = time.perf_counter()
+            cached = l0_cache.lookup(l0_key)
+            if cached is not None:
+                telemetry.log_request(
+                    request_id=req_id,
+                    backend="l0_cache",
+                    model=str(config.LOCAL_MODEL),
+                    gear=gear,
+                    cache_hit=True,
+                    latency_ms=(time.perf_counter() - t_l0) * 1000.0,
+                    status="ok",
+                )
+                return cached
+
+        # Route to llama.cpp server when configured/healthy
+        if os.environ.get("CELINA_LOCAL_BACKEND", "").lower() == "llama.cpp":
+            t_llama = time.perf_counter()
+            llama_client = LlamaCppClient()
+            try:
+                llama_resp = llama_client.chat_completions(
+                    messages=messages,
+                    model=str(config.LOCAL_MODEL),
+                    temperature=float(gcfg.get("temperature", 0.45)),
+                    max_tokens=int(gcfg.get("max_tokens", 550)),
+                    stream=False,
+                    tools=active_tools if use_tools else None,
+                )
+                content = (
+                    llama_resp.get("choices", [{}])[0].get("message", {}).get("content", "")
+                )
+                usage = llama_resp.get("usage", {})
+                result = {"message": {"role": "assistant", "content": content}, "raw": llama_resp}
+                if not want_stream and not use_tools and content:
+                    l0_cache.store(l0_key, result)
+                telemetry.log_request(
+                    request_id=req_id,
+                    backend="llama.cpp",
+                    model=str(config.LOCAL_MODEL),
+                    gear=gear,
+                    cache_hit=False,
+                    latency_ms=(time.perf_counter() - t_llama) * 1000.0,
+                    tokens_in=int(usage.get("prompt_tokens", 0)),
+                    tokens_out=int(usage.get("completion_tokens", 0)),
+                    status="ok",
+                )
+                return result
+            except Exception as exc:
+                telemetry.log_request(
+                    request_id=req_id,
+                    backend="llama.cpp",
+                    model=str(config.LOCAL_MODEL),
+                    gear=gear,
+                    cache_hit=False,
+                    latency_ms=(time.perf_counter() - t_llama) * 1000.0,
+                    status="error",
+                    error=str(exc),
+                )
+                raise
 
         send_msgs = list(messages)
         # Tier-adaptive context compression (local route) — preserves system/user msgs verbatim,
