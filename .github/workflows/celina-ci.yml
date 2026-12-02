@@ -71,7 +71,7 @@ jobs:
       - name: Install dependencies
         run: |
           set -o pipefail
-          if ! pip install -r requirements.txt pytest==8.3.4 2>&1 | tee /tmp/pip.log; then
+          if ! pip install -r requirements.txt pytest==9.0.3 2>&1 | tee /tmp/pip.log; then
             echo "::error title=pip-install-failed-test::$(tail -c 1200 /tmp/pip.log | tr '\n' ' ')"
             exit 1
           fi
