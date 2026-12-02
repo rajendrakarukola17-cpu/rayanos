@@ -22,6 +22,7 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 from typing import Any
 
 # key -> (kind, rule, description). kind: bool|int|float|enum|str|secret
@@ -50,6 +51,17 @@ SCHEMA: dict[str, tuple[str, Any, str]] = {
     "CELINA_OLLAMA_NUM_CTX": ("int", (512, 32768), "Local model context window (tokens)"),
     "CELINA_L1_THRESHOLD": ("float", (0.50, 0.99), "Gear 0 L1 semantic-cache match threshold"),
     "CELINA_L1_RECENT_LIMIT": ("int", (50, 5000), "Gear 0 L1 rows scanned per lookup"),
+    "CELINA_ROUTE_CONFIDENCE": (
+        "float",
+        (0.50, 0.99),
+        "Router confidence gate (quiet-brain / second-thought)",
+    ),
+    "CELINA_WEB_COMMS_ENABLED": ("bool", None, "Runtime toggle: web communications features"),
+    "CELINA_AUTONOMY_OBSERVE_ONLY": (
+        "bool",
+        None,
+        "Runtime toggle: autonomy observes but never actuates",
+    ),
 }
 
 _SECRET_SUFFIX = "_API_KEY"
@@ -172,6 +184,50 @@ def cmd_validate(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _reconfigure_path() -> Path:
+    # celina_pkg -> celina -> features -> macubuntu / tools
+    return Path(__file__).resolve().parents[3] / "tools" / "macubuntu-reconfigure"
+
+
+def cmd_profile(args: argparse.Namespace) -> int:
+    """Hardware profile via tools/macubuntu-reconfigure (its own CLI stays
+    the single implementation; this is a discoverable front door)."""
+    import subprocess
+
+    script = _reconfigure_path()
+    if not script.exists():
+        print(f"macubuntu-reconfigure not found at {script}", file=sys.stderr)
+        return 1
+    if args.action == "show":
+        hw = Path("/etc/macubuntu/hardware.json")
+        if hw.exists():
+            print(hw.read_text(encoding="utf-8", errors="replace"))
+            return 0
+        print("no /etc/macubuntu/hardware.json (macubuntu not installed on this host)")
+        return 0
+    cmd = ["bash", str(script), f"--profile={args.action}"]
+    if args.dry_run:
+        cmd.append("--dry-run")
+    print("running:", " ".join(cmd))
+    return int(subprocess.run(cmd, check=False).returncode)
+
+
+def cmd_export(_args: argparse.Namespace) -> int:
+    """Machine-readable settings dump (values masked) — the contract a GUI
+    settings page should consume instead of parsing the env file itself."""
+    data = {
+        key: {
+            "kind": kind,
+            "rule": rule,
+            "description": desc,
+            "value": _display(key, effective_value(key)),
+        }
+        for key, (kind, rule, desc) in sorted(SCHEMA.items())
+    }
+    print(json.dumps({"settings": data, "secrets": "masked"}, indent=2, default=str))
+    return 0
+
+
 def cmd_doctor(_args: argparse.Namespace) -> int:
     report: dict[str, Any] = {}
     try:
@@ -203,6 +259,11 @@ def main(argv: list[str] | None = None) -> int:
     set_p.set_defaults(fn=cmd_set)
     sub.add_parser("validate").set_defaults(fn=cmd_validate)
     sub.add_parser("doctor").set_defaults(fn=cmd_doctor)
+    sub.add_parser("export").set_defaults(fn=cmd_export)
+    prof = sub.add_parser("profile", help="hardware profile (macubuntu-reconfigure)")
+    prof.add_argument("action", choices=["show", "8gb", "16gb", "32gb"])
+    prof.add_argument("--dry-run", action="store_true")
+    prof.set_defaults(fn=cmd_profile)
     args = parser.parse_args(argv)
     return int(args.fn(args))
 

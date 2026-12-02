@@ -433,6 +433,14 @@ def _sanitize_tool_prompt_content(content: str, *, cap: int = _TOOL_PROMPT_CAP) 
     return content
 
 
+def _route_confidence_default() -> float:
+    """User-tunable router confidence gate (CELINA_ROUTE_CONFIDENCE)."""
+    try:
+        return min(0.99, max(0.50, float(os.environ.get("CELINA_ROUTE_CONFIDENCE", "") or 0.82)))
+    except (TypeError, ValueError):
+        return 0.82
+
+
 class CelinaRouter:
     def __init__(
         self,
@@ -591,12 +599,18 @@ class CelinaRouter:
         self,
         query: str,
         *,
-        confidence_threshold: float = 0.82,
+        confidence_threshold: float | None = None,
         trace: TurnTrace | None = None,
     ) -> dict[str, Any]:
         """Queries offline-compiled verified answers via SQLite FTS5 BM25 first.
         Only escalates to the runtime model when confidence < `confidence_threshold`.
+
+        Default threshold is user-tunable via CELINA_ROUTE_CONFIDENCE
+        (0.50-0.99, default 0.82; see celina_pkg.control). An explicit
+        argument always wins.
         """
+        if confidence_threshold is None:
+            confidence_threshold = _route_confidence_default()
         res = self._memory.route_bm25_compiled(query, confidence_threshold=confidence_threshold)
         if res.get("hit") and trace is not None:
             trace.quiet_brain_hit = True
@@ -635,7 +649,7 @@ class CelinaRouter:
         *,
         no_think_fn: Callable[[str], dict[str, Any]],
         think_fn: Callable[[str], dict[str, Any]],
-        threshold: float = 0.82,
+        threshold: float | None = None,
         trace: TurnTrace | None = None,
     ) -> dict[str, Any]:
         """SecondThought confidence-gated reasoning (~50% fewer output tokens while
@@ -644,6 +658,8 @@ class CelinaRouter:
           2. Read calibrated mean token probability (`mean_logprob`).
           3. Re-run with thinking ONLY when confidence < `threshold` (default 0.82).
         """
+        if threshold is None:
+            threshold = _route_confidence_default()
         fast_res = dict(no_think_fn(goal) or {})
         conf = self.extract_mean_logprob(fast_res)
         fast_res["mean_logprob"] = round(conf, 4)

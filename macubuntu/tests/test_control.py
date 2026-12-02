@@ -72,3 +72,31 @@ def test_gear0_threshold_is_env_tunable(tmp_path, monkeypatch):
     assert gear0._env_float("CELINA_L1_THRESHOLD", 0.92, 0.50, 0.99) == 0.99
     monkeypatch.setenv("CELINA_L1_THRESHOLD", "banana")
     assert gear0._env_float("CELINA_L1_THRESHOLD", 0.92, 0.50, 0.99) == 0.92
+
+
+def test_route_confidence_setting_validates():
+    assert control.validate_value("CELINA_ROUTE_CONFIDENCE", "0.9") == "0.9"
+    with pytest.raises(ValueError):
+        control.validate_value("CELINA_ROUTE_CONFIDENCE", "0.1")
+
+
+def test_router_confidence_env(monkeypatch):
+    from celina_pkg.router import _route_confidence_default
+
+    monkeypatch.delenv("CELINA_ROUTE_CONFIDENCE", raising=False)
+    assert _route_confidence_default() == 0.82
+    monkeypatch.setenv("CELINA_ROUTE_CONFIDENCE", "0.95")
+    assert _route_confidence_default() == 0.95
+    monkeypatch.setenv("CELINA_ROUTE_CONFIDENCE", "junk")
+    assert _route_confidence_default() == 0.82
+
+
+def test_export_masks_secrets(capsys):
+    assert control.main(["export"]) == 0
+    out = capsys.readouterr().out
+    assert "CELINA_ROUTE_CONFIDENCE" in out
+    assert "masked" in out
+
+
+def test_profile_show_missing_install(capsys):
+    assert control.main(["profile", "show"]) == 0
