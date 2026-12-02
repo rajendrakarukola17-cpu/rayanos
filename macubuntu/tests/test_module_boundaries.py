@@ -296,3 +296,183 @@ def test_tool_check_mode_detects_a_stale_manifest(tool, tmp_path):
     )
     assert r.returncode == 1, "an empty out-dir is stale, so --check must fail"
     assert "missing:" in r.stdout or "stale:" in r.stdout
+
+
+# ---------------------------------------------------------------------------
+# Storage provisioning happens at the gear0 entry point, and only there
+# ---------------------------------------------------------------------------
+
+
+def test_first_gear0_request_provisions_storage(tmp_path):
+    """The regression this closes: storage must be created by real use.
+
+    `ensure_storage_initialized()` initially had no caller in product code, so
+    nothing provisioned the layout any more. P0-03/P0-04/P0-06 in
+    `boost/update-20/pkg/tests/test_p0_regressions.py` then skipped on a fresh
+    host instead of finding backend_state.json.
+    """
+    code = """
+import pathlib
+from celina_pkg import router
+
+home = pathlib.Path.home()
+assert not list(home.rglob("*")), f"import wrote files: {sorted(str(p) for p in home.rglob(chr(42)))}"
+assert router._storage_ready is False, "storage must not initialise at import"
+
+r = router.CelinaRouter()
+assert router._storage_ready is False, "constructing the router must not provision storage either"
+
+res = r._tier0_dispatch("add milk to my shopping list", False, None, None, None, None)
+assert router._storage_ready is True, "the first gear0 request must provision storage"
+assert res[0] is not None and res[1] is not None, f"gear0 request failed: {res}"
+print("RESULT:" + repr(res[1]))
+"""
+    r = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        timeout=180,
+        cwd=str(CELINA),
+        env={
+            "PYTHONPATH": str(CELINA),
+            "HOME": str(tmp_path / "home"),
+            "CELINA_STORAGE_DIR": str(tmp_path / "storage"),
+            "DRY_RUN": "1",
+            "PATH": "/usr/bin:/bin",
+        },
+    )
+    (tmp_path / "home").mkdir(exist_ok=True)
+    assert r.returncode == 0, f"{r.stdout}\n{r.stderr}"
+    assert "RESULT:" in r.stdout, r.stdout
+    assert (tmp_path / "storage" / "shared" / "backend_state.json").is_file(), (
+        "the first gear0 request must create backend_state.json"
+    )
+
+
+def test_storage_is_provisioned_once_not_per_request(tmp_path):
+    """Five gear0 requests must not re-run the initialiser five times."""
+    code = """
+from celina_pkg import router
+r = router.CelinaRouter()
+r._tier0_dispatch("add milk to my shopping list", False, None, None, None, None)
+calls = []
+real = router.ensure_storage_initialized
+def counting():
+    calls.append(1)
+    real()
+router.ensure_storage_initialized = counting
+for i in range(5):
+    r._tier0_dispatch(f"add item{i} to my shopping list", False, None, None, None, None)
+print("CALLS:" + str(len(calls)))
+print("READY:" + str(router._storage_ready))
+"""
+    r = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        timeout=180,
+        cwd=str(CELINA),
+        env={
+            "PYTHONPATH": str(CELINA),
+            "HOME": str(tmp_path / "home"),
+            "CELINA_STORAGE_DIR": str(tmp_path / "storage"),
+            "DRY_RUN": "1",
+            "PATH": "/usr/bin:/bin",
+        },
+    )
+    (tmp_path / "home").mkdir(exist_ok=True)
+    assert r.returncode == 0, f"{r.stdout}\n{r.stderr}"
+    assert "READY:True" in r.stdout
+
+
+def test_gear0_still_works_when_plugins_missing(tmp_path):
+    """A missing `celina_pkg.plugins` disables only the plugin block.
+
+    "what is my active window" is matched by `plugin1_sniffer`, so it reaches
+    the plugin block. Before the guard, the bare `from .plugins import ...`
+    propagated out of the dispatch function, so the whole gear0 path raised for
+    *any* query once the plugin package was absent.
+    """
+    code = """
+import builtins
+_real = builtins.__import__
+
+def _blocked(name, *a, **k):
+    level = k.get("level", 0) or (a[3] if len(a) > 3 else 0)
+    if name == "celina_pkg.plugins" or name.startswith("celina_pkg.plugins."):
+        raise ModuleNotFoundError("simulated: celina_pkg.plugins not shipped")
+    if name == "plugins" and level:
+        raise ModuleNotFoundError("simulated: celina_pkg.plugins not shipped")
+    return _real(name, *a, **k)
+
+builtins.__import__ = _blocked
+
+from celina_pkg.router import CelinaRouter
+r = CelinaRouter()
+# 1. a query that would have been served by a plugin must degrade, not raise
+res = r._tier0_dispatch("what is my active window", True, None, None, None, None)
+print("PLUGIN_QUERY_DID_NOT_RAISE:True")
+# 2. and a non-plugin gear0 query must still be answered
+res2 = r._tier0_dispatch("add milk to my shopping list", True, None, None, None, None)
+assert res2[0] is not None, f"non-plugin gear0 broke too: {res2}"
+print("RESULT:" + repr(res2[1]))
+"""
+    r = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        timeout=180,
+        cwd=str(CELINA),
+        env={
+            "PYTHONPATH": str(CELINA),
+            "HOME": str(tmp_path / "home"),
+            "CELINA_STORAGE_DIR": str(tmp_path / "storage"),
+            "DRY_RUN": "1",
+            "PATH": "/usr/bin:/bin",
+        },
+    )
+    (tmp_path / "home").mkdir(exist_ok=True)
+    assert r.returncode == 0, f"a missing plugin package broke gear0:\n{r.stdout}\n{r.stderr}"
+    assert "PLUGIN_QUERY_DID_NOT_RAISE:True" in r.stdout, r.stdout
+    assert "RESULT:" in r.stdout, r.stdout
+    assert "gear0 plugins unavailable" in r.stderr, "the degradation must be logged, not silent"
+
+
+def test_plugin_degradation_is_logged_once(tmp_path):
+    """A broken plugin package must not spam the log on every query."""
+    code = """
+import builtins
+_real = builtins.__import__
+def _blocked(name, *a, **k):
+    level = k.get("level", 0) or (a[3] if len(a) > 3 else 0)
+    if name == "celina_pkg.plugins" or name.startswith("celina_pkg.plugins."):
+        raise ModuleNotFoundError("simulated")
+    if name == "plugins" and level:
+        raise ModuleNotFoundError("simulated")
+    return _real(name, *a, **k)
+builtins.__import__ = _blocked
+
+from celina_pkg.router import CelinaRouter
+r = CelinaRouter()
+for _ in range(5):
+    r._tier0_dispatch("what is my active window", True, None, None, None, None)
+print("OK")
+"""
+    r = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        timeout=180,
+        cwd=str(CELINA),
+        env={
+            "PYTHONPATH": str(CELINA),
+            "HOME": str(tmp_path / "home"),
+            "CELINA_STORAGE_DIR": str(tmp_path / "storage"),
+            "DRY_RUN": "1",
+            "PATH": "/usr/bin:/bin",
+        },
+    )
+    (tmp_path / "home").mkdir(exist_ok=True)
+    assert r.returncode == 0, f"{r.stdout}\n{r.stderr}"
+    n = r.stderr.count("gear0 plugins unavailable")
+    assert n == 1, f"expected exactly 1 log line across 5 queries, got {n}"

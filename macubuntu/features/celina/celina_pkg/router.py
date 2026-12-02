@@ -293,6 +293,27 @@ def ensure_storage_initialized() -> None:
     _storage_ready = True
 
 
+_plugins_unavailable_logged = False
+
+
+def _log_plugins_unavailable_once(exc: BaseException) -> None:
+    """Report a broken gear0 plugin package once per process.
+
+    A missing or unimportable `celina_pkg.plugins` disables the five plugin
+    rules and nothing else. It is a real degradation, so it is logged; but it
+    is not an error the caller can act on per query, so it is logged once.
+    """
+    global _plugins_unavailable_logged
+    if _plugins_unavailable_logged:
+        return
+    _plugins_unavailable_logged = True
+    print(
+        f"[celina] gear0 plugins unavailable ({exc!r}); "
+        "the 5 plugin rules are disabled, the rest of Gear 0 is unaffected.",
+        file=sys.stderr,
+    )
+
+
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 _LIBREOFFICE_HINTS = (
@@ -2567,6 +2588,11 @@ class CelinaRouter:
         # Modules ordered by expected hit frequency: lists, ledger, routines
         # are common desktop queries and are checked first to minimize
         # sequential classify-chain overhead (Update 25).
+        #
+        # This is the first real gear0 entry point, so it is where the storage
+        # layout gets provisioned. It used to happen as a module-scope side
+        # effect of importing this module; see ensure_storage_initialized().
+        ensure_storage_initialized()
         gear0_modules = [
             ("gear0_lists", gear0_lists.gear0_lists_classify, gear0_lists.gear0_lists_execute),
             ("gear0_ledger", gear0_ledger.gear0_ledger_classify, gear0_ledger.gear0_ledger_execute),
@@ -2679,29 +2705,46 @@ class CelinaRouter:
         # packages a hard load-time dependency of the router, so a plugin
         # containing a syntax error or an unwanted side effect would stop the
         # whole daemon from importing instead of disabling one Gear 0 rule.
-        from .plugins import (
-            data_oracle,
-            habit_engine,
-            os_shim,
-            self_heal,
-            sniffer_plugin,
-        )
+        #
+        # The import is also guarded: a missing or broken `celina_pkg.plugins`
+        # must disable *this block only*. Before, the bare `from .plugins
+        # import ...` propagated out of the dispatch function, so every gear0
+        # query failed -- including the 18 non-plugin modules above -- whenever
+        # the plugin package was absent or raised on import. Now the block is
+        # simply skipped and the router keeps answering.
+        gear0_plugins: list[tuple[str, Any, Any]] = []
+        try:
+            from .plugins import (
+                data_oracle,
+                habit_engine,
+                os_shim,
+                self_heal,
+                sniffer_plugin,
+            )
 
-        gear0_plugins = [
-            (
-                "plugin1_sniffer",
-                sniffer_plugin.gear0_sniffer_classify,
-                sniffer_plugin.gear0_sniffer_execute,
-            ),
-            ("plugin2_habit", habit_engine.gear0_habit_classify, habit_engine.gear0_habit_execute),
-            (
-                "plugin3_data_oracle",
-                data_oracle.gear0_data_oracle_classify,
-                data_oracle.gear0_data_oracle_execute,
-            ),
-            ("plugin4_os_shim", os_shim.gear0_os_classify, os_shim.gear0_os_execute),
-            ("plugin5_self_heal", self_heal.gear0_heal_classify, self_heal.gear0_heal_execute),
-        ]
+            gear0_plugins = [
+                (
+                    "plugin1_sniffer",
+                    sniffer_plugin.gear0_sniffer_classify,
+                    sniffer_plugin.gear0_sniffer_execute,
+                ),
+                (
+                    "plugin2_habit",
+                    habit_engine.gear0_habit_classify,
+                    habit_engine.gear0_habit_execute,
+                ),
+                (
+                    "plugin3_data_oracle",
+                    data_oracle.gear0_data_oracle_classify,
+                    data_oracle.gear0_data_oracle_execute,
+                ),
+                ("plugin4_os_shim", os_shim.gear0_os_classify, os_shim.gear0_os_execute),
+                ("plugin5_self_heal", self_heal.gear0_heal_classify, self_heal.gear0_heal_execute),
+            ]
+        except Exception as exc:
+            # Log once per process, not once per query: a broken plugin package
+            # would otherwise spam the log on every keystroke.
+            _log_plugins_unavailable_once(exc)
 
         for mod_name, classify_fn, execute_fn in gear0_plugins:
             handler = classify_fn(clean)
