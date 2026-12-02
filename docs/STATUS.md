@@ -1,35 +1,48 @@
 # Project Status (`rayanos` / `macubuntu`)
 
 **Single source of truth for release gates, open P0/P1 defects, and last verified evidence.**
-Last independent verification: **2026-12-01** by **Agent 5 (Independent Verifier)** against `origin/main` commit `5613c845508d735065631bf57ece84283b7d88d9`.
+Last independent verification: **2026-12-02** by **Agent 5 (Independent Verifier — Re-Run Pass 2)** against `origin/main` commit `61a4963498ddaa461d047f77d346256d270c31e9` (following merged PRs `#43`, `#33`, `#46`, `#47`, `#48`).
 
 ---
 
 ## 1. Live Release Gate Status (G0–G4)
 
-| Gate | Scope | Status | Summary & Evidence |
+| Gate | Scope | Status | Summary & Evidence (`61a4963`) |
 | --- | --- | --- | --- |
-| **G0 — Repository Hygiene & Supply Chain** | Clean git tree, no leaked secrets/logs/archives, protected hashes, pinned deps, `pip-audit`, `gitleaks` | **NOT MET** (locally `gitleaks` `NOT VERIFIED`; open PR `#33` stages `.log`/`.tar.gz`; MCP entries still `@latest`) | Protected hashes 6/6 OK, `validate_configs.py` 3/3 OK, `manifest_integrity.py` OK, `validate_codeowners.py` OK, `pip-audit` 0 vulns across 4 requirements files, CI `celina-ci` `gitleaks` pass (`46839411275`). Open gaps: 8 disabled MCP entries contain `@latest`/`sha256:placeholder-verify-before-enable`; `bandit -ll` fails on `plugins/self_heal.py:332` ([#39](https://github.com/rajendrakarukola17-cpu/rayanos/issues/39)). |
-| **G1 — Static Analysis, Types & Unit/Acceptance Suites** | `ruff`, `mypy --strict`, `bandit -ll`, `verify_layer.sh`, `check_imports` (static + runtime), 2x flakiness pytest | **NOT MET** | CI Python 3.12 workflows all green on `5613c84` (`CI` `46839411310`, `ops-layer` `46839411366`, `celina-ci` `46839411275`). **Fails G1 because:** (1) `bandit -ll` exits 1 (1 Medium B108 in `self_heal.py:332`, [#39](https://github.com/rajendrakarukola17-cpu/rayanos/issues/39)), (2) `check_imports.py --runtime` is not run in CI and requires Python >= 3.12 (`NOT VERIFIED`), (3) local sandbox runs Python 3.11.2 (6 Stage 00 Python >= 3.12 preflight failures; 0 flakiness across 2 full runs of 3,879 tests). |
-| **G2 — Security & Red-Team Acceptance** | Prompt-injection defense, approval broker binding, sandbox isolation, SSRF, file-tool path/symlink defenses | **NOT MET** | Core fail-closed defaults hold (`_trusted_issuer_available() == False`, symlink/traversal blocked, 32-thread replay race allows <= 1, EvidenceLedger tamper fails closed). **Blocked by 3 HIGH and 2 MEDIUM findings:** [#34](https://github.com/rajendrakarukola17-cpu/rayanos/issues/34), [#35](https://github.com/rajendrakarukola17-cpu/rayanos/issues/35), [#41](https://github.com/rajendrakarukola17-cpu/rayanos/issues/41), [#36](https://github.com/rajendrakarukola17-cpu/rayanos/issues/36), [#40](https://github.com/rajendrakarukola17-cpu/rayanos/issues/40). |
-| **G3 — Installer, Upgrade & Rollback Safety** | Dry-run zero side effects, malformed arg rejection, upgrade idempotency, rollback | **NOT MET** | `install.sh --dry-run --profile macos-only` is idempotent with zero HOME mutation (3x offline + read-only HOME) and preserves v4.3 secrets. **Blocked by:** [#37](https://github.com/rajendrakarukola17-cpu/rayanos/issues/37) (`migrate-memory-v45.py` crashes on 2nd in-place run) and [#38](https://github.com/rajendrakarukola17-cpu/rayanos/issues/38) (`install.sh` accepts empty `--profile`, metachars in `TARGET_USER`/`--name`, and unmatched `--only 999`). |
-| **G4 — Target Host / Hardware / Desktop E2E** | Bare-metal Ubuntu 26.04 LTS install, live `bwrap`, live Whisper STT, live LibreOffice UNO, live AT-SPI2, 8 GB OOM/soak | **NOT VERIFIED** | No bare-metal Ubuntu 26.04 LTS desktop VM or 8 GB hardware gate run exists in CI (`bwrap`, `shellcheck`, desktop D-Bus/Audio/GUI tests are skipped or unexecuted). |
+| **G0 — Repository Hygiene & Supply Chain** | Clean git tree, no leaked secrets/logs/archives, protected hashes, pinned deps, `pip-audit`, `gitleaks` | **NOT MET (REGRESSED)** | **Improved since `5613c84`:** PR `#33` deleted all ~80 `.log` files & `notes/macubuntu-step1-backup.tar.gz` (**0 tracked**); PR `#46` eliminated all `@latest` / placeholder hashes in `mcp-servers.json`; CI `security` (`gitleaks` & `bandit -lll`) passed on `61a4963` (`46862345168`).<br>**Blocked by new regressions:** (1) Protected-core hash mismatch on `evidence.py` (`update_protected_hashes.py --check` exit 1, [#49](https://github.com/rajendrakarukola17-cpu/rayanos/issues/49)), (2) `.github/CODEOWNERS` line 57 broken (`validate_codeowners.py` exit 1, [#50](https://github.com/rajendrakarukola17-cpu/rayanos/issues/50)), (3) `.github/dependabot.yml` missing `/macubuntu/` prefix & `requirements-dev.txt` pins `pytest==8.3.4` (`PYSEC-2026-1845`, `pip-audit` exit 1, [#53](https://github.com/rajendrakarukola17-cpu/rayanos/issues/53)). Local `gitleaks` remains `NOT VERIFIED`. |
+| **G1 — Static Analysis, Types & Unit/Acceptance Suites** | `ruff`, `mypy --strict`, `bandit -ll`, `verify_layer.sh`, `check_imports` (static + runtime), 2x flakiness pytest | **NOT MET (MAIN CI RED)** | **Active CI failures on `main` (`61a4963`):**<br>- `macubuntu Security, Reliability & Hardware CI` (`46862345258`): **FAIL** (`CODEOWNERS`, [#50](https://github.com/rajendrakarukola17-cpu/rayanos/issues/50)).<br>- `Celina CI` (`46862345168`): **FAIL** (`Ruff check F841` in `approval.py:587-588` + 6 unformatted `celina_pkg` files, [#51](https://github.com/rajendrakarukola17-cpu/rayanos/issues/51)).<br>- `ops-layer` (`46862345159`): reported `success` ONLY because `ops-layer.yml` runs full pytest with `\|\| true`.<br>- Local fresh-clone 2x flakiness check (`uid=1001`, Python 3.11.2): **4,014 tests — 3,995 passed, 12 failed (6 real `main` failures + 6 local Python 3.11.2 Stage 00 preflight), 7 skipped/xfailed, 0 errors; 0 flakiness**. `bandit -ll` still fails ([#39](https://github.com/rajendrakarukola17-cpu/rayanos/issues/39)). `check_imports.py --runtime` remains `NOT VERIFIED`. |
+| **G2 — Security & Red-Team Acceptance** | Prompt-injection defense, approval broker binding, sandbox isolation, SSRF, file-tool path/symlink defenses | **NOT MET (MAJOR PROGRESS)** | **Verified FIXED on `main` (`61a4963`):** [#34](https://github.com/rajendrakarukola17-cpu/rayanos/issues/34) (scrubbed child env in Landlock/self-healing/MCP), [#35](https://github.com/rajendrakarukola17-cpu/rayanos/issues/35) (connector SSRF IP-pinning & redirect validation — closed), [#41](https://github.com/rajendrakarukola17-cpu/rayanos/issues/41) (HMAC issuer-bound `ApprovalToken` + `approval_broker_daemon.py`), [#36](https://github.com/rajendrakarukola17-cpu/rayanos/issues/36) (zero-width/homoglyph & `</tool_result>` sanitization), [#45](https://github.com/rajendrakarukola17-cpu/rayanos/issues/45) (`gear0_utils` dispatch — 56/56 pass).<br>**Remaining blockers:** [#49](https://github.com/rajendrakarukola17-cpu/rayanos/issues/49) (`evidence.py` unpinned protected-core hash), [#40](https://github.com/rajendrakarukola17-cpu/rayanos/issues/40) (`read_file` NUL-byte `ValueError`), and live systemd/socket broker E2E verification on Ubuntu desktop. |
+| **G3 — Installer, Upgrade & Rollback Safety** | Dry-run zero side effects, malformed arg rejection, upgrade idempotency, rollback | **NOT MET** | PR `#47` fixed `install.sh --profile ''` (exit 2), **but** left `--only 999` exiting `0` and `TARGET_USER`/`--name` metachars unvalidated ([#38](https://github.com/rajendrakarukola17-cpu/rayanos/issues/38)), broke `test_agent5_adversarial_verification.py::test_installer_rejects_empty_profile_string` via `[XPASS(strict)]`, added a crashing `test_migrate_memory_idempotent.py` (`TypeError`, [#52](https://github.com/rajendrakarukola17-cpu/rayanos/issues/52)), and did **not** fix `migrate-memory-v45.py:246` (`CREATE VIRTUAL TABLE`, [#37](https://github.com/rajendrakarukola17-cpu/rayanos/issues/37)). |
+| **G4 — Target Host / Hardware / Desktop E2E** | Bare-metal Ubuntu 26.04 LTS install, live `bwrap`, live broker daemon, Whisper STT, LibreOffice UNO, AT-SPI2, 8 GB OOM/soak | **NOT VERIFIED** | No bare-metal Ubuntu 26.04 LTS desktop VM or 8 GB hardware gate run exists in CI (`bwrap`, `shellcheck`, desktop D-Bus/Audio/GUI/broker daemon live tests are skipped or unexecuted). |
 
 ---
 
-## 2. Open Issues (P0 / P1 / P2 Backlog)
+## 2. Open Issues (Current Pending Backlog on `61a4963`)
+
+### Active Blockers & Unfixed Defects (Must Fix)
 
 | Issue | Severity | Component | Summary | Owner |
 | --- | --- | --- | --- | --- |
-| [#34](https://github.com/rajendrakarukola17-cpu/rayanos/issues/34) | **High (P1)** | `landlock_policy.py`, `self_healing.py`, `mcp_loader.py` | Ambient `os.environ` (API secrets, `PYTHONSTARTUP`, `LD_PRELOAD`) leaks into sandboxed child subprocesses. | Agent 2 / Agent 3 |
-| [#35](https://github.com/rajendrakarukola17-cpu/rayanos/issues/35) | **High (P1)** | `connectors/base.py` *(protected core)* | `_http_request()` lacks resolved-IP pinning (DNS rebinding TOCTOU) and per-hop SSRF validation when `allow_redirects=True`. | Agent 2 |
-| [#41](https://github.com/rajendrakarukola17-cpu/rayanos/issues/41) | **High (P1)** | `approval.py` *(protected core)* | `ApprovalToken` lacks HMAC/broker issuer binding; self-constructed in-process tokens pass `verify_and_consume()`. | Agent 2 |
-| [#36](https://github.com/rajendrakarukola17-cpu/rayanos/issues/36) | **Medium (P2)** | `evidence.py`, `router.py` | Zero-width chars (`\u200b`) and Cyrillic homoglyphs evade `detect_prompt_injection()`; `</tool_result>` unescaped in `_sanitize_tool_prompt_content()`. | Agent 2 / Agent 3 |
-| [#37](https://github.com/rajendrakarukola17-cpu/rayanos/issues/37) | **Medium (P2)** | `tools/migrate-memory-v45.py` | Second in-place run crashes (`sqlite3.OperationalError: table compiled_knowledge_fts already exists`) because `CREATE VIRTUAL TABLE` is missed. | Agent 1 / Agent 3 |
-| [#38](https://github.com/rajendrakarukola17-cpu/rayanos/issues/38) | **Medium (P2)** | `install.sh` | Accepts `--profile ''`, shell metacharacters in `TARGET_USER`/`--name`/`--nickname`, and unmatched `--only 999` without error. | Agent 1 |
-| [#39](https://github.com/rajendrakarukola17-cpu/rayanos/issues/39) | **Medium (P2)** | `plugins/self_heal.py:332` | `bandit -ll` exits 1 (`Medium B108`) because Ruff moved `# nosec B108` to line 333. | Agent 4 / Agent 3 |
-| [#40](https://github.com/rajendrakarukola17-cpu/rayanos/issues/40) | **Low (P3)** | `tools/__init__.py` | `read_file('/tmp/a\x00b')` raises unhandled `ValueError: embedded null byte` instead of returning `"Error: ..."`. | Agent 3 |
+| [#49](https://github.com/rajendrakarukola17-cpu/rayanos/issues/49) | **Blocker (P0)** | `evidence.py` / `protected_hashes.json` | PR `#48` modified protected core `evidence.py` without re-pinning `protected_hashes.json`; fails `update_protected_hashes.py --check` + 3 test suites on `main`. | Agent 3 / Core Owner |
+| [#50](https://github.com/rajendrakarukola17-cpu/rayanos/issues/50) | **Blocker (P0)** | `.github/CODEOWNERS:57` | Stale pattern `/macubuntu/.github/dependabot.yml` after PR `#33` moved it to root; fails `macubuntu Security, Reliability & Hardware CI` on `main` & all PRs. | Agent 4 |
+| [#51](https://github.com/rajendrakarukola17-cpu/rayanos/issues/51) | **Blocker (P0)** | `approval.py:587-588` + 5 `celina_pkg` files | `Ruff check (F841)` and `ruff format` fail on `main` after PR `#46`, breaking `Celina CI / lint` on `main` & all PRs (note `approval.py` is protected core). | Agent 2 |
+| [#52](https://github.com/rajendrakarukola17-cpu/rayanos/issues/52) | **High (P1)** | `tests/test_migrate_memory_idempotent.py` & `test_agent5_adversarial_verification.py` | PR `#47`'s own test crashes with `TypeError` on `main`, `#37` remains unfixed, and `test_installer_rejects_empty_profile_string` fails `[XPASS(strict)]`. | Agent 1 |
+| [#53](https://github.com/rajendrakarukola17-cpu/rayanos/issues/53) | **Medium (P2)** | `.github/dependabot.yml` & `macubuntu/requirements-dev.txt` | Root Dependabot paths missing `/macubuntu/` prefix (6 failing runs on `main`); `requirements-dev.txt` pins `pytest==8.3.4` (`PYSEC-2026-1845`, `pip-audit` exit 1). | Agent 4 |
+| [#37](https://github.com/rajendrakarukola17-cpu/rayanos/issues/37) | **Medium (P2)** | `tools/migrate-memory-v45.py:246` | Still crashes on 2nd in-place run (`table compiled_knowledge_fts already exists` on `CREATE VIRTUAL TABLE`). | Agent 1 / Agent 3 |
+| [#38](https://github.com/rajendrakarukola17-cpu/rayanos/issues/38) | **Medium (P2)** | `install.sh` *(partially fixed)* | `--profile ''` fixed by PR `#47`, but `--only 999` still exits `0` and `TARGET_USER`/`--name`/`--nickname` still accept shell metacharacters. | Agent 1 |
+| [#39](https://github.com/rajendrakarukola17-cpu/rayanos/issues/39) | **Medium (P2)** | `plugins/self_heal.py:332` | `bandit -ll` still exits 1 (`Medium B108`, misaligned `# nosec B108`). | Agent 4 / Agent 3 |
+| [#40](https://github.com/rajendrakarukola17-cpu/rayanos/issues/40) | **Low (P3)** | `tools/__init__.py:1645` | `read_file('/tmp/a\x00b')` still raises unhandled `ValueError: embedded null byte`. | Agent 3 |
 | [#10](https://github.com/rajendrakarukola17-cpu/rayanos/issues/10) | **Info / Ops** | Git history | Notice: history rewritten on 2026-12-01 (secret purge); collaborators must re-clone. | Repo Owner |
+
+### Verified Fixed on `main` (`61a4963`) — Open GitHub Issues Ready to Close
+
+| Issue | Fixed By | Verification Evidence (`61a4963`) |
+| --- | --- | --- |
+| [#34](https://github.com/rajendrakarukola17-cpu/rayanos/issues/34) | PR `#46` (`9abfc1d`) | `test_landlock_subprocess_strips_ambient_secrets_and_loader_vars` & `test_self_healing_sandbox_strips_ambient_secrets` **PASSED**. |
+| [#41](https://github.com/rajendrakarukola17-cpu/rayanos/issues/41) | PR `#46` (`9abfc1d`) | `test_self_forged_approval_token_without_broker_rejected` **PASSED**. |
+| [#36](https://github.com/rajendrakarukola17-cpu/rayanos/issues/36) | PR `#48` (`61a4963`) | All 3 prompt-injection obfuscation & `</tool_result>` tests **PASSED** *(keep linked to `#49` until `evidence.py` hash is re-pinned)*. |
+| [#45](https://github.com/rajendrakarukola17-cpu/rayanos/issues/45) | PR `#48` (`61a4963`) | `pytest -k gear0 tests/`: **56/56 PASSED**. |
+| [#35](https://github.com/rajendrakarukola17-cpu/rayanos/issues/35) | PR `#46` (`9abfc1d`) | Already **CLOSED** (`test_connector_ssrf_toctou.py` added). |
 
 ---
 
@@ -37,37 +50,36 @@ Last independent verification: **2026-12-01** by **Agent 5 (Independent Verifier
 
 | PR | Branch | Status | Assessment |
 | --- | --- | --- | --- |
-| [#33](https://github.com/rajendrakarukola17-cpu/rayanos/pull/33) | `arena/8de258f9-rayanos` | **OPEN (not merged, not tested on `main`)** | **Do NOT merge as-is:** commits ~80 raw `.log` files and `notes/macubuntu-step1-backup.tar.gz`, violating the no-logs/no-archives policy. |
-| [#16](https://github.com/rajendrakarukola17-cpu/rayanos/pull/16) | `arena/2842532e-rayanos` | **OPEN (not merged, superseded)** | Superseded by later merged broker/fail-closed PRs on `main`; recommend closing. |
+| [#42](https://github.com/rajendrakarukola17-cpu/rayanos/pull/42) | `arena/eec8b006-rayanos` | **OPEN (not merged)** | Agent 1 installer safety / unit hardening / update atomicity / ops runbook. Currently failing CI on inherited `main` breakages (`CODEOWNERS`, `ruff`, `baseline`). Needs rebase once `#49`–`#51` are fixed. |
+| [#44](https://github.com/rajendrakarukola17-cpu/rayanos/pull/44) | `arena/fb0eb344-rayanos` | **OPEN (not merged)** | Agent 4 WP2 (module map, boundaries, optional-dep & silent-failure gates, GTK laziness). Passed `ops-layer`; needs rebase on `main` once `#49`–`#51` are fixed. |
+| [#16](https://github.com/rajendrakarukola17-cpu/rayanos/pull/16) | `arena/2842532e-rayanos` | **OPEN (superseded)** | Superseded by merged PR `#46` (`9abfc1d`); recommend closing. |
 
 ---
 
-## 4. Last Independent Evidence Run
+## 4. Last Independent Evidence Run (`61a4963`, 2026-12-02)
 
-- **Target commit:** `origin/main` `5613c845508d735065631bf57ece84283b7d88d9`
-- **Local fresh clone (`uid=1001`, Debian 12, Python 3.11.2, `pytest-asyncio==0.24.0`):**
-  - `PYTHONPATH=features/celina pytest -q -W ignore tests/` (2 consecutive runs): **3,879 collected — 3,869 passed, 6 failed (all Stage 00 Python >= 3.12 preflight), 4 skipped, 0 errors; 0 flakiness (empty diff between Run 1 & Run 2).**
-  - WP2 adversarial suite (`tests/acceptance/test_agent5_adversarial_verification.py`): **121 passed, 10 strict xfailed (tracking `#34`, `#36`–`#38`, `#40`, `#41`), 0 failed** across `tests/acceptance/`.
-  - `ruff check --select F,E9,B` & `ruff format --check`: **PASS** (250 files).
-  - `bandit -lll`: **PASS** (0 High). **`bandit -ll`: FAIL** (exit 1, 1 Medium B108 at `plugins/self_heal.py:332`).
-  - `pip-audit --no-deps --disable-pip`: **0 vulnerabilities** across all 4 requirements files.
-  - `update_protected_hashes.py --check`: **6/6 OK**; `validate_configs.py`: **3/3 OK**; `manifest_integrity.py --verify`: **OK**; `validate_codeowners.py`: **OK**.
-  - `ops/bin/verify_layer.sh`: **PASS** (3 skipped locally: `shellcheck`, `check_imports` Python >= 3.12, Debian 12 host gates).
-  - `check_imports.py --static` / `--runtime`: **EXIT 2 locally** (requires Python >= 3.12); `--runtime` `NOT VERIFIED` anywhere.
-  - `gitleaks`: **NOT VERIFIED locally** (binary absent); passed in CI `celina-ci.yml`.
-- **GitHub Actions on `5613c84` (Ubuntu 24.04, Python 3.12):**
-  - `CI` (`46839411310`): **success**
-  - `ops-layer` (`46839411366`): **success**
-  - `macubuntu Security, Reliability & Hardware CI` (`46839411275`): **success**
+- **Target commit:** `origin/main` `61a4963498ddaa461d047f77d346256d270c31e9`
+- **Fresh clone (`uid=1001`, Debian 12, Python 3.11.2):**
+  - `PYTHONPATH=features/celina pytest -q -W ignore tests/` (2 consecutive runs): **4,014 collected — 3,995 passed, 12 failed, 7 skipped/xfailed, 0 errors; 0 flakiness (empty diff between Run 1 & Run 2).**
+    - **6 real `main` failures:** 3 protected-core `evidence.py` hash mismatch failures (`#49`), 1 `CODEOWNERS` failure (`#50`), 1 `test_migrate_memory_idempotent.py` `TypeError` (`#52`), 1 `[XPASS(strict)]` on `test_installer_rejects_empty_profile_string` (`#52`).
+    - **6 local Python 3.11.2 failures:** Stage 00 Python >= 3.12 preflight (expected on Python 3.11.2).
+  - `update_protected_hashes.py --check`: **FAIL (exit 1)** — `evidence.py` hash mismatch (`#49`).
+  - `validate_codeowners.py`: **FAIL (exit 1)** — line 57 `/macubuntu/.github/dependabot.yml` (`#50`).
+  - `ruff check --select F,E9,B features/celina/celina_pkg`: **FAIL (exit 1)** — 2 `F841` errors in `approval.py:587-588` (`#51`).
+  - `ruff format --check features/celina/celina_pkg`: **FAIL (exit 1)** — 6 files unformatted (`#51`).
+  - `bandit -lll`: **PASS (0 High)**. **`bandit -ll`: FAIL (exit 1)** — 1 Medium B108 at `plugins/self_heal.py:332` (`#39`).
+  - `pip-audit --no-deps --disable-pip`: **0 vulns** on `requirements.txt`, `requirements-optional.txt`, `tools/requirements-tier-b.txt`; **FAIL (exit 1)** on `requirements-dev.txt` (`pytest 8.3.4` `PYSEC-2026-1845`, `#53`).
+  - `validate_configs.py` (3/3 OK), `manifest_integrity.py --verify` (OK), `check_tool_pins_sync.py` (OK), `check_version_consistency.py` (OK `4.4.0`), `ops/bin/verify_layer.sh` (PASS with 3 local skips).
+  - `check_imports.py --static` / `--runtime`: **EXIT 2 locally** (Python 3.11.2); `--runtime` remains **`NOT VERIFIED`**.
+  - `gitleaks`: **NOT VERIFIED locally**; passed in CI `Celina CI / security` (`46862345168`).
+- **GitHub Actions on `61a4963` (Ubuntu 24.04, Python 3.12):**
+  - `macubuntu Security, Reliability & Hardware CI` (`46862345258`): **FAILURE** (`CODEOWNERS`)
+  - `Celina CI` (`46862345168`): **FAILURE** (`lint`: Ruff F841; `security` passed; `test` skipped due to `lint` failure)
+  - `ops-layer` (`46862345159`): **SUCCESS** *(note: `macubuntu test suite` masks full pytest failures with `|| true`)*
 
 ---
 
 ## 5. Stale Status Files Inventory (Outside Agent 5 Write Scope)
 
-The following files predate commit `5613c84` and contain superseded metrics or contradictory claims. They live outside Agent 5's owned documentation paths and should be archived or deleted by the repository owner / Agent 4:
-
-- `macubuntu-pending-work.md` (stale pre-hardening backlog)
-- `macubuntu-pending-tests` (stale test tracking artifact)
-- `notes/macubuntu-pending-test-failures.csv` (superseded failure log)
-- `notes/release/READINESS.md` & `notes/release/STATE.md` (superseded by `docs/RELEASE_READINESS.md` & `docs/STATUS.md`)
-- `macubuntu/audit-reports/FINAL.md` (claims `0 Medium` Bandit findings — contradicted by [#39](https://github.com/rajendrakarukola17-cpu/rayanos/issues/39) — and predates Agent 5 red-team findings [#34](https://github.com/rajendrakarukola17-cpu/rayanos/issues/34)–[#41](https://github.com/rajendrakarukola17-cpu/rayanos/issues/41))
+- PR `#33` moved several legacy docs into `docs/history/` (`docs/history/macubuntu-pending-work.md`, etc.) and purged all ~80 `.log` files + `notes/macubuntu-step1-backup.tar.gz`.
+- Remaining superseded status files outside Agent 5's write scope: `notes/release/READINESS.md`, `notes/release/STATE.md`, `macubuntu/audit-reports/FINAL.md` (claims `0 Medium` Bandit findings, contradicted by `#39`).
