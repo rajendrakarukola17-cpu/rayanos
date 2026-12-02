@@ -137,8 +137,14 @@ fi
 
 if is_true "$ENABLE_SCHED_EXT"; then
     step "Deploying sched_ext BPF scheduler config ($SCX_SCHEDULER)..."
-    if [[ ! -d /sys/kernel/sched_ext ]]; then
-        log_info "Guardrail: kernel lacks sched_ext support — skipping scx_loader config"
+    # Overridable so the degraded path can be exercised on ANY host, including
+    # one that has sched_ext (CI runs on kernels that do). Production is
+    # unchanged: the variable is unset there and the real sysfs path is used.
+    if [[ ! -d "${MACUBUNTU_SCHED_EXT_SYSFS:-/sys/kernel/sched_ext}" ]]; then
+        # Documented no-op (ENV_BLOCKERS.md #1): CONFIG_SCHED_EXT is absent, so
+        # scx config cannot take effect. Warn (visible in install.sh's banner),
+        # but never record_fail -- an unsupported kernel is not a broken host.
+        record_warn "sched_ext unavailable: kernel lacks CONFIG_SCHED_EXT (/sys/kernel/sched_ext missing) — SCX CPU scheduling is inactive and the system uses the stock scheduler. Prerequisite: mainline 6.12+ or a distro kernel with CONFIG_SCHED_EXT=y plus scx tooling (see ENV_BLOCKERS.md #1)"
     elif command -v scx_loader >/dev/null 2>&1 || [[ "$DRY_RUN" == "1" ]]; then
         # Select scheduler based on hardware: laptops/low-core -> scx_bpfland, desktops/high-core -> scx_lavd
         SCHED_PROFILE="$SCX_SCHEDULER"
@@ -205,7 +211,7 @@ DBUS
                 else
                     # scxctl ships with scx_loader in the scx project; attempt apt install first
                     sudo apt-get install -y scx 2>/dev/null || {
-                        echo "      ⚠️  scxctl not available via apt — sched_ext manual switching unavailable"
+                        record_warn "scxctl not available via apt — sched_ext manual switching unavailable until scx tooling is installed from the scx project"
                     }
                 fi
             fi
@@ -218,8 +224,11 @@ DBUS
                 getent group celina >/dev/null || sudo groupadd --system celina
                 TARGET_USER="${SUDO_USER:-$USER}"
                 if [[ -n "$TARGET_USER" && "$TARGET_USER" != "root" ]]; then
-                    sudo usermod -aG celina "$TARGET_USER" 2>/dev/null || true
-                    echo "      ✅ Added $TARGET_USER to celina group"
+                    if sudo usermod -aG celina "$TARGET_USER" 2>/dev/null; then
+                        echo "      ✅ Added $TARGET_USER to celina group"
+                    else
+                        record_warn "Could not add $TARGET_USER to the 'celina' group — scx_loader scx scheduler switching will be unavailable until manual: sudo usermod -aG celina $TARGET_USER"
+                    fi
                 elif [[ "$TARGET_USER" == "root" ]]; then
                     echo "      ℹ️  Skipping celina group add for root (root is already in all groups)"
                 fi

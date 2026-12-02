@@ -481,6 +481,24 @@ EOF
 chmod 0755 "$STAGE/DEBIAN/postrm"
 
 # 8. Build .deb reproducibly without requiring root/fakeroot
+#
+# `--root-owner-group` fixes ownership, but nothing fixed *timestamps*: two
+# builds from identical sources differed only in mtime (contents compared
+# identical via dpkg-deb -R), so the package hash was not reproducible and
+# SHA256SUMS could not be used to prove a rebuild matched a released artifact.
+# SOURCE_DATE_EPOCH is the standard mechanism: honour it if the caller set it,
+# otherwise pin it to the commit time (falling back to a constant for exported
+# source trees with no .git).
+if [[ -z "${SOURCE_DATE_EPOCH:-}" ]]; then
+    if SOURCE_DATE_EPOCH="$(git -C "$REPO_DIR" log -1 --format=%ct 2>/dev/null)" && [[ -n "$SOURCE_DATE_EPOCH" ]]; then
+        :
+    else
+        SOURCE_DATE_EPOCH=1700000000   # 2023-11-14, stable fallback for source drops
+    fi
+fi
+export SOURCE_DATE_EPOCH
+find "$STAGE" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
+
 dpkg-deb --root-owner-group --build "$STAGE" "$DEB_PATH" >/dev/null
 
 # 9. Verify package structure & atomically refresh SHA256SUMS

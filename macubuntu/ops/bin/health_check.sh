@@ -16,7 +16,8 @@
 #   7. optional: smoke tests pass
 #
 # Usage: ./ops/bin/health_check.sh [--quiet] [--json] [--skip-smoke] [--include-logs] [--fix-hint]
-# Exit: 0 healthy · 1 degradation found · 2 misuse
+# Exit: 0 healthy · 1 degradation found or misuse (die() defaults EXIT_CODE=1;
+#       there is no distinct misuse code -- callers should not branch on 2)
 # ============================================================================
 set -uo pipefail
 
@@ -35,7 +36,7 @@ while (($#)); do
     --skip-smoke)    SKIP_SMOKE=1; shift ;;
     --include-logs)  INCLUDE_LOGS=1; shift ;;
     --fix-hint)      HINTS=1; shift ;;
-    -h|--help)       sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)       sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *)               die "unknown flag: $1" ;;
   esac
 done

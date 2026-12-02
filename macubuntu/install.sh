@@ -73,6 +73,9 @@ load_toml_versions
 
 ONLY_LIST=""
 SKIP_LIST=""
+PROFILE_SET=0
+NAME_SET=0
+NICK_SET=0
 FROM_STAGE=""
 LIST_ONLY=0
 VERIFY_ONLY=0
@@ -131,10 +134,10 @@ EOF
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --dry-run)              export DRY_RUN="1"; shift ;;
-        --profile)              if [[ $# -lt 2 || -z "$2" || ! "$2" =~ ^[a-zA-Z0-9._-]+$ ]]; then echo "❌ Invalid profile name: '${2:-}'" >&2; exit 2; fi; export PROFILE="$2"; shift 2 ;;
+        --profile)              if [[ $# -lt 2 || -z "$2" || ! "$2" =~ ^[a-zA-Z0-9._-]+$ ]]; then echo "❌ Invalid profile name: '${2:-}'" >&2; exit 2; fi; export PROFILE="$2"; PROFILE_SET=1; shift 2 ;;
         --no-celina)            export ENABLE_CELINA="false"; shift ;;
-        --name)                 if [[ $# -lt 2 ]]; then echo "❌ Missing name" >&2; exit 2; fi; export CELINA_NAME="$2"; shift 2 ;;
-        --nickname)             if [[ $# -lt 2 ]]; then echo "❌ Missing nickname" >&2; exit 2; fi; export CELINA_NICKNAME="$2"; shift 2 ;;
+        --name)                 if [[ $# -lt 2 ]]; then echo "❌ Missing name" >&2; exit 2; fi; export CELINA_NAME="$2"; NAME_SET=1; shift 2 ;;
+        --nickname)             if [[ $# -lt 2 ]]; then echo "❌ Missing nickname" >&2; exit 2; fi; export CELINA_NICKNAME="$2"; NICK_SET=1; shift 2 ;;
         --only)                 if [[ $# -lt 2 || -z "$2" || ! "$2" =~ ^[a-zA-Z0-9._,-]+$ ]]; then echo "❌ Invalid stage list for --only: '${2:-}'" >&2; exit 2; fi; ONLY_LIST="$2"; shift 2 ;;
         --skip)                 if [[ $# -lt 2 ]]; then echo "❌ Missing stage list" >&2; exit 2; fi; SKIP_LIST="$2"; shift 2 ;;
         --from)                 if [[ $# -lt 2 ]]; then echo "❌ Missing stage number" >&2; exit 2; fi; FROM_STAGE="$2"; shift 2 ;;
@@ -188,13 +191,96 @@ if [[ -n "${ANIMATION_SPEED:-}" ]]; then
     esac
 fi
 
-# Validate --profile value
-if [[ -n "${PROFILE:-}" ]]; then
+# Validate --profile value (issue #38)
+# `-n` alone let `--profile ''` skip validation entirely and then silently
+# fall back to default-8gb, so the banner reported a profile the user never
+# asked for. An explicitly empty or blank value is a mistake, not a request
+# for the default: the default is what you get by *omitting* the flag.
+if [[ "${PROFILE_SET:-0}" == "1" ]]; then
+    if [[ -z "${PROFILE// /}" ]]; then
+        echo "❌ Empty --profile (expected: default-8gb|macos-only|power-user; omit the flag to use the default)" >&2
+        exit 2
+    fi
     case "$PROFILE" in
         default-8gb|macos-only|power-user) ;;
         *) echo "❌ Invalid --profile '$PROFILE' (expected: default-8gb|macos-only|power-user)" >&2; exit 2 ;;
     esac
 fi
+
+# ---------------------------------------------------------------------------
+# Input validation for free-text and selector arguments (issue #38)
+#
+# Every value below is interpolated into paths, rendered configs and unit
+# template instances, so a shell metacharacter or control character here is a
+# defence-in-depth problem even where the current call sites quote correctly.
+# Character classes are deliberately narrow but not username-strict: display
+# names legitimately contain spaces, apostrophes, hyphens and periods
+# ("Ada Lovelace", "O'Brien", "A.B."), and rejecting those would be a
+# regression, so those are allowed and a broad set of attack payloads is not.
+# ---------------------------------------------------------------------------
+CELINA_NAME_MAX=64
+
+_validate_display_name() {
+    local label="$1" value="$2" maxlen="${3:-64}"
+    # Empty, or nothing but whitespace.
+    if [[ -z "${value// /}" ]]; then
+        echo "❌ Empty $label (a display name is required)" >&2
+        return 1
+    fi
+    # Control characters, including newline/tab: [[:cntrl:]] is locale-stable.
+    if [[ "$value" == *[[:cntrl:]]* ]]; then
+        echo "❌ Invalid $label (control character)" >&2
+        return 1
+    fi
+    # Anything outside letters, digits, space, and . ' _ - is refused. This
+    # excludes every shell metacharacter: ; | & $ ` ( ) < > { } [ ] * ? ! \ / # ~
+    if [[ ! "$value" =~ ^[[:alnum:][:space:].,\'_-]+$ ]]; then
+        echo "❌ Invalid $label '$value' (only letters, digits, spaces, . ' _ - are allowed)" >&2
+        return 1
+    fi
+    if (( ${#value} > maxlen )); then
+        echo "❌ Invalid $label (too long: ${#value} > ${maxlen} characters)" >&2
+        return 1
+    fi
+    return 0
+}
+
+# init_defaults() runs later (after common.sh is sourced), so mirror its
+# defaults here or validation would fail under `set -u`. Note `:-` also
+# substitutes on *empty*, which would have silently turned `--name ''` back
+# into "Celina" -- the same class of bug as the empty --profile. So only
+# default when the flag was never given; an explicit empty value is validated
+# (and rejected) as-is.
+[[ "$NAME_SET" == "1" ]] || CELINA_NAME="${CELINA_NAME:-Celina}"
+[[ "$NICK_SET" == "1" ]] || CELINA_NICKNAME="${CELINA_NICKNAME:-Celly}"
+
+for _pair in "name:$CELINA_NAME" "nickname:$CELINA_NICKNAME"; do
+    _validate_display_name "--${_pair%%:*}" "${_pair#*:}" "$CELINA_NAME_MAX" || exit 2
+done
+
+# TARGET_USER is derived in common.sh from SUDO_USER/PKEXEC_UID/$USER, but the
+# environment can supply SUDO_USER directly. Only validate when the caller set
+# it: bash's $USER is not exported, and a login shell may carry other odd but
+# harmless values (identity integers) that must keep working.
+if [[ -n "${SUDO_USER:-}" ]] && [[ ! "$SUDO_USER" =~ ^[a-zA-Z0-9_.-]+$ ]]; then
+    echo "❌ Invalid SUDO_USER '$SUDO_USER' (not a valid user name; refusing rather than deriving paths from it)" >&2
+    exit 2
+fi
+if [[ -n "${PKEXEC_UID:-}" ]] && [[ ! "$PKEXEC_UID" =~ ^[0-9]+$ ]]; then
+    echo "❌ Invalid PKEXEC_UID '$PKEXEC_UID' (expected a numeric uid)" >&2
+    exit 2
+fi
+
+# Stage selectors must be a comma-separated list of plain tokens. Anything else
+# is either a typo or an attempt to smuggle a glob/path into the matcher.
+for _sel in "only:$ONLY_LIST" "skip:$SKIP_LIST"; do
+    _v="${_sel#*:}"
+    [[ -z "$_v" ]] && continue
+    if [[ ! "$_v" =~ ^[a-zA-Z0-9_.-]+(,[a-zA-Z0-9_.-]+)*$ ]]; then
+        echo "❌ Invalid --${_sel%%:*} selector '$_v' (expected comma-separated stage numbers/names)" >&2
+        exit 2
+    fi
+done
 
 # shellcheck source=core/common.sh
 source "$REPO_DIR/core/common.sh"
@@ -465,9 +551,38 @@ for st in "${ALL_STAGES[@]}"; do
     SELECTED+=("$st")
 done
 
+# Issue #38: validate every --only token against the real stage list *before*
+# selecting, so `--only 00,999` cannot half-run. Previously the zero-selection
+# case exited 0 ("succeeded" while installing nothing) and a partially valid
+# list was never checked at all.
+if [[ -n "$ONLY_LIST" ]]; then
+    _unmatched=()
+    for _tok in ${ONLY_LIST//,/ }; do
+        _tok="${_tok%.sh}"
+        _hit=0
+        for _st in "${ALL_STAGES[@]}"; do
+            _b="$(basename "$_st")"
+            if [[ "$_tok" == "$_b" || "$_tok" == "${_b%.sh}" || "$_tok" == "${_b%%-*}" ]]; then
+                _hit=1; break
+            fi
+        done
+        (( _hit )) || _unmatched+=("$_tok")
+    done
+    if (( ${#_unmatched[@]} )); then
+        echo "❌ --only selector(s) matched no stage: ${_unmatched[*]}" >&2
+        echo "   Known stages:" >&2
+        for _st in "${ALL_STAGES[@]}"; do
+            echo "     $(basename "$_st")" >&2
+        done
+        exit 2
+    fi
+fi
+
 if [[ ${#SELECTED[@]} -eq 0 ]]; then
-    echo "⚠️  No stages matched your filter (--only/--skip/--from)."
-    exit 0
+    # --skip/--from can legitimately select nothing, but a scripted caller must
+    # not read that as a successful install.
+    echo "❌ No stages selected (--only='${ONLY_LIST}' --skip='${SKIP_LIST}' --from='${FROM_STAGE}')" >&2
+    exit 2
 fi
 
 PASSED_STAGES=()

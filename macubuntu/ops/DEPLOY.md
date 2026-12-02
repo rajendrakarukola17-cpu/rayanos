@@ -137,3 +137,100 @@ absent, apt version below the manifest floor.
    `tools/experimental-deep-stack.sh` with an explicit burner-account override.
 4. Untracking the root-level secrets (`AUDIT_SECRETS.md` §4) — a history rewrite
    must be a maintainer decision.
+
+---
+
+## F. Operations reference (log locations, health, backup, disk, upgrades)
+
+Answers the questions that otherwise get asked during an incident. Every path
+and command here is drawn from the code, not from intent.
+
+### Log locations
+
+| What | Where |
+| --- | --- |
+| Full install transcript | `~/.local/state/macubuntu/install.log` (0600, appended per run) |
+| Per-run failure list | `$WORKDIR/failed.list` — `$WORKDIR` is a `mktemp -d -t macubuntu.XXXXXX`, deleted at the end of the run; the summary printed to `install.log` is what survives |
+| Per-run warning list | `$WORKDIR/warn.list` |
+| Per-run manual follow-ups | `$WORKDIR/manual.list` |
+| Install snapshots (rollback) | `/var/lib/macubuntu/snapshots/<RUN_SNAP_ID>/` with a `manifest.json` per run |
+| Service logs | `journalctl --user -u celina.service -u celina-eventd -u celina-daemon` |
+| System services | `journalctl -u macubuntu-hw-probe.service -u celina-ebpf-sensor.service` |
+| VM scenario evidence | `docs/evidence/vm-run-<date>/matrix.txt` + one console log per scenario |
+
+`install.sh --dry-run` writes **no** log file on purpose (zero side effects), so
+`LOG_FILE` reads `(disabled in --dry-run; zero disk writes)`.
+
+### Health
+
+```bash
+./install.sh --doctor        # read-only fast path, zero sudo/writes, gives fixes
+./install.sh --verify        # strict audit; nonzero on a REQUIRED failure
+./ops/bin/health_check.sh    # ops layer: binaries, markers, units, imports
+./ops/bin/verify_layer.sh    # repo gates: bash -n, shellcheck, JSON, imports, smoke
+```
+
+`--doctor` is the one to run first: it is read-only and issues zero sudo prompts
+(the only `sudo` strings in `tools/doctor.sh` are inside the copy-pasteable
+*fix* commands it prints, never executed). `--verify` is the one to trust after
+a change. `health_check.sh` exits `0` healthy and `1` on drift (something a
+marker claims is installed is not working), so it is safe behind cron. It does
+**not** implement a distinct exit code for misuse — `--help` exits 0.
+
+### Backup and restore of Celina state
+
+User state lives under `~/.config/celina/` (configs `0600`, `env` holds secrets)
+and `~/.local/share/celina/` (databases, models, shortcuts).
+
+```bash
+# back up (stop the daemon first so SQLite is not copied mid-write)
+systemctl --user stop celina.service celina-eventd.service celina-daemon.service
+tar -czf celina-state-$(date +%F).tar.gz -C "$HOME" \
+    .config/celina .local/share/celina
+systemctl --user start celina.service celina-eventd.service celina-daemon.service
+
+# restore (same order; never restore env over a rotated key without reading it)
+systemctl --user stop celina.service celina-eventd.service celina-daemon.service
+tar -xzf celina-state-YYYY-MM-DD.tar.gz -C "$HOME"
+chmod 600 "$HOME/.config/celina/env"
+systemctl --user start celina.service celina-eventd.service celina-daemon.service
+```
+
+`snapshot_file` snapshots in the installer cover **system** files
+(`/etc/fstab`, `/etc/default/grub`, PAM) and are restored by
+`./install.sh --rollback`. They do **not** back up user state; the tarball above
+is a separate concern.
+
+### Disk usage growth limits
+
+| Consumer | Bound | Where it is enforced |
+| --- | --- | --- |
+| Ollama models | unbounded per model; `~/.ollama/models` | pull only what the hardware tier selects; `--verify-models` checks digests |
+| Celina app + venv | ~1–2 GB | `features/celina/install.sh` |
+| Install snapshots | one directory per run | prune manually: `sudo du -sh /var/lib/macubuntu/snapshots/*` then remove old IDs |
+| install.log | appended forever | rotate manually; it is one line per action |
+| VM evidence | one dir per run date | prune `docs/evidence/vm-run-*` |
+
+Minimum free disk for an install is gated at 5 GB (below that the install cannot
+complete); **20 GB is the recommended figure** and prints an advisory below it,
+because snapshots and models want headroom.
+
+### Upgrade notes
+
+```bash
+git -C /usr/share/macubuntu pull --ff-only   # or unpack the new release
+./install.sh --dry-run --upgrade             # preview first, always
+./install.sh --upgrade                        # idempotent; preserves user DBs/configs
+./install.sh --verify
+```
+
+- `--upgrade` never clobbers `~/.config/celina/env` (it is only created when
+  absent) or existing JSON configs.
+- Take the state tarball above before upgrading; `--rollback` covers system
+  files, not user state.
+- Updates ship as signed `.mubundle` files. `scripts/pack-update.sh` builds one
+  (2026-12-02: it now publishes atomically, so a failed build leaves no
+  zero-byte bundle). Verification requires a matching `SHA256SUMS` **and** a
+  valid OpenSSL signature; anything unverified is refused.
+- After upgrading, re-run `systemd-analyze verify` via
+  `python3 tools/unit_hardening_review.py --gate` if you changed any unit.

@@ -46,7 +46,7 @@ if is_true "$ENABLE_BTRFS_SNAPPER"; then
     step "Verifying Snapper + grub-btrfs bootable rollback..."
     ROOT_FS="$(detect_root_fstype 2>/dev/null || echo unknown)"
     if [[ "$ROOT_FS" != "btrfs" ]]; then
-        echo "      ⏭️  Snapper skipped: root filesystem is ${ROOT_FS} (not btrfs)"
+        record_warn "Snapper verification skipped: root filesystem is ${ROOT_FS}, not btrfs — bootable rollback menu unavailable (see ENV_BLOCKERS.md #2)"
     elif command -v snapper >/dev/null 2>&1; then
         echo "      ✅ snapper installed"
         if [[ "$DRY_RUN" != "1" ]] && sudo snapper -c root list >/dev/null 2>&1; then
@@ -131,8 +131,11 @@ RestartSec=30
 [Install]
 WantedBy=default.target
 SERVICE
-        run_as_user systemctl --user daemon-reload 2>/dev/null || true
-        echo "      ✅ celina-self-heal.service deployed ($HOME/.config/systemd/user/)"
+        if run_as_user systemctl --user daemon-reload 2>/dev/null; then
+            echo "      ✅ celina-self-heal.service deployed ($HOME/.config/systemd/user/)"
+        else
+            record_warn "celina-self-heal.service written but 'systemctl --user daemon-reload' failed — it will not start until the next user session reload"
+        fi
         echo "      ℹ️  Run: systemctl --user start celina-self-heal.service  (or: PYTHONPATH=\"$REPO_DIR/features/celina\" python3 -m celina_pkg.self_heal --once)"
     fi
 else

@@ -80,14 +80,33 @@ configure_npu_permissions() {
         return 0
     fi
 
-    usermod -aG render "$target_user" 2>/dev/null || true
+    # Advisory helper: never abort the caller, but never claim a step succeeded
+    # when it did not. Each failure is reported on stderr and the summary line
+    # at the end reflects the worst outcome instead of a blanket ✅.
+    local npu_ok=1
+    if ! usermod -aG render "$target_user" 2>/dev/null; then
+        echo "⚠️  NPU: could not add $target_user to the 'render' group — /dev/accel/accel0 access will be denied" >&2
+        npu_ok=0
+    fi
 
     cat > /etc/udev/rules.d/70-macubuntu-npu.rules <<'EOF'
 SUBSYSTEM=="accel", KERNEL=="accel*", GROUP="render", MODE="0660"
 EOF
-    udevadm control --reload-rules 2>/dev/null || true
-    udevadm trigger --subsystem-match=accel 2>/dev/null || true
-    echo "✅ NPU permissions configured: user=$target_user render group + 70-macubuntu-npu.rules"
+    if ! udevadm control --reload-rules 2>/dev/null; then
+        echo "⚠️  NPU: udevadm control --reload-rules failed — the NPU udev rule is written but not loaded" >&2
+        npu_ok=0
+    fi
+    if ! udevadm trigger --subsystem-match=accel 2>/dev/null; then
+        echo "⚠️  NPU: udevadm trigger --subsystem-match=accel failed — NPU device permissions apply only after the next boot" >&2
+        npu_ok=0
+    fi
+
+    if [[ "$npu_ok" -eq 1 ]]; then
+        echo "✅ NPU permissions configured: user=$target_user render group + 70-macubuntu-npu.rules"
+    else
+        echo "⚠️  NPU permissions INCOMPLETE for $target_user — see warnings above" >&2
+    fi
+    return 0
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

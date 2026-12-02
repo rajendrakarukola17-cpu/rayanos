@@ -1,0 +1,14 @@
+
+❌ macubuntu PREFLIGHT GATE FAILED: unsupported Ubuntu version: 20.04
+   macubuntu requires Ubuntu 24.04 or newer.
+   Older releases lack the kernel/systemd/AppArmor interfaces these stages drive.
+   NOTHING HAS BEEN CHANGED. Fix the above and re-run.
+
+❌ macubuntu PREFLIGHT GATE FAILED: insufficient RAM: 4 GB detected
+   macubuntu requires at least 8 GB.
+   The ZRAM/cgroup/Celina tiers are sized from RAM; below the floor ZRAM sizing and the Celina tier table are undefined.
+   NOTHING HAS BEEN CHANGED. Fix the above and re-run.
+    SecureBoot:   unknown
+    Gates:        ubuntu=20.04 arch=x86_64 ram=4GB disk=20GB fs=ext4
+
+❌ 2 preflight gate(s) failed. Aborting before any change.

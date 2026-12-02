@@ -134,8 +134,11 @@ if [[ -f /etc/systemd/system/celina-ai.slice ]]; then
     else
         SLICE_MOD="$(sed -e "s/^MemoryHigh=.*/MemoryHigh=$CELINA_SLICE_HIGH/" -e "s/^MemoryMax=.*/MemoryMax=$CELINA_SLICE_MAX/" -e "s/^CPUWeight=.*/CPUWeight=$CELINA_CPU_WEIGHT/" -e "s/^IOWeight=.*/IOWeight=$CELINA_IO_WEIGHT/" /etc/systemd/system/celina-ai.slice)"
         printf '%s\n' "$SLICE_MOD" | write_root_file /etc/systemd/system/celina-ai.slice 644
-        run sudo systemctl daemon-reload 2>/dev/null || true
-        echo "      ✅ celina-ai.slice: MemoryHigh=$CELINA_SLICE_HIGH MemoryMax=$CELINA_SLICE_MAX CPUWeight=$CELINA_CPU_WEIGHT IOWeight=$CELINA_IO_WEIGHT"
+        if run sudo systemctl daemon-reload 2>/dev/null; then
+            echo "      ✅ celina-ai.slice: MemoryHigh=$CELINA_SLICE_HIGH MemoryMax=$CELINA_SLICE_MAX CPUWeight=$CELINA_CPU_WEIGHT IOWeight=$CELINA_IO_WEIGHT"
+        else
+            record_warn "systemd daemon-reload failed — the new celina-ai.slice cgroup ceilings are written but NOT loaded (sudo systemctl daemon-reload)"
+        fi
     fi
 fi
 
@@ -152,8 +155,11 @@ ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="0", ATTR{queue
 ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="bfq"
 EOF
     run sudo udevadm control --reload-rules 2>/dev/null || true
-    run sudo udevadm trigger --subsystem-match=block 2>/dev/null || true
-    echo "      ✅ udev I/O scheduler rules installed"
+    if run sudo udevadm trigger --subsystem-match=block 2>/dev/null; then
+        echo "      ✅ udev I/O scheduler rules installed"
+    else
+        record_warn "udev rules written but 'udevadm trigger --subsystem-match=block' failed — I/O scheduler rules apply only after reboot"
+    fi
 fi
 
 step "Deploying single authoritative VM/Network/IO sysctl (/etc/sysctl.d/99-macubuntu-vm.conf)..."
@@ -421,6 +427,10 @@ stage_perf_fusion_wave_ab() {
                 log_error "Generated /etc/default/grub failed shell syntax check; aborting."
                 rm -f "$tmp_grub"
             else
+                # WP1(a): /etc/default/grub is boot-critical. Snapshot the true
+                # pre-run state BEFORE writing, so ./install.sh --rollback can
+                # restore these exact bytes (snapshot_file keeps the first entry).
+                snapshot_file /etc/default/grub
                 write_root_file /etc/default/grub 644 < "$tmp_grub"
                 rm -f "$tmp_grub"
                 if ! run sudo update-grub; then
@@ -632,8 +642,11 @@ Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
 SVC EOF
-        run sudo systemctl daemon-reload 2>/dev/null || true
-        echo "      ✅ systemd-socket-proxyd zero-RAM standby configured (8gb)"
+        if run sudo systemctl daemon-reload 2>/dev/null; then
+            echo "      ✅ systemd-socket-proxyd zero-RAM standby configured (8gb)"
+        else
+            record_warn "systemd daemon-reload failed — celina-llama-proxy unit is written but not loaded; run sudo systemctl daemon-reload"
+        fi
         record_manual "Enable proxy: sudo systemctl enable --now celina-llama-proxy.socket"
     fi
 else
@@ -657,8 +670,11 @@ OOOMDEOF
     fi
 done
 if [[ "$DRY_RUN" != "1" ]]; then
-    run_as_user systemctl --user daemon-reload 2>/dev/null || true
-    echo "      ✅ oomd protect drop-ins installed (GNOME Shell, PipeWire, WirePlumber, Celina Core)"
+    if run_as_user systemctl --user daemon-reload 2>/dev/null; then
+        echo "      ✅ oomd protect drop-ins installed (GNOME Shell, PipeWire, WirePlumber, Celina Core)"
+    else
+        record_warn "systemd-oomd drop-ins written but 'systemctl --user daemon-reload' failed — GNOME Shell/PipeWire keep default oomd priority until the next session reload"
+    fi
 fi
 
 if [[ "$DRY_RUN" != "1" ]] && ! grep -q '^/dev/zram' /proc/swaps 2>/dev/null; then

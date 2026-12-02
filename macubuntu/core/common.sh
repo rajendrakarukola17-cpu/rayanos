@@ -429,7 +429,8 @@ rollback_all() {
         return 0
     fi
 
-    run sudo python3 - "$SNAPSHOT_ROOT/$snap_id" <<'PYEOF'
+    local rc=0
+    run sudo python3 - "$SNAPSHOT_ROOT/$snap_id" <<'PYEOF' || rc=$?
 import hashlib, json, os, shutil, sys
 snap = sys.argv[1]
 manifest_path = os.path.join(snap, "manifest.json")
@@ -473,7 +474,190 @@ for f in reversed(m.get("files", [])):
         pass
     print("restored " + p)
 PYEOF
+    # run() returns the command's status, but this function used to ignore it and
+    # print "complete" unconditionally -- a corrupt snapshot (sha256 mismatch, the
+    # documented corruption guard) exited 1 and the installer still told the user
+    # the rollback succeeded. An unfinished rollback must say so.
+    if (( rc != 0 )); then
+        echo "❌ Rollback of $snap_id FAILED (exit $rc) -- system may be partially restored" >&2
+        return "$rc"
+    fi
     echo "      Rollback of $snap_id complete"
+}
+
+# ============================================================================
+# Hard preflight gates (WP1c)
+# A failed gate MUST abort before the first mutation and change nothing.
+# Every gate is individually overridable for the disposable-VM harness, but an
+# override is loudly announced so it can never be a quiet bypass.
+# ============================================================================
+ver_ge() {
+    # ver_ge A B -> true when dotted version A >= B. Numeric compare per field,
+    # missing fields treated as 0, so "26.04" >= "26.4" and "6.8" >= "6.8.0".
+    local a="$1" b="$2" i av bv
+    local IFS=.
+    local -a ap=($a) bp=($b)
+    for i in 0 1 2 3; do
+        av="${ap[$i]:-0}"; bv="${bp[$i]:-0}"
+        # strip any non-numeric suffix (e.g. "04" is fine, "0-rc1" is not)
+        av="${av//[!0-9]/}"; bv="${bv//[!0-9]/}"
+        av="${av:-0}"; bv="${bv:-0}"
+        if (( 10#$av > 10#$bv )); then return 0; fi
+        if (( 10#$av < 10#$bv )); then return 1; fi
+    done
+    return 0
+}
+
+# The single source of supported-target policy for the installer.
+MACUBUNTU_MIN_UBUNTU_VER="24.04"
+MACUBUNTU_SUPPORTED_ARCHES="x86_64 aarch64"
+# RAM floor = the smallest shipped profile (profiles/8gb.env). Below it the
+# ZRAM sizing percentages and the Celina tier table have no defined row.
+MACUBUNTU_MIN_RAM_GB="8"
+# Disk: a small HARD floor (below this the install cannot possibly complete)
+# plus an advisory threshold matching the pre-existing notice in stage 00:347.
+# Disk is NOT a hard gate at 20GB -- CI runners carry ~14GB and would refuse.
+MACUBUNTU_MIN_DISK_GB="5"
+MACUBUNTU_DISK_NOTICE_GB="20"
+MACUBUNTU_SUPPORTED_FSTYPES="ext4 btrfs xfs zfs"
+
+_gate_fail() {
+    echo "" >&2
+    echo "❌ macubuntu PREFLIGHT GATE FAILED: $1" >&2
+    shift
+    local line
+    for line in "$@"; do echo "   $line" >&2; done
+    echo "   NOTHING HAS BEEN CHANGED. Fix the above and re-run." >&2
+}
+
+_gate_override() {
+    # $1 = gate key (e.g. ARCH). Override env: MACUBUNTU_SKIP_GATES="ARCH DISK"
+    if have_gate_override "$1"; then
+        echo "   ⚠️  GATE OVERRIDE: '$1' is being skipped because MACUBUNTU_SKIP_GATES='${MACUBUNTU_SKIP_GATES}'" >&2
+        return 0
+    fi
+    return 1
+}
+
+have_gate_override() {
+    local key="$1" item
+    local IFS=' ,'
+    for item in ${MACUBUNTU_SKIP_GATES:-}; do
+        [[ "$item" == "$key" ]] && return 0
+    done
+    return 1
+}
+
+# Evaluate every hard gate. Returns 0 only when the host is a supported target.
+# Read-only: performs no writes, no package operations, no network.
+preflight_hard_gates() {
+    local failures=0
+    local ubuntu_ver arch ram_gb disk_free_gb root_fstype
+
+    ubuntu_ver="$(detect_ubuntu_version 2>/dev/null || echo unknown)"
+    arch="$(uname -m 2>/dev/null || echo unknown)"
+    ram_gb="$(detect_ram_gb 2>/dev/null || echo 0)"
+    disk_free_gb="$(detect_disk_free_gb 2>/dev/null || echo 0)"
+    root_fstype="$(detect_root_fstype 2>/dev/null || echo unknown)"
+
+    # --- GATE: root -------------------------------------------------------
+    # install.sh already refuses EUID 0; re-assert here so the stage is safe
+    # when invoked directly.
+    if [[ "$(id -u)" -eq 0 ]] && ! _gate_override ROOT; then
+        _gate_fail "running as root" \
+            "macubuntu must run as your normal desktop user (it escalates via sudo itself)." \
+            "Running as root makes \$HOME, gsettings/dconf and user units target root."
+        failures=$((failures + 1))
+    fi
+
+    # --- GATE: Ubuntu version --------------------------------------------
+    if [[ "$ubuntu_ver" == "unknown" ]]; then
+        if ! _gate_override OS; then
+            _gate_fail "cannot determine Ubuntu version" \
+                "/etc/os-release and lsb_release both failed." \
+                "macubuntu targets Ubuntu ${MACUBUNTU_MIN_UBUNTU_VER}+ (26.04 recommended)."
+            failures=$((failures + 1))
+        fi
+    elif ! ver_ge "$ubuntu_ver" "$MACUBUNTU_MIN_UBUNTU_VER"; then
+        if ! _gate_override OS; then
+            _gate_fail "unsupported Ubuntu version: ${ubuntu_ver}" \
+                "macubuntu requires Ubuntu ${MACUBUNTU_MIN_UBUNTU_VER} or newer." \
+                "Older releases lack the kernel/systemd/AppArmor interfaces these stages drive."
+            failures=$((failures + 1))
+        fi
+    fi
+
+    # --- GATE: architecture ----------------------------------------------
+    if ! _gate_override ARCH; then
+        local a supported=0
+        for a in $MACUBUNTU_SUPPORTED_ARCHES; do
+            [[ "$arch" == "$a" ]] && supported=1
+        done
+        if [[ "$supported" -ne 1 ]]; then
+            _gate_fail "unsupported architecture: ${arch}" \
+                "Supported: ${MACUBUNTU_SUPPORTED_ARCHES}." \
+                "armhf/i386 builds are not produced or tested."
+            failures=$((failures + 1))
+        fi
+    fi
+
+    # --- GATE: RAM --------------------------------------------------------
+    if [[ "${ram_gb:-0}" -lt "$MACUBUNTU_MIN_RAM_GB" ]] && ! _gate_override RAM; then
+        _gate_fail "insufficient RAM: ${ram_gb} GB detected" \
+            "macubuntu requires at least ${MACUBUNTU_MIN_RAM_GB} GB." \
+            "The ZRAM/cgroup/Celina tiers are sized from RAM; below the floor ZRAM sizing and the Celina tier table are undefined."
+        failures=$((failures + 1))
+    fi
+
+    # --- GATE: free disk (starvation floor only) --------------------------
+    if [[ "${disk_free_gb:-0}" -lt "$MACUBUNTU_MIN_DISK_GB" ]] && ! _gate_override DISK; then
+        _gate_fail "insufficient free disk: ${disk_free_gb} GB on /" \
+            "macubuntu cannot complete below ${MACUBUNTU_MIN_DISK_GB} GB free " \
+            "(packages, flatpaks and the Celina model store all write to /)."
+        failures=$((failures + 1))
+    elif [[ "${disk_free_gb:-0}" -lt "$MACUBUNTU_DISK_NOTICE_GB" ]]; then
+        # Advisory, matching the pre-existing notice in stage 00. Not fatal:
+        # the install still works, it just has no headroom for snapshots.
+        echo "    ⚠️  Low disk: ${disk_free_gb} GB free (<${MACUBUNTU_DISK_NOTICE_GB} GB) — snapshots and models want headroom." >&2
+    fi
+
+    # --- SECURE BOOT: reported, never a gate ------------------------------
+    # Deliberate: Ubuntu permits a third-party kernel module only through
+    # MOK enrollment, and this installer does not enroll keys on the user's
+    # behalf. Refusing here would lock out every Secure Boot machine, so the
+    # state is surfaced and the modules that need signing degrade later.
+    local sb_state
+    sb_state="$(detect_secure_boot_enabled 2>/dev/null || echo unknown)"
+    if [[ "$sb_state" == "1" || "$sb_state" == "enabled" || "$sb_state" == "true" ]]; then
+        echo "    SecureBoot:   ENABLED — unsigned kernel modules (zram tuning, v4l2loopback) will need MOK enrollment; continuing."
+    else
+        echo "    SecureBoot:   ${sb_state}"
+    fi
+
+    # --- GATE: root filesystem -------------------------------------------
+    # This is a hard gate, not a degradation: none of the snapshot/rollback
+    # machinery has a defined behaviour on roots outside this set.
+    if ! _gate_override FSTYPE; then
+        local fs supported=0
+        for fs in $MACUBUNTU_SUPPORTED_FSTYPES; do
+            [[ "$root_fstype" == "$fs" ]] && supported=1
+        done
+        if [[ "$supported" -ne 1 ]]; then
+            _gate_fail "unsupported root filesystem: ${root_fstype}" \
+                "Supported: ${MACUBUNTU_SUPPORTED_FSTYPES}." \
+                "Rollback/snapshot logic (timeshift, btrfs subvolumes, file flags) is only implemented for these."
+            failures=$((failures + 1))
+        fi
+    fi
+
+    echo "    Gates:        ubuntu=$ubuntu_ver arch=$arch ram=${ram_gb}GB disk=${disk_free_gb}GB fs=$root_fstype"
+    if [[ "$failures" -ne 0 ]]; then
+        echo "" >&2
+        echo "❌ $failures preflight gate(s) failed. Aborting before any change." >&2
+        return 1
+    fi
+    echo "    ✅ All hard preflight gates passed."
+    return 0
 }
 
 init_runtime_state() {
