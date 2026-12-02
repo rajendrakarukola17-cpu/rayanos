@@ -3663,12 +3663,106 @@ class CelinaRouter:
             if err and effective_tier == 3:
                 return f"Tier 3 cloud unavailable: {err}", "tier3_error"
 
+        # --- Agent 4: last-resort escalation (opt-in) --------------------
+        # Reached only after Tier 1, 2 and 3 all declined. Escalation is
+        # appended here, never in front of a tier that would have answered,
+        # so it cannot preempt Ollama or cloud. Default is "none": a machine
+        # with no GGUF must keep returning the same honest `no_match` message
+        # it returns today rather than an empty L3_failed.
+        _esc_reply, _esc_src = self._agent4_maybe_escalate(clean, callbacks)
+        if _esc_reply is not None:
+            return _esc_reply, _esc_src
+
         # All tiers exhausted
         return (
             "I couldn't process that request. No Gear 0 reflex matched, and no local "
             "or cloud model is available. Try '/tier 1' for local Ollama or '/tier 3' "
             "for cloud (set a provider API key in ~/.ai-env).",
             "no_match",
+        )
+
+    def _agent4_maybe_escalate(
+        self,
+        clean: str,
+        callbacks: "_bh_mod.BrainCallbacks | None" = None,
+    ) -> tuple[str | None, str | None]:
+        """Escalate to the Main Brain, but only when explicitly enabled.
+
+        Returns ``(reply, source)`` on success and ``(None, None)`` in every
+        other case -- disabled, not implemented, or escalation failed. Callers
+        treat ``None`` as "no answer here" and fall through, so a broken
+        escalation can never consume a turn that would otherwise have ended in
+        the honest `no_match` message.
+
+        Ordering is deliberate. This is only ever called *after* Tier 3 has
+        declined, so enabling it cannot preempt a local or cloud model that
+        would have answered -- it only replaces the dead end.
+
+        `multi_turn` is passed as False on purpose: this method has no view of
+        conversation state, and claiming context is held would be a guess that
+        the 8 GB rule would then act on. False is the safe, conservative value
+        -- it permits sleeping the Main Brain, which is correct precisely
+        because nothing is claiming to depend on its context.
+
+        The Gear 0.5 `Response` handed over carries the reason this turn
+        failed rather than a real worker answer: in the live path Gear 0.5
+        returns strings, not `Response` objects, so there is no worker verdict
+        to forward. That absence is stated in the briefing, not papered over.
+        """
+        mode = os.environ.get("CELINA_ESCALATION", "none")
+        if mode == "none":
+            return None, None
+
+        if mode == "orchestrator":
+            # Reserved for Agent 5. Reported, not silently downgraded to
+            # `none`, so an operator who opted in can see it is a no-op.
+            _agent4_log_event("escalation_requested", {"mode": mode, "outcome": "not_implemented"})
+            return None, None
+
+        if mode != "main_brain":
+            # An unrecognised value is a typo, not an instruction. Refusing
+            # keeps a mistyped env var from silently changing routing.
+            _agent4_log_event(
+                "escalation_requested",
+                {"mode": mode, "outcome": "unknown_mode"},
+            )
+            return None, None
+
+        failed = _agent4_main_brain.Response(
+            text="",
+            resolved_at="L3_failed",
+            error="model_unavailable",
+            metadata={"reason": "gear05_declined_live_path"},
+        )
+
+        try:
+            outcome = escalate(
+                clean,
+                self.route_result,
+                failed,
+                multi_turn=False,
+            )
+        except Exception as exc:  # noqa: BLE001 - escalation must not break a reply
+            _agent4_log_event(
+                "escalation_requested",
+                {"mode": mode, "outcome": f"raised:{type(exc).__name__}"},
+            )
+            return None, None
+
+        if not outcome.ok():
+            _agent4_log_event(
+                "escalation_requested",
+                {
+                    "mode": mode,
+                    "outcome": "failed",
+                    "reason": (outcome.metadata or {}).get("reason", ""),
+                },
+            )
+            return None, None
+
+        _agent4_log_event("escalation_requested", {"mode": mode, "outcome": "answered"})
+        return self._finalize_reply(
+            outcome.text, "main_brain_escalation", self.last_trace, callbacks
         )
 
 
