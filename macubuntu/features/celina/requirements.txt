@@ -19,7 +19,7 @@ charset-normalizer==3.5.3
 idna==3.20
 
 # Document & Office Suite (DOCX / XLSX / PPTX / ODT / PDF)
-python-docx==1.1.2
+python-docx==1.2.0
 openpyxl==3.1.5
 python-pptx==1.0.2
 odfpy==1.4.1
