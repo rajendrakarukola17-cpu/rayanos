@@ -1,7 +1,7 @@
 # Handoff: Agent 3 — Gear 0.5 Fast Worker + Voice Senses (Path B)
 
-Branch: `arena/b85b7aac-rayanos`, branched from `bb23ced` (main, after the
-PR #90 filelock bump).
+Branch: `arena/b85b7aac-rayanos`, rebased onto `main` (`38f0b9a`, after PR #96).
+Two commits: the Gear 0.5 work, then a one-line CI dependency fix.
 
 ## Voice pipeline status: MOCK-ONLY IN SANDBOX
 
@@ -177,28 +177,56 @@ worse than an honest escalation.
 ```
 $ cd macubuntu && PATH="/tmp/v2/bin:$PATH" PYTHONPATH=features/celina \
   python -m pytest -W ignore tests/ -q --tb=no -o addopts="" -p no:cacheprovider
-4497 passed, 10 skipped, 2 subtests passed in 131.24s (0:02:11)
+4498 passed, 10 skipped, 2 subtests passed in 125.91s (0:02:05)
 ```
 
-**Zero failures.** For comparison, the pre-change baseline on this branch was
-`4346 passed, 1 failed` — so this work removed the one pre-existing failure and
-added none:
+**Zero failures, and CI agrees.** GitHub Actions on this branch:
 
 ```
-$ ... (before any change)
-FAILED tests/test_install_cli_validation.py::TestInstallCliValidation::test_unmatched_only_rejected
-1 failed, 4346 passed, 6 skipped, 2 subtests passed in 121.29s
+baseline                        pass   1m33s
+install / rollback / health     pass   1m00s
+macubuntu test suite            pass   3m43s
 ```
 
-That failure was a stale assertion, not a bug: the installer's message had been
-improved to `❌ Invalid --only selector '999': no stage matches` but the test
-still asserted the old `"No stages matched"`. Fixed by asserting the stronger
-property (the bad selector is named).
+`baseline` had been red on **every** branch since `bb23ced`, for a reason that
+had nothing to do with any test — see "CI fix" below.
 
 The `47 environment failures` quoted in `HANDOFF_AGENT2.md` did **not**
-reproduce on this branch — that number describes a different venv (missing
-`pyyaml`/`PyGObject`). With `pyyaml` present the suite is green. Recording the
-discrepancy rather than restating the old figure as fact.
+reproduce here; that figure describes a venv missing `pyyaml`/`PyGObject`. With
+`pyyaml` present the suite is green. Recording the discrepancy rather than
+restating the old number as fact.
+
+### CI fix: the `baseline` job never reached the tests
+
+`baseline.yml` installs both requirement files in one command:
+
+```bash
+pip install -r macubuntu/features/celina/requirements.txt \
+            -r macubuntu/requirements-dev.txt
+```
+
+They pinned different versions of the same package —
+`jsonschema==4.26.0` (runtime) vs `jsonschema==4.25.1` (dev) — so pip failed
+before a single test ran:
+
+```
+ERROR: Cannot install jsonschema==4.25.1 and jsonschema==4.26.0
+because these package versions have conflicting dependencies.
+ERROR: ResolutionImpossible
+```
+
+The job failed at "Install dependencies"; steps 5–7 were skipped, so the
+Baseline CSV was never produced. That is a **pre-existing defect on `main`**
+(`bb23ced` carries both pins), not a regression from this work.
+
+Aligned the dev pin to the **runtime** version, 4.26.0, not the other way:
+`jsonschema` is imported eagerly by `router.py` → `gear0_5_micro`, and
+`requirements.txt` documents 4.26.0 as required for `validate_configs.py`.
+Verified by resolving both files together for cp312 (`pip download
+--python-version 3.12 ... -r ... -r ...` → `Successfully downloaded`).
+
+**Still broken on `main`:** `requirements-dev.txt` there is unchanged
+(`4.25.1`), so `main`'s `baseline` job will keep failing until this lands.
 
 ### New tests: 8 files, 149 tests, all passing
 
@@ -306,10 +334,21 @@ strings left):
 - `celina_pkg/download_models.py` — six manifest entries +
   `UNVERIFIED_FILENAMES`. `--all` / `--verify-sha` untouched.
 - `models/README.md` — Gear 0.5 + voice section, six filenames.
-- `tests/test_install_cli_validation.py` — the stale assertion above.
+- `macubuntu/requirements-dev.txt` — the CI dependency fix above.
 - `docs/architecture/{modules.manifest.json,CELINA_MODULES.md}` — regenerated
   with the repo's own `tools/classify_modules.py`; both new modules classify
   as `optional`, 0 boundary violations.
+
+### Rebase note
+
+`main` advanced 305 commits while this was in flight; PR #96 landed its own fix
+for the same stale `test_unmatched_only_rejected` assertion, plus a
+`test_partially_unmatched_only_list_is_rejected` test that mine did not have.
+On rebase that was the only conflict. Resolved by taking **main's** version
+wholesale and dropping my copy of the fix — theirs asserts the same contract
+and covers more. So `tests/test_install_cli_validation.py` is *not* in this
+diff, and the local baseline failure it used to represent is now covered by
+main.
 
 **Untouched, verified by `git diff --stat`:**
 `memory.py`, `tools/__init__.py` (including `TOOL_SCHEMAS`), `island_ui.py`,
@@ -321,7 +360,7 @@ strings left):
 
 | # | Requirement | Status |
 |---|---|---|
-| 1 | `pytest tests/` passes incl. Agent 1+2; baseline byte-identical | **PASS** — `4497 passed, 10 skipped, 0 failed`; baseline's single failure removed, none added |
+| 1 | `pytest tests/` passes incl. Agent 1+2; baseline byte-identical | **PASS** — `4498 passed, 10 skipped, 0 failed`, and CI is green for the first time |
 | 2 | `cleanup('  hello  ,   world  ')` → `'hello, world'` | **PASS** |
 | 3 | `CELINA_MOCK_VOICE=1`: roundtrip + svara_mock pass; `last_call` proves the tag | **PASS** — `39 passed`; pitch table in "What is verified here" |
 | 4 | `populate_models.sh`, `.gitattributes` exist and unchanged | **PASS** — `git diff HEAD` empty for both |
