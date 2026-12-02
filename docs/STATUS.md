@@ -34,15 +34,15 @@ Last independent verification: **2026-12-02** by **Agent 5 (Independent Verifier
 | [#40](https://github.com/rajendrakarukola17-cpu/rayanos/issues/40) | **Low (P3)** | `tools/__init__.py:1645` | `read_file('/tmp/a\x00b')` still raises unhandled `ValueError: embedded null byte`. | Agent 3 |
 | [#10](https://github.com/rajendrakarukola17-cpu/rayanos/issues/10) | **Info / Ops** | Git history | Notice: history rewritten on 2026-12-01 (secret purge); collaborators must re-clone. | Repo Owner |
 
-### Verified Fixed on `main` (`61a4963`) — Open GitHub Issues Ready to Close
+### Verified Fixed on `main` (`61a4963`)
 
-| Issue | Fixed By | Verification Evidence (`61a4963`) |
-| --- | --- | --- |
-| [#34](https://github.com/rajendrakarukola17-cpu/rayanos/issues/34) | PR `#46` (`9abfc1d`) | `test_landlock_subprocess_strips_ambient_secrets_and_loader_vars` & `test_self_healing_sandbox_strips_ambient_secrets` **PASSED**. |
-| [#41](https://github.com/rajendrakarukola17-cpu/rayanos/issues/41) | PR `#46` (`9abfc1d`) | `test_self_forged_approval_token_without_broker_rejected` **PASSED**. |
-| [#36](https://github.com/rajendrakarukola17-cpu/rayanos/issues/36) | PR `#48` (`61a4963`) | All 3 prompt-injection obfuscation & `</tool_result>` tests **PASSED** *(keep linked to `#49` until `evidence.py` hash is re-pinned)*. |
-| [#45](https://github.com/rajendrakarukola17-cpu/rayanos/issues/45) | PR `#48` (`61a4963`) | `pytest -k gear0 tests/`: **56/56 PASSED**. |
-| [#35](https://github.com/rajendrakarukola17-cpu/rayanos/issues/35) | PR `#46` (`9abfc1d`) | Already **CLOSED** (`test_connector_ssrf_toctou.py` added). |
+| Issue | Status | Fixed By | Verification Evidence (`61a4963`) |
+| --- | --- | --- | --- |
+| [#34](https://github.com/rajendrakarukola17-cpu/rayanos/issues/34) | **CLOSED** | PR `#46` (`9abfc1d`) | `test_landlock_subprocess_strips_ambient_secrets_and_loader_vars` & `test_self_healing_sandbox_strips_ambient_secrets` **PASSED**. |
+| [#35](https://github.com/rajendrakarukola17-cpu/rayanos/issues/35) | **CLOSED** | PR `#46` (`9abfc1d`) | `test_connector_ssrf_toctou.py` added & verified. |
+| [#41](https://github.com/rajendrakarukola17-cpu/rayanos/issues/41) | **CLOSED** | PR `#46` (`9abfc1d`) | `test_self_forged_approval_token_without_broker_rejected` **PASSED**. |
+| [#36](https://github.com/rajendrakarukola17-cpu/rayanos/issues/36) | Open (linked to `#49`) | PR `#48` (`61a4963`) | All 3 prompt-injection obfuscation & `</tool_result>` tests **PASSED** *(keep open until `#49` re-pins `evidence.py` hash)*. |
+| [#45](https://github.com/rajendrakarukola17-cpu/rayanos/issues/45) | Open (ready to close) | PR `#48` (`61a4963`) | `pytest -k gear0 tests/`: **56/56 PASSED**. |
 
 ---
 

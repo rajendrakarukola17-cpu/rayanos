@@ -1,9 +1,9 @@
 # macubuntu — Ubuntu Desktop Ecosystem & Built-In Celina AI
 
-> **Honest Status Notice (2026-12-01):** Read **[`../docs/STATUS.md`](../docs/STATUS.md)** and **[`../docs/RELEASE_READINESS.md`](../docs/RELEASE_READINESS.md)** before installing.
-> - **Celina Tier-2 Actuation is fail-closed / disabled in production** (`approval._trusted_issuer_available() == False`) until an out-of-process approval broker ships and open security issues (`#34`, `#35`, `#41`) are resolved.
+> **Honest Status Notice (2026-12-02, verified against `main` `61a4963`):** Read **[`../docs/STATUS.md`](../docs/STATUS.md)** and **[`../docs/RELEASE_READINESS.md`](../docs/RELEASE_READINESS.md)** before installing.
+> - **Celina Tier-2 Actuation is fail-closed unless the out-of-process broker daemon (`celina-approval-broker.service`) is running.** PR `#46` fixed `#34`/`#35`/`#41` and PR `#48` fixed `#36`/`#45`, but `main` CI is currently blocked on `#49`–`#52`.
 > - **Python >= 3.12** is required by Stage 00 preflight and `ops/bin/check_imports.py`.
-> - Live bare-metal Ubuntu 26.04 LTS desktop/hardware tests are currently `NOT VERIFIED` in automated CI.
+> - Live bare-metal Ubuntu 26.04 LTS desktop/hardware tests (including live broker daemon E2E) are currently `NOT VERIFIED` in automated CI.
 
 **One single-source-of-truth project** that customizes **Ubuntu 24.04 / 26.04 LTS (Wayland, 8GB+ RAM)** into a macOS-inspired desktop & cross-platform continuity environment — with **Celina (nickname: Celly)** architected inside `features/celina/` (106 capability-mapped tools; read-only/offline tools active, mutating Tier-2 tools fail-closed in production) and hardware adapters in `celina_hardware/`.
 
