@@ -62,7 +62,9 @@ class LlamaServer:
         self.models_memory_margin = int(models_memory_margin)
         self.binary = binary or shutil.which("llama-server") or "/usr/local/bin/llama-server"
         self.timeout = float(timeout)
-        self.base_url = f"http://127.0.0.1:{self.port}"
+        # Hardcoded loopback + integer port, so the urlopen() calls below can
+        # never be pointed at a file:// or custom-scheme URL.
+        self.base_url = f"http://127.0.0.1:{self.port}"  # nosec B310 — loopback literal
         self._proc: subprocess.Popen[bytes] | None = None
         self._sleeping = False
 
@@ -111,7 +113,7 @@ class LlamaServer:
     def health(self) -> bool:
         req = urllib.request.Request(f"{self.base_url}/health", method="GET")
         try:
-            with urllib.request.urlopen(req, timeout=min(self.timeout, 3.0)) as resp:
+            with urllib.request.urlopen(req, timeout=min(self.timeout, 3.0)) as resp:  # nosec B310 — base_url is the loopback literal above
                 return int(getattr(resp, "status", 0)) == 200
         except (urllib.error.URLError, TimeoutError, OSError):
             return False
@@ -125,7 +127,7 @@ class LlamaServer:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=2.5) as resp:
+            with urllib.request.urlopen(req, timeout=2.5) as resp:  # nosec B310 — base_url is the loopback literal above
                 self._sleeping = int(getattr(resp, "status", 0)) in (200, 204)
                 return self._sleeping
         except (urllib.error.URLError, TimeoutError, OSError):
@@ -151,7 +153,7 @@ class LlamaServer:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=2.5) as resp:
+            with urllib.request.urlopen(req, timeout=2.5) as resp:  # nosec B310 — base_url is the loopback literal above
                 if int(getattr(resp, "status", 0)) in (200, 204):
                     self._sleeping = False
                     return True
@@ -197,5 +199,5 @@ class LlamaServer:
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:  # nosec B310 — base_url is the loopback literal above
             return dict(json.loads(resp.read().decode("utf-8")))

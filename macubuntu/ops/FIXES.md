@@ -570,3 +570,38 @@ request rather than edited.
 The test asserts the invariant that actually holds (`check_tool_parity.py`'s
 `test_dangerous_tools_cannot_escape_both_confirmation_gates`) and pins the
 reviewed list so a silent removal is caught; it does not assert the fix.
+
+---
+
+## Third pass (Agent 3, 2026-12-02): issues #40, #39, #37 — the ones owned wholly or partly by this agent
+
+| ID | Issue | Severity | Root cause | Fix | Status |
+| --- | --- | --- | --- | --- | --- |
+| F-42 | **#40** | low | `pathlib` raises `ValueError: embedded null byte` from the underlying `os` call. `read_file` called `.resolve()` on caller input with no guard, so a malformed argument escaped as an unhandled exception while every other path refusal in the module returns a string starting `"Error:"`. | Mirror `write_file`'s existing `except (OSError, RuntimeError, ValueError)` guard. **Three more tools had the identical defect and were not named in the issue**: `list_files`, `search_files`, `edit_file` — and, found by sweeping every `.resolve()` on caller input, `read_function_signatures` and `read_lines`. All six now return `"Error: invalid path: …"`. | **fixed** — `tests/test_tools_nul_byte_paths.py`, 16 cases |
+| F-43 | **#39** | medium | `# nosec B108` sat on the **closing-paren** line. bandit reports the line the literal is on and reads the marker only from that same line, so the suppression was inert. | Move the marker onto the literal's line. Verified against bandit directly that a marker on the line *above* does not work either — a test now fails if a `nosec` ever dangles on a bare `)`. | **fixed** — `bandit -ll` exit 0 |
+| F-44 | **#39** | **medium (real)** | Fixing F-43 exposed 8 `B310` findings. Seven are safe (loopback literal in `llama_server.py`, fixed `huggingface.co` https template in `download_models.py`). **One was not**: `llm/llama_client.py` builds its URL from `CELINA_LLAMA_SERVER_URL` or a caller argument with **no scheme validation**, so `file:///etc/shadow` would be followed by `urlopen`. | Annotating it would have been disabling a real check. Added an http/https scheme check in `__init__`, *then* annotated the three `urlopen` calls. Tests: 4 non-http schemes refused, http/https still work, env var validated. | **fixed** |
+| F-45 | **#37** | medium | `ddl.replace("CREATE TABLE", "CREATE TABLE IF NOT EXISTS", 1)` misses `CREATE VIRTUAL TABLE`, which is exactly the shape of the FTS5 tables this migration copies verbatim — second in-place run died on "table …_fts already exists". | Guard both prefixes (virtual first, so the plain replacement cannot eat it). | **fixed** |
+| F-46 | **#37 (new)** | **high** | With F-45 fixed the run *succeeded* while **silently duplicating rows**: the copy is `INSERT OR REPLACE` keyed on rowid, but `SELECT *` on an FTS5 table returns no rowid, so every run inserted fresh rowids (2 → 4 rows). Found because the test asserts row *counts*, not just absence of an exception. | On an in-place re-run, skip a table that is already populated. Scoped to `dst == src`, so a separate `--dst` still copies (tested). | **fixed** |
+
+### Method note: "the crash is gone" is not "the migration works"
+
+#37 is the clearest example in this repo of why the charter asks for a *property*
+test rather than a *reproduction* test. Re-running the issue's own repro would
+have shown the crash disappear and the issue look fixed. Asserting that the row
+count is unchanged after three runs is what surfaced F-46 — a quieter, worse bug
+than the one being fixed.
+
+### Correction to a claim in issue #37's counterpart (#52)
+
+`macubuntu/tests/test_migrate_memory_idempotent.py` calls
+`migrate_memory_db(src, dst, dry_run=False)`. The signature is
+`migrate_memory_db(src_db, *, dst_db=None, ...)` — `dst_db` is keyword-only, so that
+call raises `TypeError`. That is a defect in the *test*, not in the tool; the new
+`tests/test_migrate_memory_idempotent_v45.py` uses the real API and passes.
+
+### Not mine
+
+- **#34** — `landlock_policy.py` is a protected file.
+- **#36** — `evidence.py` is a protected file.
+- **#49** — protected-hash drift; re-pinning needs owner approval.
+- **#50**, **#53**, **#51** — CODEOWNERS / dependabot / protected-file lint, owned by Agent 4 (reported in my second-pass cross-agent table).

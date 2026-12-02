@@ -71,7 +71,7 @@ def download_all(models_dir: Path, *, verify_sha: bool = False, only: list[str] 
             url = f"https://huggingface.co/{repo}/resolve/main/{hf_path}"
             print(f"[gear0] downloading {filename} <- {url}")
             try:
-                urllib.request.urlretrieve(url, dest)  # noqa: S310 (fixed HF hosts above)
+                urllib.request.urlretrieve(url, dest)  # nosec B310 — url is the fixed https://huggingface.co/... template two lines above, never caller-supplied
             except Exception as exc:  # network/HF unavailable: fail closed, log it
                 print(f"[gear0] FAILED {filename}: {exc} — substitute a variant in "
                       "MANIFEST and log it in HANDOFF_AGENT2.md", file=sys.stderr)

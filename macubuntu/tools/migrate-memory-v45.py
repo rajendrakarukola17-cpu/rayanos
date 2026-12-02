@@ -262,6 +262,21 @@ def migrate_memory_db(
                         ddl = ddl.replace("CREATE TABLE", "CREATE TABLE IF NOT EXISTS", 1)
                     dst_conn.execute(ddl)
                 rows = unrecognized_rows[tbl]
+                if rows and dst == src:
+                    # In-place re-run: the rows are already there. The bulk copy
+                    # below is INSERT OR REPLACE keyed on the rowid, but for an
+                    # FTS5 table `SELECT *` returns no rowid, so every run inserted
+                    # fresh rowids and the table doubled: 2 -> 4 rows. Skipping a
+                    # table that is already populated makes the run idempotent
+                    # without ever merging two different row sets. (For a
+                    # different --dst the destination starts empty, so the copy
+                    # below still runs.)
+                    try:
+                        existing = dst_conn.execute(f'SELECT COUNT(*) FROM "{tbl}"').fetchone()[0]
+                    except sqlite3.Error:
+                        existing = 0
+                    if existing:
+                        continue
                 if rows:
                     # Build column list from first row keys (Row objects support .keys())
                     first = rows[0]
