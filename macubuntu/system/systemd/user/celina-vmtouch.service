@@ -5,5 +5,19 @@ After=graphical-session.target
 [Service]
 Type=oneshot
 ExecStart=%h/.local/bin/celina-vmtouch-ctl warm
+
+# macubuntu hardening baseline (same set proven live in --user systemd;
+# see celina.service for why CapabilityBoundingSet is deliberately absent)
+NoNewPrivileges=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+# KeyringMode is deliberately NOT set here: this is a --user unit, and a user
+# manager already starts services in a session keyring of their own. `private`
+# would only alter which of *its* keyrings the process sees, buys no isolation
+# the session does not already provide, and is the one directive in the
+# baseline whose effect on a session-bus-attached unit cannot be verified
+# without a real user session. The system units keep it.
+SystemCallArchitectures=native
 Nice=15
 IOSchedulingClass=idle

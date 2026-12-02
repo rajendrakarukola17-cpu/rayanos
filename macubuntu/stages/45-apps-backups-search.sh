@@ -99,7 +99,7 @@ if is_true "$ENABLE_BTRFS_SNAPPER"; then
     step "Deploying Snapper (APFS-style btrfs pre/post snapshots + GRUB rollback)..."
     ROOT_FS="$(detect_root_fstype)"
     if [[ "$ROOT_FS" != "btrfs" ]]; then
-        log_info "Snapper requires btrfs root; current root is ${ROOT_FS}. Skipping."
+        record_warn "Snapper inactive: root filesystem is ${ROOT_FS}, not btrfs — pre/post-upgrade bootable snapshots and GRUB rollback are unavailable. Prerequisite: btrfs root with subvolumes @, @home, @var_log, @var_cache (see ENV_BLOCKERS.md #2)"
         record_manual "To enable Snapper: reinstall on btrfs root with subvolumes @, @home, @var_log, @var_cache"
     elif apt_has snapper; then
         apt_install snapper || record_fail "apt: snapper"

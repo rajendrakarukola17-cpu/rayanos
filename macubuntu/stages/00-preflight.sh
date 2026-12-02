@@ -7,6 +7,16 @@ REPO_DIR="${REPO_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 # shellcheck source=../core/common.sh
 source "$REPO_DIR/core/common.sh"
 init_defaults
+
+# --- WP1(c) Hard preflight gates ------------------------------------------
+# Runs BEFORE init_runtime_state so "a failed gate changes nothing" is literally
+# true: no temp dir, no files, no packages, no network -- only read-only probes.
+# --dry-run is gated too: a dry-run on an unsupported host would describe an
+# install that can never succeed.
+if ! preflight_hard_gates; then
+    exit 1
+fi
+
 init_runtime_state
 
 section "[00] Pre-flight System Checks"

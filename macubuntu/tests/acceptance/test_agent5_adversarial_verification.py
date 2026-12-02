@@ -270,10 +270,6 @@ def test_symlink_and_path_traversal_blocked_across_file_tools(tmp_path: Path):
     assert "error" in t_ssh.lower() or "blocked" in t_ssh.lower() or "denied" in t_ssh.lower()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Known defect #40 (Agent 3): read_file raises unhandled ValueError on NUL-byte paths",
-)
 def test_read_file_handles_nul_byte_path_without_unhandled_exception():
     res = tools.read_file("/tmp/a\x00b")
     assert res.startswith("Error:")
@@ -335,6 +331,13 @@ def _run_installer_dry_run(
             "XDG_STATE_HOME": str(home_dir / ".local" / "state"),
             "http_proxy": "http://127.0.0.1:1",
             "https_proxy": "http://127.0.0.1:1",
+            # The preflight gates (WP1c) correctly refuse an unsupported host.
+            # This suite runs on Debian 12 / 4 GB, where three of them fire, so a
+            # test asserting "the installer completes" would be asserting a
+            # property of THIS MACHINE rather than of the code. Override exactly
+            # the three that differ; the override is loudly announced by the
+            # installer and is itself asserted in tests/test_preflight_gates.py.
+            "MACUBUNTU_SKIP_GATES": "OS RAM DISK",
         }
     )
     if extra_env:

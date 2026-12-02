@@ -27,13 +27,81 @@ import threading
 import time
 from typing import Any
 
-import gi
+# ---------------------------------------------------------------------------
+# GTK is an OPTIONAL runtime dependency, loaded lazily.
+#
+# GTK comes from apt (`python3-gi`, `gir1.2-gtk-3.0`), not from requirements.txt,
+# so the package can legitimately be imported on a box without it. Previously
+# `import gi` sat at module scope with no guard: on such a box *every* use of
+# this module died with ModuleNotFoundError, including the socket-IPC paths
+# (`celina-island --toggle|--quit|--ask`) that never touch GTK at all. The
+# hotkey wrapper `celina-vi-hotkey.sh` and the login-save helper both go
+# through those paths, so a missing GTK broke daemon control, not just the UI.
+#
+# Now only `DynamicIsland` (which subclasses Gtk.Window) needs GTK. When the
+# bindings are present the names below are the real ones and behaviour is
+# unchanged; when they are absent the module still imports, the GTK-free paths
+# keep working, and touching the UI raises a clear, actionable error instead of
+# a bare ModuleNotFoundError at import time.
+#
+# `_gi_isinstance` / the isinstance-safe aliases matter: `DynamicIsland` is
+# defined with `Gtk.Window` as a *base class*, so the name must be a real class
+# object at class-definition time. A ``_MissingGTK`` sentinel that raises only
+# on *attribute access* keeps the class body legal while making any attempt to
+# actually construct or configure widgets fail loudly.
+# ---------------------------------------------------------------------------
+GTK_IMPORT_ERROR: ImportError | None = None
 
-gi.require_version("Gtk", "3.0")
-gi.require_version("Gdk", "3.0")
-gi.require_version("Gio", "2.0")
-gi.require_version("GLib", "2.0")
-from gi.repository import Gdk, Gio, GLib, Gtk
+try:  # pragma: no cover - exercised by the mocked-GTK and no-GTK tests
+    import gi
+
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+    gi.require_version("Gio", "2.0")
+    gi.require_version("GLib", "2.0")
+    from gi.repository import Gdk, Gio, GLib, Gtk
+
+    GTK_AVAILABLE = True
+except Exception as _gtk_exc:  # ImportError, or ValueError from require_version
+    GTK_AVAILABLE = False
+    GTK_IMPORT_ERROR = _gtk_exc  # type: ignore[assignment]
+
+    def _gtk_unavailable(what: str) -> ImportError:
+        return ImportError(
+            f"GTK/PyGObject is not available ({GTK_IMPORT_ERROR}); refused to use {what}. "
+            "Install it with: sudo apt install python3-gi gir1.2-gtk-3.0"
+        )
+
+    class _MissingGTKModule:
+        """Stand-in for `gi`, `Gio`, `GLib` when PyGObject is not installed."""
+
+        def __init__(self, name: str) -> None:
+            self._name = name
+
+        def __getattr__(self, attr: str) -> Any:
+            def _raise(*_a: Any, **_kw: Any) -> Any:
+                raise _gtk_unavailable(f"{self._name}.{attr}")
+
+            return _raise
+
+    class _MissingGTKWindow:
+        """Base class for DynamicIsland when GTK is absent.
+
+        The class body must remain legal so `DynamicIsland` can be *defined*;
+        any attempt to actually build a window raises a clear error.
+        """
+
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            raise _gtk_unavailable("Gtk.Window")
+
+    class _GtkNamespace(_MissingGTKModule):
+        Window = _MissingGTKWindow
+
+    gi = _MissingGTKModule("gi")  # type: ignore[assignment]
+    Gtk = _GtkNamespace("Gtk")  # type: ignore[assignment]
+    Gdk = _MissingGTKModule("Gdk")  # type: ignore[assignment]
+    Gio = _MissingGTKModule("Gio")  # type: ignore[assignment]
+    GLib = _MissingGTKModule("GLib")  # type: ignore[assignment]
 
 # LAZY BOOT STUB: Import ONLY lightweight config at module load!
 # Heavy modules (router, tools, skills, automation, cache, mcp_client, voice, edge_glow)
@@ -303,6 +371,11 @@ class DynamicIsland(Gtk.Window):
         # LAZY: Never instantiate AI router, SQLite DBs, or fullscreen overlay at login!
         self._router: Any = None
         self._edge_glow: Any = None
+        # Outcome of the most recent background RAM-reclaim cycle. None means
+        # "not run yet"; the worker sets True/False so a failed reclaim is not
+        # indistinguishable from a successful one.
+        self.last_offload_ok: bool | None = None
+        self.last_offload_error: str | None = None
         self._has_pending_reminders = False
         self._reminder_timer_id: int | None = None
         self._media_timer_id: int | None = None
@@ -1011,7 +1084,15 @@ class DynamicIsland(Gtk.Window):
 
     # --- Timely Offload + OS Heap Purge (malloc_trim) ---
     def _run_timely_offload(self) -> bool:
-        """Periodically offloads idle hot RAM cache, stops idle MCP/Whisper, and trims OS heap."""
+        """Periodically offloads idle hot RAM cache, stops idle MCP/Whisper, and trims OS heap.
+
+        Returns True when the offload work *started*. It used to return True
+        unconditionally, including when the worker thread died on its first
+        statement, which made a silently-failing RAM reclaim look identical to a
+        successful one. The worker now records its own outcome so the failure is
+        observable via ``last_offload_ok`` and the ``CELINA_DEBUG`` trace, while
+        still never propagating into the GTK main loop.
+        """
 
         def worker() -> None:
             try:
@@ -1028,8 +1109,15 @@ class DynamicIsland(Gtk.Window):
                     GLib.idle_add(self._destroy_idle_edge_glow)
                 self._check_proactive_world_triggers()
                 _release_os_memory()
-            except Exception:
-                pass
+            except Exception as exc:
+                # Must not reach the GTK main loop, but must not vanish either.
+                self.last_offload_ok = False
+                self.last_offload_error = repr(exc)
+                if os.environ.get("CELINA_DEBUG"):
+                    print(f"[celina-island] timely offload failed: {exc!r}", file=sys.stderr)
+            else:
+                self.last_offload_ok = True
+                self.last_offload_error = None
 
         threading.Thread(target=worker, daemon=True).start()
         return True
@@ -1901,8 +1989,23 @@ def main() -> None:
     else:
         ipc_cmd = "ping"
 
+    # Socket IPC needs no GTK at all: `--toggle`, `--quit`, `--voice`, `--ask`
+    # and the login-save helper all succeed here on a box without PyGObject.
     if send_ipc_command(ipc_cmd):
         sys.exit(0)
+
+    # Reaching this point means no daemon answered, so we must draw the island.
+    if not GTK_AVAILABLE:
+        print(
+            "celina-island: cannot draw the UI because GTK/PyGObject is not "
+            f"available ({GTK_IMPORT_ERROR}).\n"
+            "  The Celina daemon is not running, and this command would have "
+            "needed to start the on-screen island.\n"
+            "  Install GTK with: sudo apt install python3-gi gir1.2-gtk-3.0\n"
+            "  Or start the daemon first: systemctl --user start celina.service",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
     win = DynamicIsland(
         start_expanded=toggle_requested or bool(ask_prompt),

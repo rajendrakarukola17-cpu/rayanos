@@ -71,8 +71,11 @@ if [[ "$HW_HAS_BATTERY" == "true" ]]; then
     if [[ "$DRY_RUN" == "1" ]]; then
         echo "      [dry-run] active backend=$POWER_BACKEND manages AC/Battery transitions"
     elif [[ "$POWER_BACKEND" == "ppd" ]] && command -v powerprofilesctl >/dev/null 2>&1; then
-        run_as_user powerprofilesctl set balanced 2>/dev/null || true
-        echo "      ✅ AC/Battery profile set to balanced via power-profiles-daemon"
+        if run_as_user powerprofilesctl set balanced 2>/dev/null; then
+            echo "      ✅ AC/Battery profile set to balanced via power-profiles-daemon"
+        else
+            record_warn "powerprofilesctl could not set 'balanced' — the live power profile is unchanged (check: powerprofilesctl get)"
+        fi
     elif [[ "$POWER_BACKEND" == "tlp" ]]; then
         echo "      ✅ AC/Battery switching managed exclusively by TLP"
     fi
@@ -82,11 +85,17 @@ else
         echo "      [dry-run] active backend=$POWER_BACKEND manages desktop CPU profile"
     elif [[ "$POWER_BACKEND" == "ppd" ]] && command -v powerprofilesctl >/dev/null 2>&1; then
         # PPD on desktop: never invoke tuned-adm alongside PPD
-        run_as_user powerprofilesctl set performance 2>/dev/null || true
-        echo "      ✅ Desktop performance profile via power-profiles-daemon"
+        if run_as_user powerprofilesctl set performance 2>/dev/null; then
+            echo "      ✅ Desktop performance profile via power-profiles-daemon"
+        else
+            record_warn "powerprofilesctl could not set 'performance' — the live power profile is unchanged (check: powerprofilesctl get)"
+        fi
     elif [[ "$POWER_BACKEND" == "tlp" ]] && command -v cpupower >/dev/null 2>&1; then
-        run sudo cpupower frequency-set -g performance 2>/dev/null || true
-        echo "      ✅ CPU governor: performance (desktop, TLP-exclusive)"
+        if run sudo cpupower frequency-set -g performance 2>/dev/null; then
+            echo "      ✅ CPU governor: performance (desktop, TLP-exclusive)"
+        else
+            record_warn "cpupower could not set the performance governor — CPU governor unchanged (check: cpupower frequency-info)"
+        fi
     fi
 fi
 
@@ -198,8 +207,11 @@ if is_true "$ENABLE_S0IX_SLEEP"; then
             echo "mem_sleep available: $(cat /sys/power/mem_sleep 2>/dev/null || echo unknown)"
             echo "fwupdmgr device versions: $(fwupdmgr get-version 2>/dev/null | head -1 || echo 'fwupdmgr unavailable')"
         } | write_root_file "$S0IX_LOG" 644
-        run sudo systemctl daemon-reload 2>/dev/null || true
-        echo "      ✅ S0ix suspend-then-hibernate configured (HibernateDelaySec=90min, AllowHibernation=$HIBERNATE_SAFE)"
+        if run sudo systemctl daemon-reload 2>/dev/null; then
+            echo "      ✅ S0ix suspend-then-hibernate configured (HibernateDelaySec=90min, AllowHibernation=$HIBERNATE_SAFE)"
+        else
+            record_warn "systemd daemon-reload failed — suspend-then-hibernate config is written but not loaded; run sudo systemctl daemon-reload"
+        fi
     fi
 else
     echo "    ℹ️  S0ix suspend-then-hibernate skipped (ENABLE_S0IX_SLEEP=false)"

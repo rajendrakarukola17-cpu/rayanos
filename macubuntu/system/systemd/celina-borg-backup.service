@@ -6,5 +6,13 @@ Type=oneshot
 Nice=15
 IOSchedulingClass=idle
 ExecStart=/usr/share/macubuntu/tools/celina-borg-backup.sh
+
+# macubuntu hardening baseline (same set proven live in --user systemd;
+# see celina.service for why CapabilityBoundingSet is deliberately absent)
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+KeyringMode=private
+SystemCallArchitectures=native
 NoNewPrivileges=yes
 UMask=0077

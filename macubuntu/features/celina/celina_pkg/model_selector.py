@@ -23,6 +23,7 @@ import os
 import shutil
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 from typing import Any
 
 log = logging.getLogger("celina.model_selector")
@@ -306,6 +307,10 @@ class OllamaModelSpec:
     recommended_ram_gb: int
     note: str
     best_for: str
+    #: SPDX identifier of the weights licence, so the user can see what they are
+    #: agreeing to before `ollama pull`. Not optional: a model with no recorded
+    #: licence is a model nobody checked.
+    license: str = "unknown"
     vision: bool = False
 
 
@@ -320,6 +325,7 @@ OLLAMA_CATALOG: dict[str, OllamaModelSpec] = {
         recommended_ram_gb=8,
         note="Zero-lag default for 8 GB RAM (~1.8 GB live RAM)",
         best_for="8 GB RAM, everyday tool-calling, fast reflex",
+        license="Apache-2.0",
     ),
     "granite3.1-moe:1b": OllamaModelSpec(
         tag="granite3.1-moe:1b",
@@ -331,6 +337,7 @@ OLLAMA_CATALOG: dict[str, OllamaModelSpec] = {
         recommended_ram_gb=8,
         note="Featherweight Sparse MoE (only 400M params fire/token)",
         best_for="6-8 GB RAM, lowest CPU & RAM, basic tasks",
+        license="Apache-2.0",
     ),
     "granite3.1-moe:3b": OllamaModelSpec(
         tag="granite3.1-moe:3b",
@@ -342,6 +349,7 @@ OLLAMA_CATALOG: dict[str, OllamaModelSpec] = {
         recommended_ram_gb=12,
         note="Fast Sparse MoE (800M params fire/token; ~2.4 GB live RAM)",
         best_for="8-12 GB RAM, reliable tool-calling",
+        license="Apache-2.0",
     ),
     "qwen2.5:3b": OllamaModelSpec(
         tag="qwen2.5:3b",
@@ -353,6 +361,7 @@ OLLAMA_CATALOG: dict[str, OllamaModelSpec] = {
         recommended_ram_gb=12,
         note="Smarter 3B dense (~2.2 GB live RAM; fast & reliable offline)",
         best_for="8-12 GB RAM, everyday reasoning",
+        license="Apache-2.0",
     ),
     "qwen3:4b": OllamaModelSpec(
         tag="qwen3:4b",
@@ -364,6 +373,7 @@ OLLAMA_CATALOG: dict[str, OllamaModelSpec] = {
         recommended_ram_gb=16,
         note="Stronger 4B dense (~3.4 GB live RAM)",
         best_for="12-16 GB RAM, stronger reasoning, coding",
+        license="Apache-2.0",
     ),
     "qwen3.5:4b": OllamaModelSpec(
         tag="qwen3.5:4b",
@@ -375,6 +385,7 @@ OLLAMA_CATALOG: dict[str, OllamaModelSpec] = {
         recommended_ram_gb=12,
         note="Multimodal text + image vision on 8 GB RAM",
         best_for="8-16 GB RAM, vision tasks (images, screenshots)",
+        license="Apache-2.0",
         vision=True,
     ),
     "qwen3.5:9b": OllamaModelSpec(
@@ -387,6 +398,7 @@ OLLAMA_CATALOG: dict[str, OllamaModelSpec] = {
         recommended_ram_gb=20,
         note="Strong 16 GB RAM daily driver (text + vision)",
         best_for="16-24 GB RAM, complex reasoning + vision",
+        license="Apache-2.0",
         vision=True,
     ),
     "qwen3:30b-a3b": OllamaModelSpec(
@@ -399,6 +411,7 @@ OLLAMA_CATALOG: dict[str, OllamaModelSpec] = {
         recommended_ram_gb=32,
         note="30B MoE at 3.3B CPU speed (NVMe mmap if less RAM)",
         best_for="24-32 GB RAM, heavy reasoning, coding, analysis",
+        license="Apache-2.0",
     ),
     "gemma4:26b": OllamaModelSpec(
         tag="gemma4:26b",
@@ -410,6 +423,7 @@ OLLAMA_CATALOG: dict[str, OllamaModelSpec] = {
         recommended_ram_gb=32,
         note="8 of 128 experts fire/token (3.8B speed, 26B brains + vision)",
         best_for="24-32 GB RAM, vision + reasoning",
+        license="Gemma",
         vision=True,
     ),
     "qwen3.5:35b-a3b": OllamaModelSpec(
@@ -422,6 +436,7 @@ OLLAMA_CATALOG: dict[str, OllamaModelSpec] = {
         recommended_ram_gb=40,
         note="35B multimodal MoE firing ~3B/token",
         best_for="32+ GB RAM, maximum local capability",
+        license="Apache-2.0",
         vision=True,
     ),
 }
@@ -1077,3 +1092,105 @@ __all__ = [
     "tier_num_ctx",
     "tier_whisper_idle_offload_sec",
 ]
+
+
+# ---------------------------------------------------------------------------
+# Explicit download: preflight, then verify, then (and only then) pull
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class DownloadPlan:
+    """What a `ollama pull` would cost, and whether this host may run it.
+
+    Built without touching the network or the filesystem beyond stat() calls, so
+    it can be shown to the user (and asserted in tests) before anything happens.
+    """
+
+    tag: str
+    size_gb: float
+    license: str
+    fits_disk: bool
+    fits_ram: bool
+    license_accepted: bool
+    command: str
+
+    @property
+    def blocked_by(self) -> tuple[str, ...]:
+        reasons = []
+        if not self.fits_disk:
+            reasons.append("insufficient disk")
+        if not self.fits_ram:
+            reasons.append("insufficient RAM")
+        if not self.license_accepted:
+            reasons.append("licence not accepted")
+        return tuple(reasons)
+
+    @property
+    def allowed(self) -> bool:
+        return not self.blocked_by
+
+
+def plan_model_download(
+    tag: str,
+    *,
+    ram_gb: float | None = None,
+    free_disk_gb: float | None = None,
+    accepted_licenses: frozenset[str] = frozenset({"Apache-2.0", "MIT"}),
+    disk_path: str = "/",
+) -> DownloadPlan:
+    """Decide whether downloading ``tag`` is safe on this host, before doing it.
+
+    Model weights are never bundled with Celina and never fetched at import; the
+    installer or an explicit user action runs the returned command. This function
+    only reports what that command would need.
+
+    ``accepted_licenses`` defaults to permissive licences. A model under a
+    bespoke licence (Gemma) is blocked until the caller passes it explicitly,
+    which is the point: the user is not silently opted into extra terms.
+    """
+    if tag not in OLLAMA_CATALOG:
+        raise KeyError(f"{tag!r} is not in OLLAMA_CATALOG; known tags: {sorted(OLLAMA_CATALOG)}")
+    spec = OLLAMA_CATALOG[tag]
+
+    ram = detect_total_ram_gb() if ram_gb is None else ram_gb
+    disk = detect_free_disk_gb(disk_path) if free_disk_gb is None else free_disk_gb
+
+    # Reserve 2 GB for OS + Celina core, matching select_ollama_model's filter.
+    fits_ram = spec.min_ram_gb <= (ram - 2.0)
+    # 20% headroom so a nearly-full disk during extraction does not fail mid-pull.
+    fits_disk = spec.size_gb * 1.2 <= disk
+    license_ok = spec.license in accepted_licenses
+
+    return DownloadPlan(
+        tag=tag,
+        size_gb=spec.size_gb,
+        license=spec.license,
+        fits_disk=fits_disk,
+        fits_ram=fits_ram,
+        license_accepted=license_ok,
+        command=f"ollama pull {tag}",
+    )
+
+
+def verify_pulled_model(expected_sha256: str, model_path: str | Path) -> bool:
+    """Run after a pull, before the model is used for the first time.
+
+    Delegates to ``model_integrity.verify_model_hash``, which hashes the file and
+    compares it to a digest from the signed manifest. Imported here rather than at
+    module scope so the selector stays importable without the signing key.
+    """
+    from .model_integrity import verify_model_hash
+
+    return verify_model_hash(model_path, expected_sha256=expected_sha256)
+
+
+def _licence_summary() -> list[str]:
+    """One line per catalog model for `--models` output; no network."""
+    lines = ["Model                  Size    Min RAM  Licence      Vision"]
+    for tag, spec in OLLAMA_CATALOG.items():
+        lines.append(
+            f"{tag:22} {spec.size_gb:5.1f}GB {spec.min_ram_gb:6}GB  "
+            f"{spec.license:12} {'yes' if spec.vision else 'no'}"
+        )
+    return lines

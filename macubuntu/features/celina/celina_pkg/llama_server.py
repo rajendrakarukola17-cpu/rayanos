@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import shutil
 import subprocess
@@ -11,6 +12,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
+
+_LOG = logging.getLogger(__name__)
 
 
 def detect_ram_tier() -> str:
@@ -59,7 +62,9 @@ class LlamaServer:
         self.models_memory_margin = int(models_memory_margin)
         self.binary = binary or shutil.which("llama-server") or "/usr/local/bin/llama-server"
         self.timeout = float(timeout)
-        self.base_url = f"http://127.0.0.1:{self.port}"
+        # Hardcoded loopback + integer port, so the urlopen() calls below can
+        # never be pointed at a file:// or custom-scheme URL.
+        self.base_url = f"http://127.0.0.1:{self.port}"  # nosec B310 — loopback literal
         self._proc: subprocess.Popen[bytes] | None = None
         self._sleeping = False
 
@@ -108,7 +113,7 @@ class LlamaServer:
     def health(self) -> bool:
         req = urllib.request.Request(f"{self.base_url}/health", method="GET")
         try:
-            with urllib.request.urlopen(req, timeout=min(self.timeout, 3.0)) as resp:
+            with urllib.request.urlopen(req, timeout=min(self.timeout, 3.0)) as resp:  # nosec B310 — base_url is the loopback literal above
                 return int(getattr(resp, "status", 0)) == 200
         except (urllib.error.URLError, TimeoutError, OSError):
             return False
@@ -122,7 +127,7 @@ class LlamaServer:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=2.5) as resp:
+            with urllib.request.urlopen(req, timeout=2.5) as resp:  # nosec B310 — base_url is the loopback literal above
                 self._sleeping = int(getattr(resp, "status", 0)) in (200, 204)
                 return self._sleeping
         except (urllib.error.URLError, TimeoutError, OSError):
@@ -130,7 +135,16 @@ class LlamaServer:
             return True
 
     def wake(self) -> bool:
-        """Wake llama-server from sleep mode."""
+        """Wake llama-server from sleep mode, starting it if it is not running.
+
+        Returns True only when the server is actually reachable afterwards.
+        Previously this returned True on every path: the ``/wake`` request was
+        swallowed with ``except: pass``, and the fallback ``load()`` was called
+        without a guard and its result discarded -- while its ``Popen`` sends
+        stderr to DEVNULL, so a missing binary or a bad GGUF vanished entirely.
+        ``chat()`` then issued a completion to a server that was never started
+        and reported the connection error, blaming the wrong layer.
+        """
         t0 = time.monotonic()
         req = urllib.request.Request(
             f"{self.base_url}/wake",
@@ -139,16 +153,35 @@ class LlamaServer:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=2.5) as resp:
+            with urllib.request.urlopen(req, timeout=2.5) as resp:  # nosec B310 — base_url is the loopback literal above
                 if int(getattr(resp, "status", 0)) in (200, 204):
                     self._sleeping = False
                     return True
-        except (urllib.error.URLError, TimeoutError, OSError):
-            pass
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            # Expected when the server is asleep or absent; the fallback below
+            # decides the real outcome. Logged so "wake did nothing" is visible.
+            _LOG.debug("wake request to %s failed: %s", self.base_url, exc)
+
         if self.model_path and (time.monotonic() - t0) < 2.5 and self._proc is None:
-            self.load(self.model_path)
-        self._sleeping = False
-        return True
+            try:
+                self.load(self.model_path)
+            except (OSError, ValueError) as exc:
+                # Popen raises OSError (e.g. binary not on PATH) and load() raises
+                # ValueError for an unusable model path. Neither may escape here:
+                # wake() is a bool-returning "make it ready" call.
+                _LOG.warning(
+                    "could not start llama-server for %r: %s (server binary: %r)",
+                    self.model_path,
+                    exc,
+                    self.build_command(self.model_path)[0] if self.model_path else None,
+                )
+                self._sleeping = False
+                return False
+            self._sleeping = False
+            return True
+
+        # No in-process fallback was attempted, so we cannot claim success.
+        return False
 
     def chat(self, messages: list[dict[str, Any]], **kwargs: Any) -> dict[str, Any]:
         """Call OpenAI-compatible /v1/chat/completions endpoint."""
@@ -166,5 +199,5 @@ class LlamaServer:
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:  # nosec B310 — base_url is the loopback literal above
             return dict(json.loads(resp.read().decode("utf-8")))

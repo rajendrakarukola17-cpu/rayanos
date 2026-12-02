@@ -18,16 +18,11 @@ def _get_conn() -> sqlite3.Connection:
     conn = sqlite3.connect(str(_CONTACTS_DB_PATH))
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA busy_timeout=3000")
-    conn.execute("""
-    CREATE TABLE IF NOT EXISTS contacts (
-        name TEXT PRIMARY KEY COLLATE NOCASE,
-        phone TEXT DEFAULT '',
-        email TEXT DEFAULT '',
-        address TEXT DEFAULT '',
-        kind TEXT DEFAULT 'contact',
-        created_at TEXT NOT NULL DEFAULT (datetime('now'))
-    )
-    """)
+    # Schema comes from the migration registry (PRAGMA user_version), not an
+    # inline CREATE: an existing database keeps its rows and is stamped.
+    from .schema_migrations import migrate
+
+    migrate(conn, "gear0_contacts")
     conn.commit()
     return conn
 

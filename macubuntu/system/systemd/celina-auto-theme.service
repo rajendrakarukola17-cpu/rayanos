@@ -4,5 +4,13 @@ Description=macubuntu Auto Dark Mode (Sunset-to-Sunrise Color Scheme Switch)
 [Service]
 Type=oneshot
 ExecStart=/usr/share/macubuntu/tools/celina-auto-theme.sh
+
+# macubuntu hardening baseline (same set proven live in --user systemd;
+# see celina.service for why CapabilityBoundingSet is deliberately absent)
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+KeyringMode=private
+SystemCallArchitectures=native
 NoNewPrivileges=yes
 UMask=0077

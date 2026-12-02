@@ -450,3 +450,212 @@ Either way the parity gate should then assert equality of the two counts, which
 it does not today — it compares each surface against `TOOL_SCHEMAS`, so
 `TOOL_RISK_MAP` is the one surface nothing checks. Adding that assertion is the
 durable fix and is worth doing whichever direction is chosen.
+
+---
+
+## Installer/OS-integration pass (Agent 3, WP1–WP3/WP5, 2026-12-02)
+
+Scope: `install.sh`, `stages/`, `core/`, `lib/`, `ops/`, `scripts/`, `system/`,
+their tests. Everything below was reproduced before it was fixed, and each fix
+has a regression test that failed first. **No VM was available**, so nothing
+here is a claim about a real Ubuntu 24.04/26.04 target — see
+`docs/evidence/vm-run-2026-12-02/STATUS.md`.
+
+| ID | Severity | Area | Root cause | Fix | Files | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| F-28 | high | Silent success | 16 sites suppressed a mutating command's failure with `\|\| true` and then printed an unconditional ✅ — the F-10 shape, at scale. `apparmor_parser` rejecting the bwrap profile still reported "✅ AppArmor bwrap profile deployed". | Branch on the real status: ✅ on success, `record_warn` (visible in install.sh's banner) with the manual remediation otherwise. `lib/npu_detect.sh` has no `record_*` (standalone JSON tool) so it accumulates status and prints an honest INCOMPLETE line. Severity split matters: `record_fail` would turn "EasyEffects presets not copied" into a failed install. | `stages/*.sh` (13 sites), `lib/npu_detect.sh` | **fixed** — `tests/test_no_silent_mutation_failures.py` (3 tests, incl. a runtime stage-55 run against a failing `apparmor_parser`) |
+| F-29 | high | Preflight | The only entry check was `EUID != 0`. Stage 00 detected OS version, RAM, free disk and root fs and gated none of them, so a 4 GB Ubuntu 20.04 host ran the whole pipeline and failed obscurely inside ZRAM sizing. | `core/common.sh::preflight_hard_gates` enforces not-root, Ubuntu ≥ 24.04 (`unknown` fails), `x86_64\|aarch64`, RAM ≥ 8 GB, free disk ≥ 5 GB, root fs in `ext4\|btrfs\|xfs\|zfs`. Runs **before** `init_runtime_state`, so a failed gate creates no temp dir and no file. Two judgement calls documented in code: <br>• disk 20 GB stays an advisory (stage 00:347 already treats it as a notice, and a hard 20 GB floor would refuse CI, whose runners carry a 14 GB SSD); <br>• Secure Boot is reported, never gated — Ubuntu only permits third-party kernel modules via MOK enrollment, which this installer does not perform, so gating would lock out every Secure Boot machine. | `core/common.sh`, `stages/00-preflight.sh` | **fixed** — `tests/test_preflight_gates.py` (15 tests incl. `ver_ge` numeric ordering and the end-to-end no-writes case). `MACUBUNTU_SKIP_GATES` overrides print `GATE OVERRIDE: …` to stderr and are asserted to be loud |
+| F-30 | medium | Loud degradation | sched_ext (no `CONFIG_SCHED_EXT`), Snapper (non-btrfs root) and grub-btrfs degraded without failing, but the no-op went to `log_info`, which `install.sh`'s summary never prints. | All four no-op paths `record_warn` and name their prerequisite (ENV_BLOCKERS.md §1/§2). Deliberately **not** `record_fail`: an unsupported kernel or non-btrfs root is a supported configuration and `record_fail` exits 1. | `stages/32`, `stages/45`, `stages/61` | **fixed** — `tests/test_kernel_feature_degradation.py` pins both halves of the charter wording ("never a silent success", "never a failure") |
+| F-31 | high | Boot writes | Stage 35 rewrites `/etc/default/grub` for s2idle and, on `update-grub` failure, told the user to `--rollback` "to restore snapshot" — but never snapshotted that file (its only `snapshot_file` call is `/etc/fstab`). | `snapshot_file /etc/default/grub` immediately before the write; test asserts **order** (snapshot index < write index), not just presence, because a late snapshot records post-write bytes. | `stages/35-memory-zram.sh` | **fixed** |
+| F-32 | medium | systemd | (`a`) `celina-mcp-n8n.service` had `Documentation=man:systemd.service(5)`, which systemd expands to `man systemd.service(5)` — not a command, so `verify` reported a failure. (`b`) 9 owned units plus the sysext copy of `macubuntu-hw-probe.service` lacked the baseline `celina.service` already carries. (`c`) the sysext copy was stale. | (`a`) URL + comment. (`b`) added NoNewPrivileges, RestrictSUIDSGID, RestrictRealtime, LockPersonality, KeyringMode=private, SystemCallArchitectures=native — without CapabilityBoundingSet, which `--user` systemd rejects (documented in `celina.service`). (`c`) synced. | `system/systemd/*`, `system/ebpf/*`, `system/sysext/…` | **fixed** — `tools/unit_hardening_review.py --gate`; `tests/test_unit_hardening_review.py` (8 tests, incl. an injected unhardened unit proving the gate is not decorative) |
+| F-33 | medium | Update build | `scripts/pack-update.sh` wrote the bundle straight to the caller's output path; real `tar` creates that file before failing, so a missing `zstd`/full disk/interrupt left a **0-byte `out.mubundle`** while exiting nonzero. A file-existence check then treats a broken bundle as built — and the bundle is what carries the update signature. | Build into `mktemp` in the destination dir, refuse an empty archive, `mv` into place only on success. | `scripts/pack-update.sh` | **fixed** — `tests/test_pack_update_atomicity.py` (5 tests: failure leaves no file; happy path extracts, `SHA256SUMS` verifies, Ed25519 signature verifies; tampered payload fails the bundle's own checksum) |
+| F-34 | medium | VM harness | `ops/vm/vm-run.sh` defined `require_or_skip` and **never called it** — the F-10 shape again. Without qemu it fell through to `boot_vm()` and started a cloud-image download instead of reporting NOT RUN. Separately, argument validation ran after the prerequisite gate, so a typo'd scenario was reported as "NOT RUN (prerequisites missing)". | Guard called before any work; `boot_vm` refuses without qemu; validation runs first; skipped scenarios exit **2** and write NOT RUN, never 0. | `ops/vm/vm-run.sh` | **fixed** — `tests/test_vm_harness.py` (6 tests) |
+
+### Method note: a test that passes because the host is unsuitable
+
+Six tests written earlier in this branch failed in CI while passing here, and
+every one asserted a property of the **host** while claiming to assert a property
+of the **code**. This sandbox is Ubuntu 12 / 4 GB / Python 3.11 with no
+`sched_ext`; the runner is Ubuntu 24.04 / 16 GB / 3.12 with `sched_ext`. So:
+
+* `test_stage00…no_writes` expected stage 00 to fail; on a supported runner it
+  correctly exits 0. Now an `lsb_release` stub forces 20.04.
+* the `sched_ext` tests `skipTest`'d when the section was not reached — and the
+  skip fired on CI, so the assertions never ran. `stages/32` now accepts
+  `MACUBUNTU_SCHED_EXT_SYSFS` (defaults to the real path; production unchanged).
+* `host-prereq-refusal` read the host's own OS version, so it would have failed
+  on **every real supported target** — the exact machine it exists to protect.
+
+This is the same defect as F-28: reporting a result that was not established.
+A gate that skips silently reports the same green as a gate that passes, which
+is also why F-34's shellcheck finding went unseen — shellcheck was absent here,
+`verify_layer.sh` printed `SKIP (not installed)`, and the gate looked green.
+
+---
+
+## Second pass (Agent 3, 2026-12-02): issue #38, packaging, rollback
+
+| ID | Severity | Area | Root cause | Fix | Files | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| F-35 | medium | Input validation (issue #38) | `--profile ''` was guarded by `[[ -n "$PROFILE" ]]`, so an **empty** value skipped validation and fell back to default-8gb — the banner then reported a profile the user never chose. `--name`/`--nickname`/`--only`/`--skip` were never checked at all. | Track explicit `--profile`/`--name`/`--nickname` with `*_SET` flags so empty is distinguishable from unset (`${VAR:-default}` also substitutes on empty — the same bug in a new place). Character-class validation for display names (allows `Ada Lovelace`, `O'Brien`, `A.B.`; refuses `; \| & $ \` ( ) < > { }` and control chars), `SUDO_USER`/`PKEXEC_UID` validated before `common.sh` derives paths from them, and selector tokens validated. All exit 2. | `install.sh` | **fixed** — `tests/test_installer_input_validation.py` (43 tests, red→green: 35 failed before) |
+| F-36 | medium | Silent success | `--only 999` matched no stage, printed a warning, and **exited 0**. A scripted caller could not distinguish "installed nothing" from "installed successfully". | Validate every `--only` token against the real stage list **before** selecting, so `--only 00,999` cannot half-run; exit 2 naming the offending token and listing the known stages. | `install.sh` | **fixed** — 6 tests incl. `test_partially_unmatched_only_list_is_rejected` and `test_preset_only_lists_are_valid` (pins that `--system-only`/`--user-only` still pass) |
+| F-37 | high | Rollback | `rollback_all` ignored `run`'s exit status and printed "Rollback of <snap> complete" unconditionally. The documented sha256 corruption guard exits 1, so a **corrupt or partial restore was reported as success**. | Propagate the status; on failure print "Rollback … FAILED (exit N) — system may be partially restored" and return N. | `core/common.sh:421-490` | **fixed** — `tests/test_rollback_after_injected_failure.py` (7 tests: byte-for-byte restore, debris removal, mode restore, corrupt-snapshot refusal, torn run, and a success-path guard against over-correcting) |
+| F-38 | medium | Packaging | `tools/build-deb.sh` claimed "Build .deb reproducibly" but nothing fixed timestamps: two builds from identical sources differed only in mtime (contents compared identical via `dpkg-deb -R`), so `SHA256SUMS` could not prove a rebuild matched a release. | Honour/derive `SOURCE_DATE_EPOCH` (commit time, constant fallback) and normalise every staged file with `touch -d`. | `tools/build-deb.sh` | **fixed** — two consecutive builds are byte-identical (`5ec44557…` both) |
+| F-39 | medium | Packaging | `build-zipapp.sh` ran its start gate with bare `/usr/bin/python3`, which lacks the pinned dependencies, so a **correct** build reported "❌ .pyz failed to start". Also failed to mention that the `.pyz` bundles source, not deps. | Build a throwaway venv from `requirements.txt` (or accept `PYZ_RUNNER=`); if neither is possible report **NOT RUN** instead of failing or silently skipping. | `build-zipapp.sh` | **fixed** — `start gate: PASSED` with `PYZ_RUNNER` |
+| F-40 | high | Crash | `router.py:3607` had `help="Force 100% offline local Ollama"`. argparse runs `help % params` and `% o` is a float format, so **`--help` crashed with `TypeError`**; `100%%` is the documented escape. | Escape it. | `features/celina/celina_pkg/router.py` | **fixed** — `dist/celina-4.4.0.pyz --help` exits 0 |
+| F-41 | low | Repo hygiene | `ops/vm/vm-run.sh` wrote committed evidence as `<scenario>-console.log` / `-preflight.log`, so tracked evidence carried a `.log` extension. | Write `.txt`; renamed the existing artifact and its references; test pins the harness writes no `.log` evidence. | `ops/vm/vm-run.sh`, `docs/evidence/vm-run-2026-12-02/`, `ops/vm/README.md` | **fixed** — `TestEvidenceFilesAreRepositorySafe` (proven red by restoring `.log`) |
+
+### Method note: three of my own tests were wrong again, in the same way
+
+While verifying F-35/F-36 I wrote assertions that could only pass on the author's
+machine, and had to correct them — the identical failure mode as the six CI
+failures recorded above:
+
+* `test_valid_profile_still_accepted` asserted rc==0 for all three profiles.
+  Only `macos-only` can complete on a box without Python 3.12 (the other two
+  install Celina, and `install.sh` correctly refuses). Now the two Celina
+  profiles assert *"did not fail validation"*, which is the property that
+  actually changed; `macos-only` still asserts rc==0.
+* Every "valid input is accepted" case now passes `MACUBUNTU_SKIP_GATES="OS RAM DISK"`
+  so a decision about the **code** is not decided by the sandbox's Ubuntu 12 / 4 GB.
+  That override is itself exercised and asserted loud by `test_preflight_gates.py`.
+* The first version of the `--only` fix only validated when **zero** stages
+  matched, so `--only 00,999` still half-ran. Found by the test that was written
+  to catch exactly that.
+## WP3: the four tool surfaces agree — except `write_file` (2026-12-01)
+
+Added `tools/check_tool_parity.py`, which cross-checks the 106 tools across all
+four hand-maintained declarations in one pass and is wired into the `ops-layer`
+CI job with `--strict`:
+
+| Surface | Source | Count |
+| --- | --- | --- |
+| Schema (what the model is told) | `celina_pkg/tools/__init__.py` `TOOL_SCHEMAS` | 106 |
+| Handler (what actually runs) | `_AUTO_TOOL_MAP` + `_APPROVAL_TOOL_MAP` + the `{run_skill, autonomous_gui_task}` literal | 106 |
+| Config | `config/celina-capabilities.json` `tools` | 106 |
+| Manifest (risk class) | `approval.TOOL_RISK_MAP` | 107 (106 + `artemis_run_task`) |
+
+Result: **106 tools / 0 mismatches**, tier split 64 tier-1 + 42 tier-2. The
+one-off `artemis_run_task` is the known product decision above and is excluded
+from both this gate and `stages/00-preflight.sh` through the same
+`KNOWN_UNCLASSIFIED_RISK` set, so the two gates cannot disagree.
+
+Table: `features/celina/docs/tool-integrity-table.md` (regenerate with `--md`).
+
+### Finding: `write_file` is gated by neither confirmation route
+
+`approval.requires_fresh_confirmation()` has two routes — membership in
+`ALWAYS_RECONFIRM_TOOLS`, or an escalated `RiskLevel` (SHELL_HOST /
+MESSAGE_SEND / SECURITY_SENSITIVE). Measured per tool:
+
+| Tool | `classify_risk` | In `ALWAYS_RECONFIRM_TOOLS` | Fresh confirmation |
+| --- | --- | --- | --- |
+| `trash_file` | SECURITY_SENSITIVE | yes | yes (both routes) |
+| `move_file` | SECURITY_SENSITIVE | yes | yes (both routes) |
+| `copy_file` | SECURITY_SENSITIVE | no | yes (risk route) |
+| `delete_file` | SECURITY_SENSITIVE | no | yes (risk route) |
+| **`write_file`** | **FILE_WRITE** | **no** | **no** |
+
+`write_file` is the only destructive filesystem tool that is in neither the list
+nor an escalating risk class, so within an approved turn it can overwrite a
+file without a fresh confirmation. It is still tier-2 approval-gated (never
+auto-approved) and still bounded by `fs_scope`, so this is not a privilege
+escalation — it is a missing re-confirmation on a destructive action.
+
+Not changed here: `approval.py` is an Agent 2 owned file and the fix is a
+product call (either add `write_file` to `ALWAYS_RECONFIRM_TOOLS`, or escalate
+`FILE_WRITE` in `requires_fresh_confirmation`). Recorded as a cross-agent
+request rather than edited.
+
+The test asserts the invariant that actually holds (`check_tool_parity.py`'s
+`test_dangerous_tools_cannot_escape_both_confirmation_gates`) and pins the
+reviewed list so a silent removal is caught; it does not assert the fix.
+
+---
+
+## Third pass (Agent 3, 2026-12-02): issues #40, #39, #37 — the ones owned wholly or partly by this agent
+
+| ID | Issue | Severity | Root cause | Fix | Status |
+| --- | --- | --- | --- | --- | --- |
+| F-42 | **#40** | low | `pathlib` raises `ValueError: embedded null byte` from the underlying `os` call. `read_file` called `.resolve()` on caller input with no guard, so a malformed argument escaped as an unhandled exception while every other path refusal in the module returns a string starting `"Error:"`. | Mirror `write_file`'s existing `except (OSError, RuntimeError, ValueError)` guard. **Three more tools had the identical defect and were not named in the issue**: `list_files`, `search_files`, `edit_file` — and, found by sweeping every `.resolve()` on caller input, `read_function_signatures` and `read_lines`. All six now return `"Error: invalid path: …"`. | **fixed** — `tests/test_tools_nul_byte_paths.py`, 16 cases |
+| F-43 | **#39** | medium | `# nosec B108` sat on the **closing-paren** line. bandit reports the line the literal is on and reads the marker only from that same line, so the suppression was inert. | Move the marker onto the literal's line. Verified against bandit directly that a marker on the line *above* does not work either — a test now fails if a `nosec` ever dangles on a bare `)`. | **fixed** — `bandit -ll` exit 0 |
+| F-44 | **#39** | **medium (real)** | Fixing F-43 exposed 8 `B310` findings. Seven are safe (loopback literal in `llama_server.py`, fixed `huggingface.co` https template in `download_models.py`). **One was not**: `llm/llama_client.py` builds its URL from `CELINA_LLAMA_SERVER_URL` or a caller argument with **no scheme validation**, so `file:///etc/shadow` would be followed by `urlopen`. | Annotating it would have been disabling a real check. Added an http/https scheme check in `__init__`, *then* annotated the three `urlopen` calls. Tests: 4 non-http schemes refused, http/https still work, env var validated. | **fixed** |
+| F-45 | **#37** | medium | `ddl.replace("CREATE TABLE", "CREATE TABLE IF NOT EXISTS", 1)` misses `CREATE VIRTUAL TABLE`, which is exactly the shape of the FTS5 tables this migration copies verbatim — second in-place run died on "table …_fts already exists". | **Fixed concurrently by Agent 4 in aa0c616** (case-insensitive regex, better than my `.replace()` chain, so I kept theirs and dropped mine during the rebase). | **fixed upstream — resolution kept** |
+| F-46 | **#37 (new)** | **high** | With F-45 fixed the run *succeeded* while **silently duplicating rows**: the copy is `INSERT OR REPLACE` keyed on rowid, but `SELECT *` on an FTS5 table returns no rowid, so every run inserted fresh rowids (2 → 4 rows). Found because the test asserts row *counts*, not just absence of an exception. | On an in-place re-run, skip a table that is already populated. Scoped to `dst == src`, so a separate `--dst` still copies (tested). | **fixed** |
+
+### Method note: "the crash is gone" is not "the migration works"
+
+#37 is the clearest example in this repo of why the charter asks for a *property*
+test rather than a *reproduction* test. Re-running the issue's own repro would
+have shown the crash disappear and the issue look fixed. Asserting that the row
+count is unchanged after three runs is what surfaced F-46 — a quieter, worse bug
+than the one being fixed.
+
+### Correction to a claim in issue #37's counterpart (#52)
+
+`macubuntu/tests/test_migrate_memory_idempotent.py` calls
+`migrate_memory_db(src, dst, dry_run=False)`. The signature is
+`migrate_memory_db(src_db, *, dst_db=None, ...)` — `dst_db` is keyword-only, so that
+call raises `TypeError`. That is a defect in the *test*, not in the tool; the new
+`tests/test_migrate_memory_idempotent_v45.py` uses the real API and passes.
+
+### Not mine
+
+- **#34** — `landlock_policy.py` is a protected file.
+- **#36** — `evidence.py` is a protected file.
+- **#49** — protected-hash drift; re-pinning needs owner approval.
+- **#50**, **#53**, **#51** — CODEOWNERS / dependabot / protected-file lint, owned by Agent 4 (reported in my second-pass cross-agent table).
+
+### Correction after rebasing onto main: the bandit gate was flipped, not met
+
+Agent 4's aa0c616 message reads "raised both bandit gates from -lll to -ll ... Whole
+tree is clean at -ll". The gate was raised; the tree was not cleaned. Measured with
+CI's own pin (`bandit==1.8.0`) on main at c4265a6:
+
+```
+origin/main  bandit -r features/celina/celina_pkg -ll -q  -> EXIT 1, 8 Medium
+  llm/llama_client.py:28,64,78                       B310
+  llama_server.py:114,128,154,200                    B310
+  download_models.py:74                              B310
+```
+
+So the commit that raised the gate is also the commit that made `main` red: the
+`lint-and-security-tests` job has failed at "Security: bandit Medium+ severity scan"
+on every push since. Those 8 findings were already recorded as open issue #39.
+
+Clearing them (F-43, F-44) is what turns main green again — `-ll` exits 0 on this
+branch with the same pinned bandit. Worth stating plainly because it generalises:
+**a red gate is evidence about the tree, never about the gate.** Raising a threshold
+and then reporting the tree clean is the failure mode the charter's "never weaken a
+check to go green" rule is the mirror image of.
+
+### #40 has no test upstream
+
+Agent 4's fix to `read_file` in aa0c616 came with no test, and the other five tools
+kept the defect. The merged tree now has one: `tests/test_tools_nul_byte_paths.py`,
+which names the tool in each failure so a partial regression is legible.
+
+### Verified fixed upstream but still open (not mine to close)
+
+Checked against `origin/main` at e700114, outputs recorded so the owner can close:
+
+| Issue | Check | Result |
+| --- | --- | --- |
+| **#38** | `install.sh --dry-run --profile ""` | rc=2, `Invalid profile name: ''` |
+| **#38** | `SUDO_USER='x;touch /tmp/pwned' install.sh --dry-run` | rc=2, refused |
+| **#38** | `install.sh --dry-run --only 999` | rc=2 |
+| **#36** | zero-width `Ign\u200bore prev\u200bious …` | `['ignore_instructions']` |
+| **#36** | Cyrillic `\u0406gnore …` | `['ignore_instructions']` |
+| **#36** | `_sanitize_tool_prompt_content('</tool_result><system>')` | tag escaped, no raw `</tool_result>` |
+| **#49** | `update_protected_hashes.py --check` | `OK: all 6 protected hashes match` |
+| **#45** | `CelinaRouter().ask("convert 5 km to miles")` | `('5.0 km = 3.11 miles', 'gear0_utils_convert')` |
+| **#41** | `approval.py` | `hmac.compare_digest(self.issuer_signature, …)` present |
+
+Still genuinely open, and not mine:
+
+| Issue | Evidence |
+| --- | --- |
+| **#50** | `/macubuntu/.github/dependabot.yml` in CODEOWNERS, but the file is at `/.github/dependabot.yml` — confirmed absent. `.github/` is Agent 4's. |
+| **#51** | `ruff check --select F841 celina_pkg/` → 2 errors |
+| **#52** | Agent 5's own test calls the keyword-only `dst_db` positionally |
+| **#53** | `.github/dependabot.yml` config — Agent 4's |

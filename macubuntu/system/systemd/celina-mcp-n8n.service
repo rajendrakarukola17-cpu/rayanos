@@ -1,6 +1,8 @@
 [Unit]
 Description=Celina Opt-In n8n Cloud Workflow MCP Bridge (DISABLED BY DEFAULT)
-Documentation=man:systemd.service(5)
+Documentation=https://www.n8n.io/
+# (binding: systemd.service(5) — written as a comment, not a man: URI: systemd
+#  expands man:X(N) to 'man X(N)', which verify reports as a failed command)
 After=network-online.target
 
 [Service]

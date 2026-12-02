@@ -85,8 +85,11 @@ MemoryMax=${SLICE_MAX}
 MemorySwapMax=2G
 ManagedOOMMemoryPressure=kill
 SLICEEOF
-    run_as_user systemctl --user daemon-reload 2>/dev/null || true
-    echo "      ✅ ~/.config/systemd/user/celina-ai.slice written (tier=$HW_TIER)"
+    if run_as_user systemctl --user daemon-reload 2>/dev/null; then
+        echo "      ✅ ~/.config/systemd/user/celina-ai.slice written (tier=$HW_TIER)"
+    else
+        record_warn "celina-ai.slice user unit written but 'systemctl --user daemon-reload' failed — Celina tier resource limits are not active until the next session"
+    fi
 fi
 
 # --- XDG-compliant Celina directory provisioning (hardware-adaptive, 0700 private) ---

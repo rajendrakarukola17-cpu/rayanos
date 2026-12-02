@@ -38,5 +38,20 @@ EOF
 (cd "$TMP" && find payload update_manifest.json -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 openssl pkeyutl -sign -inkey "$PRIVKEY" -rawin -in "$TMP/SHA256SUMS" -out "$TMP/SHA256SUMS.sig"
 
-tar --zstd -cf "$OUT" -C "$TMP" .
-echo "Created signed bundle: $OUT"
+# Build to a temp file and move into place only on success. Writing "$OUT"
+# directly leaves a 0-byte bundle behind when tar fails (missing zstd, disk
+# full, interrupted), and a file-existence check then treats a broken bundle as
+# a built one -- the bundle is the artifact that carries the update signature.
+OUT_DIR="$(dirname "$OUT")"
+OUT_TMP="$(mktemp "$OUT_DIR/.mubundle.XXXXXX")"
+trap 'rm -rf "$TMP"; rm -f "$OUT_TMP" 2>/dev/null' EXIT
+if ! tar --zstd -cf "$OUT_TMP" -C "$TMP" .; then
+    echo "❌ Failed to build bundle $OUT (tar --zstd failed; is zstd installed?)" >&2
+    exit 1
+fi
+if [[ ! -s "$OUT_TMP" ]]; then
+    echo "❌ Failed to build bundle $OUT (produced an empty archive)" >&2
+    exit 1
+fi
+mv -f "$OUT_TMP" "$OUT"
+echo "Created signed bundle: $OUT ($(stat -c '%s' "$OUT") bytes)"

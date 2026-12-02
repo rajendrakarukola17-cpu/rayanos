@@ -284,8 +284,11 @@ if is_true "$ENABLE_EASYEFFECTS"; then
         EASYEFFECTS_DIR="$HOME/.config/easyeffects"
         if [[ -d "$REPO_DIR/system/pipewire/easyeffects-presets" ]]; then
             ensure_dir "$EASYEFFECTS_DIR"
-            cp -r "$REPO_DIR/system/pipewire/easyeffects-presets"/* "$EASYEFFECTS_DIR/" 2>/dev/null || true
-            echo "      ✅ EasyEffects presets deployed"
+            if cp -r "$REPO_DIR/system/pipewire/easyeffects-presets"/* "$EASYEFFECTS_DIR/" 2>/dev/null; then
+                echo "      ✅ EasyEffects presets deployed"
+            else
+                record_warn "Could not copy EasyEffects presets into $EASYEFFECTS_DIR — speaker EQ / mic suppression profiles are missing"
+            fi
         fi
         echo "      ✅ EasyEffects installed — configure RNNoise/DeepFilterNet mic suppression + speaker EQ in EasyEffects UI"
     fi

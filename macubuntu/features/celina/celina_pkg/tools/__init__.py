@@ -1540,7 +1540,10 @@ def list_running_apps() -> str:
 
 def search_files(query: str, directory: str = "~", extension: str = "") -> str:
     """Ultra-fast file search inside $HOME (<50ms via fd-find/fd, with bounded os.walk fallback)."""
-    base = Path(directory).expanduser().resolve()
+    try:
+        base = Path(directory).expanduser().resolve()
+    except (OSError, RuntimeError, ValueError) as exc:
+        return f"Error: invalid path: {exc}"
     if not _is_within_home(base) or not base.exists():
         return "Error: Search directory must exist inside your home folder."
 
@@ -1644,7 +1647,16 @@ def search_in_files(text: str, directory: str = "~") -> str:
 
 def read_file(path: str, max_chars: int = 3500) -> str:
     """Reads plain text or routes Office/PDF files through documents.read_document."""
-    target = Path(path).expanduser().resolve()
+    # Issue #40: pathlib raises ValueError("embedded null byte") from the
+    # underlying os call, so a malformed argument escaped as an unhandled
+    # exception while every other path refusal in this module returns a string
+    # beginning "Error:". write_file already had this guard; the rest did not.
+    if "\x00" in str(path):
+        return "Error: Invalid path (contains a NUL byte)."
+    try:
+        target = Path(path).expanduser().resolve()
+    except (OSError, RuntimeError, ValueError) as exc:
+        return f"Error: Invalid path: {exc}"
     if target.suffix.lower() in {".docx", ".odt", ".xlsx", ".pptx", ".pdf"}:
         return documents.read_document(str(target), max_chars=max_chars)  # type: ignore[no-any-return]  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
     if not _is_within_home(target):
@@ -1667,7 +1679,10 @@ def list_files(path: str, pattern: str = "*") -> str:
     Returns directory entries as 'name/' for directories, 'name' for files.
     Capped at 100 entries. Respects hard_blocked_paths and never_exposed_paths.
     """
-    base = Path(path).expanduser().resolve()
+    try:
+        base = Path(path).expanduser().resolve()
+    except (OSError, RuntimeError, ValueError) as exc:
+        return f"Error: invalid path: {exc}"
     if not _is_within_home(base):
         return "Error: Listing is limited to directories inside your home folder."
     if _is_sensitive_path(base):
@@ -1703,7 +1718,10 @@ def read_function_signatures(file: str) -> str:
     Returns 'def name(args)' / 'class Name:' lines only — ideal for ReAct navigation
     without dumping the whole file. Respects hard_blocked_paths.
     """
-    target = Path(file).expanduser().resolve()
+    try:
+        target = Path(file).expanduser().resolve()
+    except (OSError, RuntimeError, ValueError) as exc:
+        return f"Error: invalid path: {exc}"
     if not _is_within_home(target):
         return "Error: Access is limited to files inside your home directory."
     if _is_sensitive_path(target):
@@ -1755,7 +1773,10 @@ def read_lines(file: str, start: int = 1, end: int = 60) -> str:
     Default 60 lines. Max 120 lines per call. Enforces hard_blocked_paths and
     never_exposed_paths. ReAct-friendly: never dumps whole files.
     """
-    target = Path(file).expanduser().resolve()
+    try:
+        target = Path(file).expanduser().resolve()
+    except (OSError, RuntimeError, ValueError) as exc:
+        return f"Error: invalid path: {exc}"
     if not _is_within_home(target):
         return "Error: Read access is limited to files inside your home directory."
     if _is_sensitive_path(target):
@@ -3185,7 +3206,10 @@ def edit_file(
     approval_cb: ApprovalCallback | None = None,
 ) -> str:
     """Surgically replaces text in an existing file inside ~ with automatic backup + bound approval."""
-    target = Path(path).expanduser().resolve()
+    try:
+        target = Path(path).expanduser().resolve()
+    except (OSError, RuntimeError, ValueError) as exc:
+        return f"Error: invalid path: {exc}"
     if not _is_within_home(target) or not target.is_file():
         return f"Error: File not found inside home directory: {target}"
     if _is_sensitive_path(target) or target.name in {".bashrc", ".zshrc", ".profile"}:
@@ -6117,8 +6141,7 @@ def execute_tool(
     # trusted approval broker. Broker down or disabled => deny, always.
     if is_t2 and not approval.approval_broker_available():
         return (
-            f"Denied: Tier-2 tool '{name}' requires the approval broker, "
-            "which is down or disabled."
+            f"Denied: Tier-2 tool '{name}' requires the approval broker, which is down or disabled."
         )
     if (
         is_t2

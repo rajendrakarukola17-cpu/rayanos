@@ -274,8 +274,11 @@ if is_true "$ENABLE_HIDPI_FONTS"; then
         fi
         # Rebuild font cache so GTK/Qt apps pick up grayscale AA immediately
         if command -v fc-cache >/dev/null 2>&1; then
-            run sudo fc-cache -fv >/dev/null 2>&1 || true
-            echo "      ✅ Font cache rebuilt (fc-cache -fv)"
+            if run sudo fc-cache -fv >/dev/null 2>&1; then
+                echo "      ✅ Font cache rebuilt (fc-cache -fv)"
+            else
+                record_warn "fc-cache failed — new fonts may not appear until the next font cache rebuild (sudo fc-cache -fv)"
+            fi
         fi
         echo "      ✅ Retina font rendering deployed (grayscale AA + hintslight + rgba=none @ 144 dpi; tier=$HW_TIER)"
     fi

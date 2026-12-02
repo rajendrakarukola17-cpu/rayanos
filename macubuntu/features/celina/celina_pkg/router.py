@@ -83,8 +83,6 @@ from . import persona as _persona_mod
 from . import prompt_transpiler as _pt_mod
 from . import sensory_buffer as _sensory_mod
 from .connectors import get_registry as _connectors_get_registry
-from .gear0_storage import initialize_storage
-from .plugins import data_oracle, habit_engine, os_shim, self_heal, sniffer_plugin
 from .prompt_transpiler import PromptLayer
 from .router_gear0 import (
     _gear0_classify_cached,
@@ -255,8 +253,66 @@ def _deterministic_intent(goal: str) -> tuple[str, dict[str, str]] | None:
     return None
 
 
-# Initialize storage backend state at import time (P0-03)
-initialize_storage()
+# Storage backend state is initialised lazily, not at import time.
+#
+# This used to be a module-scope `initialize_storage()`, which meant that merely
+# importing `celina_pkg.router` created ~/.celina/storage, took an exclusive
+# file lock and wrote backend_state.json. Verified: importing the module in a
+# clean HOME created 10 files before a single tool was called. Import-time I/O
+# is impossible to opt out of, makes `celina doctor` report a writable state
+# even on a read-only probe, and turns a disk-full or locked-storage condition
+# into an ImportError on a daemon that is otherwise healthy.
+#
+# Callers that need the layout ask for it explicitly via
+# `ensure_storage_initialized()`, which is idempotent and cached. Gear0 stays
+# default-off: the storage layout is only created when a gear0-backed path
+# actually runs.
+_storage_ready = False
+
+
+def ensure_storage_initialized() -> None:
+    """Create the gear0 storage layout on first real use. Idempotent.
+
+    Failures are deliberately non-fatal: gear0 is an optional, default-off
+    accelerator, so a storage problem must degrade that path rather than
+    prevent the daemon from starting.
+    """
+    global _storage_ready
+    if _storage_ready:
+        return
+    try:
+        from .gear0_storage import initialize_storage
+
+        initialize_storage()
+    except Exception as exc:  # pragma: no cover - depends on host state
+        import os as _os
+
+        if _os.environ.get("CELINA_DEBUG"):
+            print(f"[celina] gear0 storage init skipped: {exc!r}", file=sys.stderr)
+        return
+    _storage_ready = True
+
+
+_plugins_unavailable_logged = False
+
+
+def _log_plugins_unavailable_once(exc: BaseException) -> None:
+    """Report a broken gear0 plugin package once per process.
+
+    A missing or unimportable `celina_pkg.plugins` disables the five plugin
+    rules and nothing else. It is a real degradation, so it is logged; but it
+    is not an error the caller can act on per query, so it is logged once.
+    """
+    global _plugins_unavailable_logged
+    if _plugins_unavailable_logged:
+        return
+    _plugins_unavailable_logged = True
+    print(
+        f"[celina] gear0 plugins unavailable ({exc!r}); "
+        "the 5 plugin rules are disabled, the rest of Gear 0 is unaffected.",
+        file=sys.stderr,
+    )
+
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -317,6 +373,33 @@ _PROMPT_INJECTION_RE = re.compile(
     | \bCELINA:\s+
     """,
 )
+
+
+#: Licences accepted without an extra prompt; anything else needs opting into.
+_ACCEPTED_BY_DEFAULT = frozenset({"Apache-2.0", "MIT"})
+
+
+def _model_licence_report() -> str:
+    """Licence + download cost block appended to `/model` (WP6).
+
+    Lives in the router rather than config.format_model_catalog because config.py
+    is a hash-pinned protected file; this surface is ours. Data comes from
+    model_selector's catalog so there is one source of truth, and a broken
+    selector degrades to an empty string rather than breaking `/model`.
+    """
+    try:
+        from .model_selector import OLLAMA_CATALOG
+    except Exception:
+        return ""
+    if not OLLAMA_CATALOG:
+        return ""
+    lines = ["", "Weights licence + download cost (nothing is bundled or auto-pulled):"]
+    for tag, spec in OLLAMA_CATALOG.items():
+        note = "" if spec.license in _ACCEPTED_BY_DEFAULT else " | needs explicit acceptance"
+        lines.append(
+            f"  \u2022 {tag:<19} | {spec.license:<11} | ~{spec.size_gb:.1f}GB on disk{note}"
+        )
+    return "\n".join(lines)
 
 
 def _sanitize_tool_prompt_content(content: str, *, cap: int = _TOOL_PROMPT_CAP) -> str:
@@ -497,7 +580,9 @@ class CelinaRouter:
         strategy = self._retrieval_strategy(query)
         if trace is not None:
             trace.memweave_strategy = strategy
-        return self._memory.recall(query, k=k, strategy=strategy)
+        docs = self._memory.recall(query, k=k, strategy=strategy)
+        # === AGENT 2: GEAR 0 === rerank retrieval before downstream use
+        return _agent2_rerank_docs(query, docs)
 
     # ------------------------------------------------------------------
     # "The Brain That Goes Quiet" — BM25 Compiled Knowledge Router
@@ -1886,9 +1971,7 @@ class CelinaRouter:
                     stream=False,
                     tools=active_tools if use_tools else None,
                 )
-                content = (
-                    llama_resp.get("choices", [{}])[0].get("message", {}).get("content", "")
-                )
+                content = llama_resp.get("choices", [{}])[0].get("message", {}).get("content", "")
                 usage = llama_resp.get("usage", {})
                 result = {"message": {"role": "assistant", "content": content}, "raw": llama_resp}
                 if not want_stream and not use_tools and content:
@@ -2530,6 +2613,11 @@ class CelinaRouter:
         # Modules ordered by expected hit frequency: lists, ledger, routines
         # are common desktop queries and are checked first to minimize
         # sequential classify-chain overhead (Update 25).
+        #
+        # This is the first real gear0 entry point, so it is where the storage
+        # layout gets provisioned. It used to happen as a module-scope side
+        # effect of importing this module; see ensure_storage_initialized().
+        ensure_storage_initialized()
         gear0_modules = [
             ("gear0_lists", gear0_lists.gear0_lists_classify, gear0_lists.gear0_lists_execute),
             ("gear0_ledger", gear0_ledger.gear0_ledger_classify, gear0_ledger.gear0_ledger_execute),
@@ -2637,21 +2725,51 @@ class CelinaRouter:
                     return safe_result, f"{mod_name}_{handler}"
 
         # ---- Gear 0 Plugins (5 plugins) ----
-        gear0_plugins = [
-            (
-                "plugin1_sniffer",
-                sniffer_plugin.gear0_sniffer_classify,
-                sniffer_plugin.gear0_sniffer_execute,
-            ),
-            ("plugin2_habit", habit_engine.gear0_habit_classify, habit_engine.gear0_habit_execute),
-            (
-                "plugin3_data_oracle",
-                data_oracle.gear0_data_oracle_classify,
-                data_oracle.gear0_data_oracle_execute,
-            ),
-            ("plugin4_os_shim", os_shim.gear0_os_classify, os_shim.gear0_os_execute),
-            ("plugin5_self_heal", self_heal.gear0_heal_classify, self_heal.gear0_heal_execute),
-        ]
+        # Imported here rather than at module scope: these are experimental,
+        # default-off accelerators. At module scope they made five plugin
+        # packages a hard load-time dependency of the router, so a plugin
+        # containing a syntax error or an unwanted side effect would stop the
+        # whole daemon from importing instead of disabling one Gear 0 rule.
+        #
+        # The import is also guarded: a missing or broken `celina_pkg.plugins`
+        # must disable *this block only*. Before, the bare `from .plugins
+        # import ...` propagated out of the dispatch function, so every gear0
+        # query failed -- including the 18 non-plugin modules above -- whenever
+        # the plugin package was absent or raised on import. Now the block is
+        # simply skipped and the router keeps answering.
+        gear0_plugins: list[tuple[str, Any, Any]] = []
+        try:
+            from .plugins import (
+                data_oracle,
+                habit_engine,
+                os_shim,
+                self_heal,
+                sniffer_plugin,
+            )
+
+            gear0_plugins = [
+                (
+                    "plugin1_sniffer",
+                    sniffer_plugin.gear0_sniffer_classify,
+                    sniffer_plugin.gear0_sniffer_execute,
+                ),
+                (
+                    "plugin2_habit",
+                    habit_engine.gear0_habit_classify,
+                    habit_engine.gear0_habit_execute,
+                ),
+                (
+                    "plugin3_data_oracle",
+                    data_oracle.gear0_data_oracle_classify,
+                    data_oracle.gear0_data_oracle_execute,
+                ),
+                ("plugin4_os_shim", os_shim.gear0_os_classify, os_shim.gear0_os_execute),
+                ("plugin5_self_heal", self_heal.gear0_heal_classify, self_heal.gear0_heal_execute),
+            ]
+        except Exception as exc:
+            # Log once per process, not once per query: a broken plugin package
+            # would otherwise spam the log on every keystroke.
+            _log_plugins_unavailable_once(exc)
 
         for mod_name, classify_fn, execute_fn in gear0_plugins:
             handler = classify_fn(clean)
@@ -3067,7 +3185,7 @@ class CelinaRouter:
         if low == "/model" or low.startswith("/model "):
             arg = clean[6:].strip()
             if not arg:
-                return config.format_model_catalog(), "system"
+                return config.format_model_catalog() + _model_licence_report(), "system"
             try:
                 new_tag, ram_warn = config.set_local_model(arg)
             except (ValueError, config.PersistenceError, OSError) as exc:
@@ -3426,6 +3544,22 @@ class CelinaRouter:
         if tier0_reply is not None:
             return self._finalize_reply(tier0_reply, tier0_source, self.last_trace, callbacks)
 
+        # === AGENT 2: GEAR 0 === (after the L0/reflex miss, before any model)
+        _l1_hit = _gear0.cache_lookup(clean)
+        if _l1_hit is not None:
+            _agent2_telemetry.log_request(
+                resolved_at="L1",
+                task_shape="l1_semantic_cache",
+                router_confidence=1.0,
+                latency_ms=_l1_hit.latency_ms,
+                user_accepted=True,
+            )
+            return self._finalize_reply(
+                _l1_hit.content, "gear0_l1_cache", self.last_trace, callbacks
+            )
+        # Route for Agents 3-4 (stored, NOT dispatched here)
+        self.route_result = _agent2_gear0_decide(clean)
+
         # ------------------------------------------------------------------
         # Tier-based LLM fallback (only reached when Tier 0 has no match)
         # Tier 0 = Gear 0 reflex only (0 tokens, 0 MB AI RAM)
@@ -3683,7 +3817,7 @@ def main() -> None:
     mode_group.add_argument(
         "--auto", action="store_true", help="Cloud + privacy firewall + offline local fallback"
     )
-    mode_group.add_argument("--local", action="store_true", help="Force 100% offline local Ollama")
+    mode_group.add_argument("--local", action="store_true", help="Force 100%% offline local Ollama")
     mode_group.add_argument(
         "--cloud", action="store_true", help="Force OpenRouter cloud (still privacy-gated)"
     )
@@ -3792,6 +3926,83 @@ def main() -> None:
         except (KeyboardInterrupt, EOFError):
             print("\nGoodbye.")
             break
+
+
+# === AGENT 2: GEAR 0 ===
+"""Gear 0 decision-layer integration (Agent 2). Append-only section:
+semantic L1 cache lookup, route_result for Agents 3-4, retrieval rerank,
+and a safe RAM-tier wrapper. Gear 0 never generates text and never raises
+into the request path."""
+
+from . import gear0 as _gear0  # noqa: E402
+from . import telemetry as _agent2_telemetry  # noqa: E402
+
+_AGENT2_CANDIDATES: list[str] = ["coder", "math", "chat", "writer", "research", "data"]
+
+
+def detect_ram_tier_safe(total_gb: float | None = None) -> str:
+    """Map total RAM to the nearest supported tier: "8GB" | "16GB" | "32GB".
+
+    Ties resolve to the lower tier (conservative). When total_gb is None,
+    system RAM is detected via psutil or /proc/meminfo.
+    """
+    if total_gb is None:
+        total_gb = 0.0
+        try:
+            import psutil  # type: ignore[import-untyped]
+
+            total_gb = float(psutil.virtual_memory().total) / (1024.0**3)
+        except Exception:
+            try:
+                with open("/proc/meminfo", encoding="utf-8") as fh:
+                    for line in fh:
+                        if line.startswith("MemTotal:"):
+                            total_gb = int(line.split()[1]) * 1024 / (1024.0**3)
+                            break
+            except OSError:
+                total_gb = 0.0
+    tiers = (8, 16, 32)
+    best = min(tiers, key=lambda t: (abs(float(total_gb) - t), t))
+    return f"{best}GB"
+
+
+def _agent2_gear0_decide(user_input: str) -> dict[str, Any]:
+    """Run Gear 0 routing; store nothing globally, never raises."""
+    try:
+        result = _gear0.route(user_input, list(_AGENT2_CANDIDATES))
+        _agent2_telemetry.log_event(
+            "router_confidence",
+            {
+                "confidence": result.get("confidence", 0.0),
+                "task_shape": result.get("task_shape", ""),
+            },
+        )
+        return result
+    except Exception:
+        return {"intent": "chat", "task_shape": "general", "confidence": 0.0}
+
+
+def _agent2_rerank_docs(query: str, docs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Rerank retrieval dicts with Gear 0 before they pass downstream."""
+    if not docs:
+        return docs
+    try:
+
+        def _doc_text(d: dict[str, Any]) -> str:
+            for key in ("text", "content", "value", "summary", "fact", "title"):
+                val = d.get(key)
+                if isinstance(val, str) and val:
+                    return val
+            return json.dumps(d, default=str)[:512]
+
+        ranked = _gear0.rerank(query, [_doc_text(d) for d in docs])
+        order = {text: idx for idx, (text, _score) in enumerate(ranked)}
+        return sorted(docs, key=lambda d: order.get(_doc_text(d), len(order)))
+    except Exception:
+        return docs
+
+
+# === END AGENT 2: GEAR 0 ===
 
 
 if __name__ == "__main__":
