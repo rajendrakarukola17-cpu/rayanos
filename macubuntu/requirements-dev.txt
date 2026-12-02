@@ -1,0 +1,12 @@
+# Pinned dev/test dependencies for macubuntu (Python 3.12)
+pytest==8.3.4
+pytest-asyncio==0.24.0
+pytest-cov==6.0.0
+pytest-timeout==2.3.1
+ruff==0.17.6
+mypy==1.13.0
+bandit==1.8.0
+pip-audit==2.7.3
+detect-secrets==1.5.0
+jsonschema==4.23.0
+PyYAML==6.0.2
