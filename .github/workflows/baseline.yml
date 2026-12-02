@@ -47,6 +47,8 @@ jobs:
 
       - name: Generate baseline CSV from junit.xml
         run: |
+          set -x
+          ls -l /tmp/junit.xml || true
           python3 - <<'PYEOF'
           import csv, xml.etree.ElementTree as ET
           tree = ET.parse("/tmp/junit.xml")
