@@ -310,29 +310,49 @@ class SelfHealingExecutor:
                 sandbox_driver="none",
             )
 
-        try:
-            res = landlock_policy.run_under_landlock(
+        if driver == "landlock_ctypes":
+            try:
+                res = landlock_policy.run_under_landlock(
+                    wrapped_cmd,
+                    prof,
+                    strict=True,
+                    timeout=timeout,
+                    cwd=workdir,
+                )
+            except landlock_policy.LandlockEnforcementError as exc:
+                log.error(
+                    "Landlock enforcement failed for '%s': %s — refusing to run unsandboxed",
+                    tool_name,
+                    exc,
+                )
+                return ExecResult(
+                    success=False,
+                    exit_code=1,
+                    summary="",
+                    error=f"sandbox_unavailable: {exc}",
+                    executor_kind=driver,
+                    policy_hash=p_hash,
+                    sandbox_driver=driver,
+                )
+        else:
+            # External kernel-namespace sandbox wrappers (sharness-ai, ai-jail, bwrap)
+            # must run without pre-restricting the wrapper itself under the inner tool's
+            # Landlock profile — otherwise bwrap cannot read /proc/sys/kernel/overflowuid
+            # or set up its mount/user namespaces.
+            proc = subprocess.run(
                 wrapped_cmd,
-                prof,
-                strict=True,
-                timeout=timeout,
-                cwd=workdir,
+                cwd=str(workdir) if workdir else None,
+                capture_output=True,
+                text=True,
+                timeout=float(timeout),
+                check=False,
             )
-        except landlock_policy.LandlockEnforcementError as exc:
-            log.error(
-                "Landlock enforcement failed for '%s': %s — refusing to run unsandboxed",
-                tool_name,
-                exc,
-            )
-            return ExecResult(
-                success=False,
-                exit_code=1,
-                summary="",
-                error=f"sandbox_unavailable: {exc}",
-                executor_kind=driver,
-                policy_hash=p_hash,
-                sandbox_driver=driver,
-            )
+            res = {
+                "returncode": int(proc.returncode),
+                "stdout": proc.stdout,
+                "stderr": proc.stderr,
+                "policy_hash": p_hash,
+            }
         ok = int(res.get("returncode", 1)) == 0
         return ExecResult(
             success=ok,
