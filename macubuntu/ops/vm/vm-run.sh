@@ -89,8 +89,7 @@ guest_ssh() {
 }
 
 wait_for_ssh() {
-    local i
-    for i in $(seq 1 120); do
+    for _ in $(seq 1 120); do
         guest_ssh true 2>/dev/null && return 0
         sleep 5
     done
@@ -165,8 +164,10 @@ not_run() {
 shutdown_vm() {
     local name="$1"
     guest_ssh 'sudo poweroff' >/dev/null 2>&1 || true
-    local pidfile="$VM_DIR/$name.pid" i
-    for i in $(seq 1 30); do [[ -f "$pidfile" ]] || return 0; sleep 2; done
+    local pidfile="$VM_DIR/$name.pid"
+    # `_` rather than `i`: the counter is only a bounded wait, and an unused
+    # variable trips shellcheck -S warning in the ops-layer gate.
+    for _ in $(seq 1 30); do [[ -f "$pidfile" ]] || return 0; sleep 2; done
     [[ -f "$pidfile" ]] && kill "$(cat "$pidfile")" 2>/dev/null || true
     return 0
 }
