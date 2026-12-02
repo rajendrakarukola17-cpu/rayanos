@@ -22,7 +22,24 @@ export REAL_USER
 # P2-01: Resolve the actual target user (the human, not root) once at startup.
 # When the installer runs under sudo, SUDO_USER is the human; PKEXEC_UID covers
 # polkit elevation; otherwise we're already the target user.
-if [[ -n "${SUDO_USER:-}" ]]; then
+#
+# A caller-supplied TARGET_USER is honoured deliberately, but only after it has
+# been shape-checked. The old code overwrote it unconditionally in the else
+# branch, which silently *discarded* a hostile value instead of rejecting it --
+# so `TARGET_USER='$(touch /tmp/x)' ./install.sh` looked fine here and only
+# failed later, as the misleading "Cannot resolve target user (UID='')" error.
+if [[ -n "${TARGET_USER:-}" ]]; then
+    if [[ ! "$TARGET_USER" =~ ^[a-z_][a-z0-9_-]*\$?$ ]]; then
+        echo "❌ Invalid TARGET_USER: '${TARGET_USER}'" >&2
+        exit 2
+    fi
+    TARGET_UID="$(id -u "$TARGET_USER" 2>/dev/null || echo "")"
+    TARGET_HOME="$(getent passwd "$TARGET_USER" 2>/dev/null | cut -d: -f6 || true)"
+    if [[ -z "$TARGET_UID" || -z "$TARGET_HOME" ]]; then
+        echo "❌ TARGET_USER '$TARGET_USER' does not exist (UID='${TARGET_UID}' HOME='${TARGET_HOME}')" >&2
+        exit 2
+    fi
+elif [[ -n "${SUDO_USER:-}" ]]; then
     TARGET_USER="$SUDO_USER"
     TARGET_UID="$(id -u "$TARGET_USER" 2>/dev/null || echo "")"
     TARGET_HOME="$(getent passwd "$TARGET_USER" 2>/dev/null | cut -d: -f6 || true)"

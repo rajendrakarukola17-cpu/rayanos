@@ -28,6 +28,16 @@ if [[ $EUID -eq 0 ]]; then
     exit 1
 fi
 
+# SUDO_USER is the value common.sh turns into TARGET_USER, so a hostile value
+# there is exactly as dangerous as a hostile TARGET_USER. Reject it before
+# anything else happens: left alone it surfaces much later as the unrelated
+# "Cannot resolve target user (UID='')" symptom, after the preflight gates have
+# already run, which reads as a broken install rather than as bad input.
+if [[ -n "${SUDO_USER:-}" && ! "${SUDO_USER}" =~ ^[a-z_][a-z0-9_-]*\$?$ ]]; then
+    echo "❌ Invalid SUDO_USER: '${SUDO_USER}'" >&2
+    exit 2
+fi
+
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export REPO_DIR
 
@@ -128,13 +138,30 @@ Environment overrides (take precedence over profiles):
 EOF
 }
 
+# validate_display_name <flag> <value>
+#
+# --name/--nickname are interpolated into paths, systemd unit instance names and
+# rendered configs, so anything shell-active must be refused here, not three
+# layers down. Allow-list rather than a blocklist: the old code rejected ; ` | &
+# and $( but let `a > /tmp/x`, control characters and 200-character values
+# through, because a blocklist only ever catches the payloads someone thought
+# of. Real names only need letters, digits, spaces and . ' _ - (Ada Lovelace,
+# O'Brien, Jean-Luc, A.B., Celina 2).
+validate_display_name() {
+    local flag="$1" value="${2-}"
+    if [[ $# -lt 2 || -z "$value" || ${#value} -gt 64 || ! "$value" =~ ^[A-Za-z0-9\ .\'_-]+$ ]]; then
+        echo "❌ Invalid $flag: '${value}'" >&2
+        exit 2
+    fi
+}
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --dry-run)              export DRY_RUN="1"; shift ;;
         --profile)              if [[ $# -lt 2 || -z "$2" || ! "$2" =~ ^[a-zA-Z0-9._-]+$ ]]; then echo "❌ Invalid profile name: '${2:-}'" >&2; exit 2; fi; export PROFILE="$2"; shift 2 ;;
         --no-celina)            export ENABLE_CELINA="false"; shift ;;
-        --name)                 if [[ $# -lt 2 || -z "$2" || "$2" == *$'\n'* || "$2" == *$'\r'* || "$2" =~ [\;\`\|\&] || "$2" == *'$('* ]]; then echo "❌ Invalid --name: '${2:-}'" >&2; exit 2; fi; export CELINA_NAME="$2"; shift 2 ;;
-        --nickname)             if [[ $# -lt 2 || -z "$2" || "$2" == *$'\n'* || "$2" == *$'\r'* || "$2" =~ [\;\`\|\&] || "$2" == *'$('* ]]; then echo "❌ Invalid --nickname: '${2:-}'" >&2; exit 2; fi; export CELINA_NICKNAME="$2"; shift 2 ;;
+        --name)                 validate_display_name --name "${2-}"; export CELINA_NAME="$2"; shift 2 ;;
+        --nickname)             validate_display_name --nickname "${2-}"; export CELINA_NICKNAME="$2"; shift 2 ;;
         --only)                 if [[ $# -lt 2 || -z "$2" || ! "$2" =~ ^[a-zA-Z0-9._,-]+$ ]]; then echo "❌ Invalid stage list for --only: '${2:-}'" >&2; exit 2; fi; ONLY_LIST="$2"; shift 2 ;;
         --skip)                 if [[ $# -lt 2 ]]; then echo "❌ Missing stage list" >&2; exit 2; fi; SKIP_LIST="$2"; shift 2 ;;
         --from)                 if [[ $# -lt 2 ]]; then echo "❌ Missing stage number" >&2; exit 2; fi; FROM_STAGE="$2"; shift 2 ;;
@@ -465,6 +492,44 @@ for st in "${ALL_STAGES[@]}"; do
     SELECTED+=("$st")
 done
 
+# Every --only selector must name a real stage. Validating per-item BEFORE the
+# first stage runs is the whole point: the old check only fired when NOTHING
+# matched, so `--only 00,999` ran stage 00 (which then failed preflight) and
+# reported that exit 1, blaming the gate for a typo'd selector. A partial list
+# must not half-run.
+if [[ -n "${ONLY_LIST:-}" ]]; then
+    unknown_only=()
+    IFS=',' read -r -a only_items <<< "$ONLY_LIST"
+    for only_item in "${only_items[@]}"; do
+        only_item="${only_item%.sh}"
+        if [[ -z "$only_item" ]]; then
+            continue
+        fi
+        only_found=0
+        for st in "${ALL_STAGES[@]}"; do
+            base="$(basename "$st")"
+            if [[ "$only_item" == "$base" || "$only_item" == "${base%.sh}" || "$only_item" == "${base%%-*}" ]]; then
+                only_found=1
+                break
+            fi
+        done
+        if [[ "$only_found" -eq 0 ]]; then
+            unknown_only+=("$only_item")
+        fi
+    done
+    if [[ ${#unknown_only[@]} -gt 0 ]]; then
+        echo "❌ --only matched no stage: ${unknown_only[*]}" >&2
+        echo "   Valid selectors are stage numbers or names, e.g. 00, 35, 70-feature-celina." >&2
+        exit 2
+    fi
+fi
+
+# Last-line shape check on whatever TARGET_USER ended up being: an environment
+# override, or the value derived from SUDO_USER/PKEXEC_UID in common.sh. Keeping
+# it here as well as in common.sh means a future new source of TARGET_USER still
+# passes through a check. The regex is a unix-login-name shape: lowercase or
+# underscore, then [a-z0-9_-], with an optional trailing $ (seen in some AD/LDAP
+# mapped accounts).
 if [[ -n "${TARGET_USER:-}" && ! "${TARGET_USER}" =~ ^[a-z_][a-z0-9_-]*\$?$ ]]; then
     echo "❌ Invalid TARGET_USER: '${TARGET_USER}'" >&2
     exit 2
