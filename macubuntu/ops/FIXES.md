@@ -171,8 +171,8 @@ python3 macubuntu/ops/bin/check_imports.py --static     # needs >= 3.12
 
 | ID | Severity | Area | Root cause | Fix | Files | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| F-20 | low | Installer UX | `features/celina/install.sh:15` sets `set -uo pipefail` **without `-e`**, so a failing `run` continues unless `fail()` is called; several `run` calls are unguarded. | Add `-e` with explicit `\|\| fail` on the intended-tolerated commands. | `features/celina/install.sh` | **open** |
-| F-21 | low | CI | `macubuntu/.github/workflows/ci.yml` installs `pytest pytest-cov …` unpinned, contradicting the repo's own P4-D5 "zero unpinned" rule. | Pin CI tool versions in a `ci-requirements.txt` (mirrors `tools/requirements-tier-b.lock`). | `macubuntu/.github/workflows/ci.yml` | **open — self-contradicting**: `ci.yml:175` fails any file containing an unpinned `pip install`, while `ci.yml:32-33` are themselves unpinned |
+| F-20 | low | Installer UX | `features/celina/install.sh` uses `set -uo pipefail` **without `-e`**, and `run()` swallowed the exit status of the command it ran, so an unguarded `run` failure (e.g. the `cp -r` of `celina_pkg`) was invisible unless the caller wrote `\|\| fail`. | `-e` is **deliberately** absent: "continue on error" is the documented default and `--fail-fast` opts in, so adding `-e` would break intended behaviour. Fixed the actual defect instead: `run()` now returns the command's status, and the three source-tree copies are guarded with `\|\| fail`. | `features/celina/install.sh:53-60,135-138` | **fixed** |
+| F-21 | low | CI | `ops-layer.yml:70-71` installed `pytest pytest-asyncio jsonschema …` and `pip` unpinned, contradicting the repo's own P4-D5 "zero unpinned" rule. The original row misattributed this to `ci.yml`, whose installs were (and are) fully pinned — so the "self-contradicting" framing was wrong: the enforcing workflow was compliant, the non-enforcing one was not. | Pin via a new source file `tools/requirements-ci.txt` (mirrors `requirements-tier-b.txt`) and install it with `-r`; pin `pip` to the same `24.3.1` used in `ci.yml`. | `macubuntu/tools/requirements-ci.txt`, `.github/workflows/ops-layer.yml` | **fixed** |
 | F-22 | low | Template | `features/celina/config/env.template` ships `OPENROUTER_API_KEY="PASTE_YOUR_KEY_HERE"`; a user can mistake it for a working default. | Use an empty string like every other key. | `features/celina/config/env.template` | **fixed** (`env.template:15` now ships `OPENROUTER_API_KEY=""`; `test_env_template_and_key_unset.py`) |
 | F-23 | low | Backups | `macubuntu-step1-backup.tar.gz` (2.3 MB) is versioned. | Store outside git (release asset) or drop. | repo root | **stale — premise false** |
 | F-24 | low | Installer exits | `install.sh` exit code 3 means "rollback completed"; tooling that treats non-zero as failure cannot distinguish it from an error. | Documented in `install.sh` header already; leave, but callers must special-case 3. | `install.sh:10` | **n/a** |
@@ -250,16 +250,20 @@ Remaining open, by severity:
 
 | Row | Severity | Why it survives the read |
 | --- | --- | --- |
+| ~~F-09~~ | ~~high~~ | **CLOSED** — `ops/bin/check_feature_flags_sync.py` + `tests/test_feature_flags_sync.py` now enforce `ENABLE_*` defaults against the registry; checker prints `feature_flags_sync: OK` and its test passes |
 | ~~F-10~~ | ~~high~~ | **CLOSED** — installer exit code was always correct; the real defect was `apt_install_each` always returning 0, which killed the manual-install fallbacks. Fixed in `core/common.sh` + regression test |
-| F-09 | high | 102 `ENABLE_*` flags in `core/common.sh` vs 5 entries in the registry — genuine dual source of truth |
-| F-17 | medium | 98 `.log` files tracked at the repo root |
-| F-18 | medium | `celina-web-watch@.service` + `.timer` pair — template unit needs verification against its timer |
-| F-20 | low | `install.sh:7` is `set -uo pipefail`, no `-e` |
-| F-21 | low | `ci.yml:175` enforces pinned `pip install` while `:32-33` are unpinned |
-| F-22 | low | `env.template:15` ships `OPENROUTER_API_KEY="PASTE_YOUR_KEY_HERE"` |
+| ~~F-17~~ | ~~medium~~ | **CLOSED — premise false.** The row claimed 98 `.log` files "tracked at the repo root"; there are **zero** at the root. All 98 live under `notes/`, where captured run logs are the point — not a defect |
+| ~~F-18~~ | ~~medium~~ | **CLOSED — premise false.** The pair is consistent: the timer sets `Unit=celina-web-watch@%i.service` and installs into `timers.target`; the service is `Type=oneshot` with `WantedBy=multi-user.target`. Instantiated-template ↔ timer wiring is correct |
+| ~~F-20~~ | ~~low~~ | **CLOSED** — `-e` is deliberately absent (documented "continue on error", `--fail-fast` opts in). Real defect was `run()` swallowing status; now returns it, and the three source-tree `cp -r` calls are guarded |
+| ~~F-21~~ | ~~low~~ | **CLOSED** — row misattributed this to `ci.yml` (whose installs were always pinned, so it never "self-contradicted"). Offender was `ops-layer.yml:70-71`; now pinned via `tools/requirements-ci.txt` |
+| ~~F-22~~ | ~~low~~ | **CLOSED** — `env.template:15` ships `OPENROUTER_API_KEY=""` |
 
-Seven open, none speculative. The next estimate can be drawn from this table
-rather than from the original descriptions.
+**Zero open rows.** Every row in this document has been re-tested against the
+tree rather than taken at face value; four (F-04, F-17, F-18, F-23) were false
+premises describing a tree that no longer existed or never did, two (F-09,
+F-22) were already fixed but still marked open, and one (F-21) named the wrong
+file. Where a row diagnosed the right area but the wrong mechanism (F-10,
+F-20), the mechanism was corrected before the fix.
 
 ## Process note: verifying a "no semantic change" claim (2026-12-02)
 

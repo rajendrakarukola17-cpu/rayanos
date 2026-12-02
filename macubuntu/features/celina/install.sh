@@ -53,9 +53,9 @@ fi
 run() {
     if [ "$DRY_RUN" = true ]; then
         echo "[dry-run] $*"
-    else
-        "$@"
+        return 0
     fi
+    "$@"
 }
 
 # ------------------------------------------------------------------
@@ -133,9 +133,9 @@ log "Installing Celina package into ${CELINA_APP}..."
 check_legacy_dispatcher || exit 1
 run mkdir -p "${CELINA_APP}"
 # Copy source tree (not symlink — editable installs break when the repo moves)
-run cp -r "${CELINA_DIR}/celina_pkg" "${CELINA_APP}/"
-run cp -r "${CELINA_DIR}/celina_hardware" "${CELINA_APP}/"
-run cp -r "${CELINA_DIR}/config" "${CELINA_APP}/"
+run cp -r "${CELINA_DIR}/celina_pkg" "${CELINA_APP}/" || fail "Copy of celina_pkg failed"
+run cp -r "${CELINA_DIR}/celina_hardware" "${CELINA_APP}/" || fail "Copy of celina_hardware failed"
+run cp -r "${CELINA_DIR}/config" "${CELINA_APP}/" || fail "Copy of config failed"
 
 # Verify the copy worked
 run "${CELINA_VENV}/bin/python" -P -c "import sys; sys.path.insert(0, '${CELINA_APP}'); import celina_pkg.router; print('celina_pkg.router: OK')" || fail "Import verification failed"
