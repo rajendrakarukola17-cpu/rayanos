@@ -54,7 +54,7 @@
 
 /.github/workflows/                 @rajendrakarukola17-cpu
 /.github/CODEOWNERS                 @rajendrakarukola17-cpu
-/macubuntu/.github/dependabot.yml   @rajendrakarukola17-cpu
+/.github/dependabot.yml             @rajendrakarukola17-cpu
 /.gitleaks.toml                     @rajendrakarukola17-cpu
 
 # ---------------------------------------------------------------------------
