@@ -41,6 +41,12 @@
 passes on a supported interpreter. The P0 items below are architectural: they
 are about whether the *right* things are tested, not whether the tests pass.
 
+## Owner review queue (2026-12-02)
+
+- [ ] **Repin approval (Agent 2, awaiting written owner approval):** `features/celina/celina_pkg/evidence.py` changed for issue #36 (merged PR #48) — manifest `f278bbbadff037b9eea545b91b520ea82f2f40a450e7b7346f037a0f90b67ba4` -> actual `5c748832a190cb6431ea4320670cde898bf1d668fc8d241032631d29426cd57e`. Until repinned, `test_gate47_boundaries.py` and `test_single_source_of_truth.py` fail on exactly this file (verified 2026-12-02).
+- [ ] **Close fixed issues (GitHub App token cannot write issues — 403):** #41, #34, #36, #45 are fixed and merged (PRs #46, #48). #35 already closed.
+- [ ] **Review open PRs from other agents:** #42 (mergeable), #44 and #16 (conflicting since main moved; branches need updating by their owners).
+
 ## Prioritized outstanding tasks
 
 ### P0 — before enabling actuation or release
