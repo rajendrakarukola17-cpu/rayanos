@@ -623,8 +623,13 @@ def gear0_classify(query: str) -> str | None:
     return None
 
 
-def gear0_execute(handler: str, query: str) -> str | None:
-    """Execute a Gear 0 handler and return the result string, or None on failure."""
+def gear0_execute(handler: str, query: str, dry_run: bool = False, **kwargs) -> str | None:
+    """Execute a Gear 0 handler and return the result string, or None on failure.
+
+    Accepts the dispatcher's keyword contract (dry_run, approval_cb,
+    status_cb, consent_cb) like every other gear0 module; utility handlers
+    are read-only/computational, so dry_run needs no special handling (#45).
+    """
     try:
         if handler == "time_days_from_now":
             m = _DAYS_FROM_NOW_RE.match(query.strip().lower())

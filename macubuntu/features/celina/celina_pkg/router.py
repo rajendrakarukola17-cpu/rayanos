@@ -328,6 +328,16 @@ def _sanitize_tool_prompt_content(content: str, *, cap: int = _TOOL_PROMPT_CAP) 
         content = str(content)
     # Strip control characters except \n and \t
     content = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", content)
+    # Strip zero-width/format characters used to obfuscate injected text (#36)
+    content = re.sub(r"[\u200b-\u200d\u2060\ufeff\u00ad]", "", content)
+    # Neutralize spoofed tool-result boundaries: untrusted content must never
+    # be able to close (or open) the <tool_result> wrapper it is placed in (#36)
+    content = re.sub(
+        r"<\s*/?\s*tool_result\s*>",
+        "[TOOL_RESULT_TAG_REDACTED]",
+        content,
+        flags=re.IGNORECASE,
+    )
     # Neutralize prompt-injection patterns
     content = _PROMPT_INJECTION_RE.sub("[PROMPT_INJECTION_PATTERN_REDACTED]", content)
     # Length cap
