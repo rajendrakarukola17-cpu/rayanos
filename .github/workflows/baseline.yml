@@ -34,14 +34,44 @@ jobs:
           sudo rm -rf /tmp/work-macubuntu
           sudo cp -a macubuntu /tmp/work-macubuntu
           sudo chown -R tester:tester /tmp/work-macubuntu
-          sudo -u tester bash -c '
+          # Keep the suite's own output. \`|| true\` is deliberate -- this job
+          # records a failure baseline, so a red suite is data, not an error --
+          # but it also hid "pytest: command not found" and left the CSV step
+          # to fail on the missing artifact instead. Capture it so the next red
+          # run says what the suite actually did.
+          # Inside `sudo -u tester bash -c` you get tester's *default* PATH, not
+          # the workflow's, so neither `pytest` nor the setup-python interpreter
+          # is found -- it silently fell back to /usr/bin/python3, which has no
+          # pytest:
+          #   bash: line 3: pytest: command not found
+          #   /usr/bin/python3: No module named pytest
+          # Pass the workflow's PATH through explicitly so the non-root run uses
+          # the interpreter the dependencies were installed into.
+          sudo -u tester env PATH="$PATH" bash -c '
             cd /tmp/work-macubuntu
-            PYTHONPATH=features/celina pytest tests/ -q -p no:cacheprovider --junitxml=/tmp/junit.xml || true
-          '
+            PYTHONPATH=features/celina python3 -m pytest tests/ -q -p no:cacheprovider --junitxml=/tmp/junit.xml || true
+          ' 2>&1 | tee /tmp/suite.log
+          # pytest writes junit.xml as the tester user with mode 0600, but this
+          # and the following steps run as runner, which then cannot read it:
+          #   PermissionError: [Errno 13] Permission denied: /tmp/junit.xml
+          # The test step would pass and the CSV step would fail, which reads as
+          # a CSV bug. Hand the artifact back to the current user first.
+          sudo chown "$(id -u):$(id -g)" /tmp/junit.xml 2>/dev/null || true
 
       - name: Generate baseline CSV from junit.xml
         run: |
-          python3 - <<'PYEOF'
+          if [ ! -f /tmp/junit.xml ]; then
+            # Put the log INSIDE the annotation. stdout of a failing step is not
+            # reachable from the job-log API used here, but annotations are.
+            detail=$(tail -6 /tmp/suite.log 2>/dev/null | tr '\n' '|' | tr -d '\r' | cut -c1-350)
+            echo "::error file=.github/workflows/baseline.yml::pytest produced no /tmp/junit.xml. suite log tail: ${detail:-(empty or absent)}"
+            echo "--- suite.log ---"; cat /tmp/suite.log 2>/dev/null || echo "(absent)"
+            echo "--- /tmp/junit.xml ---"; ls -l /tmp/junit.xml 2>&1 || true
+            exit 1
+          fi
+          ls -l /tmp/junit.xml
+          set +e
+          python3 - > /tmp/csvgen.log 2>&1 <<'PYEOF'
           import csv, xml.etree.ElementTree as ET
           tree = ET.parse("/tmp/junit.xml")
           root = tree.getroot()
@@ -65,9 +95,20 @@ jobs:
                       cat, owner, note = "unknown", "A4", msg[:120].replace("\n", " ")
                   w.writerow([tid, status, cat, owner, note])
           PYEOF
+          rc=$?
+          set -e
+          cat /tmp/csvgen.log
+          if [ "$rc" -ne 0 ]; then
+            # Surface the real message. A bare "exit code 1" with the traceback
+            # buried in stderr is unreadable from the API, which is how this
+            # step stayed undiagnosed across several runs.
+            msg=$(tail -3 /tmp/csvgen.log | tr '\n' ' ' | tr -d '\r' | cut -c1-400)
+            echo "::error file=.github/workflows/baseline.yml::baseline CSV generation failed: $msg"
+            exit 1
+          fi
 
       - name: Upload junit.xml and baseline.csv
-        uses: actions/upload-artifact@ea165f8d65b6e2a5b564a7141796e0587667e995 # v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: baseline-py312-nonroot
           path: |

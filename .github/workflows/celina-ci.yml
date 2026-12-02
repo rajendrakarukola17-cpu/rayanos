@@ -71,7 +71,7 @@ jobs:
       - name: Install dependencies
         run: |
           set -o pipefail
-          if ! pip install -r requirements.txt pytest==8.3.4 2>&1 | tee /tmp/pip.log; then
+          if ! pip install -r requirements.txt pytest==9.0.3 2>&1 | tee /tmp/pip.log; then
             echo "::error title=pip-install-failed-test::$(tail -c 1200 /tmp/pip.log | tr '\n' ' ')"
             exit 1
           fi
@@ -126,7 +126,7 @@ jobs:
           fi
           exit 1
       - name: Run gitleaks
-        uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc # v2
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
         env:
           # v2 requires the token to read the PR/branch context.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,7 +1,7 @@
 version: 2
 updates:
   - package-ecosystem: "pip"
-    directory: "/features/celina"
+    directory: "/macubuntu/features/celina"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 10
@@ -19,13 +19,13 @@ updates:
         versions: [">=0"]
 
   - package-ecosystem: "pip"
-    directory: "/tools"
+    directory: "/macubuntu/tools"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
 
   - package-ecosystem: "pip"
-    directory: "/tests/audit"
+    directory: "/macubuntu/tests/audit"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
