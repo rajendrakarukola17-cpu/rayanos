@@ -357,6 +357,27 @@ class EmbeddingEngine:
         self._ollama_down_until = now + self._unavailable_cooldown
         return None
 
+    def _embed_via_gear0(self, texts: list[str]) -> list[list[float]] | None:
+        """Agent 2 / Gear 0 embedding path (Bekko 384-dim via gear0.embed).
+
+        Replaces the Ollama HTTP embedding path in embed_texts. gear0 never
+        hard-fails (ONNX when the model is present, deterministic local
+        fallback otherwise), so this returns normalized vectors of length
+        self.dim (gear0's 384-dim output is truncated/padded by
+        l2_normalize, keeping the existing float16 BLOB schema compatible).
+        """
+        try:
+            from . import gear0
+
+            out: list[list[float]] = []
+            for text in texts:
+                vec = gear0.embed(text)
+                out.append(l2_normalize(list(vec), self.dim))
+            self._active_backend = f"gear0:{gear0.backend_status()['embed']}"
+            return out
+        except Exception:
+            return None
+
     def embed_texts(
         self, texts: Iterable[str], *, timeout: float = 8.0
     ) -> list[list[float]] | None:
@@ -379,14 +400,15 @@ class EmbeddingEngine:
             return self._embed_via_model2vec(clean)
 
         if self.engine == "ollama":
-            return self._embed_via_ollama(clean, timeout=timeout)
+            # Agent 2: Ollama embedding path replaced by Gear 0 (Bekko).
+            return self._embed_via_gear0(clean)
 
-        # engine == "auto": prefer zero-swap Model2Vec if installed, otherwise Ollama embeddinggemma
+        # engine == "auto": prefer zero-swap Model2Vec if installed, otherwise Gear 0 (Bekko)
         if not self._m2v_unavailable:
             vecs = self._embed_via_model2vec(clean)
             if vecs is not None:
                 return vecs
-        return self._embed_via_ollama(clean, timeout=timeout)
+        return self._embed_via_gear0(clean)
 
     def embed_one(self, text: str, *, timeout: float = 6.0) -> list[float] | None:
         clean = (text or "").strip()[:2048]
