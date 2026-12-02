@@ -895,6 +895,8 @@ def teach_custom_skill(
         description=f"User-taught skill: when user says '{trig}' -> {act}",
         triggers=[trig],
         steps=steps,
+        # User-taught skill (explicit user request); provenance recorded.
+        source_trust="user_direct",
     )
     mdb.add_knowledge_triple(trig, "triggers_skill", act)
     return (
