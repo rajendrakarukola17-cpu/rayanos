@@ -834,7 +834,11 @@ class AppNapController:
                 return None
             comm = stat_txt[lparen + 1 : rparen]
             fields = stat_txt[rparen + 2 :].split()
-            start_time = fields[19] if len(fields) > 19 else ""
+            if len(fields) <= 19:
+                # Not enough fields to carry a start-time tick — treat the
+                # stat line as malformed rather than a live process.
+                return None
+            start_time = fields[19]
             uid = Path(f"/proc/{pid}").stat().st_uid
             return comm, uid, start_time
         except OSError:
