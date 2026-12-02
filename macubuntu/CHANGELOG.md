@@ -10,14 +10,14 @@ Versioning follows three explicit release tracks defined in [`../docs/RELEASE_RE
 
 ## [Unreleased] — Post-v4.4.0 Hardening & Independent Verification (2026-12-02)
 
-### Verified Hardening & Test Coverage (`main` `61a4963`)
-- Expanded automated test suite to **4,014 tests** (0 flakiness across fresh-clone double runs) including Agent 5 offline adversarial & red-team acceptance tests (`tests/acceptance/test_agent5_adversarial_verification.py`).
-- **Verified fixed since `5613c84`:** PR `#46` shipped HMAC issuer-bound `ApprovalToken` + `approval_broker_daemon.py` (`#41`), scrubbed child subprocess environments in Landlock/self-healing/MCP (`#34`), connector SSRF IP-pinning & per-hop redirect validation (`#35`), and pinned `mcp-servers.json` hashes; PR `#48` fixed zero-width/homoglyph & `</tool_result>` sanitization (`#36`) and `gear0_utils` dispatch (`#45`); PR `#33` purged tracked `.log`/`.tar.gz` artifacts.
-- Added single-source-of-truth release governance docs at repository root: `docs/STATUS.md`, `docs/RELEASE_READINESS.md`, `docs/RELEASE_NOTES_TEMPLATE.md`.
+### Verified Hardening & Test Coverage (`main` `9db8c38`)
+- Expanded automated test suite to **4,348 tests** (0 flakiness across fresh-clone double runs; **3/3 GitHub Actions workflows `SUCCESS`** on Python 3.12: `46914579666`, `46914579689`, `46914579725`).
+- **All WP2 adversarial red-team acceptance tests passing (`29/29`, 0 xfails):** verified fixes for `#34` (scrubbed child subprocess environments), `#35` (connector SSRF IP-pinning & redirect validation), `#36` (zero-width/homoglyph & `</tool_result>` sanitization), `#37` (idempotent FTS `migrate-memory-v45.py` without row duplication), `#38` (exit-2 `install.sh` input validation), `#39` (`bandit -ll` 0 High / 0 Medium), `#40` (structured errors on NUL-byte paths across file tools), `#41` (HMAC issuer-bound `ApprovalToken` + `approval_broker_daemon.py`), `#45` (`gear0_utils` dispatch), `#49` (protected-core hashes 6/6 OK), `#50` (`.github/CODEOWNERS` OK), `#51` (`ruff` lint & format clean), `#52` & `#67` (all 12 migrate/installer tests green), `#53` (root `.github/dependabot.yml` + `pytest==9.0.3` with 0 `pip-audit` vulns), plus CI `check_imports.py --runtime` gate.
+- **Release Readiness (`docs/RELEASE_READINESS.md`):** **G0–G3 `MET`** → **GO for `0.1.0-rc1` pre-release** (Ops + Installer, Celina actuation disabled); **`1.0.0` GA** remains **NO-GO** until **G4 (`NOT VERIFIED`)** live Ubuntu desktop/hardware verification passes.
 
-### Known Open Blockers & Issues Before Release Cut (`61a4963`)
-- **Blockers (currently breaking `main` CI):** `#49` (`evidence.py` protected-core hash mismatch), `#50` (`.github/CODEOWNERS` line 57 stale path), `#51` (`approval.py` Ruff F841 + 6 unformatted `celina_pkg` files), `#52` (PR `#47` `test_migrate_memory_idempotent.py` `TypeError` + strict XPASS on `test_installer_rejects_empty_profile_string`).
-- **Medium / Low:** `#53` (root `.github/dependabot.yml` missing `/macubuntu/` paths + `requirements-dev.txt` `pytest==8.3.4` `PYSEC-2026-1845`), `#37` (`migrate-memory-v45.py` still crashes on 2nd in-place run — **do not run twice in-place on the same DB until fixed**), `#38` (partial: `--only 999` still exits 0 & `TARGET_USER`/`--name` metachars accepted), `#39` (`bandit -ll` B108 in `plugins/self_heal.py:332`), `#40` (`read_file` unhandled `ValueError` on NUL-byte paths).
+### Remaining Follow-Ups Before GA
+- **G4 (`NOT VERIFIED`):** Execute live Ubuntu 24.04/26.04 LTS install → `--doctor` → `uninstall.sh`, live `celina-approval-broker.service` E2E, live `bwrap`, and 8 GB `tools/hardware-release-gate.sh` soak on real hardware/desktop VM.
+- **`#66` (CI hygiene):** Remove `|| true` at `.github/workflows/ops-layer.yml:135` now that full pytest is green on Python 3.12.
 
 ---
 
