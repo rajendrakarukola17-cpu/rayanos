@@ -1,0 +1,3 @@
+# VM run matrix — 2026-12-02T08:44:03Z
+# scenario | result | evidence | note
+no-such-scenario | NOT RUN |  | prerequisites missing
