@@ -131,11 +131,11 @@ EOF
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --dry-run)              export DRY_RUN="1"; shift ;;
-        --profile)              if [[ $# -lt 2 ]]; then echo "❌ Missing profile name" >&2; exit 2; fi; export PROFILE="$2"; shift 2 ;;
+        --profile)              if [[ $# -lt 2 || -z "$2" || ! "$2" =~ ^[a-zA-Z0-9._-]+$ ]]; then echo "❌ Invalid profile name: '${2:-}'" >&2; exit 2; fi; export PROFILE="$2"; shift 2 ;;
         --no-celina)            export ENABLE_CELINA="false"; shift ;;
         --name)                 if [[ $# -lt 2 ]]; then echo "❌ Missing name" >&2; exit 2; fi; export CELINA_NAME="$2"; shift 2 ;;
         --nickname)             if [[ $# -lt 2 ]]; then echo "❌ Missing nickname" >&2; exit 2; fi; export CELINA_NICKNAME="$2"; shift 2 ;;
-        --only)                 if [[ $# -lt 2 ]]; then echo "❌ Missing stage list" >&2; exit 2; fi; ONLY_LIST="$2"; shift 2 ;;
+        --only)                 if [[ $# -lt 2 || -z "$2" || ! "$2" =~ ^[a-zA-Z0-9._,-]+$ ]]; then echo "❌ Invalid stage list for --only: '${2:-}'" >&2; exit 2; fi; ONLY_LIST="$2"; shift 2 ;;
         --skip)                 if [[ $# -lt 2 ]]; then echo "❌ Missing stage list" >&2; exit 2; fi; SKIP_LIST="$2"; shift 2 ;;
         --from)                 if [[ $# -lt 2 ]]; then echo "❌ Missing stage number" >&2; exit 2; fi; FROM_STAGE="$2"; shift 2 ;;
         --system-only)          ONLY_LIST="00,10,32,33,34,35,49,50,55,61,99"; shift ;;
