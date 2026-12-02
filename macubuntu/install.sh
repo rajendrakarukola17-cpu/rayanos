@@ -128,13 +128,14 @@ Environment overrides (take precedence over profiles):
 EOF
 }
 
+DISPLAY_NAME_RE="^[A-Za-z0-9 .'-]+$"
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --dry-run)              export DRY_RUN="1"; shift ;;
         --profile)              if [[ $# -lt 2 || -z "$2" || ! "$2" =~ ^[a-zA-Z0-9._-]+$ ]]; then echo "❌ Invalid profile name: '${2:-}'" >&2; exit 2; fi; export PROFILE="$2"; shift 2 ;;
         --no-celina)            export ENABLE_CELINA="false"; shift ;;
-        --name)                 if [[ $# -lt 2 || -z "$2" || "$2" == *$'\n'* || "$2" == *$'\r'* || "$2" =~ [\;\`\|\&] || "$2" == *'$('* ]]; then echo "❌ Invalid --name: '${2:-}'" >&2; exit 2; fi; export CELINA_NAME="$2"; shift 2 ;;
-        --nickname)             if [[ $# -lt 2 || -z "$2" || "$2" == *$'\n'* || "$2" == *$'\r'* || "$2" =~ [\;\`\|\&] || "$2" == *'$('* ]]; then echo "❌ Invalid --nickname: '${2:-}'" >&2; exit 2; fi; export CELINA_NICKNAME="$2"; shift 2 ;;
+        --name)                 if [[ $# -lt 2 || -z "$2" || ${#2} -gt 64 || ! "$2" =~ $DISPLAY_NAME_RE ]]; then echo "❌ Invalid --name: '${2:-}'" >&2; exit 2; fi; export CELINA_NAME="$2"; shift 2 ;;
+        --nickname)                 if [[ $# -lt 2 || -z "$2" || ${#2} -gt 64 || ! "$2" =~ $DISPLAY_NAME_RE ]]; then echo "❌ Invalid --nickname: '${2:-}'" >&2; exit 2; fi; export CELINA_NICKNAME="$2"; shift 2 ;;
         --only)                 if [[ $# -lt 2 || -z "$2" || ! "$2" =~ ^[a-zA-Z0-9._,-]+$ ]]; then echo "❌ Invalid stage list for --only: '${2:-}'" >&2; exit 2; fi; ONLY_LIST="$2"; shift 2 ;;
         --skip)                 if [[ $# -lt 2 ]]; then echo "❌ Missing stage list" >&2; exit 2; fi; SKIP_LIST="$2"; shift 2 ;;
         --from)                 if [[ $# -lt 2 ]]; then echo "❌ Missing stage number" >&2; exit 2; fi; FROM_STAGE="$2"; shift 2 ;;
@@ -448,6 +449,23 @@ matches_csv() {
     return 1
 }
 
+# Every --only selector must match at least one stage; a typo'd selector in a
+# mixed list must not silently half-run.
+if [[ -n "$ONLY_LIST" ]]; then
+    IFS=',' read -r -a _only_items <<< "$ONLY_LIST"
+    for _item in "${_only_items[@]}"; do
+        _matched=0
+        for _st in "${ALL_STAGES[@]}"; do
+            if matches_csv "$(basename "$_st")" "$_item"; then _matched=1; break; fi
+        done
+        if [[ "$_matched" -ne 1 ]]; then
+            echo "❌ Invalid --only selector '${_item}': no stage matches" >&2
+            exit 2
+        fi
+    done
+    unset _only_items _item _matched _st
+fi
+
 SELECTED=()
 for st in "${ALL_STAGES[@]}"; do
     base="$(basename "$st")"
@@ -471,7 +489,7 @@ if [[ -n "${TARGET_USER:-}" && ! "${TARGET_USER}" =~ ^[a-z_][a-z0-9_-]*\$?$ ]]; 
 fi
 
 if [[ ${#SELECTED[@]} -eq 0 ]]; then
-    echo "⚠️  No stages matched your filter (--only/--skip/--from)." >&2
+    echo "⚠️  No stages matched your filter (--only '${ONLY_LIST:-}'/--skip/--from)." >&2
     if [[ -n "${ONLY_LIST:-}" ]]; then
         exit 2
     fi

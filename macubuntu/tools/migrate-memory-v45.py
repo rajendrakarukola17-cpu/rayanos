@@ -77,6 +77,7 @@ def migrate_memory_db(
     src_db: Path,
     *,
     dst_db: Path | None = None,
+    dst: Path | None = None,
     dry_run: bool = False,
     backup: bool = True,
 ) -> dict[str, Any]:
@@ -91,6 +92,10 @@ def migrate_memory_db(
                 Set False only when dst_db differs from src and caller already
                 snapshots src independently.
     """
+    if dst is not None and dst_db is not None:
+        raise ValueError("pass only one of dst_db / dst")
+    if dst_db is None:
+        dst_db = dst  # deprecated alias kept for pre-v45 callers
     src = Path(src_db).expanduser().resolve()
     dst = Path(dst_db).expanduser().resolve() if dst_db is not None else src
     if not src.exists():
@@ -113,28 +118,33 @@ def migrate_memory_db(
             ).fetchall()
         }
 
-        # Known tables: migrate row-by-row
-        facts = (
-            src_conn.execute("SELECT key, value, confidence, updated_at FROM facts").fetchall()
-            if "facts" in tables
-            else []
+        def _cols(table: str) -> set[str]:
+            return {str(r[1]) for r in src_conn.execute(f'PRAGMA table_info("{table}")').fetchall()}
+
+        def _sel(table: str, wanted: dict[str, str]) -> list:
+            if table not in tables:
+                return []
+            have = _cols(table)
+            exprs = ", ".join(
+                ('"' + col + '"') if col in have else (default + ' AS "' + col + '"')
+                for col, default in wanted.items()
+            )
+            return src_conn.execute(f'SELECT {exprs} FROM "{table}"').fetchall()
+
+        # Known tables: migrate row-by-row. Missing optional columns (older
+        # v4.4 DBs without e.g. facts.confidence) fall back to defaults rather
+        # than crashing the whole migration.
+        facts = _sel(
+            "facts", {"key": "''", "value": "''", "confidence": "0.7", "updated_at": "NULL"}
         )
-        episodes = (
-            src_conn.execute("SELECT id, summary, created_at FROM episodes").fetchall()
-            if "episodes" in tables
-            else []
+        episodes = _sel("episodes", {"id": "''", "summary": "''", "created_at": "NULL"})
+        triples = _sel(
+            "kg_triples",
+            {"subject": "''", "predicate": "''", "object": "''", "confidence": "1.0"},
         )
-        triples = (
-            src_conn.execute(
-                "SELECT subject, predicate, object, confidence FROM kg_triples"
-            ).fetchall()
-            if "kg_triples" in tables
-            else []
-        )
-        goals = (
-            src_conn.execute("SELECT goal_id, title, status, updated_at FROM goals").fetchall()
-            if "goals" in tables
-            else []
+        goals = _sel(
+            "goals",
+            {"goal_id": "''", "title": "''", "status": "'active'", "updated_at": "NULL"},
         )
 
         # P0: Unrecognized tables are copied verbatim — never silently dropped
@@ -144,7 +154,7 @@ def migrate_memory_db(
             t for t in (tables - _MIGRATED_TABLES) if not t.startswith("sqlite_")
         )
         unrecognized_schema: dict[str, str] = {}
-        unrecognized_rows: dict[str, list[tuple]] = {}
+        unrecognized_rows: dict[str, list] = {}
         for tbl in unrecognized_tables:
             # Quote table name for safety (identifiers, not literals)
             qtbl = f'"{tbl}"'
@@ -153,9 +163,17 @@ def migrate_memory_db(
             ).fetchone()
             unrecognized_schema[tbl] = schema_row[0] if schema_row else ""
             try:
-                unrecognized_rows[tbl] = src_conn.execute(f"SELECT * FROM {qtbl}").fetchall()
+                # Include rowid explicitly: ``SELECT *`` on an FTS5 (or any
+                # rowid) table returns no rowid, so INSERT OR REPLACE cannot
+                # dedupe on re-runs and silently duplicates rows. Keying the
+                # copy on rowid makes repeated in-place runs idempotent.
+                unrecognized_rows[tbl] = src_conn.execute(f"SELECT rowid, * FROM {qtbl}").fetchall()
             except sqlite3.Error:
-                unrecognized_rows[tbl] = []  # table may be a view or unreadable
+                try:
+                    # WITHOUT ROWID tables have no rowid to key on.
+                    unrecognized_rows[tbl] = src_conn.execute(f"SELECT * FROM {qtbl}").fetchall()
+                except sqlite3.Error:
+                    unrecognized_rows[tbl] = []  # table may be a view or unreadable
     finally:
         src_conn.close()
 
@@ -256,6 +274,20 @@ def migrate_memory_db(
                 if rows:
                     # Build column list from first row keys (Row objects support .keys())
                     first = rows[0]
+                    # If the destination already has this table with an
+                    # incompatible schema (e.g. CelinaMemory's own
+                    # compiled_knowledge_fts), verbatim copy is impossible;
+                    # skip it explicitly instead of crashing or corrupting.
+                    dst_cols = {
+                        str(r[1])
+                        for r in dst_conn.execute(f'PRAGMA table_info("{tbl}")').fetchall()
+                    }
+                    src_cols = [c for c in first.keys() if c != "rowid"]
+                    if dst_cols and not set(src_cols).issubset(dst_cols | {"rowid"}):
+                        summary.setdefault("unrecognized_tables_skipped_incompatible", []).append(
+                            tbl
+                        )
+                        continue
                     cols = ", ".join(f'"{c}"' for c in first.keys())
                     placeholders = ", ".join("?" for _ in first.keys())
                     # INSERT OR REPLACE so in-place migration doesn't fail on
