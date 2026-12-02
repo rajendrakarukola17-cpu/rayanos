@@ -522,3 +522,51 @@ failures recorded above:
 * The first version of the `--only` fix only validated when **zero** stages
   matched, so `--only 00,999` still half-ran. Found by the test that was written
   to catch exactly that.
+## WP3: the four tool surfaces agree — except `write_file` (2026-12-01)
+
+Added `tools/check_tool_parity.py`, which cross-checks the 106 tools across all
+four hand-maintained declarations in one pass and is wired into the `ops-layer`
+CI job with `--strict`:
+
+| Surface | Source | Count |
+| --- | --- | --- |
+| Schema (what the model is told) | `celina_pkg/tools/__init__.py` `TOOL_SCHEMAS` | 106 |
+| Handler (what actually runs) | `_AUTO_TOOL_MAP` + `_APPROVAL_TOOL_MAP` + the `{run_skill, autonomous_gui_task}` literal | 106 |
+| Config | `config/celina-capabilities.json` `tools` | 106 |
+| Manifest (risk class) | `approval.TOOL_RISK_MAP` | 107 (106 + `artemis_run_task`) |
+
+Result: **106 tools / 0 mismatches**, tier split 64 tier-1 + 42 tier-2. The
+one-off `artemis_run_task` is the known product decision above and is excluded
+from both this gate and `stages/00-preflight.sh` through the same
+`KNOWN_UNCLASSIFIED_RISK` set, so the two gates cannot disagree.
+
+Table: `features/celina/docs/tool-integrity-table.md` (regenerate with `--md`).
+
+### Finding: `write_file` is gated by neither confirmation route
+
+`approval.requires_fresh_confirmation()` has two routes — membership in
+`ALWAYS_RECONFIRM_TOOLS`, or an escalated `RiskLevel` (SHELL_HOST /
+MESSAGE_SEND / SECURITY_SENSITIVE). Measured per tool:
+
+| Tool | `classify_risk` | In `ALWAYS_RECONFIRM_TOOLS` | Fresh confirmation |
+| --- | --- | --- | --- |
+| `trash_file` | SECURITY_SENSITIVE | yes | yes (both routes) |
+| `move_file` | SECURITY_SENSITIVE | yes | yes (both routes) |
+| `copy_file` | SECURITY_SENSITIVE | no | yes (risk route) |
+| `delete_file` | SECURITY_SENSITIVE | no | yes (risk route) |
+| **`write_file`** | **FILE_WRITE** | **no** | **no** |
+
+`write_file` is the only destructive filesystem tool that is in neither the list
+nor an escalating risk class, so within an approved turn it can overwrite a
+file without a fresh confirmation. It is still tier-2 approval-gated (never
+auto-approved) and still bounded by `fs_scope`, so this is not a privilege
+escalation — it is a missing re-confirmation on a destructive action.
+
+Not changed here: `approval.py` is an Agent 2 owned file and the fix is a
+product call (either add `write_file` to `ALWAYS_RECONFIRM_TOOLS`, or escalate
+`FILE_WRITE` in `requires_fresh_confirmation`). Recorded as a cross-agent
+request rather than edited.
+
+The test asserts the invariant that actually holds (`check_tool_parity.py`'s
+`test_dangerous_tools_cannot_escape_both_confirmation_gates`) and pins the
+reviewed list so a silent removal is caught; it does not assert the fix.

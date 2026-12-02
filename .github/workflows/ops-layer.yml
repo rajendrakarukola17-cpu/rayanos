@@ -61,6 +61,12 @@ jobs:
         # an experimental one at module scope.
         run: python3 features/celina/tools/classify_modules.py --check
 
+      - name: Gate — every tool agrees across schema / handler / config / risk
+        # 106 tools are declared by hand in four places. A tool in TOOL_SCHEMAS
+        # with no handler does nothing; a dispatched tool with no risk class has
+        # no approval gate. Drift between them is a capability bug.
+        run: python3 features/celina/tools/check_tool_parity.py --strict
+
       - name: Preflight (informational on a non-target runner)
         run: ./ops/bin/preflight.sh || true
 
