@@ -4,9 +4,9 @@
   "package": "celina_pkg",
   "root": "features/celina/celina_pkg",
   "counts": {
-    "total": 248,
-    "core": 25,
-    "optional": 110,
+    "total": 254,
+    "core": 29,
+    "optional": 112,
     "experimental": 113
   },
   "core_roots": [
@@ -27,7 +27,7 @@
   "modules": {
     "celina_pkg": {
       "class": "core",
-      "inbound": 80
+      "inbound": 83
     },
     "celina_pkg.__main__": {
       "class": "optional",
@@ -237,6 +237,10 @@
       "class": "optional",
       "inbound": 0
     },
+    "celina_pkg.download_models": {
+      "class": "optional",
+      "inbound": 0
+    },
     "celina_pkg.ebpf_sensor": {
       "class": "optional",
       "inbound": 1
@@ -270,6 +274,10 @@
       "inbound": 3
     },
     "celina_pkg.frontier_escalation": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.gear0": {
       "class": "optional",
       "inbound": 0
     },
@@ -421,6 +429,10 @@
       "class": "optional",
       "inbound": 0
     },
+    "celina_pkg.l0_cache": {
+      "class": "core",
+      "inbound": 1
+    },
     "celina_pkg.landlock_policy": {
       "class": "optional",
       "inbound": 0
@@ -437,13 +449,21 @@
       "class": "optional",
       "inbound": 0
     },
-    "celina_pkg.llm": {
+    "celina_pkg.llama_server": {
       "class": "optional",
+      "inbound": 1
+    },
+    "celina_pkg.llm": {
+      "class": "core",
       "inbound": 0
     },
     "celina_pkg.llm.lifecycle_router": {
       "class": "optional",
       "inbound": 0
+    },
+    "celina_pkg.llm.llama_client": {
+      "class": "core",
+      "inbound": 1
     },
     "celina_pkg.llm.neural_backends": {
       "class": "optional",
@@ -640,6 +660,10 @@
     "celina_pkg.registry": {
       "class": "optional",
       "inbound": 0
+    },
+    "celina_pkg.request_telemetry": {
+      "class": "core",
+      "inbound": 1
     },
     "celina_pkg.router": {
       "class": "core",

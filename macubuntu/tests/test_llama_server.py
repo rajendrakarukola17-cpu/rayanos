@@ -64,3 +64,50 @@ class TestLlamaServerAcceptance(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestWakeReportsFailureHonestly(unittest.TestCase):
+    """`wake()` used to return True on every path.
+
+    The `/wake` request was swallowed with `except: pass`, and the fallback
+    `load()` was called unguarded with its result discarded, while its Popen sent
+    stderr to DEVNULL. So a missing binary or a bad GGUF disappeared and `wake()`
+    still said success -- then `chat()` blamed the connection layer for a server
+    that was never started. Found by the silent-failure gate (check_silent_failures).
+    """
+
+    def _server(self, **kw):
+        from celina_pkg.llama_server import LlamaServer
+
+        # port 1 is closed, so the /wake request always fails fast.
+        return LlamaServer(port=1, **kw)
+
+    def test_wake_returns_false_when_server_cannot_be_started(self) -> None:
+        server = self._server(
+            model_path="/nonexistent/model.gguf",
+            binary="definitely-not-a-real-binary-xyz",
+        )
+        self.assertFalse(server.wake())
+
+    def test_wake_returns_false_without_a_model_to_fall_back_to(self) -> None:
+        self.assertFalse(self._server(model_path=None).wake())
+
+    def test_wake_does_not_raise_when_popen_fails(self) -> None:
+        """OSError from Popen must not escape a bool-returning 'make it ready' call."""
+        server = self._server(
+            model_path="/nonexistent/model.gguf",
+            binary="definitely-not-a-real-binary-xyz",
+        )
+        server.wake()  # must not raise
+
+    def test_wake_logs_the_underlying_cause(self) -> None:
+        """The failure has to be diagnosable, not just a False return."""
+        server = self._server(
+            model_path="/nonexistent/model.gguf",
+            binary="definitely-not-a-real-binary-xyz",
+        )
+        with self.assertLogs("celina_pkg.llama_server", level="WARNING") as captured:
+            server.wake()
+        joined = "\n".join(captured.output)
+        self.assertIn("could not start llama-server", joined)
+        self.assertIn("definitely-not-a-real-binary-xyz", joined)
