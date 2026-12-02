@@ -429,7 +429,8 @@ rollback_all() {
         return 0
     fi
 
-    run sudo python3 - "$SNAPSHOT_ROOT/$snap_id" <<'PYEOF'
+    local rc=0
+    run sudo python3 - "$SNAPSHOT_ROOT/$snap_id" <<'PYEOF' || rc=$?
 import hashlib, json, os, shutil, sys
 snap = sys.argv[1]
 manifest_path = os.path.join(snap, "manifest.json")
@@ -473,6 +474,14 @@ for f in reversed(m.get("files", [])):
         pass
     print("restored " + p)
 PYEOF
+    # run() returns the command's status, but this function used to ignore it and
+    # print "complete" unconditionally -- a corrupt snapshot (sha256 mismatch, the
+    # documented corruption guard) exited 1 and the installer still told the user
+    # the rollback succeeded. An unfinished rollback must say so.
+    if (( rc != 0 )); then
+        echo "❌ Rollback of $snap_id FAILED (exit $rc) -- system may be partially restored" >&2
+        return "$rc"
+    fi
     echo "      Rollback of $snap_id complete"
 }
 
