@@ -339,3 +339,41 @@ Applied here: a "ruff config must parse" step in both workflows, `pip-audit` run
 once per requirements file, and `ruff format --check` now green for the first
 time -- it immediately caught a formatting regression in the very commit that
 unblocked it, which is the strongest evidence yet that it runs.
+
+## Test debt: the connector gate is a third deny surface (2026-12-02)
+
+`tests/audit/unit/conftest.py` opens the two intentional deny gates
+(`tools._broker_owned_system_executor_available`, `approval.request_bound_approval`
+/ `verify_and_consume`). It does **not** touch `connectors.base.AllowDenyGate`,
+which has two deny-only methods of its own:
+
+    def request_approval(...) -> bool:
+        # A caller-provided Boolean callback is not an authenticated grant.
+        return False
+
+    def resolve_pending(self, action_id, approved):
+        # A supplied Boolean is not a broker-issued authorization.
+        return None
+
+Two tests assert the *allow* branch of those and therefore cannot pass:
+
+| Test | Asserts | Why it cannot pass |
+| --- | --- | --- |
+| `test_resolve_pending_approved` | `resolve_pending(..., True) == action` | returns `None` unconditionally |
+| `test_record_execution_ledger_error_swallowed` | a mutation succeeds through `_with_approval` | `request_approval` returns `False`, so `_with_approval` denies before `fn()` |
+
+Both are `@pytest.mark.skip` with the reason naming this design, not the test.
+No fixture opens `AllowDenyGate`: doing so would be a *third* production deny
+gate flipped in test scope, and unlike the tool/approval gates it would be
+asserting a behaviour the design says must not exist ("a check that returns a
+boolean to an untrusted caller which then invokes an actuator is *not* this
+boundary").
+
+**Follow-up worth doing:** `test_record_execution_ledger_error_swallowed` states
+a purpose – `_record_execution` swallows ledger errors – that is testable
+without the allow path, by calling `_record_execution` directly with an
+`EvidenceLedger` stub that raises. That rewrite should be preferred over
+un-skipping it when the broker work lands.
+
+`tests/audit/unit` now fails only on `test_approval_concurrency.py`, which is
+Category A (it deliberately does not patch `verify_and_consume_atomic`).
