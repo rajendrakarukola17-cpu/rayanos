@@ -67,6 +67,20 @@ jobs:
         # no approval gate. Drift between them is a capability bug.
         run: python3 features/celina/tools/check_tool_parity.py --strict
 
+      - name: Gate — startup cost within budget (no hardware needed)
+        # Import time and idle RSS only. Anything needing real hardware is
+        # reported by the tool as NOT MEASURED rather than estimated, because a
+        # number from a shared runner vCPU is not a number about the user's
+        # machine. Budgets are loose on purpose: the gate exists to catch a 5x
+        # regression (an accidental heavy module-scope import), not 5% drift.
+        run: python3 features/celina/tools/bench_startup.py --n 5 --budget
+
+      - name: Startup baseline (committed numbers, for the record)
+        run: |
+          python3 features/celina/tools/bench_startup.py --n 7 \
+            --json features/celina/docs/startup-baseline.ci.json
+          cat features/celina/docs/startup-baseline.ci.json
+
       - name: Preflight (informational on a non-target runner)
         run: ./ops/bin/preflight.sh || true
 

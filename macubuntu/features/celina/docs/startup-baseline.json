@@ -1,0 +1,51 @@
+{
+  "measured_at": "2026-12-02T10:06:31Z",
+  "method": {
+    "import_time": "median wall-clock of N fresh interpreters running `python -c 'import celina_pkg.router'`, minus the same measurement with an empty command (interpreter startup)",
+    "idle_rss": "resident set of one child after import / construction / one gear0 request, read from /proc/self/statm, minus bare interpreter RSS",
+    "isolation": "fresh HOME and CELINA_STORAGE_DIR per child, DRY_RUN=1"
+  },
+  "environment": {
+    "python": "3.11.2",
+    "platform": "Linux-6.1.158+-x86_64-with-glibc2.36",
+    "cpu_count": 2,
+    "runner": "local"
+  },
+  "import_time": {
+    "baseline_interpreter": {
+      "label": "bare interpreter",
+      "n": 7,
+      "median_ms": 12.8,
+      "min_ms": 9.4,
+      "max_ms": 14.5,
+      "stdev_ms": 2.3
+    },
+    "with_celina_router": {
+      "label": "import celina_pkg.router",
+      "n": 7,
+      "median_ms": 347.2,
+      "min_ms": 342.4,
+      "max_ms": 427.2,
+      "stdev_ms": 30.4
+    },
+    "celina_only_ms_median": 334.5
+  },
+  "idle_memory_mb": {
+    "bare_interpreter": 9.1,
+    "after_import": 45.6,
+    "after_construct": 46.6,
+    "after_one_gear0_request": 46.6
+  },
+  "not_measured": [
+    "GPU / NPU inference latency (needs the target hardware)",
+    "model load and first-token latency (needs weights, which are not bundled)",
+    "disk throughput and NVMe mmap behaviour under memory pressure",
+    "wake-from-suspend and thermal behaviour",
+    "end-to-end voice round-trip (needs microphone and speaker)"
+  ],
+  "budgets": {
+    "import_ms": 2500.0,
+    "idle_rss_mb": 220.0,
+    "rss_after_request_mb": 260.0
+  }
+}
