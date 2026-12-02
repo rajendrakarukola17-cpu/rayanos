@@ -10,14 +10,16 @@ Versioning follows three explicit release tracks defined in [`../docs/RELEASE_RE
 
 ## [Unreleased] — Post-v4.4.0 Hardening & Independent Verification (2026-12-02)
 
-### Verified Hardening & Test Coverage (`main` `9db8c38`)
-- Expanded automated test suite to **4,348 tests** (0 flakiness across fresh-clone double runs; **3/3 GitHub Actions workflows `SUCCESS`** on Python 3.12: `46914579666`, `46914579689`, `46914579725`).
-- **All WP2 adversarial red-team acceptance tests passing (`29/29`, 0 xfails):** verified fixes for `#34` (scrubbed child subprocess environments), `#35` (connector SSRF IP-pinning & redirect validation), `#36` (zero-width/homoglyph & `</tool_result>` sanitization), `#37` (idempotent FTS `migrate-memory-v45.py` without row duplication), `#38` (exit-2 `install.sh` input validation), `#39` (`bandit -ll` 0 High / 0 Medium), `#40` (structured errors on NUL-byte paths across file tools), `#41` (HMAC issuer-bound `ApprovalToken` + `approval_broker_daemon.py`), `#45` (`gear0_utils` dispatch), `#49` (protected-core hashes 6/6 OK), `#50` (`.github/CODEOWNERS` OK), `#51` (`ruff` lint & format clean), `#52` & `#67` (all 12 migrate/installer tests green), `#53` (root `.github/dependabot.yml` + `pytest==9.0.3` with 0 `pip-audit` vulns), plus CI `check_imports.py --runtime` gate.
-- **Release Readiness (`docs/RELEASE_READINESS.md`):** **G0–G3 `MET`** → **GO for `0.1.0-rc1` pre-release** (Ops + Installer, Celina actuation disabled); **`1.0.0` GA** remains **NO-GO** until **G4 (`NOT VERIFIED`)** live Ubuntu desktop/hardware verification passes.
+### Verified Hardening & Test Coverage (`main` `43309d1`)
+- Expanded automated test suite to **4,963 tests** (4,953 passed, 0 failed, 10 skipped, 0 flakiness across consecutive fresh-clone runs); PR `#88` (`#66`) removed `|| true` from `.github/workflows/ops-layer.yml:161` so full pytest is now a real blocking CI gate.
+- All Pass 1–3 issues (`#34`–`#41`, `#45`, `#49`–`#53`, `#66`, `#67`) and superseded PR `#16` verified fixed and closed; **29/29** WP2 adversarial acceptance tests pass with 0 xfails; `bandit -ll` = 0 High / 0 Medium; protected hashes = 6/6 OK.
+- Landed opt-in Gear 0.5 fast worker + voice backends (PR `#97`) and Main Brain + specialist registry + `CELINA_ESCALATION` wiring (PRs `#99`, `#100`, inert by default).
 
-### Remaining Follow-Ups Before GA
-- **G4 (`NOT VERIFIED`):** Execute live Ubuntu 24.04/26.04 LTS install → `--doctor` → `uninstall.sh`, live `celina-approval-broker.service` E2E, live `bwrap`, and 8 GB `tools/hardware-release-gate.sh` soak on real hardware/desktop VM.
-- **`#66` (CI hygiene):** Remove `|| true` at `.github/workflows/ops-layer.yml:135` now that full pytest is green on Python 3.12.
+### Active Pass 4 Deep-Audit Findings (`#103`–`#107`) & G4
+- **`#103` (Blocker / CI):** `Celina CI / lint` (`ruff format --check`) fails on 4 files from PR `#99` (`briefing.py`, `dispatch.py`, `download_models.py`, `prompts.py`), causing `Celina CI / test` to skip.
+- **`#104` (High / Supply Chain):** `tools/requirements-ci.txt` & `ci.yml:32` pin vulnerable `requests==2.32.3` (`PYSEC-2026-1872`, `PYSEC-2026-2275`) + 7-package CI pin drift.
+- **`#105`–`#107` (High / Opt-In Escalation, Model Download & Voice Backends):** `download_models.py --verify-sha` fail-open/non-atomic downloads (`#105`), `voice_backends.py` subprocess env leak & `"---json"` typo + `gear05.py` `keep_alive=0` drop (`#106`), `main_brain.py`/`dispatch.py` `parents[3]` wrong repo root, missing specialist `load()`/`unload()`, ONNX 100 MB guard, and `prompts.py` prompt-injection boundary (`#107`).
+- **G4 (`NOT VERIFIED`):** Live Ubuntu 24.04/26.04 LTS install → `--doctor` → `uninstall.sh`, live `celina-approval-broker.service` E2E, live `bwrap`, and 8 GB `tools/hardware-release-gate.sh` soak on real hardware/desktop VM.
 
 ---
 
