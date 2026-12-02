@@ -396,7 +396,9 @@ def _model_licence_report() -> str:
     lines = ["", "Weights licence + download cost (nothing is bundled or auto-pulled):"]
     for tag, spec in OLLAMA_CATALOG.items():
         note = "" if spec.license in _ACCEPTED_BY_DEFAULT else " | needs explicit acceptance"
-        lines.append(f"  \u2022 {tag:<19} | {spec.license:<11} | ~{spec.size_gb:.1f}GB on disk{note}")
+        lines.append(
+            f"  \u2022 {tag:<19} | {spec.license:<11} | ~{spec.size_gb:.1f}GB on disk{note}"
+        )
     return "\n".join(lines)
 
 
