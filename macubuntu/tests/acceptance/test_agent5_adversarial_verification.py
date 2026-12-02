@@ -335,6 +335,13 @@ def _run_installer_dry_run(
             "XDG_STATE_HOME": str(home_dir / ".local" / "state"),
             "http_proxy": "http://127.0.0.1:1",
             "https_proxy": "http://127.0.0.1:1",
+            # The preflight gates (WP1c) correctly refuse an unsupported host.
+            # This suite runs on Debian 12 / 4 GB, where three of them fire, so a
+            # test asserting "the installer completes" would be asserting a
+            # property of THIS MACHINE rather than of the code. Override exactly
+            # the three that differ; the override is loudly announced by the
+            # installer and is itself asserted in tests/test_preflight_gates.py.
+            "MACUBUNTU_SKIP_GATES": "OS RAM DISK",
         }
     )
     if extra_env:
