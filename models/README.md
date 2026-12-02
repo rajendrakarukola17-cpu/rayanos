@@ -53,3 +53,59 @@ Absent these files the voice pipeline runs on deterministic mocks
 stays exercisable in CI. Selection is driven by **file presence**, not by
 code — dropping the files into this directory activates the real backends
 with no code change.
+
+## Main Brain Models (Agent 4)
+
+The escalation target for requests Gear 0.5 cannot serve. Loaded by
+`celina_pkg/main_brain.py`; the tier is chosen by `llama_server.detect_ram_tier()`,
+not by a flag.
+
+- `qwen3.5-9b-q4_k_m.gguf` — 9B Q4_K_M (~5.1 GB), **8 GB tier**, `keep_alive=0`
+- `qwen3.5-9b-q6_k.gguf` — 9B Q6_K (~7.4 GB), **16 GB tier**, `keep_alive=600`
+- `qwen3.5-32b-q4_k_m.gguf` — 32B Q4_K_M (~18.1 GB), **32 GB tier**, `keep_alive=-1`
+
+`keep_alive=0` on the 8 GB tier is not a tuning preference: the Main Brain must
+release its memory immediately so a specialist can be loaded beside it.
+
+## Specialist Models (Agent 4)
+
+Twenty execution specialists plus nine cognition stubs. One file per entry in
+`models/specialists/<name>.md`, describing the expected filename, quantisation,
+minimum RAM, conflicts and task shapes.
+
+The registry (`celina_pkg/specialist_registry.py`) is **inert**: it holds no
+model files, loads nothing, and imports no inference backend. Dispatch checks
+file presence at request time, so dropping the GGUFs in activates them with
+**zero code change**.
+
+The nine cognition stubs (`world_model`, `causal_debate`, `tom`, `evolution`,
+`planner`, `symbolic_verifier`, `embodied`, `meta_orchestrator`, `narrative`)
+carry `status="reserved_for_agent_5"` and are never selected by dispatch.
+
+### Filenames
+
+- `qwen3.5-coder-7b-q4.gguf` — coder
+- `phi-4-mini-3.8b-q4.gguf` — debugger
+- `qwen2.5-coder-3b-q4.gguf` — diagram
+- `skywork-or1-math-7b-q4.gguf` — math
+- `llama-3.2-3b-sql-instruct-q4.gguf` — sql
+- `tablegpt2-7b-q4.gguf` — csv
+- `nuextract-1.5-q4.gguf` — extract
+- `qwen3.5-2b-vision-q4.gguf` — vision
+- `paddleocr-vl-0.9b-q4.gguf` — ocr
+- `lfm2.5-vl-3b-q4.gguf` — gui
+- `yolov11-nano.onnx` — yolo
+- `speechbrain-ecapa.onnx` — biometric
+- `hy-mt3-1.8b-q5_k_m.gguf` — translate
+- `granite-4.2-8b-q4.gguf` — citation_rag
+- `readerlm-v2-1.5b-q5.gguf` — html_clean
+- `llama-guard-3-1b-q4.gguf` — safety
+- `graft-1b-agentic-q6.gguf` — agentic
+- `granite-4.2-3b-q4.gguf` — json
+- `knowledge-moe-32b-q4.gguf` — knowledge_moe
+
+`memory_daemon` has no model of its own: it runs on the Main Brain slot.
+
+**None of these files are committed.** GGUF/ONNX/Safetensors are LFS-tracked
+by `.gitattributes` but must never be merged into git history; fetch them on a
+networked host with `./populate_models.sh`.

@@ -4,9 +4,9 @@
   "package": "celina_pkg",
   "root": "features/celina/celina_pkg",
   "counts": {
-    "total": 256,
+    "total": 261,
     "core": 29,
-    "optional": 114,
+    "optional": 119,
     "experimental": 113
   },
   "core_roots": [
@@ -27,7 +27,7 @@
   "modules": {
     "celina_pkg": {
       "class": "core",
-      "inbound": 85
+      "inbound": 87
     },
     "celina_pkg.__main__": {
       "class": "optional",
@@ -133,6 +133,10 @@
       "class": "optional",
       "inbound": 0
     },
+    "celina_pkg.briefing": {
+      "class": "optional",
+      "inbound": 0
+    },
     "celina_pkg.broker_host": {
       "class": "optional",
       "inbound": 0
@@ -229,6 +233,10 @@
       "class": "core",
       "inbound": 1
     },
+    "celina_pkg.dispatch": {
+      "class": "optional",
+      "inbound": 0
+    },
     "celina_pkg.doctor": {
       "class": "optional",
       "inbound": 0
@@ -283,7 +291,7 @@
     },
     "celina_pkg.gear05": {
       "class": "optional",
-      "inbound": 0
+      "inbound": 2
     },
     "celina_pkg.gear0_5_1_mirage": {
       "class": "experimental",
@@ -455,7 +463,7 @@
     },
     "celina_pkg.llama_server": {
       "class": "optional",
-      "inbound": 2
+      "inbound": 3
     },
     "celina_pkg.llm": {
       "class": "core",
@@ -488,6 +496,10 @@
     "celina_pkg.macos_glue": {
       "class": "optional",
       "inbound": 0
+    },
+    "celina_pkg.main_brain": {
+      "class": "optional",
+      "inbound": 1
     },
     "celina_pkg.mcp": {
       "class": "optional",
@@ -648,6 +660,10 @@
     "celina_pkg.prompt_transpiler": {
       "class": "core",
       "inbound": 1
+    },
+    "celina_pkg.prompts": {
+      "class": "optional",
+      "inbound": 0
     },
     "celina_pkg.provider_profiles": {
       "class": "optional",
@@ -986,6 +1002,10 @@
       "inbound": 0
     },
     "celina_pkg.skilspector_tool": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.specialist_registry": {
       "class": "optional",
       "inbound": 0
     },

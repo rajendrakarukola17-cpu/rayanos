@@ -90,6 +90,170 @@ MANIFEST: dict[str, tuple[str, str, str | None, int]] = {
         None,
         500 * 1024 * 1024,
     ),
+    # === AGENT 4: MAIN BRAIN + SPECIALIST MODELS ===
+    # Every repo/path below is derived from the upstream naming convention
+    # and is UNVERIFIED: huggingface.co was unreachable from the build
+    # sandbox, so no URL was fetched and no file was hashed. pinned_sha is
+    # None (never a guess) so the downloader records the computed hash in
+    # models/SHA256SUMS.gear0 instead of failing closed on a wrong pin.
+    # Verify each on a networked host before trusting it.
+
+    # UNVERIFIED URL
+    "qwen3.5-9b-q4_k_m.gguf": (
+        "Qwen/Qwen3.5-9B-GGUF",
+        "qwen3.5-9b-q4_k_m.gguf",
+        None,  # TODO: pin SHA-256 after verifying on a networked host
+        5486000000,
+    ),
+    # UNVERIFIED URL
+    "qwen3.5-9b-q6_k.gguf": (
+        "Qwen/Qwen3.5-9B-GGUF",
+        "qwen3.5-9b-q6_k.gguf",
+        None,  # TODO: pin SHA-256 after verifying on a networked host
+        7848000000,
+    ),
+    # UNVERIFIED URL
+    "qwen3.5-32b-q4_k_m.gguf": (
+        "Qwen/Qwen3.5-32B-GGUF",
+        "qwen3.5-32b-q4_k_m.gguf",
+        None,  # TODO: pin SHA-256 after verifying on a networked host
+        19440000000,
+    ),
+    # UNVERIFIED URL
+    "qwen3.5-coder-7b-q4.gguf": (
+        "Qwen/Qwen3.5-Coder-7B-GGUF",
+        "qwen3.5-coder-7b-q4_k_m.gguf",
+        None,  # TODO: pin SHA-256 after verifying on a networked host
+        4724000000,
+    ),
+    # UNVERIFIED URL
+    "phi-4-mini-3.8b-q4.gguf": (
+        "microsoft/Phi-4-mini-instruct-GGUF",
+        "Phi-4-mini-instruct-Q4_K_M.gguf",
+        None,  # TODO: pin SHA-256 after verifying on a networked host
+        2684000000,
+    ),
+    # UNVERIFIED URL
+    "qwen2.5-coder-3b-q4.gguf": (
+        "Qwen/Qwen2.5-Coder-3B-Instruct-GGUF",
+        "qwen2.5-coder-3b-instruct-q4_k_m.gguf",
+        None,  # TODO: pin SHA-256 after verifying on a networked host
+        1930000000,
+    ),
+    # UNVERIFIED URL
+    "skywork-or1-math-7b-q4.gguf": (
+        "Skywork/Skywork-OR1-Math-7B-GGUF",
+        "skywork-or1-math-7b-q4_k_m.gguf",
+        None,  # TODO: pin SHA-256 after verifying on a networked host
+        5046000000,
+    ),
+    # UNVERIFIED URL
+    "llama-3.2-3b-sql-instruct-q4.gguf": (
+        "brittlewis12/Llama-3.2-3B-Instruct-GGUF",
+        "Llama-3.2-3B-Instruct-Q4_K_M.gguf",
+        None,  # TODO: pin SHA-256 after verifying on a networked host
+        2019000000,
+    ),
+    # UNVERIFIED URL
+    "tablegpt2-7b-q4.gguf": (
+        "TableGPT/TableGPT2-7B-GGUF",
+        "tablegpt2-7b-q4_k_m.gguf",
+        None,  # TODO: pin SHA-256 after verifying on a networked host
+        4724000000,
+    ),
+    # UNVERIFIED URL
+    "nuextract-1.5-q4.gguf": (
+        "numind/NuExtract-1.5-GGUF",
+        "nuextract-1.5-Q4_K_M.gguf",
+        None,  # TODO: pin SHA-256 after verifying on a networked host
+        2470000000,
+    ),
+    # UNVERIFIED URL
+    "qwen3.5-2b-vision-q4.gguf": (
+        "Qwen/Qwen3.5-VL-2B-GGUF",
+        "qwen3.5-vl-2b-q4_k_m.gguf",
+        None,  # TODO: pin SHA-256 after verifying on a networked host
+        2040000000,
+    ),
+    # UNVERIFIED URL
+    "paddleocr-vl-0.9b-q4.gguf": (
+        "PaddlePaddle/PaddleOCR-VL-GGUF",
+        "paddleocr-vl-0.9b-q4_k_m.gguf",
+        None,  # TODO: pin SHA-256 after verifying on a networked host
+        1074000000,
+    ),
+    # UNVERIFIED URL
+    "lfm2.5-vl-3b-q4.gguf": (
+        "LiquidAI/LFM2.5-VL-3B-GGUF",
+        "LFM2.5-VL-3B-Q4_K_M.gguf",
+        None,  # TODO: pin SHA-256 after verifying on a networked host
+        2147000000,
+    ),
+    # UNVERIFIED URL
+    "yolov11-nano.onnx": (
+        "ultralytics/yolo11",
+        "yolo11n.onnx",
+        None,  # TODO: pin SHA-256 after verifying on a networked host
+        6400000,
+    ),
+    # UNVERIFIED URL
+    "speechbrain-ecapa.onnx": (
+        "speechbrain/spkrec-ecapa-voxceleb",
+        "ecapa-tdnn.onnx",
+        None,  # TODO: pin SHA-256 after verifying on a networked host
+        85000000,
+    ),
+    # UNVERIFIED URL
+    "hy-mt3-1.8b-q5_k_m.gguf": (
+        "Tencent-Hunyuan/HY-MT3-1.8B-GGUF",
+        "hy-mt3-1.8b-q5_k_m.gguf",
+        None,  # TODO: pin SHA-256 after verifying on a networked host
+        1503000000,
+    ),
+    # UNVERIFIED URL
+    "granite-4.2-8b-q4.gguf": (
+        "ibm-granite/granite-4.2-8b-GGUF",
+        "granite-4.2-8b-q4_k_m.gguf",
+        None,  # TODO: pin SHA-256 after verifying on a networked host
+        5369000000,
+    ),
+    # UNVERIFIED URL
+    "readerlm-v2-1.5b-q5.gguf": (
+        "jinaai/ReaderLM-v2-GGUF",
+        "readerlm-v2-q5_k_m.gguf",
+        None,  # TODO: pin SHA-256 after verifying on a networked host
+        1288000000,
+    ),
+    # UNVERIFIED URL
+    "llama-guard-3-1b-q4.gguf": (
+        "meta-llama/Llama-Guard-3-1B-GGUF",
+        "Llama-Guard-3-1B-Q4_K_M.gguf",
+        None,  # TODO: pin SHA-256 after verifying on a networked host
+        1026000000,
+    ),
+    # UNVERIFIED URL
+    "graft-1b-agentic-q6.gguf": (
+        "graft/Graft-1B-Agentic-GGUF",
+        "graft-1b-agentic-q6_k.gguf",
+        None,  # TODO: pin SHA-256 after verifying on a networked host
+        1042000000,
+    ),
+    # UNVERIFIED URL
+    "granite-4.2-3b-q4.gguf": (
+        "ibm-granite/granite-4.2-3b-GGUF",
+        "granite-4.2-3b-q4_k_m.gguf",
+        None,  # TODO: pin SHA-256 after verifying on a networked host
+        2405000000,
+    ),
+    # UNVERIFIED URL
+    "knowledge-moe-32b-q4.gguf": (
+        "knowledge/moe-32b-GGUF",
+        "knowledge-moe-32b-q4_k_m.gguf",
+        None,  # TODO: pin SHA-256 after verifying on a networked host
+        21475000000,
+    ),
+
+    # === END AGENT 4 ===
 }
 
 # Manifest entries whose upstream URL/repo has NOT been confirmed against a live

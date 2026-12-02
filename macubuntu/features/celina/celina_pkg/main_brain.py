@@ -1,0 +1,252 @@
+"""The Main Brain: tier-aware loading of the large reasoning model.
+
+Qwen3.5 at three sizes, chosen by hardware rather than by flag, so the same
+binary behaves correctly on a laptop and a workstation with no user
+configuration. `detect_ram_tier()` is Agent 1's; this module only decides what
+that tier means for *this* model, and owns the honest-failure path when the
+GGUF is not on disk.
+
+The rule that matters is in `reason()`: if the model is unavailable it returns
+an empty `Response` with a machine-readable error, never a plausible-sounding
+sentence. A reasoning layer that fabricates an answer when its model is
+missing is worse than one that reports the gap, because the fabrication is
+indistinguishable from success.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from . import llama_server, prompts
+from .gear05 import Response
+
+log = logging.getLogger(__name__)
+
+
+class ModelUnavailable(RuntimeError):
+    """Raised by the chat transport when the model file cannot be served.
+
+    Distinct from `voice_backends.ModelNotAvailable`, which is a different
+    subsystem (ONNX speech models). This one belongs to the GGUF path so
+    `main_brain` does not import a voice module to catch its own error.
+    """
+
+
+class MainBrain:
+    """Loads and calls the tier-appropriate Main Brain model.
+
+    Tier -> model mapping is deliberately conservative on the low end: an
+    8 GB machine gets the 9B at Q4, because the 14B would not fit alongside
+    the OS. `keep_alive` encodes the RAM budget too -- on 8 GB the model must
+    be unloaded promptly (0), while a 32 GB machine can afford to keep it
+    resident forever (-1).
+    """
+
+    MODELS = {
+        "8GB": "models/qwen3.5-9b-q4_k_m.gguf",
+        "16GB": "models/qwen3.5-9b-q6_k.gguf",
+        "32GB": "models/qwen3.5-32b-q4_k_m.gguf",
+    }
+    KEEP_ALIVE = {"8GB": 0, "16GB": 600, "32GB": -1}
+
+    # Resident weight of each tier, in GB, *derived* rather than measured:
+    #   GB = params x bits_per_weight / 8
+    # 9B at ~4.5 bit (Q4_K_M nominal 4.5) = 9e9 x 4.5 / 8 / 1e9 = 5.06
+    # 9B at ~6.5 bit (Q6_K)                 = 9e9 x 6.5 / 8 / 1e9 = 7.31
+    # 32B at ~4.5 bit                       = 32e9 x 4.5 / 8 / 1e9 = 18.0
+    # Rounded up (conservative for a *reclaim* estimate: understating freed
+    # memory is the safe direction, since overstating it is what would let
+    # dispatch load a specialist into memory that does not exist).
+    # NOT a measurement: no model was loaded in this sandbox. Marked as such
+    # in HANDOFF_AGENT4.md rather than presented as observed.
+    MODEL_RAM_GB = {"8GB": 5.1, "16GB": 7.4, "32GB": 18.1}
+
+    # Ties and unknown tiers resolve downward. Reported, not silent: see
+    # `tier_was_coerced` and `coercion_note`.
+    _SAFE_TIER = "8GB"
+
+    def __init__(self, tier: str | None = None) -> None:
+        detected = tier or llama_server.detect_ram_tier()
+        self.tier_was_coerced = detected not in self.MODELS
+        self.coercion_note: str | None = None
+        if self.tier_was_coerced:
+            # The brief says "unknown tier defaults to the smaller tier
+            # (safer)". Taking the safe branch is right; taking it *silently*
+            # is not -- an unrecognised tier usually means detect_ram_tier()
+            # returned something new, which an operator needs to know about
+            # rather than discover as unexplained slowness.
+            self.coercion_note = (
+                f"unknown RAM tier {detected!r}; assuming {self._SAFE_TIER} "
+                f"(known tiers: {sorted(self.MODELS)})"
+            )
+            log.warning("MainBrain: %s", self.coercion_note)
+            detected = self._SAFE_TIER
+        self.tier = detected
+        self.model_path = self.MODELS[self.tier]
+        self.keep_alive = self.KEEP_ALIVE[self.tier]
+        self._loaded = False
+        self._slept_by_us = False
+        self._server: Any | None = None
+
+    # -- transport -----------------------------------------------------------
+
+    def _transport(self) -> Any:
+        """The chat transport, created lazily and cached.
+
+        Lazy because constructing a LlamaServer opens nothing but should not
+        happen at import time on a machine with no model; cached because
+        `sleep`/`load`/`wake` are per-process state, and a fresh server object
+        per call would lose the sleeping flag.
+        """
+        if self._server is None:
+            self._server = llama_server.LlamaServer(model_path=self.model_path)
+        return self._server
+
+    # -- reasoning -----------------------------------------------------------
+
+    def reason(self, briefing: dict, n_ctx: int | None = None) -> Response:
+        """Answer a briefing with the Main Brain, or report it unavailable.
+
+        Never raises for an absent model, and never invents text. The empty
+        failure shape matches Agent 3's Gear 0.5 contract so the router can
+        treat both failures identically.
+        """
+        messages = prompts.assemble(briefing)
+
+        if not _model_file_present(self.model_path):
+            return self._unavailable("model_file_absent")
+
+        kwargs: dict[str, Any] = {"keep_alive": self.keep_alive}
+        if n_ctx is not None:
+            kwargs["n_ctx"] = int(n_ctx)
+
+        try:
+            reply = self._transport().chat(messages, **kwargs)
+        except ModelUnavailable as exc:
+            return self._unavailable(f"model_not_available: {exc}")
+        except Exception as exc:  # noqa: BLE001 - transport failure must not crash a reply
+            log.warning("main brain chat failed: %s", exc)
+            return self._unavailable(f"chat_failed: {type(exc).__name__}")
+
+        text = _extract_text(reply)
+        if not text:
+            # A 200 with no content is a failure, not an empty answer.
+            return self._unavailable("empty_completion")
+
+        self._loaded = True
+        return Response(
+            text=text,
+            resolved_at="L4_mainbrain",
+            emotion=_infer_emotion(briefing),
+            metadata={"tier": self.tier, "model": self.model_path},
+        )
+
+    def _unavailable(self, reason: str) -> Response:
+        """The only permitted failure shape: empty text, machine-readable cause."""
+        log.warning("main brain unavailable (%s) tier=%s", reason, self.tier)
+        return Response(
+            text="",
+            resolved_at="L4_failed",
+            error="model_unavailable",
+            metadata={"reason": reason, "tier": self.tier},
+        )
+
+    # -- lifecycle -----------------------------------------------------------
+
+    def sleep(self) -> None:
+        """Evict the model from RAM, keeping the process and its context."""
+        try:
+            self._transport().sleep()
+        except Exception as exc:  # noqa: BLE001 - lifecycle must not raise
+            log.warning("main brain sleep failed: %s", exc)
+        self._loaded = False
+        self._slept_by_us = True
+
+    def wake(self) -> None:
+        """Bring back a model *we* slept. No-op otherwise.
+
+        The guard is load-bearing, not tidiness. Agent 1's `LlamaServer.wake()`
+        falls back to `load()`, which is a `subprocess.Popen` of the real
+        llama-server binary. Calling `wake()` on a MainBrain that was never
+        resident therefore starts a process -- during a request, or during a
+        test. Only undoing our own `sleep()` keeps the lifecycle honest and
+        the side effects bounded.
+        """
+        if not self._slept_by_us:
+            return
+        try:
+            self._transport().wake()
+        except Exception as exc:  # noqa: BLE001
+            log.warning("main brain wake failed: %s", exc)
+        self._slept_by_us = False
+
+    def unload(self) -> None:
+        try:
+            self._transport().unload()
+        except Exception as exc:  # noqa: BLE001
+            log.warning("main brain unload failed: %s", exc)
+        self._loaded = False
+        self._slept_by_us = False
+
+    def is_loaded(self) -> bool:
+        return self._loaded
+
+    @property
+    def ram_footprint_gb(self) -> float:
+        """Resident memory this tier occupies while loaded, in GB.
+
+        Derived from parameter count and quantisation (see `MODEL_RAM_GB`);
+        a derived figure, not a measured one. Dispatch uses it to decide
+        whether sleeping this Main Brain would actually free enough room for a
+        specialist -- which is a different question from whether the specialist
+        fits in RAM, and the one that gets 8 GB machines into trouble.
+        """
+        return self.MODEL_RAM_GB[self.tier]
+
+
+def _model_file_present(model_path: str) -> bool:
+    """True when the GGUF is on disk.
+
+    Deliberately lenient about size (only >0): `dispatch._model_exists` is the
+    place that applies the 100 MB placeholder guard, because that guard exists
+    to stop a *specialist* cold-load. The Main Brain reports `L4_failed` on a
+    missing file either way, and being opinionated here as well would mean two
+    different thresholds to keep in sync.
+    """
+    from pathlib import Path
+
+    candidates = [Path(model_path)]
+    # Accept the repo-relative spelling from inside features/celina too.
+    if not Path(model_path).is_absolute():
+        candidates.append(Path(__file__).resolve().parents[3] / model_path)
+    for path in candidates:
+        try:
+            if path.is_file() and path.stat().st_size > 0:
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _extract_text(reply: dict) -> str:
+    """Pull the assistant message out of an OpenAI-shaped response."""
+    try:
+        choices = reply.get("choices") or []
+        if not choices:
+            return ""
+        message = choices[0].get("message") or {}
+        return str(message.get("content") or "").strip()
+    except AttributeError:
+        return ""
+
+
+def _infer_emotion(briefing: dict) -> str | None:
+    """Carry the sensing layer's emotion tag through to the answer.
+
+    Not inferred from the text here: Agent 3 already had real audio prosody to
+    work from, and re-guessing from the transcript would be strictly worse
+    while looking equally confident.
+    """
+    emotion = briefing.get("user_emotion")
+    return str(emotion) if emotion else None
