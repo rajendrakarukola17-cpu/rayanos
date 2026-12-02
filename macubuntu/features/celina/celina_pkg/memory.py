@@ -424,7 +424,8 @@ class MemoryDB:
             # persisted before this column existed get 'unknown' (NOT
             # 'user_direct'), because their origin cannot be verified.
             skills_cols = {
-                row["name"] for row in self._conn.execute("PRAGMA table_info(skills)").fetchall()
+                row["name"]
+                for row in self._conn.execute("PRAGMA table_info(skills)").fetchall()
             }
             if "source_trust" not in skills_cols:
                 self._conn.execute(

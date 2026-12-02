@@ -241,7 +241,9 @@ def _registry_pin(argv: list[str]) -> tuple[str, str, str] | None:
     return (launcher, "", "")
 
 
-def resolve_registry_launcher_command(argv: list[str], integrity: str | None) -> list[str] | None:
+def resolve_registry_launcher_command(
+    argv: list[str], integrity: str | None
+) -> list[str] | None:
     """Resolves a uvx/npx argv to its hash-verified cached form.
 
     Returns the argv unchanged for non-registry launchers, the cached argv
@@ -1198,7 +1200,9 @@ class MCPLoader:
                                 )
                             break
 
-                _launcher_name = Path(str(cmd_val)).name if isinstance(cmd_val, str) else ""
+                _launcher_name = (
+                    Path(str(cmd_val)).name if isinstance(cmd_val, str) else ""
+                )
                 if cached_cmd is not None:
                     # Replace command/args with cached version
                     spec = dict(spec)
