@@ -2,6 +2,8 @@ name: Baseline Test Suite (Python 3.12 Non-Root)
 
 on:
   workflow_dispatch:
+  push:
+    branches: ["arena/**"]
   pull_request:
     paths:
       - "macubuntu/**"
