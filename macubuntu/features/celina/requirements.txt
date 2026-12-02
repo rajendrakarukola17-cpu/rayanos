@@ -30,7 +30,7 @@ pypdf==7.2.0
 # Linux wheels only for cp39/cp310/cp311. 1.2.0 therefore cannot be
 # installed on Python 3.12+, which is the documented Celina runtime.
 piper-tts==1.6.0
-faster-whisper==1.1.1
+faster-whisper==1.2.1
 sounddevice==0.5.6
 numpy==2.5.5
 onnxruntime==1.32.0
