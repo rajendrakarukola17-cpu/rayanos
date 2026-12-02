@@ -13,6 +13,8 @@ Categories:
 
 from __future__ import annotations
 
+from typing import Any
+
 import base64
 import datetime
 import hashlib
@@ -623,6 +625,7 @@ def gear0_classify(query: str) -> str | None:
     return None
 
 
+<<<<<<< HEAD
 def gear0_execute(handler: str, query: str, dry_run: bool = False, **kwargs) -> str | None:
     """Execute a Gear 0 handler and return the result string, or None on failure.
 
@@ -630,6 +633,30 @@ def gear0_execute(handler: str, query: str, dry_run: bool = False, **kwargs) -> 
     status_cb, consent_cb) like every other gear0 module; utility handlers
     are read-only/computational, so dry_run needs no special handling (#45).
     """
+=======
+def gear0_execute(
+    handler: str,
+    query: str,
+    dry_run: bool = False,
+    approval_cb: Any = None,
+    status_cb: Any = None,
+    consent_cb: Any = None,
+) -> str | None:
+    """Execute a Gear 0 handler and return the result string, or None on failure.
+
+    The keyword arguments are accepted for signature parity with every other
+    gear0 module, which `_tier0_dispatch` calls with a single call shape
+    (`dry_run=`, `approval_cb=`, `status_cb=`, `consent_cb=`). Without them a
+    utility query such as "convert 5 km to miles" raised TypeError out of
+    `CelinaRouter.ask()` -- the only gear0 module that did not match the
+    convention, so the failure looked like a router bug.
+
+    These handlers are pure computation and file reads: none of them mutates
+    state, so `dry_run` has nothing to suppress. It is accepted and ignored
+    deliberately, and that is asserted by a test rather than left implicit.
+    """
+    del dry_run, approval_cb, status_cb, consent_cb  # pure lookups; nothing to gate
+>>>>>>> 8ea92f2 (fix(security): close #36 #37 #39 #40, and the gear0_utils dry_run TypeError)
     try:
         if handler == "time_days_from_now":
             m = _DAYS_FROM_NOW_RE.match(query.strip().lower())

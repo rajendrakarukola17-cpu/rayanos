@@ -476,3 +476,61 @@ print("OK")
     assert r.returncode == 0, f"{r.stdout}\n{r.stderr}"
     n = r.stderr.count("gear0 plugins unavailable")
     assert n == 1, f"expected exactly 1 log line across 5 queries, got {n}"
+
+
+# ---------------------------------------------------------------------------
+# Every gear0 module must accept the one call shape _tier0_dispatch uses
+# ---------------------------------------------------------------------------
+
+
+def test_every_gear0_execute_accepts_the_router_call_shape():
+    """`_tier0_dispatch` calls every module identically.
+
+    It passes `dry_run=`, `approval_cb=`, `status_cb=` and `consent_cb=` to each
+    execute function. A module that does not accept those keywords raises
+    TypeError out of `CelinaRouter.ask()` -- which is exactly what happened with
+    gear0_utils and "convert 5 km to miles": the query crashed instead of
+    converting. Checked by signature so a new module cannot reintroduce it.
+    """
+    import inspect
+
+    from celina_pkg import router  # noqa: PLC0415
+
+    expected = {"dry_run", "approval_cb", "status_cb", "consent_cb"}
+    checked = []
+    for name, _classify, execute_fn in _gear0_module_table(router):
+        params = inspect.signature(execute_fn).parameters
+        # Only require it when the module does not take **kwargs.
+        has_var_kw = any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
+        missing = expected - set(params)
+        assert has_var_kw or not missing, (
+            f"{name} execute() does not accept {sorted(missing)}; "
+            f"_tier0_dispatch passes them and the call will raise TypeError"
+        )
+        checked.append(name)
+    assert len(checked) >= 10, f"only found {checked}"
+
+
+def _gear0_module_table(router):
+    """Evaluate the `gear0_modules = [...]` literal from `_tier0_dispatch`.
+
+    Executed against the router module's own globals, so the module objects are
+    exactly the ones the router uses -- no hand-maintained import list that can
+    drift from the real table.
+    """
+    import inspect
+
+    src = inspect.getsource(router.CelinaRouter._tier0_dispatch)
+    start = src.index("gear0_modules = [")
+    depth = 0
+    for idx, ch in enumerate(src[start:]):
+        if ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+            if depth == 0:
+                assignment = src[start : start + idx + 1]
+                break
+    ns = dict(vars(router))
+    exec(compile(assignment, "<gear0 table>", "exec"), ns)  # noqa: S102
+    return [(m, c, e) for m, c, e in ns["gear0_modules"]]

@@ -68,9 +68,11 @@ jobs:
             features/celina/celina_pkg/tools/__init__.py \
             features/celina/celina_pkg/cli_bridge.py
 
-      - name: "Security: bandit HIGH severity scan (fail on HIGH)"
+      - name: "Security: bandit Medium+ severity scan (fail on Medium or above)"
+        # Was -lll (HIGH only). Raised to -ll so a Medium such as B108 fails the
+        # job; the whole tree is currently clean at this level.
         run: |
-          bandit -r features/celina/celina_pkg -lll
+          bandit -r features/celina/celina_pkg -ll
 
       - name: "Security: pip-audit vulnerability scan (fail on vulns)"
         # One invocation per requirements file, deliberately.

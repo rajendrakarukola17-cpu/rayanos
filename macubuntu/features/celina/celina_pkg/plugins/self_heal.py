@@ -329,8 +329,13 @@ class SelfHealingFallback:
         return self.execute("lock_screen")
 
     def execute_screenshot(
-        self, output_path: str = "/tmp/celina_screenshot.png"
-    ) -> ExecutionResult:  # nosec B108 — default output path (user-overridable), not temp file creation
+        # Default output path is user-overridable and passed to a screenshot tool;
+        # no temp file is created here. bandit reports B108 on the argument line,
+        # and a `# nosec` only takes effect as a trailing comment on that exact
+        # line -- a comment on the line above, or on the `def` line, is ignored.
+        self,
+        output_path: str = "/tmp/celina_screenshot.png",  # nosec B108
+    ) -> ExecutionResult:
         """Take a screenshot with fallback chain."""
         return self.execute("take_screenshot", output_path)
 

@@ -51,8 +51,14 @@ jobs:
       - name: Ruff format check
         run: ruff format --check celina_pkg/ tools/
       - name: Bandit security scan
-        # No bandit.toml exists in the tree; use inline config. HIGH severity fails.
-        run: bandit -r celina_pkg/ -lll -q
+        # No bandit.toml exists in the tree; use inline config.
+        #
+        # -ll (Medium and above), not -lll. -lll only fails on HIGH, which let a
+        # real Medium through: B108 (hardcoded /tmp default) in plugins/self_heal.py
+        # sat flagged for as long as this gate has existed, because a # nosec had
+        # been placed on the `def` line rather than on the flagged argument line.
+        # -ll is the level that class of defect actually needs.
+        run: bandit -r celina_pkg/ -ll -q
 
   test:
     runs-on: ubuntu-latest

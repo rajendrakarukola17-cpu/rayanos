@@ -270,10 +270,6 @@ def test_symlink_and_path_traversal_blocked_across_file_tools(tmp_path: Path):
     assert "error" in t_ssh.lower() or "blocked" in t_ssh.lower() or "denied" in t_ssh.lower()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Known defect #40 (Agent 3): read_file raises unhandled ValueError on NUL-byte paths",
-)
 def test_read_file_handles_nul_byte_path_without_unhandled_exception():
     res = tools.read_file("/tmp/a\x00b")
     assert res.startswith("Error:")
@@ -500,10 +496,6 @@ def test_migrate_memory_v45_dry_run_and_first_migration_preserves_rows(tmp_path:
     assert summary is not None
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Known defect #37 (Agent 1/3): migrate-memory-v45.py crashes on 2nd in-place run on CREATE VIRTUAL TABLE",
-)
 def test_migrate_memory_v45_in_place_migration_is_idempotent(tmp_path: Path):
     mig = _load_migrate_module()
     db = tmp_path / "memory.db"

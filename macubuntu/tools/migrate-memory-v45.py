@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
+import re
 import sqlite3
 import sys
 from datetime import datetime, timezone
@@ -243,7 +244,22 @@ def migrate_memory_db(
                 if ddl:
                     # Use IF NOT EXISTS so in-place migration (dst == src) doesn't
                     # fail when the table already exists in the destination.
-                    ddl = ddl.replace("CREATE TABLE", "CREATE TABLE IF NOT EXISTS", 1)
+                    #
+                    # VIRTUAL tables must be handled first: FTS/shadow tables emit
+                    # `CREATE VIRTUAL TABLE ... USING fts5(...)`, which does not
+                    # match `CREATE TABLE`. Replacing the shorter form first turns
+                    # `CREATE VIRTUAL TABLE` into `CREATE TABLE IF NOT EXISTS VIRTUAL
+                    # TABLE`, which is a syntax error -- so match the longer form.
+                    if ddl.lstrip().upper().startswith("CREATE VIRTUAL TABLE"):
+                        ddl = re.sub(
+                            r"^\s*CREATE\s+VIRTUAL\s+TABLE",
+                            "CREATE VIRTUAL TABLE IF NOT EXISTS",
+                            ddl,
+                            count=1,
+                            flags=re.IGNORECASE,
+                        )
+                    else:
+                        ddl = ddl.replace("CREATE TABLE", "CREATE TABLE IF NOT EXISTS", 1)
                     dst_conn.execute(ddl)
                 rows = unrecognized_rows[tbl]
                 if rows:
