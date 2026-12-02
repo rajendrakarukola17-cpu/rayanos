@@ -316,3 +316,50 @@ placeholder.
 `specialist_registry.symmetric_conflict_violations()` returns `[]` today; keep
 it that way when you add conflicts, and `test_specialist_registry.py` will tell
 you if you do not.
+
+## Escalation activation
+
+- `CELINA_ESCALATION` unset or `"none"` (default): **inert, no change**
+- `CELINA_ESCALATION=main_brain`: additive fallback **AFTER** Tier 3.
+  `escalate()` is called with `gear05_response=None` because the live path
+  produces no `Response`. If it succeeds, its text is returned via
+  `_finalize_reply(...)` with source `main_brain_escalation`. If it fails
+  (`L4_failed`) or raises, the `no_match` path is preserved and an INFO or
+  WARN is logged respectively.
+- `CELINA_ESCALATION=main_brain_preempt` / `orchestrator`: **RESERVED for
+  Agent 5.** Both spellings map to one slot and are currently treated as
+  `"none"`. Requires a product decision about skipping Ollama/cloud.
+- An unrecognised value is a typo, not an instruction: it logs a WARNING and
+  does **not** enable escalation.
+- The value is `.strip()`ed, so a trailing newline from
+  `export CELINA_ESCALATION=main_brain` does not silently disable it.
+- Networked host activation:
+
+  ```sh
+  export CELINA_ESCALATION=main_brain
+  ./populate_models.sh --main-brain --specialists
+  ```
+
+## ⚠️ Seam mismatch (for Agent 5)
+
+- The live Gear 0.5 path (`gear0_5_micro` / `_tier0_5_smollm_generate`)
+  returns `str | None`, **not** `Response`.
+- Agent 3's `execute_gear05()` returns a `Response` but is **not called from
+  `ask()`**. It is unreachable in production.
+- Consequence: briefings built with `gear05_response=None` have an empty
+  `draft_answer_unverified` and an empty `draft_plan_skeleton`. This is
+  asserted by `test_empty_briefing_is_asserted_not_discovered` rather than
+  left to be discovered, so a future change that populates the draft is a
+  visible diff.
+- Agent 5 must either:
+
+  **a.** Wire `execute_gear05()` into the live path (bigger change), or
+
+  **b.** Synthesize a `Response` from `_tier0_5_smollm_generate` output and
+  store it as `self._last_gear05_response` (recommended by the follow-up
+  brief).
+
+  **Caveat on (b):** `_tier0_5_smollm_generate` leaves a `Response`
+  unassigned on some path -- which is the source of a warning the test suite
+  already emits. Building on that function before it is made to always assign
+  would be building on an unstable base. Please fix that first, or choose (a).
