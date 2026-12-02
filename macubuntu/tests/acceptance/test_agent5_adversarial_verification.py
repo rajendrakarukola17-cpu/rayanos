@@ -415,10 +415,6 @@ def test_installer_repeated_dry_run_offline_and_readonly_home_zero_side_effects(
         ro_home.chmod(0o755)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Known defect #38 (Agent 1): install.sh --profile '' falls back to default-8gb instead of exit 2",
-)
 def test_installer_rejects_empty_profile_string(tmp_path: Path):
     home = tmp_path / "home"
     home.mkdir()
@@ -426,10 +422,6 @@ def test_installer_rejects_empty_profile_string(tmp_path: Path):
     assert p.returncode == 2
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Known defect #38 (Agent 1): install.sh --only 999 (unmatched stage) silently exits 0",
-)
 def test_installer_rejects_unmatched_only_stage(tmp_path: Path):
     home = tmp_path / "home"
     home.mkdir()
