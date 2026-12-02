@@ -527,7 +527,7 @@ def weekly_rollup(
 
 # === AGENT 2: GEAR 0 (additive — log_request signature unchanged) ===
 
-_GEAR0_EVENT_TYPES = ("L1_hit", "L1_miss", "router_confidence")
+_GEAR0_EVENT_TYPES = ("L1_hit", "L1_miss", "router_confidence", "backend_status")
 
 
 def log_event(event_type: str, payload: dict[str, Any] | None = None, *, db_path: Path | None = None) -> None:
