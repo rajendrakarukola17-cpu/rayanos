@@ -899,10 +899,24 @@ apt_install() {
 }
 
 apt_install_each() {
-    local p
+    # Records one failed.list entry per package AND reports whether every
+    # package installed.
+    #
+    # The return value matters: this used to end on the `done` of the loop, so
+    # it returned 0 even when every single package failed. That made every
+    # `apt_install_each ... || record_manual "... manually"` guard in the stages
+    # dead code -- the `||` branch could never run -- and made
+    # stages/40-continuity-audio.sh:119's `if ! apt_install_each ... then
+    # record_fail ... fi` unreachable.
+    #
+    # It does NOT change the installer's exit code: `record_fail` populates
+    # $FAILED_FILE, which install.sh:524 already turns into `exit 1`. The bug
+    # here is a guard that cannot fire, not a swallowed exit status.
+    local p rc=0
     for p in "$@"; do
-        apt_install "$p" || record_fail "apt: $p"
+        apt_install "$p" || { record_fail "apt: $p"; rc=1; }
     done
+    return "$rc"
 }
 
 apt_install_first() {

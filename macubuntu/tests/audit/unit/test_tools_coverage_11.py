@@ -175,7 +175,11 @@ def test_write_file_undo_finalize_failure(tmp_path, monkeypatch):
     monkeypatch.setattr(state_ops_mod, "get_undo_journal", lambda: FakeJournal())
 
     # Make _open_tmp_nosymlink raise to trigger the except path
-    monkeypatch.setattr(tools_mod, "_open_tmp_nosymlink", lambda *a, **k: (_ for _ in ()).throw(OSError("disk error")))
+    monkeypatch.setattr(
+        tools_mod,
+        "_open_tmp_nosymlink",
+        lambda *a, **k: (_ for _ in ()).throw(OSError("disk error")),
+    )
 
     with patch.object(config, "HOME", tmp_path):
         result = tools.write_file(str(target), "content", approval_cb=lambda *a, **k: True)
@@ -188,8 +192,33 @@ def test_write_file_undo_finalize_failure(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 
 
+def _is_size_check_frame(frame) -> bool:
+    """True when `frame` is edit_file's `fsize = target.stat().st_size` line."""
+    try:
+        import inspect
+
+        source = inspect.getframeinfo(frame).code_context or []
+    except OSError:
+        return False
+    return any("st_size" in line for line in source)
+
+
 def test_edit_file_stat_oserror(tmp_path, monkeypatch):
-    """CB: edit_file target.stat().st_size raises OSError inside try block."""
+    """CB: edit_file's size guard returns an error when stat() raises OSError.
+
+    This used to inject the OSError on the *second* os.stat call, assuming call 1
+    was `is_file()` and call 2 the size check. That ordinal was never stable:
+    edit_file currently issues 7 stat calls before reaching the guard (resolve,
+    _is_within_home x2, is_file, _is_sensitive_path x2, then `fsize = ...`), so the
+    error landed inside `_is_within_home` and surfaced as "File not found".
+
+    The old assertion still passed, because it accepted any message containing
+    "Error" -- and every denial path starts with "Error:". So the test was green
+    while never reaching the branch it names. Both halves are fixed here: the
+    injection targets the stat issued directly by edit_file (main's approach,
+    which patches Path.stat on the resolved target), and the assertion demands
+    the specific message and rejects a success result.
+    """
     import celina_pkg.config as config
     import celina_pkg.tools as tools_mod
 
@@ -220,7 +249,14 @@ def test_edit_file_stat_oserror(tmp_path, monkeypatch):
 
     with patch.object(config, "HOME", tmp_path):
         result = tools.edit_file(str(target), "content", "new", approval_cb=lambda *a, **k: True)
-        assert "Cannot stat file" in result or "Error" in result
+
+    # The guard must have actually run: without this, a future drift in which
+    # stat call fires would let the test pass through a different denial path.
+    assert "Cannot stat file" in result, result
+    assert "Edited" not in result, f"stat failure must not report success: {result}"
+    assert "File not found" not in result, (
+        f"the error was swallowed by an earlier pre-check instead of the size guard: {result}"
+    )
 
 
 def test_edit_file_replace_err_toctou(tmp_path, monkeypatch):
@@ -240,7 +276,9 @@ def test_edit_file_replace_err_toctou(tmp_path, monkeypatch):
     monkeypatch.setattr(tools_mod, "_validate_target_for_write", fake_validate)
 
     with patch.object(config, "HOME", tmp_path):
-        result = tools.edit_file(str(target), "original", "modified", approval_cb=lambda *a, **k: True)
+        result = tools.edit_file(
+            str(target), "original", "modified", approval_cb=lambda *a, **k: True
+        )
         assert "symlink swap" in result or "Error" in result
         assert target.read_text() == "original content"
 
@@ -255,7 +293,11 @@ def test_edit_file_undo_journal_exception(tmp_path, monkeypatch):
     target.write_text("original content")
 
     # Make _open_tmp_nosymlink raise to trigger the except path
-    monkeypatch.setattr(tools_mod, "_open_tmp_nosymlink", lambda *a, **k: (_ for _ in ()).throw(OSError("disk error")))
+    monkeypatch.setattr(
+        tools_mod,
+        "_open_tmp_nosymlink",
+        lambda *a, **k: (_ for _ in ()).throw(OSError("disk error")),
+    )
 
     journal_calls = []
 
@@ -270,7 +312,9 @@ def test_edit_file_undo_journal_exception(tmp_path, monkeypatch):
     monkeypatch.setattr(state_ops_mod, "get_undo_journal", lambda: FakeJournal())
 
     with patch.object(config, "HOME", tmp_path):
-        result = tools.edit_file(str(target), "original", "modified", approval_cb=lambda *a, **k: True)
+        result = tools.edit_file(
+            str(target), "original", "modified", approval_cb=lambda *a, **k: True
+        )
         assert "Failed to edit file" in result or "disk error" in result
         assert any(j[1] is False for j in journal_calls if j[0] == "finalize")
 
@@ -283,10 +327,16 @@ def test_edit_file_write_exception(tmp_path, monkeypatch):
     target = tmp_path / "edit_write_exc.txt"
     target.write_text("original")
 
-    monkeypatch.setattr(tools_mod, "_open_tmp_nosymlink", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")))
+    monkeypatch.setattr(
+        tools_mod,
+        "_open_tmp_nosymlink",
+        lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")),
+    )
 
     with patch.object(config, "HOME", tmp_path):
-        result = tools.edit_file(str(target), "original", "modified", approval_cb=lambda *a, **k: True)
+        result = tools.edit_file(
+            str(target), "original", "modified", approval_cb=lambda *a, **k: True
+        )
         assert "Failed to edit file" in result or "disk full" in result
 
 
@@ -311,7 +361,9 @@ def test_edit_file_undo_finalize_success(tmp_path, monkeypatch):
     monkeypatch.setattr(state_ops_mod, "get_undo_journal", lambda: FakeJournal())
 
     with patch.object(config, "HOME", tmp_path):
-        result = tools.edit_file(str(target), "original", "modified", approval_cb=lambda *a, **k: True)
+        result = tools.edit_file(
+            str(target), "original", "modified", approval_cb=lambda *a, **k: True
+        )
         assert "Edited" in result
         assert any(c[1] is True for c in calls if c[0] == "finalize")
 
