@@ -44,6 +44,23 @@ jobs:
         # the dep set is real.
         run: python3 ops/bin/check_imports.py --static
 
+      - name: Gate — optional dependencies are lazily or guardedly imported
+        # A missing optional dep (GTK, torch, onnxruntime, ...) must degrade one
+        # feature, not stop the daemon from importing. Rejects a bare `except:`
+        # as a guard because that hides the cause.
+        run: python3 features/celina/tools/check_optional_imports.py --strict
+
+      - name: Gate — no silent failures reported as success (F-26 class)
+        # Flags a pass-only handler in a function whose only exit paths claim
+        # success, so the failure cannot reach the caller. Allowlisted instances
+        # carry a written reason in the tool.
+        run: python3 features/celina/tools/check_silent_failures.py --strict
+
+      - name: Gate — module map is current and the core/experimental boundary holds
+        # Fails if the committed manifest is stale, or if a core module imports
+        # an experimental one at module scope.
+        run: python3 features/celina/tools/classify_modules.py --check
+
       - name: Preflight (informational on a non-target runner)
         run: ./ops/bin/preflight.sh || true
 
