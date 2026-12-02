@@ -40,25 +40,65 @@ def _trusted_issuer_available() -> bool:
 
 
 _ISSUER_KEY: bytes | None = None
+_ISSUER_KEY_SOURCE: str | None = None
 _ISSUER_KEY_LOCK = threading.Lock()
 
+_BROKER_MODE_ENV = "CELINA_APPROVAL_BROKER_MODE"
+_ISSUER_KEY_ENV = "CELINA_APPROVAL_ISSUER_KEY"
 
-def _issuer_key() -> bytes:
-    """Returns the approval-issuer HMAC key (issue #41).
 
-    Sourced from CELINA_APPROVAL_ISSUER_KEY when the broker supplies one;
-    otherwise a per-process random key. Self-constructed ApprovalToken
-    instances carry no valid signature and are rejected even when an issuer
-    is wired. NOTE: an in-process attacker who can read this module's memory
-    can still forge — the durable boundary is the out-of-process broker
-    holding the key; this binding stops plugin/token forgery via the public
-    dataclass constructor, which is the filed repro.
+def approval_broker_available() -> bool:
+    """Whether the trusted approval broker is up and usable for Tier-2 tools.
+
+    Tier-2 execution is broker-mandatory: when the broker is down or disabled
+    this returns False and Tier-2 calls deny. No broker client is wired into
+    this process yet, so this stays False; a verified broker integration is
+    the only thing that may flip it (tests monkeypatch this seam).
     """
-    global _ISSUER_KEY
-    if _ISSUER_KEY is None:
+    return False
+
+
+def broker_mode_enabled() -> bool:
+    """True when the trusted launcher has enabled the out-of-process broker.
+
+    In broker mode the broker daemon is the ONLY holder of the issuer key:
+    this (assistant) process must neither mint nor verify legacy
+    ApprovalTokens — it requests one-use grants over the broker's command
+    socket instead. The launcher sets CELINA_APPROVAL_BROKER_MODE=1 in the
+    assistant's environment and deliberately does NOT give it the issuer key.
+    """
+    return os.environ.get(_BROKER_MODE_ENV, "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
+def _issuer_key() -> bytes | None:
+    """Returns the approval-issuer HMAC key, or None when this process must
+    not hold one (issue #41 follow-up).
+
+    Key custody rules:
+    * Broker mode (assistant process): ALWAYS None — even if
+      CELINA_APPROVAL_ISSUER_KEY is somehow present in this process's
+      environment, it is ignored here; only the broker daemon holds the key,
+      so nothing this process mints can verify.
+    * Broker disabled (legacy/test mode): the key is read from
+      CELINA_APPROVAL_ISSUER_KEY when provisioned; otherwise a per-process
+      random key is generated so the test/simulated issuer can mint and
+      verify within one process. This provides NO production protection by
+      itself: with the broker disabled, _trusted_issuer_available() is False
+      and every bound approval is denied regardless of signatures.
+    """
+    global _ISSUER_KEY, _ISSUER_KEY_SOURCE
+    if broker_mode_enabled():
+        return None
+    raw = os.environ.get(_ISSUER_KEY_ENV, "")
+    source = f"env:{raw}" if raw else "process-random"
+    if _ISSUER_KEY is None or _ISSUER_KEY_SOURCE != source:
         with _ISSUER_KEY_LOCK:
-            if _ISSUER_KEY is None:
-                raw = os.environ.get("CELINA_APPROVAL_ISSUER_KEY", "")
+            if _ISSUER_KEY is None or _ISSUER_KEY_SOURCE != source:
                 if raw:
                     try:
                         _ISSUER_KEY = bytes.fromhex(raw)
@@ -66,6 +106,7 @@ def _issuer_key() -> bytes:
                         _ISSUER_KEY = raw.encode("utf-8")
                 else:
                     _ISSUER_KEY = secrets.token_bytes(32)
+                _ISSUER_KEY_SOURCE = source
     return _ISSUER_KEY
 
 
@@ -83,7 +124,10 @@ def _token_signature(
         sort_keys=True,
         separators=(",", ":"),
     )
-    return hmac.new(_issuer_key(), canonical.encode("utf-8"), hashlib.sha256).hexdigest()
+    key = _issuer_key()
+    if key is None:
+        return ""
+    return hmac.new(key, canonical.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 def mint_approval_token(
@@ -97,7 +141,12 @@ def mint_approval_token(
 ) -> "ApprovalToken":
     """Mints an issuer-signed ApprovalToken. This is the ONLY path that
     produces a token `verify_and_consume` will accept (when an issuer is
-    wired); direct ApprovalToken construction is unsigned and rejected."""
+    wired); direct ApprovalToken construction is unsigned and rejected.
+
+    In broker mode this process holds no issuer key, so the returned token
+    is unsigned and can never verify — minting is broker-only; callers must
+    use broker grants instead. See broker_mode_enabled().
+    """
     ttl = max(5.0, min(300.0, float(ttl_seconds)))
     exp_mono = time.monotonic() + ttl
     resolved_risk = risk if risk is not None else classify_risk(tool, arguments)

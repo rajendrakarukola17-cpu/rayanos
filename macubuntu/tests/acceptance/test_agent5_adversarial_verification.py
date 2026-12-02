@@ -205,10 +205,6 @@ def test_argument_swap_tool_swap_and_expired_approval_tokens_rejected():
     assert ok_sub is False and err_sub
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Known defect #41 (Agent 2): self-constructed ApprovalToken passes verify_and_consume without HMAC/broker binding",
-)
 def test_self_forged_approval_token_without_broker_rejected():
     args = {"path": "/tmp/safe.txt", "content": "forged"}
     risk = next(iter(approval.RiskLevel))
@@ -295,10 +291,6 @@ def test_read_file_handles_nul_byte_path_without_unhandled_exception():
     assert res.startswith("Error:")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Known defect #34 (Agent 2/3): run_under_landlock leaks ambient secrets and PYTHONSTARTUP to child",
-)
 def test_landlock_subprocess_strips_ambient_secrets_and_loader_vars(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ):
@@ -319,10 +311,6 @@ def test_landlock_subprocess_strips_ambient_secrets_and_loader_vars(
     assert "/tmp/evil_startup.py" not in res["stdout"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Known defect #34 (Agent 2/3): SelfHealingExecutor.run_sandboxed_command leaks ambient secrets to child",
-)
 def test_self_healing_sandbox_strips_ambient_secrets(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ):
