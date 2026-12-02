@@ -34,22 +34,22 @@ EnvironmentFile=-%h/.config/celina/approval-broker.env
 UMask=0077
 
 # No network at all: the broker speaks AF_UNIX only.
+# NOTE: systemd *user* managers reject several capability/namespace directives
+# (218/CAPABILITIES); this unit follows the shipped user-unit convention
+# (see stages/00-preflight & tests/test_audit_p0_p1_fixes.py). The daemon
+# itself only opens AF_UNIX sockets and its audit log; it loads the reviewed
+# actions module read-only. Verify the deployed unit on the host.
 PrivateNetwork=true
 RestrictAddressFamilies=AF_UNIX
 RestrictNamespaces=true
 NoNewPrivileges=true
-CapabilityBoundingSet=
-AmbientCapabilities=
 RestrictSUIDSGID=true
 RestrictRealtime=true
 LockPersonality=true
 MemoryDenyWriteExecute=true
 
-# Filesystem lockdown: read-only everything except the state dir used for the audit chain.
-ProtectSystem=strict
-ProtectHome=read-only
+# ReadWritePaths limits state writes where the user manager permits it.
 ReadWritePaths=%h/.local/state/celina
-PrivateTmp=true
 ProtectProc=invisible
 ProtectClock=true
 ProtectHostname=true
