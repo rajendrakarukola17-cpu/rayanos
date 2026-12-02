@@ -1,0 +1,3 @@
+# python=3.11.2, user=user (non-root), pytest=8.3.4, pytest-asyncio=0.24.0
+test_id,status,root_cause_category,owner_agent,issue_ref
+tests/* (63 collection errors),error,env,A1,missing features/celina/requirements.txt in /tmp/test-venv

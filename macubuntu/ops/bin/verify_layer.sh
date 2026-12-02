@@ -136,6 +136,8 @@ if command -v python3 >/dev/null 2>&1 && python3 -c 'import pytest' >/dev/null 2
 else
   printf '%-46s%s\n' "• pytest suites" "${YLW}SKIP${RST} (pytest not installed)"
 fi
+gate "version consistency" python3 "$OPS_DIR/bin/check_version_consistency.py"
+gate "tool pins sync" python3 "$OPS_DIR/bin/check_tool_pins_sync.py"
 gate "smoke tests" "$OPS_DIR/tests/smoke_test.sh"
 
 echo
