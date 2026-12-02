@@ -38,6 +38,12 @@ jobs:
             cd /tmp/work-macubuntu
             PYTHONPATH=features/celina pytest tests/ -q -p no:cacheprovider --junitxml=/tmp/junit.xml || true
           '
+          # pytest writes junit.xml as the tester user with mode 0600, but this
+          # and the following steps run as runner, which then cannot read it:
+          #   PermissionError: [Errno 13] Permission denied: /tmp/junit.xml
+          # The test step would pass and the CSV step would fail, which reads as
+          # a CSV bug. Hand the artifact back to the current user first.
+          sudo chown "$(id -u):$(id -g)" /tmp/junit.xml
 
       - name: Generate baseline CSV from junit.xml
         run: |
