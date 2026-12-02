@@ -667,7 +667,7 @@
     },
     "celina_pkg.schema_migrations": {
       "class": "optional",
-      "inbound": 2
+      "inbound": 8
     },
     "celina_pkg.security": {
       "class": "optional",

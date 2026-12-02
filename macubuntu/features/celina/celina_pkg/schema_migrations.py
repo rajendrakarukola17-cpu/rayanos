@@ -69,7 +69,18 @@ class Migration:
 
 #: Database name -> migrations in ascending version order, starting at 1.
 #: A database is added here only when its first migration is written; the
-#: registry is the list of databases that have been cut over.
+#: registry is the list of databases that have been cut over. A test asserts this
+#: covers every database the modules create, so a new one cannot be missed.
+#:
+#: Deliberately NOT registered (see docs/wp5-database-inventory.md):
+#:   gear0_iot      -- persists JSON (~/.config/celina/gear0_iot_devices.json),
+#:                     not SQLite; there is no schema to version.
+#:   gear0_brain    -- 6 tables, but the module is not in the router's
+#:                     gear0_modules table, so nothing reaches it. Registering a
+#:                     database no caller opens would give false assurance.
+#:   cache.db       -- disposable derived data with its own TTL/eviction keyed on
+#:                     `expires_at`; the correct upgrade for a cache is to drop it,
+#:                     which SQLite already gives us by recreating the file.
 REGISTRY: Final[dict[str, tuple[Migration, ...]]] = {
     "lists": (
         Migration(
@@ -111,6 +122,156 @@ REGISTRY: Final[dict[str, tuple[Migration, ...]]] = {
                     ts TEXT NOT NULL
                 )
                 """,
+            ),
+        ),
+    ),
+    "gear0_routines": (
+        Migration(
+            version=1,
+            description="named routines (baseline)",
+            statements=(
+                """
+            CREATE TABLE IF NOT EXISTS routines (
+                name TEXT PRIMARY KEY,
+                steps TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )
+            """,
+            ),
+        ),
+    ),
+    "gear0_contacts": (
+        Migration(
+            version=1,
+            description="contact book (baseline)",
+            statements=(
+                """
+            CREATE TABLE IF NOT EXISTS contacts (
+                name TEXT PRIMARY KEY COLLATE NOCASE,
+                phone TEXT DEFAULT '',
+                email TEXT DEFAULT '',
+                address TEXT DEFAULT '',
+                kind TEXT DEFAULT 'contact',
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )
+            """,
+            ),
+        ),
+    ),
+    "gear0_graph": (
+        Migration(
+            version=1,
+            description="aliases: alias -> kind/value (baseline)",
+            statements=(
+                """
+            CREATE TABLE IF NOT EXISTS aliases (
+                alias TEXT PRIMARY KEY COLLATE NOCASE,
+                kind TEXT NOT NULL,
+                value TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )
+            """,
+                "CREATE INDEX IF NOT EXISTS idx_aliases_kind ON aliases(kind)",
+            ),
+        ),
+    ),
+    "gear0_context": (
+        Migration(
+            version=1,
+            description="context triggers (baseline)",
+            statements=(
+                """
+            CREATE TABLE IF NOT EXISTS triggers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                kind TEXT NOT NULL,
+                condition_json TEXT NOT NULL,
+                action_json TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                active INTEGER DEFAULT 1
+            )
+            """,
+            ),
+        ),
+    ),
+    "gear0_memory": (
+        Migration(
+            version=1,
+            description="vector memory + notes (baseline)",
+            statements=(
+                """
+            CREATE TABLE IF NOT EXISTS memory_vectors (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                content_hash TEXT UNIQUE NOT NULL,
+                content TEXT NOT NULL,
+                embedding BLOB NOT NULL,
+                metadata TEXT DEFAULT '{}',
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )
+            """,
+                "CREATE INDEX IF NOT EXISTS idx_memory_hash ON memory_vectors(content_hash)",
+                """
+            CREATE TABLE IF NOT EXISTS notes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                content TEXT NOT NULL,
+                tags TEXT DEFAULT '[]',
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )
+            """,
+                "CREATE INDEX IF NOT EXISTS idx_notes_title ON notes(title)",
+            ),
+        ),
+    ),
+    "gear0_storage": (
+        Migration(
+            version=1,
+            description="shared cross-backend state",
+            statements=(
+                """
+            CREATE TABLE IF NOT EXISTS conversations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                role TEXT NOT NULL,
+                content TEXT NOT NULL,
+                backend TEXT NOT NULL,
+                ts TEXT NOT NULL DEFAULT (datetime('now')),
+                cloud_safe INTEGER DEFAULT 1
+            )
+            """,
+                "CREATE INDEX IF NOT EXISTS idx_conv_ts ON conversations(ts DESC)",
+                """
+            CREATE TABLE IF NOT EXISTS facts (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL,
+                backend TEXT NOT NULL,
+                confidence REAL DEFAULT 1.0,
+                cloud_safe INTEGER DEFAULT 1,
+                ts TEXT NOT NULL DEFAULT (datetime('now'))
+            )
+            """,
+                """
+            CREATE TABLE IF NOT EXISTS goals (
+                goal_id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'active',
+                sub_tasks TEXT DEFAULT '[]',
+                deadline TEXT,
+                backend TEXT NOT NULL,
+                ts TEXT NOT NULL DEFAULT (datetime('now'))
+            )
+            """,
+                """
+            CREATE TABLE IF NOT EXISTS backend_switches (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                from_backend TEXT,
+                to_backend TEXT,
+                ts TEXT NOT NULL DEFAULT (datetime('now')),
+                success INTEGER DEFAULT 1,
+                notes TEXT
+            )
+            """,
             ),
         ),
     ),

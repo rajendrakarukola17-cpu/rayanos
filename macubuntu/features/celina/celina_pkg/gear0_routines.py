@@ -73,14 +73,11 @@ def _get_conn() -> sqlite3.Connection:
     conn = sqlite3.connect(str(_ROUTINES_DB_PATH))
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA busy_timeout=3000")
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS routines (
-            name TEXT PRIMARY KEY,
-            steps TEXT NOT NULL,
-            created_at TEXT NOT NULL DEFAULT (datetime('now')),
-            updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-        )
-    """)
+    # Schema comes from the migration registry (PRAGMA user_version), not an
+    # inline CREATE: an existing database keeps its rows and is stamped.
+    from .schema_migrations import migrate
+
+    migrate(conn, "gear0_routines")
     _ensure_seeded(conn)
     return conn
 

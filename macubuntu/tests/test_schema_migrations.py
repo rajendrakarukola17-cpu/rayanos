@@ -256,3 +256,175 @@ def test_ledger_module_stamps_a_version(tmp_path, monkeypatch):
     conn = gear0_ledger._ledger_conn()
     assert current_version(conn) == latest_version("gear0_ledger")
     assert {"expenses", "habits"} <= _tables(conn)
+
+
+# ---------------------------------------------------------------------------
+# Every registered database survives an upgrade from the previous release
+# ---------------------------------------------------------------------------
+
+#: Previous-release DDL, copied verbatim from each module's old inline CREATE.
+#: Each entry is (db_key, [(table, ddl), ...], [(table, insert_sql, rows), ...]).
+_PREVIOUS_RELEASE: dict[str, tuple[list[str], list[tuple[str, str, list[tuple]]]]] = {
+    "lists": (
+        [
+            "CREATE TABLE lists (id INTEGER PRIMARY KEY AUTOINCREMENT, list_name TEXT NOT NULL,"
+            " item TEXT NOT NULL, checked INTEGER DEFAULT 0,"
+            " added_at TEXT NOT NULL DEFAULT (datetime('now')), checked_at TEXT DEFAULT NULL)"
+        ],
+        [("lists", "INSERT INTO lists (list_name, item) VALUES (?, ?)", [("shop", "milk")])],
+    ),
+    "gear0_ledger": (
+        [
+            "CREATE TABLE expenses (id INTEGER PRIMARY KEY AUTOINCREMENT, amount INTEGER NOT NULL,"
+            " category TEXT NOT NULL, note TEXT, ts TEXT NOT NULL)",
+            "CREATE TABLE habits (id INTEGER PRIMARY KEY AUTOINCREMENT, habit TEXT NOT NULL,"
+            " ts TEXT NOT NULL)",
+        ],
+        [
+            ("expenses", "INSERT INTO expenses (amount, category, ts) VALUES (?, ?, ?)", [(12, "food", "t1")]),
+            ("habits", "INSERT INTO habits (habit, ts) VALUES (?, ?)", [("gym", "t2")]),
+        ],
+    ),
+    "gear0_routines": (
+        [
+            "CREATE TABLE routines (name TEXT PRIMARY KEY, steps TEXT NOT NULL,"
+            " created_at TEXT NOT NULL DEFAULT (datetime('now')),"
+            " updated_at TEXT NOT NULL DEFAULT (datetime('now')))"
+        ],
+        [("routines", "INSERT INTO routines (name, steps) VALUES (?, ?)", [("morning", "[]")])],
+    ),
+    "gear0_contacts": (
+        [
+            "CREATE TABLE contacts (name TEXT PRIMARY KEY COLLATE NOCASE, phone TEXT DEFAULT '',"
+            " email TEXT DEFAULT '', address TEXT DEFAULT '', kind TEXT DEFAULT 'contact',"
+            " created_at TEXT NOT NULL DEFAULT (datetime('now')))"
+        ],
+        [("contacts", "INSERT INTO contacts (name, phone) VALUES (?, ?)", [("Amma", "555")])],
+    ),
+    "gear0_graph": (
+        [
+            "CREATE TABLE aliases (alias TEXT PRIMARY KEY COLLATE NOCASE, kind TEXT NOT NULL,"
+            " value TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')),"
+            " updated_at TEXT NOT NULL DEFAULT (datetime('now')))"
+        ],
+        [("aliases", "INSERT INTO aliases (alias, kind, value) VALUES (?, ?, ?)", [("desk", "path", "/x")])],
+    ),
+    "gear0_context": (
+        [
+            "CREATE TABLE triggers (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL,"
+            " condition_json TEXT NOT NULL, action_json TEXT NOT NULL,"
+            " created_at TEXT NOT NULL DEFAULT (datetime('now')), active INTEGER DEFAULT 1)"
+        ],
+        [("triggers", "INSERT INTO triggers (kind, condition_json, action_json) VALUES (?, ?, ?)",
+          [("calendar_busy", "{}", "{}")])],
+    ),
+    "gear0_memory": (
+        [
+            "CREATE TABLE memory_vectors (id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            " content_hash TEXT UNIQUE NOT NULL, content TEXT NOT NULL, embedding BLOB NOT NULL,"
+            " metadata TEXT DEFAULT '{}', created_at TEXT NOT NULL DEFAULT (datetime('now')))",
+            "CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL,"
+            " content TEXT NOT NULL, tags TEXT DEFAULT '[]',"
+            " created_at TEXT NOT NULL DEFAULT (datetime('now')),"
+            " updated_at TEXT NOT NULL DEFAULT (datetime('now')))",
+        ],
+        [
+            ("notes", "INSERT INTO notes (title, content) VALUES (?, ?)", [("groceries", "eggs")]),
+            ("memory_vectors",
+             "INSERT INTO memory_vectors (content_hash, content, embedding) VALUES (?, ?, ?)",
+             [("h1", "a fact", b"\x00\x01")]),
+        ],
+    ),
+    "gear0_storage": (
+        [
+            "CREATE TABLE conversations (id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL,"
+            " content TEXT NOT NULL, backend TEXT NOT NULL,"
+            " ts TEXT NOT NULL DEFAULT (datetime('now')), cloud_safe INTEGER DEFAULT 1)",
+            "CREATE TABLE facts (key TEXT PRIMARY KEY, value TEXT NOT NULL, backend TEXT NOT NULL,"
+            " confidence REAL DEFAULT 1.0, cloud_safe INTEGER DEFAULT 1,"
+            " ts TEXT NOT NULL DEFAULT (datetime('now')))",
+            "CREATE TABLE goals (goal_id TEXT PRIMARY KEY, title TEXT NOT NULL,"
+            " status TEXT NOT NULL DEFAULT 'active', sub_tasks TEXT DEFAULT '[]', deadline TEXT,"
+            " backend TEXT NOT NULL, ts TEXT NOT NULL DEFAULT (datetime('now')))",
+            "CREATE TABLE backend_switches (id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            " from_backend TEXT, to_backend TEXT, ts TEXT NOT NULL DEFAULT (datetime('now')),"
+            " success INTEGER DEFAULT 1, notes TEXT)",
+        ],
+        [
+            ("conversations", "INSERT INTO conversations (role, content, backend) VALUES (?, ?, ?)",
+             [("user", "hi", "ollama")]),
+            ("facts", "INSERT INTO facts (key, value, backend) VALUES (?, ?, ?)",
+             [("city", "Visakhapatnam", "ollama")]),
+            ("goals", "INSERT INTO goals (goal_id, title, backend) VALUES (?, ?, ?)",
+             [("g1", "ship it", "ollama")]),
+        ],
+    ),
+}
+
+
+def _build_previous_release_db(path: Path, db_key: str) -> None:
+    """Create the database exactly as the pre-versioning code did."""
+    ddls, inserts = _PREVIOUS_RELEASE[db_key]
+    conn = sqlite3.connect(str(path))
+    for ddl in ddls:
+        conn.execute(ddl)
+    for _table, sql, rows in inserts:
+        conn.executemany(sql, rows)
+    conn.commit()
+    assert current_version(conn) == 0, f"{db_key}: fixture must look pre-versioning"
+    conn.close()
+
+
+def test_previous_release_fixture_list_covers_every_registered_database():
+    """A new registry entry must add a fixture, or the upgrade path is untested."""
+    assert set(_PREVIOUS_RELEASE) == set(REGISTRY), (
+        f"fixture coverage drift: missing={sorted(set(REGISTRY) - set(_PREVIOUS_RELEASE))} "
+        f"extra={sorted(set(_PREVIOUS_RELEASE) - set(REGISTRY))}"
+    )
+
+
+@pytest.mark.parametrize("db_key", sorted(_PREVIOUS_RELEASE))
+def test_each_previous_release_database_upgrades_without_data_loss(tmp_path, db_key):
+    """Build the old DB, migrate, and assert every row survived."""
+    db = tmp_path / f"{db_key}.db"
+    _build_previous_release_db(db, db_key)
+    _ddls, inserts = _PREVIOUS_RELEASE[db_key]
+
+    conn = sqlite3.connect(str(db))
+    try:
+        before = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table, _sql, _rows in inserts
+        }
+        assert all(count > 0 for count in before.values()), before
+
+        version = migrate(conn, db_key)
+        assert version == latest_version(db_key)
+        assert current_version(conn) == version
+
+        after = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in before
+        }
+        assert after == before, f"{db_key}: rows lost or duplicated {before} -> {after}"
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("db_key", sorted(_PREVIOUS_RELEASE))
+def test_upgrade_is_repeatable(tmp_path, db_key):
+    """Running migrate twice must not raise and must not duplicate rows."""
+    db = tmp_path / f"{db_key}.db"
+    _build_previous_release_db(db, db_key)
+    _ddls, inserts = _PREVIOUS_RELEASE[db_key]
+
+    conn = sqlite3.connect(str(db))
+    try:
+        migrate(conn, db_key)
+        first = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t, _s, _r in inserts}
+        migrate(conn, db_key)
+        migrate(conn, db_key)
+        again = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t, _s, _r in inserts}
+        assert again == first
+    finally:
+        conn.close()

@@ -187,13 +187,13 @@ Ordered by inbound imports (how much of the package depends on them).
 
 <details><summary>expand</summary>
 
+- `celina_pkg.schema_migrations` (inbound 8)
 - `celina_pkg.sqlite_utils` (inbound 8)
 - `celina_pkg.approval_broker` (inbound 7)
 - `celina_pkg.approval_transport` (inbound 5)
 - `celina_pkg.runtime.tier_policy` (inbound 5)
 - `celina_pkg.security` (inbound 5)
 - `celina_pkg.evidence` (inbound 3)
-- `celina_pkg.schema_migrations` (inbound 2)
 - `celina_pkg.shortcuts.engine` (inbound 2)
 - `celina_pkg.approval_coordinator` (inbound 1)
 - `celina_pkg.automation` (inbound 1)
