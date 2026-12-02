@@ -61,11 +61,11 @@ because prerequisites are missing. **A skipped scenario is never a pass.**
 
 ```
 scenario | result | evidence path | note
-fresh-default-8gb | PASSED | .../fresh-default-8gb-console.log | install+reboot+verify
-rollback-after-injected-failure | FAILED | .../rollback-console.log | system not healthy after rollback
+fresh-default-8gb | PASSED | .../fresh-default-8gb-console.txt | install+reboot+verify
+rollback-after-injected-failure | FAILED | .../rollback-console.txt | system not healthy after rollback
 ```
 
-Console output for each guest is captured to `<scenario>-console.log`. For a
+Console output for each guest is captured to `<scenario>-console.txt`. For a
 failed scenario, boot the disk manually to inspect:
 
 ```bash

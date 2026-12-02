@@ -140,7 +140,7 @@ EOF
         -drive file="$seed",media=cdrom \
         -netdev user,id=n0,hostfwd=tcp::"$SSH_PORT"-:22 \
         -device virtio-net-pci,netdev=n0 \
-        -display none -serial file:"$EVIDENCE_DIR/$name-console.log" \
+        -display none -serial file:"$EVIDENCE_DIR/$name-console.txt" \
         -pidfile "$VM_DIR/$name.pid" -daemonize
     wait_for_ssh || { fail "$name: guest never became reachable"; return 1; }
     log "$name: guest reachable"
@@ -203,10 +203,10 @@ scenario_fresh() {
     fi
     reboot_vm "$name" || return 1
     if run_in_guest "$name" "./install.sh --verify"; then
-        record "$name" "PASSED" "$EVIDENCE_DIR/$name-console.log" "install+reboot+verify"
+        record "$name" "PASSED" "$EVIDENCE_DIR/$name-console.txt" "install+reboot+verify"
         shutdown_vm "$name"; return 0
     fi
-    record "$name" "FAILED" "$EVIDENCE_DIR/$name-console.log" "verify failed after reboot"
+    record "$name" "FAILED" "$EVIDENCE_DIR/$name-console.txt" "verify failed after reboot"
     shutdown_vm "$name"; return 1
 }
 
@@ -218,11 +218,11 @@ scenario_rollback() {
     if run_in_guest "$name" "./install.sh --rollback"; then
         reboot_vm "$name" || return 1
         if run_in_guest "$name" "./install.sh --verify"; then
-            record "$name" "PASSED" "$EVIDENCE_DIR/$name-console.log" "rolled back after kill -9 mid-stage"
+            record "$name" "PASSED" "$EVIDENCE_DIR/$name-console.txt" "rolled back after kill -9 mid-stage"
             shutdown_vm "$name"; return 0
         fi
     fi
-    record "$name" "FAILED" "$EVIDENCE_DIR/$name-console.log" "system not healthy after rollback"
+    record "$name" "FAILED" "$EVIDENCE_DIR/$name-console.txt" "system not healthy after rollback"
     shutdown_vm "$name"; return 1
 }
 
@@ -243,13 +243,13 @@ scenario_host_prereq_refusal() {
     local rc=0
     HOME="$tmp/home" WORKDIR="$tmp/work" DRY_RUN=1 PATH="$tmp/bin:$PATH" \
         bash "$REPO_ROOT/stages/00-preflight.sh" \
-        > "$EVIDENCE_DIR/$name-preflight.log" 2>&1 || rc=$?
+        > "$EVIDENCE_DIR/$name-preflight.txt" 2>&1 || rc=$?
     after="$(find "$tmp/home" -mindepth 1 2>/dev/null | wc -l)"
     if [[ "$rc" -ne 0 && "$after" -eq "$before" ]]; then
-        record "$name" "PASSED" "$EVIDENCE_DIR/$name-preflight.log" "refused, zero writes"
+        record "$name" "PASSED" "$EVIDENCE_DIR/$name-preflight.txt" "refused, zero writes"
         rm -rf "$tmp"; return 0
     fi
-    record "$name" "FAILED" "$EVIDENCE_DIR/$name-preflight.log" "rc=$rc files_created=$((after-before))"
+    record "$name" "FAILED" "$EVIDENCE_DIR/$name-preflight.txt" "rc=$rc files_created=$((after-before))"
     rm -rf "$tmp"; return 1
 }
 

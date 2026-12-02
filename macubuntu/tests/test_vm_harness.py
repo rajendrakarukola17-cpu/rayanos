@@ -37,6 +37,31 @@ def _run(*args, env_extra=None):
     )
 
 
+class TestEvidenceFilesAreRepositorySafe(unittest.TestCase):
+    """Evidence is committed, so it must not carry a .log extension.
+
+    The harness originally wrote `<scenario>-console.log` and
+    `<scenario>-preflight.log` straight into docs/evidence/, which is tracked.
+    A tracked .log violates the repo-hygiene rule and had to be renamed by hand.
+    """
+
+    def test_harness_writes_no_dot_log_evidence(self):
+        src = (MACUBUNTU_DIR / "ops" / "vm" / "vm-run.sh").read_text()
+        offenders = [
+            line.strip()
+            for line in src.splitlines()
+            if ".log" in line and "EVIDENCE_DIR" in line
+        ]
+        self.assertEqual(offenders, [], f"harness writes .log evidence: {offenders}")
+
+    def test_committed_evidence_contains_no_dot_log_files(self):
+        ev = MACUBUNTU_DIR / "docs" / "evidence"
+        if not ev.is_dir():
+            self.skipTest("no evidence directory")
+        stray = [str(p) for p in ev.rglob("*.log")]
+        self.assertEqual(stray, [], f"tracked evidence uses .log: {stray}")
+
+
 class TestHarnessStructure(unittest.TestCase):
     def test_script_is_executable_and_parses(self):
         self.assertTrue(os.access(VM_RUN, os.X_OK), "vm-run.sh is not executable")

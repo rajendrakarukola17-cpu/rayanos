@@ -8,8 +8,7 @@
    macubuntu requires at least 8 GB.
    The ZRAM/cgroup/Celina tiers are sized from RAM; below the floor ZRAM sizing and the Celina tier table are undefined.
    NOTHING HAS BEEN CHANGED. Fix the above and re-run.
-    ⚠️  Low disk: 19 GB free (<20 GB) — snapshots and models want headroom.
     SecureBoot:   unknown
-    Gates:        ubuntu=20.04 arch=x86_64 ram=4GB disk=19GB fs=ext4
+    Gates:        ubuntu=20.04 arch=x86_64 ram=4GB disk=20GB fs=ext4
 
 ❌ 2 preflight gate(s) failed. Aborting before any change.

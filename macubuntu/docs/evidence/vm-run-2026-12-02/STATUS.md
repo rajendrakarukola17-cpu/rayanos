@@ -17,7 +17,7 @@ marked PASSED was actually executed, and it is a *refusal* test that needs no VM
 | upgrade-from-previous-tag | **NOT RUN** | — |
 | rollback-after-injected-failure | **NOT RUN** | — |
 | uninstall-and-reinstall | **NOT RUN** | — |
-| host-prereq-refusal | **PASSED** | `host-prereq-refusal-preflight.log` |
+| host-prereq-refusal | **PASSED** | `host-prereq-refusal-preflight.txt` |
 
 ## Why the matrix could not run here
 
@@ -41,7 +41,7 @@ clear message and zero writes. It exercises the WP1(c) gates end to end.
 $ ./ops/vm/vm-run.sh --scenario host-prereq-refusal
   PASSED: 1   FAILED: 0
 
-$ grep -E "GATE FAILED|NOTHING HAS BEEN CHANGED|Gates:" host-prereq-refusal-preflight.log
+$ grep -E "GATE FAILED|NOTHING HAS BEEN CHANGED|Gates:" host-prereq-refusal-preflight.txt
 ❌ macubuntu PREFLIGHT GATE FAILED: unsupported Ubuntu version: 20.04
    NOTHING HAS BEEN CHANGED. Fix the above and re-run.
 ❌ macubuntu PREFLIGHT GATE FAILED: insufficient RAM: 4 GB detected

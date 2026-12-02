@@ -490,3 +490,35 @@ This is the same defect as F-28: reporting a result that was not established.
 A gate that skips silently reports the same green as a gate that passes, which
 is also why F-34's shellcheck finding went unseen — shellcheck was absent here,
 `verify_layer.sh` printed `SKIP (not installed)`, and the gate looked green.
+
+---
+
+## Second pass (Agent 3, 2026-12-02): issue #38, packaging, rollback
+
+| ID | Severity | Area | Root cause | Fix | Files | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| F-35 | medium | Input validation (issue #38) | `--profile ''` was guarded by `[[ -n "$PROFILE" ]]`, so an **empty** value skipped validation and fell back to default-8gb — the banner then reported a profile the user never chose. `--name`/`--nickname`/`--only`/`--skip` were never checked at all. | Track explicit `--profile`/`--name`/`--nickname` with `*_SET` flags so empty is distinguishable from unset (`${VAR:-default}` also substitutes on empty — the same bug in a new place). Character-class validation for display names (allows `Ada Lovelace`, `O'Brien`, `A.B.`; refuses `; \| & $ \` ( ) < > { }` and control chars), `SUDO_USER`/`PKEXEC_UID` validated before `common.sh` derives paths from them, and selector tokens validated. All exit 2. | `install.sh` | **fixed** — `tests/test_installer_input_validation.py` (43 tests, red→green: 35 failed before) |
+| F-36 | medium | Silent success | `--only 999` matched no stage, printed a warning, and **exited 0**. A scripted caller could not distinguish "installed nothing" from "installed successfully". | Validate every `--only` token against the real stage list **before** selecting, so `--only 00,999` cannot half-run; exit 2 naming the offending token and listing the known stages. | `install.sh` | **fixed** — 6 tests incl. `test_partially_unmatched_only_list_is_rejected` and `test_preset_only_lists_are_valid` (pins that `--system-only`/`--user-only` still pass) |
+| F-37 | high | Rollback | `rollback_all` ignored `run`'s exit status and printed "Rollback of <snap> complete" unconditionally. The documented sha256 corruption guard exits 1, so a **corrupt or partial restore was reported as success**. | Propagate the status; on failure print "Rollback … FAILED (exit N) — system may be partially restored" and return N. | `core/common.sh:421-490` | **fixed** — `tests/test_rollback_after_injected_failure.py` (7 tests: byte-for-byte restore, debris removal, mode restore, corrupt-snapshot refusal, torn run, and a success-path guard against over-correcting) |
+| F-38 | medium | Packaging | `tools/build-deb.sh` claimed "Build .deb reproducibly" but nothing fixed timestamps: two builds from identical sources differed only in mtime (contents compared identical via `dpkg-deb -R`), so `SHA256SUMS` could not prove a rebuild matched a release. | Honour/derive `SOURCE_DATE_EPOCH` (commit time, constant fallback) and normalise every staged file with `touch -d`. | `tools/build-deb.sh` | **fixed** — two consecutive builds are byte-identical (`5ec44557…` both) |
+| F-39 | medium | Packaging | `build-zipapp.sh` ran its start gate with bare `/usr/bin/python3`, which lacks the pinned dependencies, so a **correct** build reported "❌ .pyz failed to start". Also failed to mention that the `.pyz` bundles source, not deps. | Build a throwaway venv from `requirements.txt` (or accept `PYZ_RUNNER=`); if neither is possible report **NOT RUN** instead of failing or silently skipping. | `build-zipapp.sh` | **fixed** — `start gate: PASSED` with `PYZ_RUNNER` |
+| F-40 | high | Crash | `router.py:3607` had `help="Force 100% offline local Ollama"`. argparse runs `help % params` and `% o` is a float format, so **`--help` crashed with `TypeError`**; `100%%` is the documented escape. | Escape it. | `features/celina/celina_pkg/router.py` | **fixed** — `dist/celina-4.4.0.pyz --help` exits 0 |
+| F-41 | low | Repo hygiene | `ops/vm/vm-run.sh` wrote committed evidence as `<scenario>-console.log` / `-preflight.log`, so tracked evidence carried a `.log` extension. | Write `.txt`; renamed the existing artifact and its references; test pins the harness writes no `.log` evidence. | `ops/vm/vm-run.sh`, `docs/evidence/vm-run-2026-12-02/`, `ops/vm/README.md` | **fixed** — `TestEvidenceFilesAreRepositorySafe` (proven red by restoring `.log`) |
+
+### Method note: three of my own tests were wrong again, in the same way
+
+While verifying F-35/F-36 I wrote assertions that could only pass on the author's
+machine, and had to correct them — the identical failure mode as the six CI
+failures recorded above:
+
+* `test_valid_profile_still_accepted` asserted rc==0 for all three profiles.
+  Only `macos-only` can complete on a box without Python 3.12 (the other two
+  install Celina, and `install.sh` correctly refuses). Now the two Celina
+  profiles assert *"did not fail validation"*, which is the property that
+  actually changed; `macos-only` still asserts rc==0.
+* Every "valid input is accepted" case now passes `MACUBUNTU_SKIP_GATES="OS RAM DISK"`
+  so a decision about the **code** is not decided by the sandbox's Ubuntu 12 / 4 GB.
+  That override is itself exercised and asserted loud by `test_preflight_gates.py`.
+* The first version of the `--only` fix only validated when **zero** stages
+  matched, so `--only 00,999` still half-ran. Found by the test that was written
+  to catch exactly that.
