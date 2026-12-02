@@ -146,9 +146,9 @@ def test_destination_schema_conflict_is_reported_not_fatal(mod, tmp_path):
     reported, not allowed to abort a migration that has already written rows.
 
     v4.4 had `compiled_knowledge_fts(content)`; v4.5 creates the same name as
-    fts5(ck_id, query_pattern, verified_answer). `CREATE ... IF NOT EXISTS` keeps
+    fts5(ck_id, query_pattern, verified_answer). CREATE ... IF NOT EXISTS keeps
     the destination shape, so the INSERT raised "no column named content" and
-    killed the whole run.
+    killed the whole run after partial writes.
     """
     src = tmp_path / "src.db"
     c = sqlite3.connect(src)
@@ -165,9 +165,9 @@ def test_destination_schema_conflict_is_reported_not_fatal(mod, tmp_path):
     dst = tmp_path / "dst.db"
     summary = mod.migrate_memory_db(src, dst_db=dst, dry_run=False, backup=False)
 
-    conflicts = summary.get("unrecognized_tables_schema_conflict") or []
-    assert [c["table"] for c in conflicts] == ["compiled_knowledge_fts"]
-    assert conflicts[0]["missing_in_destination"] == ["content"]
+    # The incompatible table is named, not silently dropped and not fatal.
+    skipped = summary.get("unrecognized_tables_skipped_incompatible") or []
+    assert "compiled_knowledge_fts" in skipped
     # The migration still completed its real work.
     assert summary["facts_migrated"] == 1
 

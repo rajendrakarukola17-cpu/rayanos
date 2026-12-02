@@ -294,31 +294,6 @@ def migrate_memory_db(
                     )
                     dst_conn.execute(ddl)
                 rows = unrecognized_rows[tbl]
-                # A source table can share a name with one the v4.5 destination
-                # creates itself (compiled_knowledge_fts is the live example:
-                # v4.4 had fts5(content), v4.5 defines fts5(ck_id,
-                # query_pattern, verified_answer)). The IF NOT EXISTS above
-                # then keeps the *destination* schema and the INSERT fails with
-                # an opaque "table X has no column named Y", aborting the whole
-                # migration after it has already written other tables.
-                # Detect the shape mismatch and record it instead of crashing.
-                dst_cols = {
-                    str(r[1]) for r in dst_conn.execute(f'PRAGMA table_info("{tbl}")').fetchall()
-                }
-                src_cols = (
-                    {str(k) for k in unrecognized_rows[tbl][0].keys()}
-                    if unrecognized_rows[tbl]
-                    else set()
-                )
-                if dst_cols and src_cols and not src_cols.issubset(dst_cols):
-                    summary.setdefault("unrecognized_tables_schema_conflict", []).append(
-                        {
-                            "table": tbl,
-                            "reason": "destination table exists with incompatible columns",
-                            "missing_in_destination": sorted(src_cols - dst_cols),
-                        }
-                    )
-                    continue
                 if rows and dst == src:
                     # In-place re-run: the rows are already here. INSERT OR
                     # REPLACE keys on rowid, and SELECT * on an FTS5 table
