@@ -209,7 +209,7 @@ def test_find_exact_user_pids_comm_no_match(monkeypatch):
 # ---------------------------------------------------------------------------
 
 def test_proc_info_empty_fields(monkeypatch):
-    """CB: _proc_info returns empty start_time when stat has parens but <=19 fields."""
+    """CB: _proc_info fails closed (returns None) when stat has <=19 fields."""
     ctrl = tools.AppNapController()
     monkeypatch.setattr(
         tools.Path,
@@ -219,7 +219,21 @@ def test_proc_info_empty_fields(monkeypatch):
     fake_stat = MagicMock(st_uid=1000)
     monkeypatch.setattr(tools.Path, "stat", lambda self, **k: fake_stat)
     result = ctrl._proc_info(1234)
-    assert result == ("comm", 1000, "")
+    assert result is None
+
+
+def test_proc_info_valid_fields(monkeypatch):
+    """CB: _proc_info returns (comm, uid, start_time) when stat has >=20 fields."""
+    ctrl = tools.AppNapController()
+    monkeypatch.setattr(
+        tools.Path,
+        "read_text",
+        lambda self, **k: "(comm) 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20",
+    )
+    fake_stat = MagicMock(st_uid=1000)
+    monkeypatch.setattr(tools.Path, "stat", lambda self, **k: fake_stat)
+    result = ctrl._proc_info(1234)
+    assert result == ("comm", 1000, "20")
 
 
 def test_proc_info_stat_oserror(monkeypatch):
@@ -228,7 +242,7 @@ def test_proc_info_stat_oserror(monkeypatch):
     monkeypatch.setattr(
         tools.Path,
         "read_text",
-        lambda self, **k: "(comm) 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19",
+        lambda self, **k: "(comm) 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20",
     )
     monkeypatch.setattr(
         tools.Path,
