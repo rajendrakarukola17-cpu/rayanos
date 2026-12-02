@@ -218,8 +218,11 @@ DBUS
                 getent group celina >/dev/null || sudo groupadd --system celina
                 TARGET_USER="${SUDO_USER:-$USER}"
                 if [[ -n "$TARGET_USER" && "$TARGET_USER" != "root" ]]; then
-                    sudo usermod -aG celina "$TARGET_USER" 2>/dev/null || true
-                    echo "      ✅ Added $TARGET_USER to celina group"
+                    if sudo usermod -aG celina "$TARGET_USER" 2>/dev/null; then
+                        echo "      ✅ Added $TARGET_USER to celina group"
+                    else
+                        record_warn "Could not add $TARGET_USER to the 'celina' group — scx_loader scx scheduler switching will be unavailable until manual: sudo usermod -aG celina $TARGET_USER"
+                    fi
                 elif [[ "$TARGET_USER" == "root" ]]; then
                     echo "      ℹ️  Skipping celina group add for root (root is already in all groups)"
                 fi

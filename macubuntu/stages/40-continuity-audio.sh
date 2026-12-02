@@ -181,8 +181,11 @@ if is_true "$ENABLE_PHONE_HFP"; then
         fi
         # Enable bluetooth service
         run sudo systemctl enable bluetooth.service 2>/dev/null || true
-        run sudo systemctl start bluetooth.service 2>/dev/null || true
-        echo "      ✅ BlueZ + PipeWire HFP prepared"
+        if run sudo systemctl start bluetooth.service 2>/dev/null; then
+            echo "      ✅ BlueZ + PipeWire HFP prepared"
+        else
+            record_warn "bluetooth.service failed to start — BlueZ/PipeWire HFP (AirPods-style audio) unavailable until: sudo systemctl start bluetooth.service"
+        fi
         record_manual "Pair phone via GSConnect/Bluetooth, then set audio profile to HFP in Sound settings"
     fi
 else

@@ -124,8 +124,11 @@ if [[ "$DRY_RUN" != "1" ]] && command -v apparmor_parser >/dev/null 2>&1; then
     APPARMOR_DST="/etc/apparmor.d/bwrap-celina"
     if [[ -f "$APPARMOR_SRC" ]]; then
         copy_root_file "$APPARMOR_SRC" "$APPARMOR_DST" 644
-        sudo apparmor_parser -r "$APPARMOR_DST" 2>/dev/null || true
-        echo "      ✅ AppArmor bwrap profile deployed: $APPARMOR_DST"
+        if sudo apparmor_parser -r "$APPARMOR_DST" 2>/dev/null; then
+            echo "      ✅ AppArmor bwrap profile deployed: $APPARMOR_DST"
+        else
+            record_warn "AppArmor bwrap profile present at $APPARMOR_DST but apparmor_parser REJECTED it — code_sandbox.py will fall back to Landlock-only; check: sudo apparmor_parser -r $APPARMOR_DST"
+        fi
     else
         record_manual "AppArmor bwrap profile not found at $APPARMOR_SRC — code_sandbox.py may degrade to Landlock-only fallback"
     fi
