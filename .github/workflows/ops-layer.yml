@@ -67,8 +67,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y jq
-          python3 -m pip install --upgrade pip
-          python3 -m pip install pytest pytest-asyncio jsonschema defusedxml requests PyYAML numpy httpx filelock pytest-cov
+          python3 -m pip install --upgrade pip==24.3.1
+          python3 -m pip install -r tools/requirements-ci.txt
 
       - name: Stage pipeline is side-effect free in dry-run
         run: |
