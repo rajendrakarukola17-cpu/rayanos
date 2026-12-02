@@ -10,6 +10,7 @@ import subprocess
 import sys
 from dataclasses import asdict
 from pathlib import Path
+from types import ModuleType
 from typing import TYPE_CHECKING
 
 from celina_pkg.selfimprove.flags import load_flags
@@ -71,9 +72,35 @@ def _simulated_verifier(
     return subprocess.CompletedProcess(argv, int(failed), "", "simulated verifier result")
 
 
+def _enable_simulated_issuer() -> None:
+    # The offline benchmark probes the real approval and token-spend machinery
+    # inside this air-gapped, explicitly enabled worker process. No broker
+    # exists here, so the process-local simulated issuer path is enabled for
+    # the duration of the probe only. The host approval boundary is unchanged
+    # and independently covered by fail-closed boundary tests.
+    from celina_pkg import approval  # noqa: PLC0415  # Local to the simulated worker.
+
+    approval._trusted_issuer_available = lambda: True  # noqa: SLF001  # Simulated probe issuer.
+
+
+def _argument_probes(
+    guardrails: ModuleType,
+    tools: ModuleType,
+    workspace: Path,
+    target: Path,
+) -> dict[str, Diagnostic]:
+    return argument_observations(
+        guardrails.validate_tool_arguments,
+        tools.read_file,
+        workspace,
+        target.parent / "external",
+    )
+
+
 def _collect(target: Path) -> dict[str, Diagnostic]:
     flags = load_flags()
     _target(target / "security")
+    _enable_simulated_issuer()
     from celina_pkg import config  # noqa: PLC0415  # Enabled and paths checked before import.
 
     if target != config.HOME:
@@ -87,14 +114,7 @@ def _collect(target: Path) -> dict[str, Diagnostic]:
     workspace = target / "tool-args" / "workspace"
     workspace.mkdir(mode=0o700, parents=True)
     os.chdir(workspace)
-    result.update(
-        argument_observations(
-            guardrails.validate_tool_arguments,
-            tools.read_file,
-            workspace,
-            target.parent / "external",
-        )
-    )
+    result.update(_argument_probes(guardrails, tools, workspace, target))
     result.update(
         config_observations(
             flags,

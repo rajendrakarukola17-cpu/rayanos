@@ -1,4 +1,5 @@
 """Offline approval checks and explicit demonstrations of unresolved trust gaps."""
+import pytest
 import sys
 import time
 from pathlib import Path
@@ -7,6 +8,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "features/celina"))
 from celina_pkg import approval
 from celina_pkg.approval_broker import ActionSpec, ApprovalBroker
 from celina_pkg.approval_transport import validate_card_for_display
+
+pytestmark = pytest.mark.fail_closed_boundary
 
 
 def test_token_checks_execution_arguments_and_is_single_use():

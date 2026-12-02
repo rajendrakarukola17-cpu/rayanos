@@ -60,6 +60,9 @@ _LANDLOCK_FS_WRITE = (
     | _LANDLOCK_ACCESS_FS_MAKE_REG
     | _LANDLOCK_ACCESS_FS_MAKE_SYM
 )
+_LANDLOCK_FS_FILE_ONLY = (
+    _LANDLOCK_ACCESS_FS_EXECUTE | _LANDLOCK_ACCESS_FS_WRITE_FILE | _LANDLOCK_ACCESS_FS_READ_FILE
+)
 _LANDLOCK_FS_ALL_V1 = (1 << 13) - 1
 
 # Re-export for backward compatibility; canonical source is policy.py.
@@ -151,8 +154,24 @@ def profile_for_tool(
     fs_scope = str(cap.get("fs_scope") or "none")
     net_scope = str(cap.get("network_egress") or "none")
 
-    exec_paths = ("/usr", "/bin", "/lib", "/lib64")
+    exec_paths = ["/usr", "/bin", "/lib", "/lib64"]
     read_paths: list[str] = ["/usr", "/etc/ssl", "/etc/ld.so.cache", "/proc/self"]
+
+    # The sandboxed command may be a Python interpreter installed outside /usr
+    # (e.g. CI's /opt/hostedtoolcache or a venv). Grant read+exec on the running
+    # interpreter's tree so the jailed child can initialize.
+    import sys
+
+    interpreter_roots = {sys.prefix, sys.base_prefix}
+    try:
+        interpreter_roots.add(str(Path(sys.executable).resolve().parent.parent))
+    except OSError:
+        # Never invent a path: an unresolvable executable stays denied.
+        pass
+    for root in sorted(interpreter_roots):
+        if root and root != "/" and not _is_sensitive_path(root):
+            read_paths.append(root)
+            exec_paths.append(root)
     write_paths: list[str] = []
 
     if fs_scope == "celina_state_only":
@@ -194,7 +213,7 @@ def profile_for_tool(
         tool_name=tool_name,
         read_paths=safe_reads,
         write_paths=safe_writes,
-        exec_paths=exec_paths,
+        exec_paths=tuple(dict.fromkeys(exec_paths)),
         tcp_connect_ports=tcp_ports,
     )
 
@@ -260,7 +279,12 @@ def apply_landlock_profile(profile: LandlockProfile, *, strict: bool = False) ->
             except OSError:
                 continue
             try:
-                rule = _LandlockPathBeneathAttr(allowed_access=access_mask, parent_fd=p_fd)
+                effective_mask = (
+                    access_mask if os.path.isdir(p_str) else (access_mask & _LANDLOCK_FS_FILE_ONLY)
+                )
+                if not effective_mask:
+                    continue
+                rule = _LandlockPathBeneathAttr(allowed_access=effective_mask, parent_fd=p_fd)
                 rc = int(
                     libc.syscall(
                         _SYS_LANDLOCK_ADD_RULE,
@@ -378,7 +402,14 @@ def _probe_bwrap_runtime(bw: str, *, unshare_net: bool) -> bool:
         if key in _BWRAP_EXEC_PROBE_CACHE:
             return _BWRAP_EXEC_PROBE_CACHE[key]
 
-    import subprocess
+    import shutil
+
+    # A missing or non-executable binary cannot be probed: fail closed without
+    # touching the filesystem. Honors callers (and tests) patching shutil.which.
+    if shutil.which(bw) is None:
+        with _BWRAP_EXEC_PROBE_CACHE_LOCK:
+            _BWRAP_EXEC_PROBE_CACHE[key] = False
+        return False
 
     probe_cmd = [
         bw,
@@ -475,9 +506,9 @@ def build_kernel_sandbox_cmd(
     # When auto-detecting bwrap at runtime, verify Ubuntu 26.04 AppArmor permits userns
     # and ensure executables inside user venvs (e.g. ~/.local/share/celina/venv) remain readable.
     if bw and bwrap_bin is None and not _probe_bwrap_runtime(bw, unshare_net=want_unshare_net):
-        if strict:
+        if strict and probe_landlock_abi() < 1:
             raise LandlockEnforcementError(
-                f"Strict sandbox requested for '{profile.tool_name}' but bwrap probe failed (unsandboxed run disallowed)."
+                f"Strict sandbox requested for '{profile.tool_name}' but bwrap probe failed and Landlock ABI is unavailable (unsandboxed run disallowed)."
             )
         bw = None
     if bw:

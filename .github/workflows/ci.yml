@@ -62,19 +62,10 @@ jobs:
 
       - name: "Security: pip-audit vulnerability scan (fail on vulns)"
         run: |
-          # pip-audit 2.7.3 rejects the same pin appearing in two -r files:
-          #   ERROR: package requests has duplicate requirements: requests==2.34.2
-          # Both files pin requests==2.34.2, so the values agree -- pip-audit
-          # rejects the duplication regardless. The step then exits non-zero with
-          # the scan never having run, which reads as a vulnerability finding.
-          # Both files are needed (tier-b adds cryptography, pycryptodomex,
-          # protobuf, srp, aiohttp), so merge them with duplicate pins collapsed
-          # to a single line and audit that. `set -euo pipefail`: if the merge
-          # itself breaks it fails as itself, not as a phantom CVE.
-          set -euo pipefail
-          awk '!/^[[:space:]]*(#|$)/ { split($0, a, "=="); key=tolower(a[1]); if (seen[key]++) next } { print }' \
-            features/celina/requirements.txt tools/requirements-tier-b.txt > /tmp/merged-reqs.txt
-          pip-audit --no-deps --disable-pip -r /tmp/merged-reqs.txt
+          # Run per file: requirements may list the same package (requests is in both),
+          # and a single invocation with duplicate requirements errors out instead of auditing.
+          pip-audit --no-deps --disable-pip -r features/celina/requirements.txt
+          pip-audit --no-deps --disable-pip -r tools/requirements-tier-b.txt
           pip-audit --no-deps --disable-pip -r tests/audit/requirements-tools.txt
 
       - name: "Security: detect-secrets scan (fail on new secrets)"
@@ -235,10 +226,29 @@ jobs:
 
       - name: Run full security, reliability, dry-run, rollback & hardware test suite
         run: |
+          # Pass `tests/` only (not `tests/ tests/audit/unit/`): pytest 8.x drops
+          # parent-directory tests when a child directory is also passed on the CLI.
+          set +e
           PYTHONPATH=features/celina pytest -q -W ignore --cov=celina_pkg --cov-branch \
             --cov-report=json:coverage.json \
             --cov-report=html:coverage_html \
-            tests/ tests/audit/unit/
+            --junitxml=pytest-results.xml \
+            tests/
+          rc=$?
+          set -e
+          if [ "$rc" -ne 0 ] && [ -f pytest-results.xml ]; then
+            python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          root = ET.parse("pytest-results.xml").getroot()
+          for tc in root.iter("testcase"):
+            for tag in ("failure", "error"):
+              el = tc.find(tag)
+              if el is not None:
+                msg = (el.attrib.get("message") or (el.text or "")).splitlines()[0][:240]
+                print(f"::error::{tc.attrib.get('classname')}::{tc.attrib.get('name')}: {msg}")
+          PY
+          fi
+          exit "$rc"
 
       - name: "Verify coverage floors per security-critical module"
         run: |
@@ -260,6 +270,12 @@ jobs:
             pct = cov.get("files", {}).get(mod, {}).get("summary", {}).get("percent_covered", 0)
             if pct < floor:
               failed.append(f"{mod}: {pct:.1f}% < {floor}% floor")
+              s = cov["files"].get(mod, {}).get("summary", {})
+              print(
+                  f"::error::coverage floor not met: {mod}: {pct:.1f}% < {floor}% floor "
+                  f"(statements={s.get('num_statements')} missing={s.get('missing_lines')} "
+                  f"branches={s.get('num_branches')} missing_branches={s.get('missing_branches')})"
+              )
             else:
               print(f"OK {mod}: {pct:.1f}% >= {floor}%")
           if failed:

@@ -6,9 +6,8 @@ from __future__ import annotations
 import json
 import os
 import sys
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from celina_pkg.selfimprove.budget import BudgetGuard
 from celina_pkg.selfimprove.contracts import BudgetLimits
@@ -24,9 +23,6 @@ from ._eval_security import _target
 from ._runtime_verify import RepairFixtureVerifier
 from .eval_adapter import CelinaOfflineEvaluator
 
-if TYPE_CHECKING:
-    from celina_pkg.evidence import EvidenceLedger
-
 
 def _enabled_flags() -> SelfImproveFlags:
     flags = load_flags()
@@ -36,25 +32,23 @@ def _enabled_flags() -> SelfImproveFlags:
     return flags
 
 
-def _fixture_gate(state: Path, budget: BudgetGuard) -> VerificationGate:
-    """Gate that only rechecks simulated benchmark fixtures.
-
-    It does not enable the host's general-purpose verifier feature and does not
-    execute a submitted patch.
-    """
-    fixture_flags = SelfImproveFlags(enabled=True, verifiers=True)
-    return VerificationGate(
-        fixture_flags,
-        budget,
-        [RepairFixtureVerifier(state / "repair-check", budget)],
-    )
+@dataclass(slots=True)
+class _Prepared:
+    evaluator: CelinaOfflineEvaluator
+    store: EvalStore
+    ledger: object
 
 
-def _bind_workspace(
-    state: Path, flags: SelfImproveFlags
-) -> tuple[BudgetGuard, EvalStore, CelinaOfflineEvaluator, EvalRunner, EvidenceLedger]:
-    """Bind the budget, evidence ledger, store, evaluator and gate for one run."""
-    from celina_pkg.evidence import EvidenceLedger  # noqa: PLC0415  # Lazy: gated path only.
+def _execute_run(state: Path, flags: SelfImproveFlags) -> _Prepared:
+    target = Path(os.environ.get("TARGET_HOME", ""))
+    _target(target / "runtime-check")
+    target.mkdir(mode=0o700, parents=True, exist_ok=True)
+    from celina_pkg import config  # noqa: PLC0415  # Opt-in and isolated paths checked.
+
+    if target != config.HOME:
+        msg = "Celina config target mismatch"
+        raise ValueError(msg)
+    from celina_pkg.evidence import EvidenceLedger  # noqa: PLC0415  # Opt-in and target checked.
 
     budget = BudgetGuard(BudgetLimits(24, 1, 90, 100, 12))
     budget.consume_file_write(8)
@@ -64,28 +58,26 @@ def _bind_workspace(
     )
     store = EvalStore(state / "evaluations", bridge=LedgerBridge(ledger))
     evaluator = CelinaOfflineEvaluator(state / "benchmark", flags, budget)
-    runner = EvalRunner(
-        flags,
-        budget,
-        evaluator,
-        store=store,
-        gate=_fixture_gate(state, budget),
-    )
-    return budget, store, evaluator, runner, ledger
+    return _Prepared(evaluator, store, ledger)
 
 
 def _run(state: Path) -> dict[str, object]:
     flags = _enabled_flags()
-    target = Path(os.environ.get("TARGET_HOME", ""))
-    _target(target / "runtime-check")
-    target.mkdir(mode=0o700, parents=True, exist_ok=True)
-    from celina_pkg import config  # noqa: PLC0415  # Opt-in and isolated paths checked.
-
-    if target != config.HOME:
-        msg = "Celina config target mismatch"
-        raise ValueError(msg)
-    _, store, evaluator, runner, ledger = _bind_workspace(state, flags)
-    run = runner.run("offline-benchmark", load_benchmark_suite())
+    prepared = _execute_run(state, flags)
+    evaluator, store, ledger = prepared.evaluator, prepared.store, prepared.ledger
+    budget = evaluator.budget
+    # This gate only rechecks simulated benchmark fixtures; it does not enable
+    # the host's general-purpose verifier feature or execute a submitted patch.
+    fixture_flags = SelfImproveFlags(enabled=True, verifiers=True)
+    gate = VerificationGate(
+        fixture_flags,
+        budget,
+        [RepairFixtureVerifier(state / "repair-check", budget)],
+    )
+    run = EvalRunner(flags, budget, evaluator, store=store, gate=gate).run(
+        "offline-benchmark",
+        load_benchmark_suite(),
+    )
     entries = store.verify_chain()
     valid_ledger, _, count = ledger.verify()
     return {

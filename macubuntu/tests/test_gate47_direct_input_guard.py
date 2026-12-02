@@ -1,6 +1,7 @@
 """Direct synthetic input helpers deny before any actuator discovery."""
 
 import pytest
+pytestmark = pytest.mark.fail_closed_boundary
 
 from celina_pkg import automation
 

@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.13"
+          python-version: "3.12"
       - name: Install dependencies
         run: |
           set -o pipefail
@@ -38,7 +38,7 @@ jobs:
       - name: Install lint tools
         run: pip install ruff==0.17.6 bandit==1.8.0
       - name: Ruff check (F, E9, B)
-        run: ruff check --select F,E9,B celina_pkg/ tools/
+        run: ruff check --select F,E9,B celina_pkg/ tools/ ../../tools/
       - name: Ruff format check
         run: ruff format --check celina_pkg/ tools/
       - name: Bandit security scan
@@ -52,7 +52,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.13"
+          python-version: "3.12"
       - name: Install dependencies
         run: |
           set -o pipefail
@@ -83,7 +83,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.13"
+          python-version: "3.12"
       - name: Install pip-audit
         run: pip install pip-audit==2.7.3
       - name: Run pip-audit
@@ -131,7 +131,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.13"
+          python-version: "3.12"
       - name: Build .deb package
         run: |
           # boost/update-20/pkg has no build-deb.sh; packaging lives in ../../tools.

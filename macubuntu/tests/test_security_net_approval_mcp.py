@@ -288,6 +288,7 @@ class TestMCPSecurity:
         assert res == "Cancelled by user."
         assert prompts and "unverified" in prompts[0].lower()
 
+    @pytest.mark.fail_closed_boundary
     def test_mcp_http_transport_blocks_ssrf(self, tmp_path: Path, monkeypatch):
         cfg = tmp_path / "mcp.json"
         cfg.write_text(
