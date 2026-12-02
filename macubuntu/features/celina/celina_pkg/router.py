@@ -83,8 +83,6 @@ from . import persona as _persona_mod
 from . import prompt_transpiler as _pt_mod
 from . import sensory_buffer as _sensory_mod
 from .connectors import get_registry as _connectors_get_registry
-from .gear0_storage import initialize_storage
-from .plugins import data_oracle, habit_engine, os_shim, self_heal, sniffer_plugin
 from .prompt_transpiler import PromptLayer
 from .router_gear0 import (
     _gear0_classify_cached,
@@ -255,8 +253,66 @@ def _deterministic_intent(goal: str) -> tuple[str, dict[str, str]] | None:
     return None
 
 
-# Initialize storage backend state at import time (P0-03)
-initialize_storage()
+# Storage backend state is initialised lazily, not at import time.
+#
+# This used to be a module-scope `initialize_storage()`, which meant that merely
+# importing `celina_pkg.router` created ~/.celina/storage, took an exclusive
+# file lock and wrote backend_state.json. Verified: importing the module in a
+# clean HOME created 10 files before a single tool was called. Import-time I/O
+# is impossible to opt out of, makes `celina doctor` report a writable state
+# even on a read-only probe, and turns a disk-full or locked-storage condition
+# into an ImportError on a daemon that is otherwise healthy.
+#
+# Callers that need the layout ask for it explicitly via
+# `ensure_storage_initialized()`, which is idempotent and cached. Gear0 stays
+# default-off: the storage layout is only created when a gear0-backed path
+# actually runs.
+_storage_ready = False
+
+
+def ensure_storage_initialized() -> None:
+    """Create the gear0 storage layout on first real use. Idempotent.
+
+    Failures are deliberately non-fatal: gear0 is an optional, default-off
+    accelerator, so a storage problem must degrade that path rather than
+    prevent the daemon from starting.
+    """
+    global _storage_ready
+    if _storage_ready:
+        return
+    try:
+        from .gear0_storage import initialize_storage
+
+        initialize_storage()
+    except Exception as exc:  # pragma: no cover - depends on host state
+        import os as _os
+
+        if _os.environ.get("CELINA_DEBUG"):
+            print(f"[celina] gear0 storage init skipped: {exc!r}", file=sys.stderr)
+        return
+    _storage_ready = True
+
+
+_plugins_unavailable_logged = False
+
+
+def _log_plugins_unavailable_once(exc: BaseException) -> None:
+    """Report a broken gear0 plugin package once per process.
+
+    A missing or unimportable `celina_pkg.plugins` disables the five plugin
+    rules and nothing else. It is a real degradation, so it is logged; but it
+    is not an error the caller can act on per query, so it is logged once.
+    """
+    global _plugins_unavailable_logged
+    if _plugins_unavailable_logged:
+        return
+    _plugins_unavailable_logged = True
+    print(
+        f"[celina] gear0 plugins unavailable ({exc!r}); "
+        "the 5 plugin rules are disabled, the rest of Gear 0 is unaffected.",
+        file=sys.stderr,
+    )
+
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -317,6 +373,33 @@ _PROMPT_INJECTION_RE = re.compile(
     | \bCELINA:\s+
     """,
 )
+
+
+#: Licences accepted without an extra prompt; anything else needs opting into.
+_ACCEPTED_BY_DEFAULT = frozenset({"Apache-2.0", "MIT"})
+
+
+def _model_licence_report() -> str:
+    """Licence + download cost block appended to `/model` (WP6).
+
+    Lives in the router rather than config.format_model_catalog because config.py
+    is a hash-pinned protected file; this surface is ours. Data comes from
+    model_selector's catalog so there is one source of truth, and a broken
+    selector degrades to an empty string rather than breaking `/model`.
+    """
+    try:
+        from .model_selector import OLLAMA_CATALOG
+    except Exception:
+        return ""
+    if not OLLAMA_CATALOG:
+        return ""
+    lines = ["", "Weights licence + download cost (nothing is bundled or auto-pulled):"]
+    for tag, spec in OLLAMA_CATALOG.items():
+        note = "" if spec.license in _ACCEPTED_BY_DEFAULT else " | needs explicit acceptance"
+        lines.append(
+            f"  \u2022 {tag:<19} | {spec.license:<11} | ~{spec.size_gb:.1f}GB on disk{note}"
+        )
+    return "\n".join(lines)
 
 
 def _sanitize_tool_prompt_content(content: str, *, cap: int = _TOOL_PROMPT_CAP) -> str:
@@ -2532,6 +2615,11 @@ class CelinaRouter:
         # Modules ordered by expected hit frequency: lists, ledger, routines
         # are common desktop queries and are checked first to minimize
         # sequential classify-chain overhead (Update 25).
+        #
+        # This is the first real gear0 entry point, so it is where the storage
+        # layout gets provisioned. It used to happen as a module-scope side
+        # effect of importing this module; see ensure_storage_initialized().
+        ensure_storage_initialized()
         gear0_modules = [
             ("gear0_lists", gear0_lists.gear0_lists_classify, gear0_lists.gear0_lists_execute),
             ("gear0_ledger", gear0_ledger.gear0_ledger_classify, gear0_ledger.gear0_ledger_execute),
@@ -2639,21 +2727,51 @@ class CelinaRouter:
                     return safe_result, f"{mod_name}_{handler}"
 
         # ---- Gear 0 Plugins (5 plugins) ----
-        gear0_plugins = [
-            (
-                "plugin1_sniffer",
-                sniffer_plugin.gear0_sniffer_classify,
-                sniffer_plugin.gear0_sniffer_execute,
-            ),
-            ("plugin2_habit", habit_engine.gear0_habit_classify, habit_engine.gear0_habit_execute),
-            (
-                "plugin3_data_oracle",
-                data_oracle.gear0_data_oracle_classify,
-                data_oracle.gear0_data_oracle_execute,
-            ),
-            ("plugin4_os_shim", os_shim.gear0_os_classify, os_shim.gear0_os_execute),
-            ("plugin5_self_heal", self_heal.gear0_heal_classify, self_heal.gear0_heal_execute),
-        ]
+        # Imported here rather than at module scope: these are experimental,
+        # default-off accelerators. At module scope they made five plugin
+        # packages a hard load-time dependency of the router, so a plugin
+        # containing a syntax error or an unwanted side effect would stop the
+        # whole daemon from importing instead of disabling one Gear 0 rule.
+        #
+        # The import is also guarded: a missing or broken `celina_pkg.plugins`
+        # must disable *this block only*. Before, the bare `from .plugins
+        # import ...` propagated out of the dispatch function, so every gear0
+        # query failed -- including the 18 non-plugin modules above -- whenever
+        # the plugin package was absent or raised on import. Now the block is
+        # simply skipped and the router keeps answering.
+        gear0_plugins: list[tuple[str, Any, Any]] = []
+        try:
+            from .plugins import (
+                data_oracle,
+                habit_engine,
+                os_shim,
+                self_heal,
+                sniffer_plugin,
+            )
+
+            gear0_plugins = [
+                (
+                    "plugin1_sniffer",
+                    sniffer_plugin.gear0_sniffer_classify,
+                    sniffer_plugin.gear0_sniffer_execute,
+                ),
+                (
+                    "plugin2_habit",
+                    habit_engine.gear0_habit_classify,
+                    habit_engine.gear0_habit_execute,
+                ),
+                (
+                    "plugin3_data_oracle",
+                    data_oracle.gear0_data_oracle_classify,
+                    data_oracle.gear0_data_oracle_execute,
+                ),
+                ("plugin4_os_shim", os_shim.gear0_os_classify, os_shim.gear0_os_execute),
+                ("plugin5_self_heal", self_heal.gear0_heal_classify, self_heal.gear0_heal_execute),
+            ]
+        except Exception as exc:
+            # Log once per process, not once per query: a broken plugin package
+            # would otherwise spam the log on every keystroke.
+            _log_plugins_unavailable_once(exc)
 
         for mod_name, classify_fn, execute_fn in gear0_plugins:
             handler = classify_fn(clean)
@@ -3069,7 +3187,7 @@ class CelinaRouter:
         if low == "/model" or low.startswith("/model "):
             arg = clean[6:].strip()
             if not arg:
-                return config.format_model_catalog(), "system"
+                return config.format_model_catalog() + _model_licence_report(), "system"
             try:
                 new_tag, ram_warn = config.set_local_model(arg)
             except (ValueError, config.PersistenceError, OSError) as exc:

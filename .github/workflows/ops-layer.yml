@@ -44,6 +44,29 @@ jobs:
         # the dep set is real.
         run: python3 ops/bin/check_imports.py --static
 
+      - name: Gate — optional dependencies are lazily or guardedly imported
+        # A missing optional dep (GTK, torch, onnxruntime, ...) must degrade one
+        # feature, not stop the daemon from importing. Rejects a bare `except:`
+        # as a guard because that hides the cause.
+        run: python3 features/celina/tools/check_optional_imports.py --strict
+
+      - name: Gate — no silent failures reported as success (F-26 class)
+        # Flags a pass-only handler in a function whose only exit paths claim
+        # success, so the failure cannot reach the caller. Allowlisted instances
+        # carry a written reason in the tool.
+        run: python3 features/celina/tools/check_silent_failures.py --strict
+
+      - name: Gate — module map is current and the core/experimental boundary holds
+        # Fails if the committed manifest is stale, or if a core module imports
+        # an experimental one at module scope.
+        run: python3 features/celina/tools/classify_modules.py --check
+
+      - name: Gate — every tool agrees across schema / handler / config / risk
+        # 106 tools are declared by hand in four places. A tool in TOOL_SCHEMAS
+        # with no handler does nothing; a dispatched tool with no risk class has
+        # no approval gate. Drift between them is a capability bug.
+        run: python3 features/celina/tools/check_tool_parity.py --strict
+
       - name: Preflight (informational on a non-target runner)
         run: ./ops/bin/preflight.sh || true
 
@@ -69,6 +92,22 @@ jobs:
           sudo apt-get install -y jq
           python3 -m pip install --upgrade pip==24.3.1
           python3 -m pip install -r tools/requirements-ci.txt
+
+      - name: Gate — startup cost within budget (no hardware needed)
+        # Lives in this job, not the static one, because it performs a REAL
+        # import of celina_pkg.router: the static job installs no third-party
+        # packages by design, so `import requests` fails there. That is the
+        # constraint, not a bug to work around.
+        #
+        # Import time and idle RSS only. Anything needing real hardware is
+        # reported by the tool as NOT MEASURED rather than estimated, because a
+        # number from a shared runner vCPU is not a number about the user's
+        # machine. Budgets are loose on purpose: the gate exists to catch a 5x
+        # regression (an accidental heavy module-scope import), not 5% drift.
+        run: python3 features/celina/tools/bench_startup.py --n 5 --budget
+
+      - name: Startup baseline (recorded, not committed)
+        run: python3 features/celina/tools/bench_startup.py --n 7 --json /tmp/startup-baseline.ci.json
 
       - name: Stage pipeline is side-effect free in dry-run
         run: |

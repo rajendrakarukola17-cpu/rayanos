@@ -87,56 +87,11 @@ def _shared_conn() -> sqlite3.Connection:
     conn.execute("PRAGMA busy_timeout=3000")
     conn.execute("PRAGMA synchronous=NORMAL")
 
-    # Conversations (shared across backends)
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS conversations (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            role TEXT NOT NULL,
-            content TEXT NOT NULL,
-            backend TEXT NOT NULL,
-            ts TEXT NOT NULL DEFAULT (datetime('now')),
-            cloud_safe INTEGER DEFAULT 1
-        )
-    """)
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_conv_ts ON conversations(ts DESC)")
+    # Schema comes from the migration registry (PRAGMA user_version), not four
+    # inline CREATEs: an existing database keeps its rows and is stamped.
+    from .schema_migrations import migrate
 
-    # Facts (shared across backends)
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS facts (
-            key TEXT PRIMARY KEY,
-            value TEXT NOT NULL,
-            backend TEXT NOT NULL,
-            confidence REAL DEFAULT 1.0,
-            cloud_safe INTEGER DEFAULT 1,
-            ts TEXT NOT NULL DEFAULT (datetime('now'))
-        )
-    """)
-
-    # Goals (shared across backends)
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS goals (
-            goal_id TEXT PRIMARY KEY,
-            title TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'active',
-            sub_tasks TEXT DEFAULT '[]',
-            deadline TEXT,
-            backend TEXT NOT NULL,
-            ts TEXT NOT NULL DEFAULT (datetime('now'))
-        )
-    """)
-
-    # Backend switch history (audit trail)
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS backend_switches (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            from_backend TEXT,
-            to_backend TEXT,
-            ts TEXT NOT NULL DEFAULT (datetime('now')),
-            success INTEGER DEFAULT 1,
-            notes TEXT
-        )
-    """)
-
+    migrate(conn, "gear0_storage")
     conn.commit()
     return conn
 

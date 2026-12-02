@@ -1644,7 +1644,15 @@ def search_in_files(text: str, directory: str = "~") -> str:
 
 def read_file(path: str, max_chars: int = 3500) -> str:
     """Reads plain text or routes Office/PDF files through documents.read_document."""
-    target = Path(path).expanduser().resolve()
+    # A NUL byte makes Path().resolve() raise ValueError, which would escape as an
+    # unhandled exception out of the tool layer. Every other rejection here is a
+    # returned "Error: ..." string, so this must be one too.
+    if "\x00" in path:
+        return "Error: Invalid path (contains a NUL byte)."
+    try:
+        target = Path(path).expanduser().resolve()
+    except (ValueError, OSError) as exc:
+        return f"Error: Invalid path: {exc}"
     if target.suffix.lower() in {".docx", ".odt", ".xlsx", ".pptx", ".pdf"}:
         return documents.read_document(str(target), max_chars=max_chars)  # type: ignore[no-any-return]  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
     if not _is_within_home(target):
@@ -6117,8 +6125,7 @@ def execute_tool(
     # trusted approval broker. Broker down or disabled => deny, always.
     if is_t2 and not approval.approval_broker_available():
         return (
-            f"Denied: Tier-2 tool '{name}' requires the approval broker, "
-            "which is down or disabled."
+            f"Denied: Tier-2 tool '{name}' requires the approval broker, which is down or disabled."
         )
     if (
         is_t2

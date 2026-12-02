@@ -34,16 +34,10 @@ def _get_conn() -> sqlite3.Connection:
     conn = sqlite3.connect(str(_CONTEXT_DB_PATH))
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA busy_timeout=3000")
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS triggers (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            kind TEXT NOT NULL,          -- 'calendar_busy', 'geofence_home', 'app_active'
-            condition_json TEXT NOT NULL,-- JSON condition description
-            action_json TEXT NOT NULL,   -- JSON action to execute
-            created_at TEXT NOT NULL DEFAULT (datetime('now')),
-            active INTEGER DEFAULT 1
-        )
-    """)
+    # Schema comes from the migration registry (PRAGMA user_version).
+    from .schema_migrations import migrate
+
+    migrate(conn, "gear0_context")
     conn.commit()
     return conn
 

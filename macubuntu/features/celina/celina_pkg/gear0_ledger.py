@@ -30,22 +30,10 @@ def _ledger_conn() -> sqlite3.Connection:
     conn = sqlite3.connect(str(_DB_PATH))
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA busy_timeout=3000")
-    conn.execute(
-        """CREATE TABLE IF NOT EXISTS expenses (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            amount INTEGER NOT NULL,
-            category TEXT NOT NULL,
-            note TEXT,
-            ts TEXT NOT NULL
-        )""",
-    )
-    conn.execute(
-        """CREATE TABLE IF NOT EXISTS habits (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            habit TEXT NOT NULL,
-            ts TEXT NOT NULL
-        )""",
-    )
+    # Schema comes from the migration registry, not from inline CREATEs.
+    from .schema_migrations import migrate
+
+    migrate(conn, "gear0_ledger")
     conn.commit()
     _LEDGER_CONN = conn
     _LEDGER_INITIALIZED = True

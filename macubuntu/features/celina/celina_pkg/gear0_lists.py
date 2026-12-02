@@ -28,18 +28,12 @@ def _get_conn() -> sqlite3.Connection:
     conn = sqlite3.connect(str(_LISTS_DB_PATH))
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA busy_timeout=3000")
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS lists (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            list_name TEXT NOT NULL,
-            item TEXT NOT NULL,
-            checked INTEGER DEFAULT 0,
-            added_at TEXT NOT NULL DEFAULT (datetime('now')),
-            checked_at TEXT DEFAULT NULL
-        )
-    """)
+    # Schema comes from the migration registry, not from an inline CREATE: an
+    # existing database keeps its rows and gets stamped with a user_version.
     if not _LISTS_INITIALIZED:
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_lists_name ON lists(list_name)")
+        from .schema_migrations import migrate
+
+        migrate(conn, "lists")
         conn.commit()
         _LISTS_INITIALIZED = True
     _LISTS_CONN = conn

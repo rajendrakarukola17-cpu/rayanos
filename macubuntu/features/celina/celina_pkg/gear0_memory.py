@@ -38,29 +38,10 @@ def _get_conn() -> sqlite3.Connection:
     conn.execute("PRAGMA busy_timeout=3000")
     conn.execute("PRAGMA synchronous=NORMAL")
 
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS memory_vectors (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            content_hash TEXT UNIQUE NOT NULL,
-            content TEXT NOT NULL,
-            embedding BLOB NOT NULL,
-            metadata TEXT DEFAULT '{}',
-            created_at TEXT NOT NULL DEFAULT (datetime('now'))
-        )
-    """)
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_memory_hash ON memory_vectors(content_hash)")
+    # Schema comes from the migration registry (PRAGMA user_version).
+    from .schema_migrations import migrate
 
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS notes (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            title TEXT NOT NULL,
-            content TEXT NOT NULL,
-            tags TEXT DEFAULT '[]',
-            created_at TEXT NOT NULL DEFAULT (datetime('now')),
-            updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-        )
-    """)
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_notes_title ON notes(title)")
+    migrate(conn, "gear0_memory")
 
     conn.commit()
     return conn

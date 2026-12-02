@@ -1,0 +1,1055 @@
+{
+  "schema_version": 1,
+  "generated_by": "tools/classify_modules.py",
+  "package": "celina_pkg",
+  "root": "features/celina/celina_pkg",
+  "counts": {
+    "total": 254,
+    "core": 29,
+    "optional": 112,
+    "experimental": 113
+  },
+  "core_roots": [
+    "celina_pkg.dbus_service",
+    "celina_pkg.router",
+    "celina_pkg.cli_bridge"
+  ],
+  "experimental_prefixes": [
+    "celina_pkg.selfimprove",
+    "celina_pkg.autonomy",
+    "celina_pkg.neural",
+    "celina_pkg.proactive",
+    "celina_pkg.planner",
+    "celina_pkg.learning",
+    "celina_pkg.plugins",
+    "celina_pkg.artemis_bridge"
+  ],
+  "modules": {
+    "celina_pkg": {
+      "class": "core",
+      "inbound": 83
+    },
+    "celina_pkg.__main__": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.api_actuators": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.app_intents": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.approval": {
+      "class": "core",
+      "inbound": 9
+    },
+    "celina_pkg.approval_audit": {
+      "class": "optional",
+      "inbound": 2
+    },
+    "celina_pkg.approval_broker": {
+      "class": "optional",
+      "inbound": 8
+    },
+    "celina_pkg.approval_broker_daemon": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.approval_coordinator": {
+      "class": "optional",
+      "inbound": 1
+    },
+    "celina_pkg.approval_gtk_view": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.approval_review": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.approval_transport": {
+      "class": "optional",
+      "inbound": 6
+    },
+    "celina_pkg.approval_worker": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.artemis_bridge": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.artifact_studio": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.automation": {
+      "class": "optional",
+      "inbound": 1
+    },
+    "celina_pkg.autonomy": {
+      "class": "experimental",
+      "inbound": 4
+    },
+    "celina_pkg.autonomy.checkpoint": {
+      "class": "experimental",
+      "inbound": 3
+    },
+    "celina_pkg.autonomy.engine": {
+      "class": "experimental",
+      "inbound": 1
+    },
+    "celina_pkg.autonomy.mcp_loader": {
+      "class": "experimental",
+      "inbound": 2
+    },
+    "celina_pkg.autonomy.reliability": {
+      "class": "experimental",
+      "inbound": 2
+    },
+    "celina_pkg.autonomy.saga": {
+      "class": "experimental",
+      "inbound": 2
+    },
+    "celina_pkg.autonomy.self_healing": {
+      "class": "experimental",
+      "inbound": 2
+    },
+    "celina_pkg.autonomy.supervisor": {
+      "class": "experimental",
+      "inbound": 2
+    },
+    "celina_pkg.biometric_anim": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.bitemporal_kg": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.brain_harness": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.broker_host": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.cache": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.calendar_bridge": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.capabilities": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.capability_bus": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.cli_bridge": {
+      "class": "core",
+      "inbound": 0
+    },
+    "celina_pkg.code_sandbox": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.command_runner": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.computer_use": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.config": {
+      "class": "core",
+      "inbound": 1
+    },
+    "celina_pkg.connectors": {
+      "class": "core",
+      "inbound": 1
+    },
+    "celina_pkg.connectors.base": {
+      "class": "core",
+      "inbound": 7
+    },
+    "celina_pkg.connectors.github": {
+      "class": "core",
+      "inbound": 1
+    },
+    "celina_pkg.connectors.gmail": {
+      "class": "core",
+      "inbound": 1
+    },
+    "celina_pkg.connectors.linear": {
+      "class": "core",
+      "inbound": 1
+    },
+    "celina_pkg.connectors.notion": {
+      "class": "core",
+      "inbound": 1
+    },
+    "celina_pkg.connectors.registry": {
+      "class": "core",
+      "inbound": 1
+    },
+    "celina_pkg.connectors.slack": {
+      "class": "core",
+      "inbound": 1
+    },
+    "celina_pkg.context_compressor": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.continuity": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.controlled_computer_use": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.db_cutover": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.db_migration": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.dbus_service": {
+      "class": "core",
+      "inbound": 1
+    },
+    "celina_pkg.doctor": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.documents": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.download_models": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.ebpf_sensor": {
+      "class": "optional",
+      "inbound": 1
+    },
+    "celina_pkg.edge0_inference": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.edge_glow": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.embeddings": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.event_bus": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.everyday_agents": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.everyday_trainer": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.evidence": {
+      "class": "optional",
+      "inbound": 3
+    },
+    "celina_pkg.frontier_escalation": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.gear0": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.gear0_5_1_mirage": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.gear0_5_micro": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.gear0_5_smolLM": {
+      "class": "experimental",
+      "inbound": 1
+    },
+    "celina_pkg.gear0_audit": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.gear0_brain": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.gear0_calendar": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.gear0_clipboard": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.gear0_contacts": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.gear0_context": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.gear0_dual": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.gear0_focus": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.gear0_graph": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.gear0_hardware": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.gear0_intent": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.gear0_iot": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.gear0_ledger": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.gear0_lists": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.gear0_macro": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.gear0_media": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.gear0_memory": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.gear0_ml_nlu": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.gear0_network": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.gear0_routines": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.gear0_slots": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.gear0_status": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.gear0_storage": {
+      "class": "experimental",
+      "inbound": 1
+    },
+    "celina_pkg.gear0_utils": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.gear0_voice": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.governance": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.graph_store": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.guardrails": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.harness": {
+      "class": "core",
+      "inbound": 2
+    },
+    "celina_pkg.inference_adaptive": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.ios_ancs": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.island_ui": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.keychain_login": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.kg_promoter": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.l0_cache": {
+      "class": "core",
+      "inbound": 1
+    },
+    "celina_pkg.landlock_policy": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.learning": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.learning.self_improve": {
+      "class": "experimental",
+      "inbound": 2
+    },
+    "celina_pkg.libreoffice_uno": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.llama_server": {
+      "class": "optional",
+      "inbound": 1
+    },
+    "celina_pkg.llm": {
+      "class": "core",
+      "inbound": 0
+    },
+    "celina_pkg.llm.lifecycle_router": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.llm.llama_client": {
+      "class": "core",
+      "inbound": 1
+    },
+    "celina_pkg.llm.neural_backends": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.llm.prefix_cache": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.llm.preset_generator": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.llm.server_args": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.macos_glue": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.mcp": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.mcp.os_desktop_server": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.mcp_client": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.mcp_dbus_desktop": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.mcp_media_ondemand": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.mcp_proactive_observer": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.mcp_server": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.memory": {
+      "class": "core",
+      "inbound": 2
+    },
+    "celina_pkg.memory_mcp_server": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.memory_tiers": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.memory_wal": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.model_integrity": {
+      "class": "core",
+      "inbound": 4
+    },
+    "celina_pkg.model_router": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.model_selector": {
+      "class": "core",
+      "inbound": 4
+    },
+    "celina_pkg.net_policy": {
+      "class": "core",
+      "inbound": 1
+    },
+    "celina_pkg.neural": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.neural.npu_worker": {
+      "class": "experimental",
+      "inbound": 1
+    },
+    "celina_pkg.os_events": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.os_hardening": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.persona": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.planner": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.planner.blast_radius": {
+      "class": "experimental",
+      "inbound": 1
+    },
+    "celina_pkg.planner.control_flow": {
+      "class": "experimental",
+      "inbound": 3
+    },
+    "celina_pkg.planner.scaffolding": {
+      "class": "experimental",
+      "inbound": 2
+    },
+    "celina_pkg.planner.task_graph": {
+      "class": "experimental",
+      "inbound": 9
+    },
+    "celina_pkg.planner.tree_planner": {
+      "class": "experimental",
+      "inbound": 5
+    },
+    "celina_pkg.plugins": {
+      "class": "experimental",
+      "inbound": 1
+    },
+    "celina_pkg.plugins.data_oracle": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.plugins.habit_engine": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.plugins.os_shim": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.plugins.self_heal": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.plugins.sniffer_plugin": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.policy": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.ponytail_skill": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.portal_input": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.privacy": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.proactive": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.proactive.daemon": {
+      "class": "experimental",
+      "inbound": 1
+    },
+    "celina_pkg.proactive.neural_preloader": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.prompt_transpiler": {
+      "class": "core",
+      "inbound": 1
+    },
+    "celina_pkg.provider_profiles": {
+      "class": "optional",
+      "inbound": 1
+    },
+    "celina_pkg.provider_router": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.provider_transport": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.registry": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.request_telemetry": {
+      "class": "core",
+      "inbound": 1
+    },
+    "celina_pkg.router": {
+      "class": "core",
+      "inbound": 1
+    },
+    "celina_pkg.router_gear0": {
+      "class": "core",
+      "inbound": 1
+    },
+    "celina_pkg.router_providers": {
+      "class": "core",
+      "inbound": 1
+    },
+    "celina_pkg.router_receipts": {
+      "class": "core",
+      "inbound": 2
+    },
+    "celina_pkg.runtime": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.runtime.app_nap": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.runtime.hw_governor": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.runtime.tier_policy": {
+      "class": "optional",
+      "inbound": 5
+    },
+    "celina_pkg.schema_migrations": {
+      "class": "optional",
+      "inbound": 8
+    },
+    "celina_pkg.security": {
+      "class": "optional",
+      "inbound": 5
+    },
+    "celina_pkg.security.mcp_guard": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.seed_knowledge": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.self_heal": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.self_model": {
+      "class": "core",
+      "inbound": 1
+    },
+    "celina_pkg.selfimprove": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.selfimprove.budget": {
+      "class": "experimental",
+      "inbound": 16
+    },
+    "celina_pkg.selfimprove.contracts": {
+      "class": "experimental",
+      "inbound": 24
+    },
+    "celina_pkg.selfimprove.flags": {
+      "class": "experimental",
+      "inbound": 21
+    },
+    "celina_pkg.selfimprove.l2": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.selfimprove.l2.gate": {
+      "class": "experimental",
+      "inbound": 7
+    },
+    "celina_pkg.selfimprove.l2.runner": {
+      "class": "experimental",
+      "inbound": 3
+    },
+    "celina_pkg.selfimprove.l2.verifiers": {
+      "class": "experimental",
+      "inbound": 1
+    },
+    "celina_pkg.selfimprove.l3": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.selfimprove.l3.cli": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.selfimprove.l3.runner": {
+      "class": "experimental",
+      "inbound": 5
+    },
+    "celina_pkg.selfimprove.l3.stats": {
+      "class": "experimental",
+      "inbound": 8
+    },
+    "celina_pkg.selfimprove.l3.store": {
+      "class": "experimental",
+      "inbound": 3
+    },
+    "celina_pkg.selfimprove.l3.suite": {
+      "class": "experimental",
+      "inbound": 8
+    },
+    "celina_pkg.selfimprove.l4": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.selfimprove.l4._sqlite_guard": {
+      "class": "experimental",
+      "inbound": 1
+    },
+    "celina_pkg.selfimprove.l4.redactor": {
+      "class": "experimental",
+      "inbound": 3
+    },
+    "celina_pkg.selfimprove.l4.retriever": {
+      "class": "experimental",
+      "inbound": 1
+    },
+    "celina_pkg.selfimprove.l4.store": {
+      "class": "experimental",
+      "inbound": 2
+    },
+    "celina_pkg.selfimprove.l5": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.selfimprove.l5.critic": {
+      "class": "experimental",
+      "inbound": 1
+    },
+    "celina_pkg.selfimprove.l5.loop": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.selfimprove.l5.types": {
+      "class": "experimental",
+      "inbound": 2
+    },
+    "celina_pkg.selfimprove.l6": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.selfimprove.l6._gate_adapter": {
+      "class": "experimental",
+      "inbound": 1
+    },
+    "celina_pkg.selfimprove.l6._registry_io": {
+      "class": "experimental",
+      "inbound": 2
+    },
+    "celina_pkg.selfimprove.l6.optimizer": {
+      "class": "experimental",
+      "inbound": 1
+    },
+    "celina_pkg.selfimprove.l6.promoter": {
+      "class": "experimental",
+      "inbound": 2
+    },
+    "celina_pkg.selfimprove.l6.registry": {
+      "class": "experimental",
+      "inbound": 2
+    },
+    "celina_pkg.selfimprove.l6.types": {
+      "class": "experimental",
+      "inbound": 5
+    },
+    "celina_pkg.selfimprove.l7": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.selfimprove.l7._audit": {
+      "class": "experimental",
+      "inbound": 1
+    },
+    "celina_pkg.selfimprove.l7._bundle_io": {
+      "class": "experimental",
+      "inbound": 1
+    },
+    "celina_pkg.selfimprove.l7._diff_parser": {
+      "class": "experimental",
+      "inbound": 2
+    },
+    "celina_pkg.selfimprove.l7._git_runner": {
+      "class": "experimental",
+      "inbound": 1
+    },
+    "celina_pkg.selfimprove.l7._sensitive_paths": {
+      "class": "experimental",
+      "inbound": 1
+    },
+    "celina_pkg.selfimprove.l7.patcher": {
+      "class": "experimental",
+      "inbound": 1
+    },
+    "celina_pkg.selfimprove.l7.policy": {
+      "class": "experimental",
+      "inbound": 2
+    },
+    "celina_pkg.selfimprove.l7.types": {
+      "class": "experimental",
+      "inbound": 8
+    },
+    "celina_pkg.selfimprove.l7.worktree": {
+      "class": "experimental",
+      "inbound": 1
+    },
+    "celina_pkg.selfimprove.ledger_bridge": {
+      "class": "experimental",
+      "inbound": 6
+    },
+    "celina_pkg.selfimprove.wiring": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.selfimprove.wiring._eval_arguments": {
+      "class": "experimental",
+      "inbound": 1
+    },
+    "celina_pkg.selfimprove.wiring._eval_config": {
+      "class": "experimental",
+      "inbound": 1
+    },
+    "celina_pkg.selfimprove.wiring._eval_offline": {
+      "class": "experimental",
+      "inbound": 2
+    },
+    "celina_pkg.selfimprove.wiring._eval_probes": {
+      "class": "experimental",
+      "inbound": 8
+    },
+    "celina_pkg.selfimprove.wiring._eval_repairs": {
+      "class": "experimental",
+      "inbound": 2
+    },
+    "celina_pkg.selfimprove.wiring._eval_routing": {
+      "class": "experimental",
+      "inbound": 1
+    },
+    "celina_pkg.selfimprove.wiring._eval_security": {
+      "class": "experimental",
+      "inbound": 2
+    },
+    "celina_pkg.selfimprove.wiring._eval_worker": {
+      "class": "experimental",
+      "inbound": 1
+    },
+    "celina_pkg.selfimprove.wiring._runtime_eval": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.selfimprove.wiring._runtime_verify": {
+      "class": "experimental",
+      "inbound": 1
+    },
+    "celina_pkg.selfimprove.wiring._token_store": {
+      "class": "experimental",
+      "inbound": 2
+    },
+    "celina_pkg.selfimprove.wiring.approval_adapter": {
+      "class": "experimental",
+      "inbound": 1
+    },
+    "celina_pkg.selfimprove.wiring.cli": {
+      "class": "experimental",
+      "inbound": 0
+    },
+    "celina_pkg.selfimprove.wiring.eval_adapter": {
+      "class": "experimental",
+      "inbound": 2
+    },
+    "celina_pkg.selfimprove.wiring.facade": {
+      "class": "experimental",
+      "inbound": 1
+    },
+    "celina_pkg.semantic_blueprint": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.sensory_buffer": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.shortcuts": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.shortcuts.crystallizer": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.shortcuts.engine": {
+      "class": "optional",
+      "inbound": 2
+    },
+    "celina_pkg.shortcuts.gear05_router": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.shortcuts.triggers": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.skills": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.skilspector_tool": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.spotlight_index": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.sqlite_utils": {
+      "class": "optional",
+      "inbound": 8
+    },
+    "celina_pkg.state_ops": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.telemetry": {
+      "class": "optional",
+      "inbound": 1
+    },
+    "celina_pkg.token_speed": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.tools": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.tools.visual_intelligence": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.tools.web_watch": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.turbo_mode": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.vault_audit": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.voice": {
+      "class": "optional",
+      "inbound": 1
+    },
+    "celina_pkg.web_scraper": {
+      "class": "optional",
+      "inbound": 1
+    },
+    "celina_pkg.world_model": {
+      "class": "core",
+      "inbound": 2
+    },
+    "celina_pkg.writing_tools": {
+      "class": "optional",
+      "inbound": 0
+    }
+  },
+  "boundary_violations": [],
+  "lazy_cross_boundary_edges": [
+    "celina_pkg.config -> celina_pkg.gear0_5_smolLM",
+    "celina_pkg.dbus_service -> celina_pkg.autonomy",
+    "celina_pkg.dbus_service -> celina_pkg.planner.task_graph",
+    "celina_pkg.dbus_service -> celina_pkg.planner.tree_planner",
+    "celina_pkg.router -> celina_pkg.autonomy.supervisor",
+    "celina_pkg.router -> celina_pkg.gear0_storage",
+    "celina_pkg.router -> celina_pkg.plugins"
+  ]
+}
