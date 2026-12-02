@@ -39,4 +39,4 @@ onnxruntime==1.32.0
 # Required for JSON Schema validation of features/celina/config/*.json.
 # Without it validate_configs.py fails closed with exit 1, which makes local
 # verification and scripts/verify_all.sh unusable.
-jsonschema==4.25.1
+jsonschema==4.26.0
