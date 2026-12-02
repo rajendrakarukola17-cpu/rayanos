@@ -29,6 +29,14 @@ Environment=PYTHONPATH=/home/%i/.local/share/celina/app
 # Run through the Celina venv (%h/.local/share/celina/venv/bin/python3); /usr/bin/python3
 # is PEP 668-managed and has none of the pinned deps. %h is substituted at install time.
 ExecStart=%h/.local/share/celina/venv/bin/python3 -m celina_pkg.neural.npu_worker --whisper-model-dir /home/%i/.cache/celina/models/whisper --hw-profile /etc/macubuntu/hardware.json --cache-dir /home/%i/.cache/celina/npu_blobs
+
+# macubuntu hardening baseline (same set proven live in --user systemd;
+# see celina.service for why CapabilityBoundingSet is deliberately absent)
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+KeyringMode=private
+SystemCallArchitectures=native
 Restart=on-failure
 RestartSec=5
 # Hardening: no new privileges; no /dev/accel fd leaks beyond the single worker

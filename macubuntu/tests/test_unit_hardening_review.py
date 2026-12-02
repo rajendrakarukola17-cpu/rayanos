@@ -1,0 +1,143 @@
+"""WP3: systemd units must analyse clean and carry a justified hardening baseline.
+
+`systemd-analyze verify` reports every ExecStart target absent from the checking
+host, which on a checkout means all of them. `systemd-analyze security` scores
+user units as if they were root-owned system units. Both produce a real signal
+buried in expected noise, so tools/unit_hardening_review.py classifies findings
+and these tests assert the classification is honest:
+
+  * it must FAIL on an unexplained finding (proven by injecting one),
+  * it must NOT fail on the expected categories (absent binary, user-unit-scored-
+    as-system, D-Bus activation file),
+  * Celina-owned units must all carry the hardening baseline.
+"""
+
+import json
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+MACUBUNTU_DIR = Path(__file__).resolve().parent.parent
+TOOL = MACUBUNTU_DIR / "tools" / "unit_hardening_review.py"
+SYSTEMD = MACUBUNTU_DIR / "system"
+
+
+def _review(*args):
+    return subprocess.run(
+        [__import__("sys").executable, str(TOOL), *args],
+        capture_output=True,
+        text=True,
+        cwd=str(MACUBUNTU_DIR),
+    )
+
+
+class TestReviewGate(unittest.TestCase):
+    def test_gate_passes_on_the_current_tree(self):
+        r = _review("--gate")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("No unexplained unit findings", r.stdout)
+
+    def test_gate_fails_on_an_injected_unhardened_unit(self):
+        """The gate must not be decorative: a new unit with no hardening and a
+        broken directive has to fail it."""
+        probe = SYSTEMD / "zz-gate-selftest.service"
+        probe.write_text(
+            "[Unit]\n"
+            "Description=gate self-test (created and removed by the test suite)\n"
+            "\n"
+            "[Service]\n"
+            "Type=simple\n"
+            "ExecStart=/bin/true\n"
+            "ThisIsNotADirective=1\n"
+            "\n"
+            "[Install]\n"
+            "WantedBy=default.target\n",
+            encoding="utf-8",
+        )
+        try:
+            r = _review("--gate")
+            self.assertNotEqual(r.returncode, 0, "gate passed an unhardened unit:\n" + r.stdout)
+            self.assertIn("zz-gate-selftest.service", r.stdout)
+            self.assertIn("NoNewPrivileges", r.stdout)
+        finally:
+            probe.unlink()
+
+    def test_gate_passes_again_after_the_probe_is_removed(self):
+        self.assertFalse((SYSTEMD / "zz-gate-selftest.service").exists())
+        r = _review("--gate")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+
+class TestCelinaUnitsHardened(unittest.TestCase):
+    """Every unit macubuntu ships and owns carries the baseline. Third-party
+    units are reported but not edited."""
+
+    THIRD_PARTY = {
+        "deskflow-user.service",
+        "shairport-sync-user.service",
+        "uxplay-user.service",
+        "ydotoold.service",
+        "org.macubuntu.Celina.service",
+    }
+
+    def test_owned_services_carry_the_baseline(self):
+        data = json.loads(_review("--json").stdout)
+        offenders = [
+            u["unit"]
+            for u in data
+            if u["gaps"]
+            and u["unit"] not in self.THIRD_PARTY
+            and not u["unit"].startswith(("deskflow", "shairport", "uxplay", "ydotool"))
+        ]
+        self.assertEqual(offenders, [], f"owned units with hardening gaps: {offenders}")
+
+    def test_user_units_do_not_use_system_only_directives(self):
+        """CapabilityBoundingSet/RemoveIPC are rejected by --user systemd; adding
+        them would make the unit refuse to load rather than harden anything."""
+        data = json.loads(_review("--json").stdout)
+        for u in data:
+            if u["scope"] != "user":
+                continue
+            text = (MACUBUNTU_DIR / u["path"]).read_text(encoding="utf-8")
+            self.assertNotIn(
+                "CapabilityBoundingSet=",
+                text,
+                f"{u['unit']} is a user unit but sets CapabilityBoundingSet",
+            )
+
+
+class TestWebWatchStaysOptIn(unittest.TestCase):
+    """Charter: 'The web-watch template timer must stay opt-in.'"""
+
+    def test_timer_is_not_enabled_by_any_installer(self):
+        timer = "celina-web-watch@.timer"
+        for pattern in ("stages/*.sh", "core/*.sh", "install.sh", "features/celina/install.sh"):
+            for path in MACUBUNTU_DIR.glob(pattern):
+                if not path.is_file():
+                    continue
+                text = path.read_text(encoding="utf-8", errors="replace")
+                for line in text.splitlines():
+                    if "systemctl" in line and "enable" in line and "web-watch" in line:
+                        self.fail(f"{path.name} enables the opt-in timer: {line.strip()}")
+        self.assertIn(timer, (SYSTEMD / "systemd" / timer).name)
+
+    def test_timer_targets_its_own_service(self):
+        text = (SYSTEMD / "systemd" / "celina-web-watch@.timer").read_text(encoding="utf-8")
+        self.assertIn("Unit=celina-web-watch@%i.service", text)
+
+
+class TestVerifyHasNoParseErrors(unittest.TestCase):
+    def test_no_unexpected_verify_output(self):
+        if not shutil.which("systemd-analyze"):
+            self.skipTest("systemd-analyze not available")
+        r = _review("--json")
+        data = json.loads(r.stdout)
+        verify_gaps = [
+            (u["unit"], g) for u in data for g in u["gaps"] if g.startswith("VERIFY:")
+        ]
+        self.assertEqual(verify_gaps, [], f"unexpected verify findings: {verify_gaps}")
+
+
+if __name__ == "__main__":
+    unittest.main()

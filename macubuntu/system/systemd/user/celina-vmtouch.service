@@ -5,5 +5,14 @@ After=graphical-session.target
 [Service]
 Type=oneshot
 ExecStart=%h/.local/bin/celina-vmtouch-ctl warm
+
+# macubuntu hardening baseline (same set proven live in --user systemd;
+# see celina.service for why CapabilityBoundingSet is deliberately absent)
+NoNewPrivileges=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+KeyringMode=private
+SystemCallArchitectures=native
 Nice=15
 IOSchedulingClass=idle

@@ -10,6 +10,14 @@ ConditionPathExists=/proc/cpuinfo
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/bash /usr/lib/macubuntu/lib/hw_detect.sh
+
+# macubuntu hardening baseline (same set proven live in --user systemd;
+# see celina.service for why CapabilityBoundingSet is deliberately absent)
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+KeyringMode=private
+SystemCallArchitectures=native
 RemainAfterExit=yes
 # No sandbox: needs to read /proc, /sys, /dev, run lsblk/findmnt/nvidia-smi
 # Runs as root system service — /etc/macubuntu writable without ProtectSystem

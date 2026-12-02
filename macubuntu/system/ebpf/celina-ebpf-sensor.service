@@ -19,6 +19,14 @@ RuntimeDirectoryMode=0750
 MemoryMax=64M
 CPUQuota=5%
 ExecStart=/usr/sbin/bpftool prog load /usr/lib/macubuntu/ebpf/celina_sensor.bpf.o /sys/fs/bpf/celina_sensor autoattach
+
+# macubuntu hardening baseline (same set proven live in --user systemd;
+# see celina.service for why CapabilityBoundingSet is deliberately absent)
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+KeyringMode=private
+SystemCallArchitectures=native
 ExecStopPost=/bin/rm -rf /sys/fs/bpf/celina_sensor
 RemainAfterExit=yes
 

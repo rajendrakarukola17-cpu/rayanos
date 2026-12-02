@@ -14,6 +14,14 @@ Environment=CELINA_NPU_HOST=127.0.0.1
 Environment=CELINA_NPU_PORT=11435
 ExecStartPre=/usr/bin/test -e /dev/accel/accel0
 ExecStart=/usr/bin/env bash %h/.local/bin/celina-npu-runner
+
+# macubuntu hardening baseline (same set proven live in --user systemd;
+# see celina.service for why CapabilityBoundingSet is deliberately absent)
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+KeyringMode=private
+SystemCallArchitectures=native
 Restart=on-failure
 RestartSec=5
 MemoryHigh=2G
