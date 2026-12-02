@@ -16,4 +16,4 @@ RUN python3.12 -m venv /home/tester/venv \
     && /home/tester/venv/bin/pip install --no-cache-dir -r /tmp/requirements.txt -r /tmp/requirements-dev.txt
 
 ENV PATH="/home/tester/venv/bin:$PATH"
-CMD ["bash", "-c", "cd /workspace/macubuntu && PYTHONPATH=features/celina pytest tests/ -q"]
+CMD ["bash", "-c", "cp -a /workspace /home/tester/work && cd /home/tester/work/macubuntu && PYTHONPATH=features/celina pytest tests/ -q -p no:cacheprovider"]

@@ -1,8 +1,0 @@
-TOOL_COUNTS {'schema': 106, 'implementation': 106, 'config': 106, 'disk': 106, 'domain': 106, 'risk_map': 107, 'manifest': 106}
-NON_RISK_PARITY True
-RISK_EXTRA ['artemis_run_task'] RISK_MISSING []
-INITIAL_GATE_EMPTY_ARGS {'denied': 74, 'passes_initial_gate_only': 32}
-MCP_CATALOG mcpServers count 20 enabled 0 placeholder 6 floating_latest 6
-MCP_CATALOG servers count 10 enabled 0 placeholder 2 floating_latest 2
-MAPS_WRITTEN /home/user/macubuntu-workspace-tool-map.csv /home/user/macubuntu-workspace-mcp-map.csv
-EXIT=0 HOME_ENTRIES=14
