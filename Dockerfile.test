@@ -1,0 +1,19 @@
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3.12 python3.12-venv python3-pip git shellcheck libglib2.0-bin \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN useradd -m -s /bin/bash tester
+USER tester
+WORKDIR /workspace
+
+COPY --chown=tester:tester macubuntu/features/celina/requirements.txt /tmp/requirements.txt
+COPY --chown=tester:tester macubuntu/requirements-dev.txt /tmp/requirements-dev.txt
+
+RUN python3.12 -m venv /home/tester/venv \
+    && /home/tester/venv/bin/pip install --no-cache-dir -r /tmp/requirements.txt -r /tmp/requirements-dev.txt
+
+ENV PATH="/home/tester/venv/bin:$PATH"
+CMD ["bash", "-c", "cd /workspace/macubuntu && PYTHONPATH=features/celina pytest tests/ -q"]
