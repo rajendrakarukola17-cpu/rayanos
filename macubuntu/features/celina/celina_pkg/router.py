@@ -375,6 +375,31 @@ _PROMPT_INJECTION_RE = re.compile(
 )
 
 
+#: Licences accepted without an extra prompt; anything else needs opting into.
+_ACCEPTED_BY_DEFAULT = frozenset({"Apache-2.0", "MIT"})
+
+
+def _model_licence_report() -> str:
+    """Licence + download cost block appended to `/model` (WP6).
+
+    Lives in the router rather than config.format_model_catalog because config.py
+    is a hash-pinned protected file; this surface is ours. Data comes from
+    model_selector's catalog so there is one source of truth, and a broken
+    selector degrades to an empty string rather than breaking `/model`.
+    """
+    try:
+        from .model_selector import OLLAMA_CATALOG
+    except Exception:
+        return ""
+    if not OLLAMA_CATALOG:
+        return ""
+    lines = ["", "Weights licence + download cost (nothing is bundled or auto-pulled):"]
+    for tag, spec in OLLAMA_CATALOG.items():
+        note = "" if spec.license in _ACCEPTED_BY_DEFAULT else " | needs explicit acceptance"
+        lines.append(f"  \u2022 {tag:<19} | {spec.license:<11} | ~{spec.size_gb:.1f}GB on disk{note}")
+    return "\n".join(lines)
+
+
 def _sanitize_tool_prompt_content(content: str, *, cap: int = _TOOL_PROMPT_CAP) -> str:
     """Sanitize tool output before it is inserted into an LLM prompt.
 
@@ -3160,7 +3185,7 @@ class CelinaRouter:
         if low == "/model" or low.startswith("/model "):
             arg = clean[6:].strip()
             if not arg:
-                return config.format_model_catalog(), "system"
+                return config.format_model_catalog() + _model_licence_report(), "system"
             try:
                 new_tag, ram_warn = config.set_local_model(arg)
             except (ValueError, config.PersistenceError, OSError) as exc:

@@ -5,8 +5,8 @@
   "root": "features/celina/celina_pkg",
   "counts": {
     "total": 246,
-    "core": 24,
-    "optional": 109,
+    "core": 25,
+    "optional": 108,
     "experimental": 113
   },
   "core_roots": [
@@ -502,8 +502,8 @@
       "inbound": 0
     },
     "celina_pkg.model_integrity": {
-      "class": "optional",
-      "inbound": 3
+      "class": "core",
+      "inbound": 4
     },
     "celina_pkg.model_router": {
       "class": "optional",
