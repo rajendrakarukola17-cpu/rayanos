@@ -12,7 +12,7 @@
 # Keep this list in the same order and versioning used by ci.yml:32-33 so
 # the two do not drift.
 pytest==9.2.0
-pytest-cov==6.0.0
+pytest-cov==7.1.0
 pytest-asyncio==1.5.0
 jsonschema==4.26.0
 defusedxml==0.7.1
