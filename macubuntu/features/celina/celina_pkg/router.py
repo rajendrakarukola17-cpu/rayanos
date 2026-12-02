@@ -4102,7 +4102,158 @@ def gear05_status() -> dict[str, Any]:
     }
 
 
-# Agent 4 will handle escalation here
+# === AGENT 4: ESCALATION ===
+#
+# Escalation from a failed Gear 0.5 attempt to a specialist or the Main
+# Brain. Lives inside the Agent 3 section because that is where the seam
+# was: Agent 3 left this exact comment as the fall-through point after
+# `execute_gear05()`, and Agent 4 replaces that one line and nothing else.
+#
+# Deliberate scope boundary, matching Agent 3's: `escalate()` is a probe the
+# router *may* call. It is not wired into `_run_inner` here. Wiring it would
+# change what the user sees for every request in a commit that has no
+# end-to-end coverage of that behaviour -- and the honest state of the model
+# path in this build is "returns L4_failed", so wiring it in would make every
+# reply depend on an unexercised branch.
+
+from . import briefing as _agent4_briefing  # noqa: E402
+from . import dispatch as _agent4_dispatch  # noqa: E402
+from . import main_brain as _agent4_main_brain  # noqa: E402
+from . import specialist_registry as _agent4_registry  # noqa: E402
+
+_AGENT4_MAIN_BRAIN: Any = None
+
+
+def _agent4_get_main_brain() -> Any:
+    """The process-wide Main Brain, created on first use.
+
+    Cached because its sleep/load state is per-process: rebuilding it per call
+    would forget that it had been slept, and the RAM rule would stop holding.
+    """
+    global _AGENT4_MAIN_BRAIN
+    if _AGENT4_MAIN_BRAIN is None:
+        _AGENT4_MAIN_BRAIN = _agent4_main_brain.MainBrain()
+    return _AGENT4_MAIN_BRAIN
+
+
+def _agent4_available_ram_gb() -> float:
+    """Free RAM in GB, via psutil with a /proc/meminfo fallback.
+
+    Uses *available*, not *free*: free excludes reclaimable page cache, which
+    would make every machine look too small to load anything.
+    """
+    try:
+        import psutil  # type: ignore[import-untyped]
+
+        return float(psutil.virtual_memory().available) / (1024**3)
+    except Exception:
+        pass
+    try:
+        with open("/proc/meminfo", encoding="utf-8") as fh:
+            for line in fh:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) * 1024 / (1024**3)
+    except OSError:
+        pass
+    return 0.0
+
+
+def escalate(
+    user_input: str,
+    route_result: dict[str, Any] | None = None,
+    gear05_response: Any | None = None,
+    *,
+    evidence: list[dict[str, Any]] | None = None,
+    tool_prefetch: dict[str, Any] | None = None,
+    multi_turn: bool = False,
+    runner: Any | None = None,
+    models_root: Any | None = None,
+) -> Any:
+    """Escalate a failed Gear 0.5 attempt to a specialist, else the Main Brain.
+
+    Never raises and never returns invented text: on every failure path the
+    result is an Agent 3-shaped `Response` whose `error` names the cause, so
+    the caller can present the gap honestly instead of a guess.
+
+    `runner` exists so the escalation path can be tested without a model on
+    disk -- without it, only the failure branch of this function would ever
+    execute in this sandbox.
+    """
+    route = route_result or {}
+    ram = _agent4_available_ram_gb()
+
+    try:
+        packaged = _agent4_briefing.build(
+            user_input,
+            route,
+            gear05_response,
+            dict(tool_prefetch or {}),
+            ram,
+            evidence=evidence,
+        )
+    except ValueError as exc:
+        # Summarised evidence or a write-tool prefetch: refuse the briefing
+        # rather than hand the Main Brain something it must not receive.
+        _agent4_log_event("escalation_refused", {"error": str(exc)})
+        return _agent4_main_brain.Response(
+            text="",
+            resolved_at="L4_failed",
+            error="invalid_briefing",
+            metadata={"reason": str(exc)},
+        )
+
+    brain = _agent4_get_main_brain()
+
+    result = _agent4_dispatch.dispatch(
+        packaged,
+        brain,
+        available_ram_gb=ram,
+        multi_turn=multi_turn,
+        runner=runner,
+        models_root=models_root,
+    )
+    _agent4_log_event(
+        "escalation",
+        {
+            "reason": result.reason,
+            "specialist": result.specialist or "",
+            "loaded": result.loaded,
+            "steps": result.actions,
+        },
+    )
+    if result.responded and result.response is not None:
+        return result.response
+
+    # No specialist could serve it: the Main Brain answers with the briefing,
+    # which is the whole reason the briefing carries the evidence and draft.
+    return brain.reason(packaged)
+
+
+def _agent4_log_event(event_type: str, payload: dict[str, Any]) -> None:
+    """Record an escalation decision, tolerating an older telemetry module.
+
+    `telemetry.log_event` ignores unknown event types (Agent 2's allowlist),
+    so these calls are best-effort by design: an unrecognised event must never
+    be a reason for escalation to fail.
+    """
+    try:
+        _agent2_telemetry.log_event(event_type, payload)
+    except Exception:  # telemetry must never break a reply
+        pass
+
+
+def escalation_status() -> dict[str, Any]:
+    """Diagnostics snapshot: registry composition, tiers, and RAM now."""
+    brain = _agent4_get_main_brain()
+    return {
+        "tier": brain.tier,
+        "tier_was_coerced": brain.tier_was_coerced,
+        "main_brain_loaded": brain.is_loaded(),
+        "available_ram_gb": round(_agent4_available_ram_gb(), 2),
+        "execution_specialists": len(_agent4_registry.execution_specialists()),
+        "cognition_stubs": len(_agent4_registry.cognition_stubs()),
+        "registry_conflicts_ok": not _agent4_registry.symmetric_conflict_violations(),
+    }
 
 
 # === END AGENT 3: GEAR 0.5 ===
