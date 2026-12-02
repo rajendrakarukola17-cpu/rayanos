@@ -382,3 +382,81 @@ here.
 
 Two new ticks (reproducible `.deb`, SBOM) join the three from the first pass. The
 two that stayed unticked stayed unticked because the environment cannot prove them.
+
+---
+
+## 11. Addendum: rebased twice onto moving main, and an overlap worth recording
+
+`main` advanced twice while this pass was in progress (`9ab8e2` → `9abfc1d` → `61a4963`),
+and the second move included **someone else fixing issue #38** (PR #47, `804a314`).
+
+### 11.1 Their #38 fix is partial, and mine supersedes it
+
+Their change rejects a malformed `--only` string inline:
+
+```bash
+--only)  ... [ -z "$2" ] || ! "$2" =~ ^[a-zA-Z0-9._,-]+$ ... exit 2
+```
+
+That catches `--only 'a;b'`. It does **not** catch `--only 999` — `999` is
+perfectly well-formed, it just names no stage. Verified on pristine `origin/main`:
+
+```
+$ bash install.sh --dry-run --profile macos-only --only 999
+⚠️  No stages matched your filter (--only/--skip/--from).
+exit=0                                    ← still indistinguishable from success
+```
+
+They also reject `--profile ''` early, which makes my `PROFILE_SET` validator
+unreachable for that input. Rather than delete a working guard or ship two
+competing ones, the conflict was resolved by **keeping their per-flag shape check
+and adding my `*_SET` tracking plus the token-existence check**. Both layers are
+exercised:
+
+| Input | Rejected by | Exit |
+| --- | --- | --- |
+| `--profile ''` | their per-flag check | 2 |
+| `--profile '   '` | their per-flag regex | 2 |
+| `--only 999` | **my token-existence check** — the part they missed | 2 |
+| `--only 00,999` | **my token-existence check** | 2 |
+| `--name 'a;touch X'` | **my character-class check** | 2 |
+
+Their tests (`tests/test_install_cli_validation.py`, 3 cases) still pass unchanged
+alongside my 43.
+
+### 11.2 Two tests that main's helper could not make host-independent
+
+Rebasing surfaced two A5 tests that failed for me and passed on main. Both were
+**my own WP1(c) gates working correctly**: this sandbox is Debian 12 / 4 GB, so the
+OS and RAM gates refuse, and a test asserting "the dry run completes" was
+asserting a property of this machine.
+
+Fixed at `_run_installer_dry_run` rather than per-test, so every caller gets the
+right precondition and a future test in that file cannot reintroduce the
+host-dependence:
+
+```
+before: 2 failed, 25 passed, 2 xfailed
+after:  27 passed, 2 xfailed          ← with no shell-level env manipulation
+```
+
+`MACUBUNTU_SKIP_GATES="OS RAM DISK"` overrides exactly the three gates that differ;
+the override is loudly announced and is itself asserted by `test_preflight_gates.py`.
+
+### 11.3 The comparison that matters
+
+Rather than eyeball the failure lists, both were diffed over the full suite
+against a pristine `origin/main` worktree:
+
+```
+regressions (fail for me, pass on main):   none
+fixed by me (fail on main, pass for me):
+    test_agent5_adversarial_verification.py::test_installer_rejects_empty_profile_string
+    test_gate47_broker_daemon.py::test_expiry_fails_closed
+suite:  main  12 failed / 3994 passed
+        mine  11 failed / 4101 passed
+```
+
+All 11 remaining failures are pre-existing on main and environmental. The `lint`,
+`lint-and-security-tests` and `baseline` CI checks still fail for the three causes
+in §7 — re-verified after the rebase, unchanged.
