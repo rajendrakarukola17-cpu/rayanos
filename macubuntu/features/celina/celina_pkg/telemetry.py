@@ -525,6 +525,47 @@ def weekly_rollup(
 # === END AGENT 1: FOUNDATION ===
 
 
+# === AGENT 2: GEAR 0 (additive — log_request signature unchanged) ===
+
+_GEAR0_EVENT_TYPES = ("L1_hit", "L1_miss", "router_confidence")
+
+
+def log_event(event_type: str, payload: dict[str, Any] | None = None, *, db_path: Path | None = None) -> None:
+    """Append a Gear 0 decision-layer event (L1_hit / L1_miss / router_confidence).
+
+    Stored in a `gear0_events` table in the same request_log.db used by
+    log_request. Unknown event types are ignored (never raises).
+    """
+    if event_type not in _GEAR0_EVENT_TYPES:
+        return
+    target = db_path or _default_request_log_db()
+    try:
+        with _REQUEST_LOG_LOCK:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            conn = sqlite3.connect(str(target))
+            try:
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS gear0_events (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        ts REAL NOT NULL,
+                        event_type TEXT NOT NULL,
+                        payload_json TEXT NOT NULL
+                    )
+                    """
+                )
+                conn.execute(
+                    "INSERT INTO gear0_events (ts, event_type, payload_json) VALUES (?, ?, ?)",
+                    (time.time(), event_type, json.dumps(payload or {}, default=str)),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+    except Exception:
+        pass  # telemetry must never break the request path
+
+
+
 class OTLPJsonExporter:
     """agentlog-ai / Traccia compatible local OTLP HTTP/JSON span exporter.
     Strict security invariant: only permits loopback collector endpoints

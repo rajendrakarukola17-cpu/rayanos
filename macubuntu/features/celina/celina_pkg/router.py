@@ -497,7 +497,9 @@ class CelinaRouter:
         strategy = self._retrieval_strategy(query)
         if trace is not None:
             trace.memweave_strategy = strategy
-        return self._memory.recall(query, k=k, strategy=strategy)
+        docs = self._memory.recall(query, k=k, strategy=strategy)
+        # === AGENT 2: GEAR 0 === rerank retrieval before downstream use
+        return _agent2_rerank_docs(query, docs)
 
     # ------------------------------------------------------------------
     # "The Brain That Goes Quiet" — BM25 Compiled Knowledge Router
@@ -3426,6 +3428,22 @@ class CelinaRouter:
         if tier0_reply is not None:
             return self._finalize_reply(tier0_reply, tier0_source, self.last_trace, callbacks)
 
+        # === AGENT 2: GEAR 0 === (after the L0/reflex miss, before any model)
+        _l1_hit = _gear0.cache_lookup(clean)
+        if _l1_hit is not None:
+            _agent2_telemetry.log_request(
+                resolved_at="L1",
+                task_shape="l1_semantic_cache",
+                router_confidence=1.0,
+                latency_ms=_l1_hit.latency_ms,
+                user_accepted=True,
+            )
+            return self._finalize_reply(
+                _l1_hit.content, "gear0_l1_cache", self.last_trace, callbacks
+            )
+        # Route for Agents 3-4 (stored, NOT dispatched here)
+        self.route_result = _agent2_gear0_decide(clean)
+
         # ------------------------------------------------------------------
         # Tier-based LLM fallback (only reached when Tier 0 has no match)
         # Tier 0 = Gear 0 reflex only (0 tokens, 0 MB AI RAM)
@@ -3792,6 +3810,79 @@ def main() -> None:
         except (KeyboardInterrupt, EOFError):
             print("\nGoodbye.")
             break
+
+
+# === AGENT 2: GEAR 0 ===
+"""Gear 0 decision-layer integration (Agent 2). Append-only section:
+semantic L1 cache lookup, route_result for Agents 3-4, retrieval rerank,
+and a safe RAM-tier wrapper. Gear 0 never generates text and never raises
+into the request path."""
+
+from . import gear0 as _gear0  # noqa: E402
+from . import telemetry as _agent2_telemetry  # noqa: E402
+
+_AGENT2_CANDIDATES: list[str] = ["coder", "math", "chat", "writer", "research", "data"]
+
+
+def detect_ram_tier_safe(total_gb: float | None = None) -> str:
+    """Map total RAM to the nearest supported tier: "8GB" | "16GB" | "32GB".
+
+    Ties resolve to the lower tier (conservative). When total_gb is None,
+    system RAM is detected via psutil or /proc/meminfo.
+    """
+    if total_gb is None:
+        total_gb = 0.0
+        try:
+            import psutil  # type: ignore[import-untyped]
+
+            total_gb = float(psutil.virtual_memory().total) / (1024.0 ** 3)
+        except Exception:
+            try:
+                with open("/proc/meminfo", encoding="utf-8") as fh:
+                    for line in fh:
+                        if line.startswith("MemTotal:"):
+                            total_gb = int(line.split()[1]) * 1024 / (1024.0 ** 3)
+                            break
+            except OSError:
+                total_gb = 0.0
+    tiers = (8, 16, 32)
+    best = min(tiers, key=lambda t: (abs(float(total_gb) - t), t))
+    return f"{best}GB"
+
+
+def _agent2_gear0_decide(user_input: str) -> dict[str, Any]:
+    """Run Gear 0 routing; store nothing globally, never raises."""
+    try:
+        result = _gear0.route(user_input, list(_AGENT2_CANDIDATES))
+        _agent2_telemetry.log_event(
+            "router_confidence",
+            {"confidence": result.get("confidence", 0.0), "task_shape": result.get("task_shape", "")},
+        )
+        return result
+    except Exception:
+        return {"intent": "chat", "task_shape": "general", "confidence": 0.0}
+
+
+def _agent2_rerank_docs(query: str, docs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Rerank retrieval dicts with Gear 0 before they pass downstream."""
+    if not docs:
+        return docs
+    try:
+        def _doc_text(d: dict[str, Any]) -> str:
+            for key in ("text", "content", "value", "summary", "fact", "title"):
+                val = d.get(key)
+                if isinstance(val, str) and val:
+                    return val
+            return json.dumps(d, default=str)[:512]
+
+        ranked = _gear0.rerank(query, [_doc_text(d) for d in docs])
+        order = {text: idx for idx, (text, _score) in enumerate(ranked)}
+        return sorted(docs, key=lambda d: order.get(_doc_text(d), len(order)))
+    except Exception:
+        return docs
+
+
+# === END AGENT 2: GEAR 0 ===
 
 
 if __name__ == "__main__":
