@@ -7,7 +7,7 @@
 
 ## Why this file exists
 
-`celina_pkg` is 254 modules. Nothing said which of them the
+`celina_pkg` is 256 modules. Nothing said which of them the
 daemon actually needs. Without that, an experimental subsystem can become a
 hard dependency of startup and no test notices.
 
@@ -17,7 +17,7 @@ hard dependency of startup and no test notices.
 | --- | --- | --- |
 | core | 29 | reachable from a daemon entry point without
  passing through an experimental module |
-| optional | 112 | only reachable from a feature entry point;
+| optional | 114 | only reachable from a feature entry point;
  safe to be absent |
 | experimental | 113 | default-off subsystem |
 
@@ -37,7 +37,7 @@ Ordered by inbound imports (how much of the package depends on them).
 
 | Module | Inbound |
 | --- | --- |
-| `celina_pkg` | 83 |
+| `celina_pkg` | 85 |
 | `celina_pkg.approval` | 9 |
 | `celina_pkg.connectors.base` | 7 |
 | `celina_pkg.model_integrity` | 4 |
@@ -199,11 +199,11 @@ Ordered by inbound imports (how much of the package depends on them).
 - `celina_pkg.security` (inbound 5)
 - `celina_pkg.evidence` (inbound 3)
 - `celina_pkg.approval_audit` (inbound 2)
+- `celina_pkg.llama_server` (inbound 2)
 - `celina_pkg.shortcuts.engine` (inbound 2)
 - `celina_pkg.approval_coordinator` (inbound 1)
 - `celina_pkg.automation` (inbound 1)
 - `celina_pkg.ebpf_sensor` (inbound 1)
-- `celina_pkg.llama_server` (inbound 1)
 - `celina_pkg.provider_profiles` (inbound 1)
 - `celina_pkg.telemetry` (inbound 1)
 - `celina_pkg.voice` (inbound 1)
@@ -243,6 +243,7 @@ Ordered by inbound imports (how much of the package depends on them).
 - `celina_pkg.everyday_trainer` (inbound 0)
 - `celina_pkg.frontier_escalation` (inbound 0)
 - `celina_pkg.gear0` (inbound 0)
+- `celina_pkg.gear05` (inbound 0)
 - `celina_pkg.governance` (inbound 0)
 - `celina_pkg.graph_store` (inbound 0)
 - `celina_pkg.guardrails` (inbound 0)
@@ -302,6 +303,7 @@ Ordered by inbound imports (how much of the package depends on them).
 - `celina_pkg.tools.web_watch` (inbound 0)
 - `celina_pkg.turbo_mode` (inbound 0)
 - `celina_pkg.vault_audit` (inbound 0)
+- `celina_pkg.voice_backends` (inbound 0)
 - `celina_pkg.writing_tools` (inbound 0)
 
 </details>

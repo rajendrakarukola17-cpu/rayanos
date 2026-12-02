@@ -4007,5 +4007,106 @@ def _agent2_rerank_docs(query: str, docs: list[dict[str, Any]]) -> list[dict[str
 # === END AGENT 2: GEAR 0 ===
 
 
+# === AGENT 3: GEAR 0.5 ===
+#
+# Gear 0.5 (always-hot short-task worker + voice senses). This block is
+# append-only and never reaches inside the Agent 1 / Agent 2 sections above.
+#
+# Deliberate scope boundary: nothing here *dispatches* on the Gear 0.5 result.
+# `execute_gear05()` is a read-only probe the router may call, so Agent 4 can
+# wire escalation knowing the answer shape is already stable. Wiring it into
+# `_run_inner` would change routing behaviour in a commit that has no tests
+# covering that behaviour end to end.
+
+from . import gear05 as _gear05  # noqa: E402
+from . import telemetry as _agent3_telemetry  # noqa: E402
+from . import voice_backends as _agent3_voice  # noqa: E402
+
+_AGENT3_BACKEND_LOGGED = False
+
+
+_AGENT3_BACKEND_SUMMARY: dict[str, str] | None = None
+
+
+def _agent3_log_backends_once() -> dict[str, str]:
+    """Record which voice backends this process will use, exactly once.
+
+    Once per process, not per request: this answers a startup question
+    ("is this deployment real or mocked?"), so writing it on every turn would
+    bury it in its own noise.
+    """
+    global _AGENT3_BACKEND_LOGGED, _AGENT3_BACKEND_SUMMARY
+    if _AGENT3_BACKEND_LOGGED and _AGENT3_BACKEND_SUMMARY is not None:
+        return _AGENT3_BACKEND_SUMMARY
+    selection = _agent3_voice.log_backend_selection()
+    _AGENT3_BACKEND_SUMMARY = selection.summary()
+    _AGENT3_BACKEND_LOGGED = True
+    return _AGENT3_BACKEND_SUMMARY
+
+
+def execute_gear05(
+    user_input: str,
+    route_result: dict[str, Any] | None = None,
+) -> Any:
+    """Try Gear 0.5 for a short task; return its `Response` (or a failure one).
+
+    Pure probe: the caller decides what to do with a failure. Gear 0.5 itself
+    never escalates.
+    """
+    response = _gear05.execute_short(user_input, route_result)
+    _agent3_record_outcome(response)
+    return response
+
+
+def _agent3_record_outcome(response: Any) -> None:
+    """Log the Gear 0.5 outcome so its hit rate is measurable, not assumed.
+
+    `router_confidence` is written for both outcomes: an `L3_failed` row with
+    a reason is what tells an operator whether Gear 0.5 is losing work to
+    absent models or to bad routing, which are fixed very differently.
+    """
+    try:
+        shape = (response.metadata or {}).get("worker", "gear05")
+        if response.error:
+            _agent3_telemetry.log_event(
+                "router_confidence",
+                {
+                    "stage": "gear05",
+                    "outcome": response.resolved_at,
+                    "error": response.error,
+                    "reason": (response.metadata or {}).get("reason", ""),
+                },
+            )
+        else:
+            _agent3_telemetry.log_event(
+                "router_confidence",
+                {
+                    "stage": "gear05",
+                    "outcome": response.resolved_at,
+                    "worker": shape,
+                    "model": (response.metadata or {}).get("model", ""),
+                    "latency_ms": (response.metadata or {}).get("latency_ms", 0),
+                },
+            )
+    except Exception:  # telemetry must never break a reply
+        pass
+
+
+def gear05_status() -> dict[str, Any]:
+    """Snapshot for diagnostics: worker models present + selected voice backends."""
+    return {
+        "workers": _gear05.backend_status(),
+        "voice": _agent3_voice.select_backends().summary(),
+        "confidence_threshold": _gear05.CONFIDENCE_THRESHOLD,
+        "shapes": sorted(_gear05.GEAR05_TASK_SHAPES),
+    }
+
+
+# Agent 4 will handle escalation here
+
+
+# === END AGENT 3: GEAR 0.5 ===
+
+
 if __name__ == "__main__":
     main()

@@ -10,6 +10,7 @@
 import argparse
 import atexit
 import json
+import logging
 import os
 import re
 import selectors
@@ -27,6 +28,14 @@ from typing import Any, Optional
 
 from . import config
 from .model_integrity import verify_model_hash
+
+logger = logging.getLogger(__name__)
+
+# Last emotion SenseVoice reported for the user's speech. `speak_text()` reads
+# this when the caller does not pass an explicit tag, which is what makes the
+# empathy bridge automatic rather than something every call site must remember.
+_LAST_USER_EMOTION: str | None = None
+
 
 # Module-level registry for cleanup on exit (prevents orphaned Whisper/TTS workers
 # and ensures PipeWire ducker volumes are restored).
@@ -285,6 +294,42 @@ class SileroOnnxVAD:
 
     def is_speech(self, mono_chunk: Any) -> bool:
         return self.speech_probability(mono_chunk) >= self.threshold
+
+
+# ---------------------------------------------------------------------------
+# Emotion bridge (Gear 0.5 / Agent 3)
+# ---------------------------------------------------------------------------
+#
+# SenseVoice reports the speaker's affect as a special token (`<|ANGRY|>`);
+# Svara accepts a prosody tag. Those vocabularies are not the same, and
+# forwarding one as the other is silently wrong — the regex below finds
+# `<|ANGRY|>`, whereas Svara wants `<anger>`. This map is the translation, and
+# it is deliberately *policy*, not a rename: a sad user is answered warmly,
+# not sadly, because mirroring distress at someone who is upset is bad
+# behaviour rather than good empathy.
+_EMOTION_TAG_MAP: dict[str, str] = {
+    "<|ANGRY|>": "<neutral>",  # de-escalate; do not snap back
+    "<|SAD|>": "<happy>",  # gentle warmth lifts the reply
+    "<|HAPPY|>": "<happy>",  # match the energy
+    "<|NEUTRAL|>": "<neutral>",
+    # Already-Svara forms pass through, so a caller may send either vocabulary.
+    "<neutral>": "<neutral>",
+    "<happy>": "<happy>",
+    "<sad>": "<sad>",
+    "<anger>": "<anger>",
+}
+DEFAULT_EMOTION_TAG = "<neutral>"
+
+
+def infer_emotion_tag(user_emotion: str | None) -> str:
+    """Map a SenseVoice emotion token to the TTS prosody tag to speak with.
+
+    Unknown or missing emotions resolve to ``<neutral>``: an unlabelled
+    utterance must not be delivered with an invented tone.
+    """
+    if not user_emotion:
+        return DEFAULT_EMOTION_TAG
+    return _EMOTION_TAG_MAP.get(user_emotion.strip(), DEFAULT_EMOTION_TAG)
 
 
 def _clean_for_speech(text: str) -> str:
@@ -604,11 +649,85 @@ def _try_speak_kokoro(lang_code: str, text: str, gen: int) -> bool:
             pass
 
 
-def _speak_segment(lang_code: str, text: str, gen: int) -> None:
+def _voice_backends() -> Any:
+    """Lazy handle on `voice_backends` (kept out of module import to avoid a
+    circular import at package load time)."""
+    from . import voice_backends
+
+    return voice_backends
+
+
+def _play_wav(wav_path: str, gen: int) -> bool:
+    """Play a rendered WAV, registering the player so `stop_speaking()` can kill it.
+
+    Mirrors the Piper playback path deliberately: barge-in (Esc) works by
+    bumping `_TTS_GEN` and terminating `_ACTIVE_TTS_PROCS`, so a new player
+    that skips this registration would be unstoppable mid-utterance.
+    """
+    player_cmd = _find_audio_player(wav_path)
+    if not player_cmd:
+        return False
+    player = subprocess.Popen(player_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    with _TTS_LOCK:
+        if gen != _TTS_GEN:
+            player.terminate()
+            return False
+        _ACTIVE_TTS_PROCS[:] = [p for p in _ACTIVE_TTS_PROCS if p.poll() is None]
+        _ACTIVE_TTS_PROCS.append(player)
+    try:
+        player.wait(timeout=120)
+    except subprocess.TimeoutExpired:
+        player.kill()
+    finally:
+        with _TTS_LOCK:
+            _ACTIVE_TTS_PROCS[:] = [p for p in _ACTIVE_TTS_PROCS if p.poll() is None]
+    return player.returncode == 0
+
+
+def _try_speak_svara(lang_code: str, text: str, gen: int, emotion_tag: str | None) -> bool:
+    """Speak via the selected TTS backend when it is a real model.
+
+    Returns False for mocks: the mock exists to keep the *interface* usable in
+    CI, not to replace the Piper chain a desktop user already has working.
+    Only a genuine Svara model takes over playback.
+    """
+    try:
+        backend = _voice_backends().get_tts_backend()
+    except Exception:
+        return False
+    if not backend.is_real():
+        return False
+    try:
+        wav_bytes = backend.speak(text, emotion_tag=emotion_tag)
+    except Exception as exc:
+        logger.warning("Svara TTS failed, falling back to Piper: %s", exc)
+        return False
+    if not wav_bytes:
+        return False
+    fd, wav_path = tempfile.mkstemp(prefix="celina_svara_", suffix=".wav")
+    os.close(fd)
+    os.chmod(wav_path, 0o600)
+    try:
+        with open(wav_path, "wb") as fh:
+            fh.write(wav_bytes)
+        return _play_wav(wav_path, gen)
+    finally:
+        try:
+            os.unlink(wav_path)
+        except OSError:
+            pass
+
+
+def _speak_segment(lang_code: str, text: str, gen: int, emotion_tag: str | None = None) -> None:
     """Synthesizes and plays one language segment via Kokoro (opt-in EN/HI), Piper (default EN/TE/HI), or espeak-ng."""
     with _TTS_LOCK:
         if gen != _TTS_GEN:
             return
+
+    # Gear 0.5: a real Svara backend, when its model is present, supersedes the
+    # Piper/Kokoro chain because it is the only one that takes an emotion tag.
+    if _try_speak_svara(lang_code, text, gen, emotion_tag):
+        return
 
     if _try_speak_kokoro(lang_code, text, gen):
         return
@@ -705,16 +824,23 @@ def speak_text(
     enabled: bool | None = None,
     lang: str | None = None,
     on_done: Callable[[], None] | None = None,
+    emotion_tag: str | None = None,
 ) -> None:
     """Speaks text asynchronously using per-language Piper neural voices (0 MB idle RAM),
     automatically switching between English, Telugu (తెలుగు), and Hindi (हिन्दी).
     Invokes optional `on_done()` once playback completes or is interrupted (for echo-free wake-word resume).
+
+    `emotion_tag` (Gear 0.5) selects prosody. When None the tag is inferred
+    from the last SenseVoice transcript, so a caller that passes nothing still
+    gets the emotion bridge rather than a flat default.
     """
     should_speak = config.SPEAK_ENABLED if enabled is None else enabled
     if not should_speak or not text:
         if on_done is not None:
             on_done()
         return
+
+    tag = emotion_tag if emotion_tag is not None else infer_emotion_tag(_LAST_USER_EMOTION)
 
     segments = split_by_language_segments(text, force_lang=lang)
     if not segments:
@@ -735,7 +861,7 @@ def speak_text(
                         if my_gen != _TTS_GEN:
                             aborted = True
                             break
-                    _speak_segment(seg_lang, seg_text, my_gen)
+                    _speak_segment(seg_lang, seg_text, my_gen, emotion_tag=tag)
                 if not aborted:
                     time.sleep(0.25)  # Let room speaker reverb decay before resuming wake-word mic
         finally:
@@ -1390,6 +1516,43 @@ def listen_and_transcribe(
             os.remove(wav_path)
         except OSError:
             pass
+
+
+def transcribe_with_emotion(audio_bytes: bytes) -> dict[str, Any]:
+    """Transcribe with affect, via the selected ASR backend (Gear 0.5).
+
+    Unlike the faster-whisper path this reports *how* the user spoke, not only
+    what they said: emotion plus audio events (laughter, applause, ...). That
+    is the input the empathy bridge needs. Recording the emotion in module
+    state is intentionally a side effect — `speak_text()` consumes it so every
+    reply inherits the user's affect without each call site passing it through.
+    """
+    global _LAST_USER_EMOTION
+    backend = _voice_backends().get_asr_backend()
+    result = backend.transcribe(audio_bytes)
+    if not isinstance(result, dict):
+        raise TypeError(f"ASR backend returned {type(result).__name__}, expected dict")
+
+    text = str(result.get("text", ""))
+    emotion = str(result.get("emotion", "") or "")
+    events = list(result.get("events", []) or [])
+    language = str(result.get("language", "en"))
+
+    _LAST_USER_EMOTION = emotion or None
+    if events:
+        logger.info("audio events in transcription: %s", ", ".join(events))
+    return {"text": text, "language": language, "emotion": emotion, "events": events}
+
+
+def last_user_emotion() -> str | None:
+    """The emotion token from the most recent transcription, or None."""
+    return _LAST_USER_EMOTION
+
+
+def reset_user_emotion() -> None:
+    """Clear the remembered emotion (called between unrelated conversations)."""
+    global _LAST_USER_EMOTION
+    _LAST_USER_EMOTION = None
 
 
 class WakeWordListener:

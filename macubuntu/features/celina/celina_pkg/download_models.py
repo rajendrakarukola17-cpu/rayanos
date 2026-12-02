@@ -44,7 +44,64 @@ MANIFEST: dict[str, tuple[str, str, str | None, int]] = {
         None,
         280 * 1024 * 1024,
     ),
+    # --- Gear 0.5 execution-layer + voice senses (Agent 3) -------------------
+    #
+    # Every URL below is UNVERIFIED. Hugging Face is unreachable from the build
+    # sandbox (huggingface.co and hf-mirror.com both probe 000), so none of
+    # these repos could be opened, and no file could be fetched to compute a
+    # real SHA-256. They are the nearest plausible upstream names, recorded so
+    # `populate_models.sh` has something to act on and so the mismatches are
+    # explicit rather than silent. `HANDOFF_AGENT3.md` lists each one with its
+    # status; a networked host must confirm liveness and then pin the hash
+    # (see `pin_verified_hashes` below).
+    "qwen3.5-0.8b-q5_k_m.gguf": (
+        "unsloth/Qwen3.5-0.8B-GGUF",  # UNVERIFIED
+        "qwen3.5-0.8b-q5_k_m.gguf",  # UNVERIFIED
+        None,
+        650 * 1024 * 1024,
+    ),
+    "botpsy-0.8b-q4_k_m.gguf": (
+        "botpsy/BotPsy-0.8B-GGUF",  # UNVERIFIED
+        "botpsy-0.8b-q4_k_m.gguf",  # UNVERIFIED
+        None,
+        530 * 1024 * 1024,
+    ),
+    "smollm2-135m-q4_k_m.gguf": (
+        "bartowski/SmolLM2-135M-Instruct-GGUF",
+        "SmolLM2-135M-Instruct-Q4_K_M.gguf",
+        None,
+        101 * 1024 * 1024,
+    ),
+    "lfm2.5-1.2b-thinking-q4_k_m.gguf": (
+        "LiquidAI/LFM2.5-1.2B-Thinking-GGUF",  # UNVERIFIED
+        "LFM2.5-1.2B-Thinking-Q4_K_M.gguf",  # UNVERIFIED
+        None,
+        1024 * 1024 * 1024,
+    ),
+    "sensevoice-small-q8_0.gguf": (
+        "lovemefan/SenseVoice-gguf",  # UNVERIFIED
+        "sensevoice-small-q8_0.gguf",  # UNVERIFIED
+        None,
+        254 * 1024 * 1024,
+    ),
+    "svara-tts-v1.gguf": (
+        "svara/svara-tts-v1-gguf",  # UNVERIFIED
+        "svara-tts-v1.gguf",  # UNVERIFIED
+        None,
+        500 * 1024 * 1024,
+    ),
 }
+
+# Manifest entries whose upstream URL/repo has NOT been confirmed against a live
+# Hugging Face host. Kept explicit so "unverified" is a queryable property
+# rather than a comment someone has to notice.
+UNVERIFIED_FILENAMES: tuple[str, ...] = (
+    "qwen3.5-0.8b-q5_k_m.gguf",
+    "botpsy-0.8b-q4_k_m.gguf",
+    "lfm2.5-1.2b-thinking-q4_k_m.gguf",
+    "sensevoice-small-q8_0.gguf",
+    "svara-tts-v1.gguf",
+)
 
 
 def _sha256(path: Path) -> str:
