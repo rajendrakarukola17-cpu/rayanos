@@ -254,3 +254,55 @@ def test_preset_only_lists_are_valid(home):
 def test_multiple_valid_only_selectors_still_accepted(home):
     p = _run(["--profile", "macos-only", "--only", "00,99"], home=home, accept=True)
     assert p.returncode == 0, p.stdout[-300:]
+
+
+# ---------------------------------------------------------------------------
+# Regressions found clearing the ops-layer gate (#66).
+# ---------------------------------------------------------------------------
+
+
+def test_every_shell_metacharacter_class_is_rejected_in_name(home, tmp_path):
+    """A blocklist that names `;` `` ` `` `|` `&` `$(` but not `<` `>` loses to
+    plain output redirection. Assert the whole class in one place so adding a
+    character to the allowlist cannot quietly re-open one of them."""
+    marker = tmp_path / "owned"
+    # Every payload here is inert as a name but active if it ever reaches a shell.
+    payloads = [
+        f"a > {marker}",     # redirect
+        f"a < {marker}",     # redirect in
+        f"a >> {marker}",    # append redirect
+        f"a; touch {marker}",  # separator
+        f"a {marker}" + "`",   # stray backtick
+        "a\tb",              # tab
+    ]
+    for payload in payloads:
+        p = _run(["--profile", "macos-only", "--name", payload], home=home)
+        assert p.returncode == 2, f"--name accepted {payload!r} (rc={p.returncode})"
+        assert "Invalid" in (p.stdout + p.stderr), payload
+        assert not marker.exists(), f"payload executed: {payload!r}"
+
+
+def test_apostrophe_name_still_accepted(home):
+    """O'Brien must keep working: the apostrophe is inert inside double quotes,
+    so an allowlist that rejects it would be a usability regression."""
+    p = _run(["--profile", "macos-only", "--name", "O'Brien"], home=home, accept=True)
+    assert p.returncode == 0, p.stdout[-300:]
+
+
+def test_only_selector_error_names_the_offending_value(home):
+    """A selector that matches nothing must say WHICH one, and exit 2.
+
+    It previously fell through to the generic "no stages matched" message, so a
+    typo looked like an empty filter rather than a bad argument.
+    """
+    p = _run(["--profile", "macos-only", "--only", "999"], home=home)
+    assert p.returncode == 2, p.returncode
+    assert "999" in (p.stdout + p.stderr), "error must name the offending selector"
+
+
+def test_mixed_only_list_is_rejected_before_any_stage_runs(home):
+    """"00,999" must not run stage 00 and then fail somewhere else."""
+    p = _run(["--profile", "macos-only", "--only", "00,999"], home=home)
+    assert p.returncode == 2, f"mixed --only list rc={p.returncode}"
+    assert "999" in (p.stdout + p.stderr)
+    assert "▶ Stage" not in p.stdout, "work began before the selector was validated"

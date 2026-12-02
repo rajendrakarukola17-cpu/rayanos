@@ -34,6 +34,14 @@ export REAL_USER
 # When the installer runs under sudo, SUDO_USER is the human; PKEXEC_UID covers
 # polkit elevation; otherwise we're already the target user.
 if [[ -n "${SUDO_USER:-}" ]]; then
+    # Validate the NAME before it is passed to anything. Previously an invalid
+    # SUDO_USER reached `id -u` / `getent` first and surfaced as "Cannot resolve
+    # target user", which names the downstream symptom rather than the actual
+    # problem -- and says nothing about the value being hostile.
+    if [[ ! "$SUDO_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]; then
+        echo "❌ Invalid SUDO_USER '$SUDO_USER' (not a valid user name; refusing rather than deriving paths from it)" >&2
+        exit 2
+    fi
     TARGET_USER="$SUDO_USER"
     TARGET_UID="$(id -u "$TARGET_USER" 2>/dev/null || echo "")"
     TARGET_HOME="$(getent passwd "$TARGET_USER" 2>/dev/null | cut -d: -f6 || true)"
