@@ -96,6 +96,14 @@ BASELINE_REQUIRED = {
     "SystemCallArchitectures": "native",
 }
 
+# Directives that only apply to system units. A --user unit runs inside a user
+# manager, which already places it in a session keyring: KeyringMode=private
+# would change which of that keyring's contents the process sees, provide no
+# isolation the session does not already give, and its effect on a
+# session-bus-attached unit cannot be verified without a live user session.
+# Requiring it there would be asserting a property we cannot check.
+BASELINE_SYSTEM_ONLY = {"KeyringMode"}
+
 
 @dataclass
 class Unit:
@@ -216,6 +224,8 @@ def baseline_gaps(unit: Unit) -> None:
         return
     d = unit.directives()
     for key, want in BASELINE_REQUIRED.items():
+        if unit.scope == "user" and key in BASELINE_SYSTEM_ONLY:
+            continue
         vals = d.get(key)
         if not vals:
             unit.gaps.append(f"HARDENING: missing {key}={want}")

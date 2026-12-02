@@ -15,6 +15,7 @@ and these tests assert the classification is honest:
 import json
 import shutil
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -140,6 +141,52 @@ class TestVerifyHasNoParseErrors(unittest.TestCase):
             (u["unit"], g) for u in data for g in u["gaps"] if g.startswith("VERIFY:")
         ]
         self.assertEqual(verify_gaps, [], f"unexpected verify findings: {verify_gaps}")
+
+
+class TestBaselineIsScopeAware(unittest.TestCase):
+    """The one scope exemption must be narrow and must not weaken system units."""
+
+    def test_keyringmode_is_the_only_exemption(self):
+        sys.path.insert(0, str(MACUBUNTU_DIR / "tools"))
+        import importlib
+        m = importlib.import_module("unit_hardening_review")
+        self.assertEqual(set(m.BASELINE_SYSTEM_ONLY), {"KeyringMode"})
+        # Every exempted directive must still be part of the required baseline,
+        # i.e. it is *conditionally* required, never optional.
+        for d in m.BASELINE_SYSTEM_ONLY:
+            self.assertIn(d, m.BASELINE_REQUIRED)
+
+    def _gaps_for(self, scope):
+        sys.path.insert(0, str(MACUBUNTU_DIR / "tools"))
+        import importlib
+
+        m = importlib.import_module("unit_hardening_review")
+        unit = m.Unit(
+            path=Path(f"{scope}.service"),
+            text="[Service]\nExecStart=/bin/true\n",
+            scope=scope,
+            kind="service",
+        )
+        unit.gaps = []
+        m.baseline_gaps(unit)
+        return unit.gaps
+
+    def test_system_unit_still_requires_keyringmode(self):
+        gaps = self._gaps_for("system")
+        self.assertTrue(
+            any("KeyringMode" in g for g in gaps),
+            f"system unit missing KeyringMode was not flagged: {gaps}",
+        )
+
+    def test_user_unit_does_not_require_keyringmode(self):
+        gaps = self._gaps_for("user")
+        self.assertFalse(
+            any("KeyringMode" in g for g in gaps),
+            f"user unit should be exempt from KeyringMode: {gaps}",
+        )
+        # ...but the exemption must not extend to the rest of the baseline.
+        self.assertTrue(any("NoNewPrivileges" in g for g in gaps))
+        self.assertTrue(any("RestrictRealtime" in g for g in gaps))
 
 
 if __name__ == "__main__":
