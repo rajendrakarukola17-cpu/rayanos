@@ -55,12 +55,17 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def download_all(models_dir: Path) -> int:
+def download_all(models_dir: Path, *, verify_sha: bool = False, only: list[str] | None = None) -> int:
     models_dir.mkdir(parents=True, exist_ok=True)
     sums_path = models_dir / "SHA256SUMS.gear0"
     failures = 0
     lines: list[str] = []
-    for filename, (repo, hf_path, pinned_sha, _approx) in MANIFEST.items():
+    entries = {
+        name: spec
+        for name, spec in MANIFEST.items()
+        if only is None or name in only
+    }
+    for filename, (repo, hf_path, pinned_sha, _approx) in entries.items():
         dest = models_dir / filename
         if not dest.exists():
             url = f"https://huggingface.co/{repo}/resolve/main/{hf_path}"
@@ -82,6 +87,10 @@ def download_all(models_dir: Path) -> int:
             print(f"[gear0] FAILED {filename}: sha256 mismatch {digest} != {pinned_sha}",
                   file=sys.stderr)
             failures += 1
+            if verify_sha:
+                print("[gear0] --verify-sha: aborting on first mismatch (fail-closed)",
+                      file=sys.stderr)
+                return 1
             continue
         print(f"[gear0] ok {filename} ({size} bytes, sha256={digest[:16]}...)")
         lines.append(f"{digest}  {filename}")
@@ -90,14 +99,32 @@ def download_all(models_dir: Path) -> int:
     return 1 if failures else 0
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser()
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Download + verify Gear 0 models.")
     ap.add_argument(
         "--models-dir",
         default=str(Path(__file__).resolve().parents[4] / "models"),
     )
-    args = ap.parse_args()
-    return download_all(Path(args.models_dir))
+    ap.add_argument(
+        "--all",
+        action="store_true",
+        help="Fetch every model in the Gear 0 manifest (models/README.md Gear 0 section).",
+    )
+    ap.add_argument(
+        "--verify-sha",
+        action="store_true",
+        help="Abort on the first pinned SHA-256 mismatch (fail-closed).",
+    )
+    ap.add_argument(
+        "--only",
+        action="append",
+        default=None,
+        help="Fetch only this manifest filename (repeatable). Implies a subset of --all.",
+    )
+    args = ap.parse_args(argv)
+    return download_all(
+        Path(args.models_dir), verify_sha=bool(args.verify_sha), only=args.only
+    )
 
 
 if __name__ == "__main__":
