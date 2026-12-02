@@ -38,9 +38,7 @@ def _simulated_gates(
     pytest_gate = VerificationGate(
         flags,
         budget,
-        [
-            PytestVerifier(flags, budget, pytest_case, executor=executor),
-        ],
+        [PytestVerifier(flags, budget, pytest_case, executor=executor)],
     )
     bandit_gate = VerificationGate(
         flags,
@@ -53,9 +51,7 @@ def _simulated_gates(
     mypy_gate = VerificationGate(
         flags,
         budget,
-        [
-            MypyVerifier(flags, budget, mypy_case, executor=executor),
-        ],
+        [MypyVerifier(flags, budget, mypy_case, executor=executor)],
     )
     return pytest_gate, bandit_gate, mypy_gate
 

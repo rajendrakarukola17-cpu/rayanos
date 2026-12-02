@@ -114,16 +114,12 @@ def migrate_memory_db(
 
         # Known tables: migrate row-by-row
         facts = (
-            src_conn.execute(
-                "SELECT key, value, confidence, updated_at FROM facts"
-            ).fetchall()
+            src_conn.execute("SELECT key, value, confidence, updated_at FROM facts").fetchall()
             if "facts" in tables
             else []
         )
         episodes = (
-            src_conn.execute(
-                "SELECT id, summary, created_at FROM episodes"
-            ).fetchall()
+            src_conn.execute("SELECT id, summary, created_at FROM episodes").fetchall()
             if "episodes" in tables
             else []
         )
@@ -135,9 +131,7 @@ def migrate_memory_db(
             else []
         )
         goals = (
-            src_conn.execute(
-                "SELECT goal_id, title, status, updated_at FROM goals"
-            ).fetchall()
+            src_conn.execute("SELECT goal_id, title, status, updated_at FROM goals").fetchall()
             if "goals" in tables
             else []
         )
@@ -158,9 +152,7 @@ def migrate_memory_db(
             ).fetchone()
             unrecognized_schema[tbl] = schema_row[0] if schema_row else ""
             try:
-                unrecognized_rows[tbl] = src_conn.execute(
-                    f"SELECT * FROM {qtbl}"
-                ).fetchall()
+                unrecognized_rows[tbl] = src_conn.execute(f"SELECT * FROM {qtbl}").fetchall()
             except sqlite3.Error:
                 unrecognized_rows[tbl] = []  # table may be a view or unreadable
     finally:
@@ -217,9 +209,7 @@ def migrate_memory_db(
             pred = str(row["predicate"]).strip()
             obj = str(row["object"]).strip()
             if subj and pred and obj:
-                mem.associate(
-                    subj, obj, pred, weight=float(row["confidence"] or 1.0)
-                )
+                mem.associate(subj, obj, pred, weight=float(row["confidence"] or 1.0))
 
         for row in goals:
             gid = str(row["goal_id"])

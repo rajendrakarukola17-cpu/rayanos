@@ -19,6 +19,7 @@ Exit codes:
     1 = integrity violation (hash mismatch, missing block or checksum)
     2 = usage error
 """
+
 from __future__ import annotations
 
 import argparse
@@ -49,7 +50,9 @@ def raw_file_hash(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _load_manifest(path: Path, raw: Optional[bytes] = None) -> Tuple[Optional[Dict[str, Any]], list[str]]:
+def _load_manifest(
+    path: Path, raw: Optional[bytes] = None
+) -> Tuple[Optional[Dict[str, Any]], list[str]]:
     """Read a manifest file once (eliminates double-read TOCTOU).
 
     Returns (obj, errors). obj is None if the file is missing or invalid.
@@ -90,12 +93,16 @@ def _check_integrity_block(label: str, obj: Dict[str, Any], errors: list[str]) -
         if key not in ib:
             errors.append(f"Manifest {label}: integrity block missing '{key}'")
     if ib.get("default_policy") != "deny":
-        errors.append(f"Manifest {label}: default_policy is '{ib.get('default_policy')}', expected 'deny'")
+        errors.append(
+            f"Manifest {label}: default_policy is '{ib.get('default_policy')}', expected 'deny'"
+        )
     if not ib.get("signed_by", "").strip():
         errors.append(f"Manifest {label}: integrity block 'signed_by' is empty")
     sha = ib.get("sha256", "")
     if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{64}", sha):
-        errors.append(f"Manifest {label}: integrity block 'sha256' is not a valid 64-hex SHA-256 digest")
+        errors.append(
+            f"Manifest {label}: integrity block 'sha256' is not a valid 64-hex SHA-256 digest"
+        )
 
 
 def verify(pubkey: Optional[Path] = None, sig: Optional[Path] = None) -> Tuple[bool, list[str]]:
@@ -119,7 +126,9 @@ def verify(pubkey: Optional[Path] = None, sig: Optional[Path] = None) -> Tuple[b
         computed = canonical_hash(obj)
         declared = ib.get("sha256", "")
         if computed != declared:
-            messages.append(f"Manifest canonical hash mismatch — computed={computed}, declared={declared}")
+            messages.append(
+                f"Manifest canonical hash mismatch — computed={computed}, declared={declared}"
+            )
             ok = False
         else:
             messages.append(f"Manifest canonical hash OK ({computed[:16]}...)")
@@ -152,7 +161,9 @@ def verify(pubkey: Optional[Path] = None, sig: Optional[Path] = None) -> Tuple[b
                             f"Manifest: {key}={obj[key]} != version.toml [{section}].version={expected} (version drift — review, not an integrity violation)"
                         )
         except (OSError, UnicodeError, tomllib.TOMLDecodeError) as exc:
-            messages.append(f"Could not check version.toml: {exc} (review unavailable, not an integrity violation)")
+            messages.append(
+                f"Could not check version.toml: {exc} (review unavailable, not an integrity violation)"
+            )
 
     # Optional Ed25519 detached-signature verification on the canonical manifest
     if pubkey is not None or sig is not None:
@@ -169,16 +180,27 @@ def verify(pubkey: Optional[Path] = None, sig: Optional[Path] = None) -> Tuple[b
             try:
                 import subprocess
                 import tempfile
+
                 # Verify the exact bytes already hashed, not a reopened manifest path.
                 with tempfile.TemporaryDirectory(prefix="celina-manifest-") as tmp:
                     snapshot = Path(tmp) / "manifest.json"
                     snapshot.write_bytes(raw)
                     result = subprocess.run(
-                        ["openssl", "pkeyutl", "-verify", "-pubin",
-                         "-inkey", str(pubkey), "-rawin",
-                         "-in", str(snapshot),
-                         "-sigfile", str(sig)],
-                        capture_output=True, timeout=30,
+                        [
+                            "openssl",
+                            "pkeyutl",
+                            "-verify",
+                            "-pubin",
+                            "-inkey",
+                            str(pubkey),
+                            "-rawin",
+                            "-in",
+                            str(snapshot),
+                            "-sigfile",
+                            str(sig),
+                        ],
+                        capture_output=True,
+                        timeout=30,
                     )
                 if result.returncode == 0:
                     messages.append(f"Manifest: Ed25519 signature OK (key={pubkey})")

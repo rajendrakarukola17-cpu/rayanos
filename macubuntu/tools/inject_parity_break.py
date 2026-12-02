@@ -191,7 +191,9 @@ def main():
     _manifest_backup, _checksum_backup, _s_backup = backup_files()
 
     all_passed = True
-    all_passed &= run_injection_test("Phase 2: Inject missing auth_operation", corrupt_auth_operation)
+    all_passed &= run_injection_test(
+        "Phase 2: Inject missing auth_operation", corrupt_auth_operation
+    )
     all_passed &= run_injection_test("Phase 3: Inject proc_sys_ro fs_scope", corrupt_fs_scope)
     all_passed &= run_injection_test("Phase 4: Inject tier1/tier2 overlap", corrupt_tier_overlap)
     all_passed &= run_injection_test("Phase 5: Inject trailing whitespace", corrupt_trailing_space)
