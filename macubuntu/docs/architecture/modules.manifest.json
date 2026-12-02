@@ -4,9 +4,9 @@
   "package": "celina_pkg",
   "root": "features/celina/celina_pkg",
   "counts": {
-    "total": 245,
+    "total": 246,
     "core": 24,
-    "optional": 108,
+    "optional": 109,
     "experimental": 113
   },
   "core_roots": [
@@ -664,6 +664,10 @@
     "celina_pkg.runtime.tier_policy": {
       "class": "optional",
       "inbound": 5
+    },
+    "celina_pkg.schema_migrations": {
+      "class": "optional",
+      "inbound": 2
     },
     "celina_pkg.security": {
       "class": "optional",
