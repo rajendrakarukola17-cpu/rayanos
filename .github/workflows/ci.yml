@@ -62,7 +62,19 @@ jobs:
 
       - name: "Security: pip-audit vulnerability scan (fail on vulns)"
         run: |
-          pip-audit --no-deps --disable-pip -r features/celina/requirements.txt -r tools/requirements-tier-b.txt
+          # pip-audit 2.7.3 rejects the same pin appearing in two -r files:
+          #   ERROR: package requests has duplicate requirements: requests==2.34.2
+          # Both files pin requests==2.34.2, so the values agree -- pip-audit
+          # rejects the duplication regardless. The step then exits non-zero with
+          # the scan never having run, which reads as a vulnerability finding.
+          # Both files are needed (tier-b adds cryptography, pycryptodomex,
+          # protobuf, srp, aiohttp), so merge them with duplicate pins collapsed
+          # to a single line and audit that. `set -euo pipefail`: if the merge
+          # itself breaks it fails as itself, not as a phantom CVE.
+          set -euo pipefail
+          awk '!/^[[:space:]]*(#|$)/ { split($0, a, "=="); key=tolower(a[1]); if (seen[key]++) next } { print }' \
+            features/celina/requirements.txt tools/requirements-tier-b.txt > /tmp/merged-reqs.txt
+          pip-audit --no-deps --disable-pip -r /tmp/merged-reqs.txt
           pip-audit --no-deps --disable-pip -r tests/audit/requirements-tools.txt
 
       - name: "Security: detect-secrets scan (fail on new secrets)"

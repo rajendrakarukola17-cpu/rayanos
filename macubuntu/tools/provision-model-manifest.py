@@ -13,14 +13,15 @@ import argparse
 import hashlib
 import json
 import subprocess
-import sys
 from pathlib import Path
 
 MODEL_EXTENSIONS = frozenset({".gguf", ".onnx", ".bin", ".safetensors", ".pt", ".pth"})
 _OPENSSL = "/usr/bin/openssl"
 
 
-def build_manifest(models_dir: Path, *, extensions: frozenset[str] = MODEL_EXTENSIONS) -> dict[str, str]:
+def build_manifest(
+    models_dir: Path, *, extensions: frozenset[str] = MODEL_EXTENSIONS
+) -> dict[str, str]:
     """Return sorted relative-path -> SHA-256 hex digest mapping for regular model files."""
     if not models_dir.is_dir():
         raise FileNotFoundError(f"models directory not found: {models_dir}")
@@ -43,10 +44,16 @@ def sign_manifest(manifest_path: Path, sig_path: Path, private_key_path: Path) -
     """Sign ``manifest_path`` with an Ed25519 private key using OpenSSL pkeyutl -rawin."""
     res = subprocess.run(  # noqa: S603  # fixed /usr/bin/openssl argv, shell=False
         [
-            _OPENSSL, "pkeyutl", "-sign", "-rawin",
-            "-inkey", str(private_key_path),
-            "-in", str(manifest_path),
-            "-out", str(sig_path),
+            _OPENSSL,
+            "pkeyutl",
+            "-sign",
+            "-rawin",
+            "-inkey",
+            str(private_key_path),
+            "-in",
+            str(manifest_path),
+            "-out",
+            str(sig_path),
         ],
         capture_output=True,
         text=True,
@@ -61,11 +68,17 @@ def verify_manifest(manifest_path: Path, sig_path: Path, public_key_path: Path) 
     """Verify ``manifest_path`` against ``sig_path`` and ``public_key_path``."""
     res = subprocess.run(  # noqa: S603  # fixed /usr/bin/openssl argv, shell=False
         [
-            _OPENSSL, "pkeyutl", "-verify", "-pubin",
-            "-inkey", str(public_key_path),
+            _OPENSSL,
+            "pkeyutl",
+            "-verify",
+            "-pubin",
+            "-inkey",
+            str(public_key_path),
             "-rawin",
-            "-in", str(manifest_path),
-            "-sigfile", str(sig_path),
+            "-in",
+            str(manifest_path),
+            "-sigfile",
+            str(sig_path),
         ],
         capture_output=True,
         text=True,
@@ -76,19 +89,25 @@ def verify_manifest(manifest_path: Path, sig_path: Path, public_key_path: Path) 
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Build, sign, and verify system/model-digests.json")
+    parser = argparse.ArgumentParser(
+        description="Build, sign, and verify system/model-digests.json"
+    )
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_build = sub.add_parser("build", help="Hash model files into a JSON manifest")
     p_build.add_argument("--models-dir", type=Path, required=True)
     p_build.add_argument("--out", type=Path, default=Path("system/model-digests.json"))
 
-    p_sign = sub.add_parser("sign", help="Sign a model-digests.json manifest with an Ed25519 private key")
+    p_sign = sub.add_parser(
+        "sign", help="Sign a model-digests.json manifest with an Ed25519 private key"
+    )
     p_sign.add_argument("--manifest", type=Path, default=Path("system/model-digests.json"))
     p_sign.add_argument("--sig", type=Path, default=Path("system/model-digests.sig"))
     p_sign.add_argument("--private-key", type=Path, required=True)
 
-    p_ver = sub.add_parser("verify", help="Verify model-digests.json + .sig with an Ed25519 public key")
+    p_ver = sub.add_parser(
+        "verify", help="Verify model-digests.json + .sig with an Ed25519 public key"
+    )
     p_ver.add_argument("--manifest", type=Path, default=Path("system/model-digests.json"))
     p_ver.add_argument("--sig", type=Path, default=Path("system/model-digests.sig"))
     p_ver.add_argument("--public-key", type=Path, required=True)

@@ -1,4 +1,5 @@
 """Data-driven provider and model capability profiles."""
+
 from dataclasses import dataclass
 from typing import Optional
 

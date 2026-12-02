@@ -24,7 +24,9 @@
     "tools/validate_configs.py"
   ],
   "directories": [
-    ".github/workflows",
     "features/celina/celina_pkg/tools"
+  ],
+  "root_directories": [
+    "repo:.github/workflows"
   ]
 }

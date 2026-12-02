@@ -10,6 +10,12 @@ from ._diff_parser import PolicyViolationError, validate_path
 
 _ROOT = Path(__file__).resolve().parents[5]
 _INVENTORY = _ROOT / "selfimprove/l7_sensitive_paths.json"
+# Some security-owned paths live above _ROOT: commit 6a713b3 moved the GitHub
+# workflows out of macubuntu/.github/workflows into the repository root
+# .github/workflows so GitHub would actually execute them. Inventory entries
+# carrying this prefix resolve against the repository root instead, so the
+# layer keeps protecting a real path. Entries without it are unchanged.
+_REPO_PREFIX = "repo:"
 # Reserved names are deliberately absent from the on-disk inventory.
 _RESERVED = frozenset(
     {
@@ -19,6 +25,35 @@ _RESERVED = frozenset(
         "system/capabilities/celina-capabilities.json",
     }
 )
+# Enforcement modules that must stay protected even if the inventory omits
+# them: without these the inventory stops being enforceable at all. Kept here
+# (not in the JSON) so the rule cannot be edited away by a patch that is only
+# allowed to touch the inventory. Explicit files, not the whole package, so
+# component-boundary semantics stay exact.
+_L7_PKG = "features/celina/celina_pkg/selfimprove/l7"
+_MANDATORY_FILES = frozenset(
+    f"{_L7_PKG}/{name}"
+    for name in (
+        "_diff_parser.py",
+        "_sensitive_paths.py",
+        "patcher.py",
+        "policy.py",
+        "worktree.py",
+    )
+)
+
+
+def _canonical(name: str) -> str:
+    """Strip the repository-root prefix so matching uses repository paths."""
+    return name[len(_REPO_PREFIX) :] if name.startswith(_REPO_PREFIX) else name
+
+
+def _resolve(root: Path, name: str) -> tuple[Path, str]:
+    """Map an inventory entry to its filesystem target and canonical repo path."""
+    if name.startswith(_REPO_PREFIX):
+        base = root.parent if root == _ROOT else root
+        return base / name[len(_REPO_PREFIX) :], name[len(_REPO_PREFIX) :]
+    return root / name, name
 
 
 def _entries(root: Path, raw: object, *, directories: bool) -> frozenset[str]:
@@ -29,8 +64,10 @@ def _entries(root: Path, raw: object, *, directories: bool) -> frozenset[str]:
         message = "duplicate sensitive path"
         raise PolicyViolationError(message)
     for name in raw:
-        validate_path(name)
-        target = root / name
+        target, canonical = _resolve(root, name)
+        # Validate the canonical (prefix-stripped) path: the prefix itself is
+        # repository metadata, not part of the path a diff could target.
+        validate_path(canonical)
         if any(path.is_symlink() for path in (target, *target.parents) if path != root.parent):
             message = "symlink in sensitive path"
             raise PolicyViolationError(message)
@@ -50,15 +87,28 @@ def load_sensitive_paths() -> tuple[frozenset[str], frozenset[str]]:
     except (OSError, UnicodeError, ValueError) as exc:
         message = "unreadable sensitive path manifest"
         raise PolicyViolationError(message) from exc
-    if not isinstance(data, dict) or set(data) != {"files", "directories"}:
+    if not isinstance(data, dict) or set(data) - {"root_directories"} != {"files", "directories"}:
         message = "invalid sensitive path manifest"
         raise PolicyViolationError(message)
     files = _entries(_ROOT, data["files"], directories=False)
-    directories = _entries(_ROOT, data["directories"], directories=True)
-    if "selfimprove/l7_sensitive_paths.json" not in files or files & directories:
+    # `root_directories` is the explicit, reviewable escape hatch for paths
+    # that resolve above _ROOT. It is optional and validated exactly like
+    # `directories`, then merged so is_sensitive() stays a flat lookup.
+    root_directories = (
+        _entries(_ROOT, data.get("root_directories"), directories=True)
+        if data.get("root_directories") is not None
+        else frozenset()
+    )
+    directories = _entries(_ROOT, data["directories"], directories=True) | root_directories
+    # Strip the resolver prefix; downstream matching uses repository paths.
+    stripped_files = frozenset(_canonical(name) for name in files)
+    stripped_directories = frozenset(_canonical(name) for name in directories)
+    if "selfimprove/l7_sensitive_paths.json" not in stripped_files or (
+        stripped_files & stripped_directories
+    ):
         message = "invalid sensitive inventory membership"
         raise PolicyViolationError(message)
-    return files | _RESERVED, directories
+    return stripped_files | _RESERVED | _MANDATORY_FILES, stripped_directories
 
 
 def is_sensitive(path: str, files: frozenset[str], directories: frozenset[str]) -> bool:

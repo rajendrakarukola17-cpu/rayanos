@@ -49,6 +49,11 @@ class VerificationGate:
         self.verifiers = tuple(verifiers)
         self.fail_fast = fail_fast
 
+    @staticmethod
+    def _blocked(reason: str, results: list[VerifierResult]) -> GateDecision:
+        """Build a failing decision from the results collected so far."""
+        return GateDecision(passed=False, blocked_reason=reason, results=tuple(results))
+
     def verify(self, task: TaskSpec) -> GateDecision:
         """Pass if and only if every configured verifier completes successfully."""
         if not self.flags.enabled or not self.flags.verifiers:
@@ -65,28 +70,16 @@ class VerificationGate:
                     result = VerifierResult("verifier", "error", 0.0, "invalid verifier result")
             except BudgetExceeded as exc:
                 results.append(VerifierResult("budget", "error", 0.0, exc.dimension))
-                return GateDecision(
-                    passed=False,
-                    blocked_reason="budget_exceeded",
-                    results=tuple(results),
-                )
+                return self._blocked("budget_exceeded", results)
             except Exception as exc:
                 try:
                     self.budget.check_wall_clock()
                 except BudgetExceeded as budget_error:
                     results.append(VerifierResult("budget", "error", 0.0, budget_error.dimension))
-                    return GateDecision(
-                        passed=False,
-                        blocked_reason="budget_exceeded",
-                        results=tuple(results),
-                    )
+                    return self._blocked("budget_exceeded", results)
                 result = VerifierResult("verifier", "error", 0.0, type(exc).__name__)
             results.append(result)
             if self.fail_fast and result.status != "pass":
-                return GateDecision(
-                    passed=False,
-                    blocked_reason="verifier_failed",
-                    results=tuple(results),
-                )
+                return self._blocked("verifier_failed", results)
         passed = all(result.status == "pass" for result in results)
         return GateDecision(passed, "" if passed else "verifier_failed", tuple(results))
