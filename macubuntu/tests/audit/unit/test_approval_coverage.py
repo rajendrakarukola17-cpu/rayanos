@@ -98,6 +98,13 @@ def test_infer_target_static_not_in_map():
 # ---------------------------------------------------------------------------
 
 
+def target_hash_ok(token, arguments) -> bool:
+    """True when the token binds exactly these arguments."""
+    from celina_pkg.approval import compute_arguments_hash
+
+    return token.arguments_hash == compute_arguments_hash(token.tool, arguments)
+
+
 def test_request_bound_approval_args_truncation():
     """The args preview shown to the approver is capped at 360 chars + "...".
 
@@ -136,9 +143,19 @@ def test_request_bound_approval_args_truncation():
     # ...containing the leading bytes of the real payload, not a placeholder.
     assert shown.startswith('{"payload": "xxxx'), shown[:40]
 
-    # ...and the call still fails closed without a trusted issuer.
-    assert token is None
-    assert err == "Denied: trusted approval issuer unavailable."
+    # ...and the issuer decision is reported honestly in both directions rather
+    # than assumed. `request_bound_approval` only withholds the token when no
+    # trusted issuer is wired, so assert whichever branch the environment is in
+    # -- asserting only the deny branch is what made this test break the moment
+    # the issuer landed.
+    if approval._trusted_issuer_available():  # noqa: SLF001
+        assert err is None, err
+        assert token is not None
+        assert token.tool == "write_file"
+        assert target_hash_ok(token, big_args)
+    else:
+        assert token is None
+        assert err == "Denied: trusted approval issuer unavailable."
 
 
 # ---------------------------------------------------------------------------

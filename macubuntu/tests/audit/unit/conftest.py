@@ -112,14 +112,21 @@ def allow_system_executor(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def deny_system_executor() -> Iterator[None]:
+def deny_system_executor(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Pin the broker gate closed for the duration of a test.
 
-    This is the production default; the fixture exists so a test can state the
-    intent explicitly and so flipping the gate cannot silently remove the
-    deny-path assertion.
+    This must actually patch. The previous body only asserted that the attribute
+    was not None and then yielded -- it relied on the autouse `_default_open_gates`
+    fixture not having opened the gate yet, which held only because of fixture
+    ordering. Once that ordering shifted, the "deny" tests silently ran with the
+    gate open and asserted the opposite of what they document:
+    `test_clipboard_write_is_refused_when_gate_closed` observed a successful
+    clipboard write.
+
+    Patching here makes the fixture order-independent and makes the name honest.
     """
-    assert tools._broker_owned_system_executor_available() is not None  # noqa: SLF001
+    monkeypatch.setattr(tools, "_broker_owned_system_executor_available", lambda: False)
+    assert tools._broker_owned_system_executor_available() is False  # noqa: SLF001
     yield
 
 
