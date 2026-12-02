@@ -137,7 +137,10 @@ fi
 
 if is_true "$ENABLE_SCHED_EXT"; then
     step "Deploying sched_ext BPF scheduler config ($SCX_SCHEDULER)..."
-    if [[ ! -d /sys/kernel/sched_ext ]]; then
+    # Overridable so the degraded path can be exercised on ANY host, including
+    # one that has sched_ext (CI runs on kernels that do). Production is
+    # unchanged: the variable is unset there and the real sysfs path is used.
+    if [[ ! -d "${MACUBUNTU_SCHED_EXT_SYSFS:-/sys/kernel/sched_ext}" ]]; then
         # Documented no-op (ENV_BLOCKERS.md #1): CONFIG_SCHED_EXT is absent, so
         # scx config cannot take effect. Warn (visible in install.sh's banner),
         # but never record_fail -- an unsupported kernel is not a broken host.

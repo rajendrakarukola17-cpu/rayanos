@@ -187,38 +187,62 @@ echo "GATES_RC=$?"
 
 
 class TestStage00AbortsBeforeMutation(unittest.TestCase):
+    """End-to-end: the real stage 00 must exit nonzero and create nothing when a
+    gate fails.
+
+    The host is forced to be unsupported rather than assumed to be: an earlier
+    version of this test simply ran stage 00 on whatever machine ran the suite.
+    It passed in a 3.11 sandbox that self-reports as Ubuntu 12 / 4 GB and failed
+    in CI, where the runner is Ubuntu 24.04 / 16 GB and every gate legitimately
+    passes. The gates are stubbed here so the assertion holds everywhere.
+    """
+
+    def _run_stage00(self, tmp: Path):
+        stub = Path(tmp) / "stub.sh"
+        stub.write_text(
+            # Only the version detector is stubbed; everything else is real.
+            "detect_ubuntu_version() { echo 20.04; }\n",
+            encoding="utf-8",
+        )
+        home = Path(tmp) / "home"
+        home.mkdir(exist_ok=True)
+        workdir = Path(tmp) / "work"
+        workdir.mkdir(exist_ok=True)
+        env = os.environ.copy()
+        env.update(
+            {
+                "HOME": str(home),
+                "WORKDIR": str(workdir),
+                "REPO_DIR": str(MACUBUNTU_DIR),
+                "DRY_RUN": "1",
+            }
+        )
+        env.pop("MACUBUNTU_SKIP_GATES", None)
+        # Prepend a dir holding a `lsb_release` stub that reports 20.04, so the
+        # real detect_ubuntu_version() returns an unsupported version.
+        bin_dir = Path(tmp) / "bin"
+        bin_dir.mkdir(exist_ok=True)
+        lsb = bin_dir / "lsb_release"
+        lsb.write_text("#!/usr/bin/env bash\necho 20.04\n", encoding="utf-8")
+        lsb.chmod(0o755)
+        env["PATH"] = f"{bin_dir}:{env.get('PATH', '')}"
+        before = {p for p in home.rglob("*")}
+        r = subprocess.run(
+            ["bash", f"{MACUBUNTU_DIR}/stages/00-preflight.sh"],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=180,
+        )
+        after = {p for p in home.rglob("*")}
+        return r, before, after
+
     def test_stage00_exits_nonzero_and_writes_nothing_on_unsupported_host(self):
-        """End-to-end: run the real stage 00 with an unsupported OS and confirm
-        it exits nonzero while creating no files under a throwaway HOME."""
         with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp) / "home"
-            home.mkdir()
-            workdir = Path(tmp) / "work"
-            workdir.mkdir()
-            env = os.environ.copy()
-            env.update(
-                {
-                    "HOME": str(home),
-                    "WORKDIR": str(workdir),
-                    "REPO_DIR": str(MACUBUNTU_DIR),
-                    "DRY_RUN": "1",
-                    "MACUBUNTU_SKIP_GATES": "OS RAM DISK",  # only ARCH left, which is fine here
-                }
-            )
-            # Force the OS gate to fail by pointing the version detector at a
-            # shim: easier is to drop the OS override and let the real host fail.
-            env.pop("MACUBUNTU_SKIP_GATES")
-            before = {p for p in home.rglob("*")}
-            r = subprocess.run(
-                ["bash", f"{MACUBUNTU_DIR}/stages/00-preflight.sh"],
-                capture_output=True,
-                text=True,
-                env=env,
-                timeout=120,
-            )
-            after = {p for p in home.rglob("*")}
+            r, before, after = self._run_stage00(Path(tmp))
             self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertIn("PREFLIGHT GATE FAILED", r.stderr)
+            self.assertIn("unsupported Ubuntu version", r.stderr)
             self.assertEqual(
                 after - before, set(), f"stage 00 created files despite a failed gate: {after - before}"
             )

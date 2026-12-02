@@ -23,6 +23,10 @@ from pathlib import Path
 
 MACUBUNTU_DIR = Path(__file__).resolve().parent.parent
 
+# Forces the "kernel lacks sched_ext" branch on ANY host, including CI runners
+# whose kernels do have sched_ext. See TestSchedExtDegrades.
+UNSUPPORTED_SCHED_EXT = "export MACUBUNTU_SCHED_EXT_SYSFS=/nonexistent/sched_ext\n"
+
 
 # A PATH whose `apt-get`/`dpkg`/`apt-cache` are no-ops. Stage 45 calls apt for
 # borgbackup/heif-thumbnailer/webp-pixbuf-loader before it reaches the section
@@ -89,31 +93,34 @@ echo "STAGE_RC=$?"
 class TestSchedExtDegrades(unittest.TestCase):
     """sched_ext requires CONFIG_SCHED_EXT; /sys/kernel/sched_ext is absent."""
 
+    # NOTE: these must FORCE the unsupported case. An earlier version relied on
+    # the host lacking /sys/kernel/sched_ext; it passed in this sandbox and
+    # failed in CI, where the runner kernel HAS sched_ext. The stage's sysfs
+    # probe is now injectable via MACUBUNTU_SCHED_EXT_SYSFS, defaulting to the
+    # real path, so the degraded branch is exercised on every host.
     def test_missing_sched_ext_warns_but_does_not_fail(self):
         out, warns, fails = _run_stage(
             "32-low-latency-kernel.sh",
-            """
+            UNSUPPORTED_SCHED_EXT
+            + """
 export ENABLE_SCHED_EXT=true
 export SCX_SCHEDULER=scx_bpfland
-# Pretend the kernel has no sched_ext support at all.
-[[ -d /sys/kernel/sched_ext ]] && echo "UNEXPECTED: host has sched_ext" >&2
 """,
         )
-        if "sched_ext" not in out:
-            self.skipTest("stage 32 did not reach the sched_ext section in this environment")
+        self.assertIn("sched_ext", out, f"stage 32 did not reach the sched_ext section:\n{out}")
         self.assertIn("sched_ext", warns, f"sched_ext no-op did not reach WARN_FILE (warns={warns!r})")
         self.assertEqual(fails.strip(), "", f"sched_ext no-op recorded a FAILURE: {fails!r}")
 
     def test_sched_ext_warning_names_the_prerequisite(self):
         out, warns, _ = _run_stage(
             "32-low-latency-kernel.sh",
-            """
+            UNSUPPORTED_SCHED_EXT
+            + """
 export ENABLE_SCHED_EXT=true
 export SCX_SCHEDULER=scx_bpfland
 """,
         )
-        if "sched_ext" not in out:
-            self.skipTest("stage 32 did not reach the sched_ext section in this environment")
+        self.assertIn("sched_ext", out, f"stage 32 did not reach the sched_ext section:\n{out}")
         self.assertRegex(
             warns,
             r"(?i)sched_ext",
@@ -130,10 +137,9 @@ class TestBtrfsFeaturesDegrade(unittest.TestCase):
     def test_snapper_on_non_btrfs_warns_not_fails(self):
         out, warns, fails = _run_stage(
             "45-apps-backups-search.sh",
-            'export ENABLE_BTRFS_SNAPPER=true',
+            'export ENABLE_BTRFS_SNAPPER=true\ndetect_root_fstype() { echo ext4; }\n',
         )
-        if "Snapper" not in out:
-            self.skipTest("stage 45 did not reach the Snapper section")
+        self.assertIn("Snapper", out, f"stage 45 did not reach the Snapper section:\n{out}")
         self.assertIn("btrfs", warns.lower(), f"Snapper no-op did not reach WARN_FILE (warns={warns!r})")
         self.assertEqual(fails.strip(), "", f"Snapper no-op recorded a FAILURE: {fails!r}")
 
@@ -143,13 +149,13 @@ class TestNoSilentSuccess(unittest.TestCase):
         """A feature that did not activate must not be reported with ✅."""
         out, warns, _ = _run_stage(
             "32-low-latency-kernel.sh",
-            """
+            UNSUPPORTED_SCHED_EXT
+            + """
 export ENABLE_SCHED_EXT=true
 export SCX_SCHEDULER=scx_bpfland
 """,
         )
-        if "sched_ext" not in out:
-            self.skipTest("stage 32 did not reach the sched_ext section")
+        self.assertIn("sched_ext", out, f"stage 32 did not reach the sched_ext section:\n{out}")
         for line in out.splitlines():
             if "✅" in line and "sched_ext" in line.lower():
                 # Writing config.toml IS a real success; activating a scheduler

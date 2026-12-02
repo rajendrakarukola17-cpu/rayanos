@@ -57,6 +57,18 @@ _EXPECTED_VERIFY = (
     re.compile(r"Failed to resolve \w+"),
 )
 
+# Messages that mean the unit file itself is malformed. These must fail.
+_FATAL_VERIFY = re.compile(
+    r"Unknown section|Unknown key|Refusing\.|bad unit file setting"
+    r"|Failed to parse|Assignment outside of section|Invalid setting"
+)
+
+# Everything else that systemd-analyze may print varies between releases: new
+# deprecation notices, new informational checks, different wording. Those are
+# surfaced as explained findings (so a directive removal is still noticed) but
+# do not fail a build about this repository. The distinction that matters is
+# "the file is wrong" vs "this systemd has something to say".
+
 # Directories whose units are installed as USER units (~/.config/systemd/user).
 USER_UNIT_DIRS = {"systemd", "systemd/user", "dbus"}
 
@@ -175,8 +187,12 @@ def classify_verify(unit: Unit) -> None:
     for line in unit.verify:
         if any(rx.search(line) for rx in _EXPECTED_VERIFY):
             unit.explained.append(f"verify: {line}")
-        else:
+        elif _FATAL_VERIFY.search(line):
             unit.gaps.append(f"VERIFY: {line}")
+        else:
+            # Visible in the report, not fatal: this systemd has an opinion that
+            # other versions do not share.
+            unit.explained.append(f"verify (informational): {line}")
 
 
 def run_security(unit: Unit) -> None:

@@ -83,10 +83,13 @@ class TestCelinaUnitsHardened(unittest.TestCase):
 
     def test_owned_services_carry_the_baseline(self):
         data = json.loads(_review("--json").stdout)
+        # Only HARDENING gaps are this test's business. VERIFY gaps are covered
+        # by TestVerifyHasNoParseErrors; conflating them made this test fail for
+        # a reason unrelated to hardening when the runner's systemd differed.
         offenders = [
             u["unit"]
             for u in data
-            if u["gaps"]
+            if any(g.startswith("HARDENING:") for g in u["gaps"])
             and u["unit"] not in self.THIRD_PARTY
             and not u["unit"].startswith(("deskflow", "shairport", "uxplay", "ydotool"))
         ]
