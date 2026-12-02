@@ -93,6 +93,30 @@ jobs:
           python3 -m pip install --upgrade pip==24.3.1
           python3 -m pip install -r tools/requirements-ci.txt
 
+      - name: Gate — celina_pkg modules actually import (F-27, runtime tier)
+        # Tier 2 of ops/bin/check_imports.py: it really imports every module,
+        # which the static tier deliberately does not. It needs two things this
+        # job has and the static job does not: the installed dependency set, and
+        # Python >= 3.12 (six modules use PEP 701 f-strings, so a 3.11 parse fails
+        # with exit 2). Until now only `--static` ran anywhere, leaving the
+        # runtime tier NOT VERIFIED.
+        #
+        # Exit 2 means "cannot run here", not "found violations", so it is
+        # reported as an error rather than folded into the pass. The step must not
+        # silently succeed when the check did not execute.
+        run: |
+          set +e
+          python3 ops/bin/check_imports.py --runtime
+          rc=$?
+          set -e
+          if [ "$rc" -eq 2 ]; then
+            echo "::error::runtime import sweep could not run in this job (rc=2)." \
+                 "It requires Python >= 3.12 with the project deps installed:" \
+                 "check the setup-python and 'Install test deps' steps above."
+            exit 1
+          fi
+          exit "$rc"
+
       - name: Gate — startup cost within budget (no hardware needed)
         # Lives in this job, not the static one, because it performs a REAL
         # import of celina_pkg.router: the static job installs no third-party
