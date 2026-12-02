@@ -41,11 +41,12 @@
 passes on a supported interpreter. The P0 items below are architectural: they
 are about whether the *right* things are tested, not whether the tests pass.
 
-## Owner review queue (2026-12-02)
+## Owner review queue (2026-12-02, updated 2026-12-02 post-#65/#82)
 
-- [ ] **Repin approval (Agent 2, awaiting written owner approval):** `features/celina/celina_pkg/evidence.py` changed for issue #36 (merged PR #48) — manifest `f278bbbadff037b9eea545b91b520ea82f2f40a450e7b7346f037a0f90b67ba4` -> actual `5c748832a190cb6431ea4320670cde898bf1d668fc8d241032631d29426cd57e`. Until repinned, `test_gate47_boundaries.py` and `test_single_source_of_truth.py` fail on exactly this file (verified 2026-12-02).
-- [ ] **Close fixed issues (GitHub App token cannot write issues — 403):** #41, #34, #36, #45 are fixed and merged (PRs #46, #48). #35 already closed.
-- [ ] **Review open PRs from other agents:** #42 (mergeable), #44 and #16 (conflicting since main moved; branches need updating by their owners).
+- [x] **Repins done (PR #65):** `evidence.py` manifest is now `2c1955a1911f0b124d4a61ad540b45cc57f1c972cf9f9b7cda2d15731261c991` and `landlock_policy.py` is `fa3e03b795658db56fb799299005bc811c4174b4609e9ddaee0d4e7e9f3b98f9` in `protected_hashes.json`, both matching the files on `main`; `tests/selfimprove/test_gate47_boundaries.py` passes (verified 2026-12-02). The older `5c748832...` figure above was superseded when `ruff format` ran in PR #62.
+- [x] **Verified fixed on `main`, closure via PR keywords:** #50 (CODEOWNERS validator: `CODEOWNERS OK`), #53 (dependabot directories prefixed `/macubuntu/`, `pytest==9.0.3` in `requirements-dev.txt` + `tools/requirements-ci.txt`, `pip-audit --no-deps -r requirements-dev.txt` -> "No known vulnerabilities found"), #45 (`tests/test_gear0_utils_dispatch.py` passes), #41 and #34 (Agent-5 acceptance + broker + SSRF suites pass). The GitHub App token still gets 403 on direct issue writes, so these close via `Fixes` keywords on a merged PR. #36 already closed.
+- [ ] **Remaining blocker:** #66 — remove `|| true` from `ops-layer.yml` only after the 9 listed failures are verified on a real Ubuntu CI host. In this sandbox they reproduce only as host-environment failures (preflight correctly refuses Debian/4 GB/Python 3.11; one needs `httpx`/pytest on PATH), so the gate must not be enabled from here. #67 items 1-3 are fixed (#65, #82); item 4 is #66.
+- [ ] **Review open PRs:** #83 is a duplicate of merged #82 (installer validation) and is CONFLICTING/superseded — its owner should close it. Dependabot PRs #68-#81 await owner review. #16 (test-only broker) still open.
 
 ## Prioritized outstanding tasks
 
