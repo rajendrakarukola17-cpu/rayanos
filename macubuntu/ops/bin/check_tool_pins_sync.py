@@ -22,6 +22,7 @@ def parse_pins(text: str, *, pip_only: bool = False) -> dict[str, str]:
 
 def main() -> int:
     dev = parse_pins((ROOT / "macubuntu/requirements-dev.txt").read_text(encoding="utf-8"))
+    req_ci = parse_pins((ROOT / "macubuntu/tools/requirements-ci.txt").read_text(encoding="utf-8"))
     ci = parse_pins((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"), pip_only=True)
     celina_ci = parse_pins((ROOT / ".github/workflows/celina-ci.yml").read_text(encoding="utf-8"), pip_only=True)
 
@@ -31,6 +32,12 @@ def main() -> int:
             errors.append(f"{tool}: requirements-dev.txt={dev[tool]} != ci.yml={ci[tool]}")
         if tool in dev and tool in celina_ci and dev[tool] != celina_ci[tool]:
             errors.append(f"{tool}: requirements-dev.txt={dev[tool]} != celina-ci.yml={celina_ci[tool]}")
+
+    for pkg in ("requests", "pytest", "pytest-asyncio", "pytest-cov", "pyyaml", "httpx", "filelock"):
+        if pkg in req_ci and pkg in ci and req_ci[pkg] != ci[pkg]:
+            errors.append(f"{pkg}: requirements-ci.txt={req_ci[pkg]} != ci.yml={ci[pkg]}")
+        if pkg in req_ci and pkg in dev and req_ci[pkg] != dev[pkg]:
+            errors.append(f"{pkg}: requirements-ci.txt={req_ci[pkg]} != requirements-dev.txt={dev[pkg]}")
 
     if errors:
         for e in errors:
