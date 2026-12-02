@@ -34,10 +34,15 @@ jobs:
           sudo rm -rf /tmp/work-macubuntu
           sudo cp -a macubuntu /tmp/work-macubuntu
           sudo chown -R tester:tester /tmp/work-macubuntu
+          # Keep the suite's own output. \`|| true\` is deliberate -- this job
+          # records a failure baseline, so a red suite is data, not an error --
+          # but it also hid "pytest: command not found" and left the CSV step
+          # to fail on the missing artifact instead. Capture it so the next red
+          # run says what the suite actually did.
           sudo -u tester bash -c '
             cd /tmp/work-macubuntu
             PYTHONPATH=features/celina pytest tests/ -q -p no:cacheprovider --junitxml=/tmp/junit.xml || true
-          '
+          ' 2>&1 | tee /tmp/suite.log
           # pytest writes junit.xml as the tester user with mode 0600, but this
           # and the following steps run as runner, which then cannot read it:
           #   PermissionError: [Errno 13] Permission denied: /tmp/junit.xml
@@ -47,7 +52,12 @@ jobs:
 
       - name: Generate baseline CSV from junit.xml
         run: |
-          ls -l /tmp/junit.xml || true
+          if [ ! -f /tmp/junit.xml ]; then
+            echo "::error file=.github/workflows/baseline.yml::pytest produced no /tmp/junit.xml; the suite step's output is below"
+            tail -20 /tmp/suite.log 2>/dev/null || echo "(no /tmp/suite.log either)"
+            exit 1
+          fi
+          ls -l /tmp/junit.xml
           set +e
           python3 - > /tmp/csvgen.log 2>&1 <<'PYEOF'
           import csv, xml.etree.ElementTree as ET
