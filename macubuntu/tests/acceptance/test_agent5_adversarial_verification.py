@@ -422,10 +422,6 @@ def test_installer_rejects_empty_profile_string(tmp_path: Path):
     assert p.returncode == 2
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Known defect #38 (Agent 1): install.sh --only 999 (unmatched stage) silently exits 0",
-)
 def test_installer_rejects_unmatched_only_stage(tmp_path: Path):
     home = tmp_path / "home"
     home.mkdir()
@@ -497,10 +493,6 @@ def test_migrate_memory_v45_dry_run_and_first_migration_preserves_rows(tmp_path:
     assert summary is not None
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Known defect #37 (Agent 1/3): migrate-memory-v45.py crashes on 2nd in-place run on CREATE VIRTUAL TABLE",
-)
 def test_migrate_memory_v45_in_place_migration_is_idempotent(tmp_path: Path):
     mig = _load_migrate_module()
     db = tmp_path / "memory.db"

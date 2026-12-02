@@ -242,8 +242,14 @@ def migrate_memory_db(
                 ddl = unrecognized_schema[tbl]
                 if ddl:
                     # Use IF NOT EXISTS so in-place migration (dst == src) doesn't
-                    # fail when the table already exists in the destination.
-                    ddl = ddl.replace("CREATE TABLE", "CREATE TABLE IF NOT EXISTS", 1)
+                    # fail when the table or virtual table already exists in the destination.
+                    ddl = re.sub(
+                        r"\bCREATE\s+(VIRTUAL\s+)?TABLE\b(?!\s+IF\s+NOT\s+EXISTS)",
+                        r"CREATE \1TABLE IF NOT EXISTS",
+                        ddl,
+                        count=1,
+                        flags=re.IGNORECASE,
+                    )
                     dst_conn.execute(ddl)
                 rows = unrecognized_rows[tbl]
                 if rows:

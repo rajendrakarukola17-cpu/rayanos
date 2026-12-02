@@ -133,8 +133,8 @@ while [[ $# -gt 0 ]]; do
         --dry-run)              export DRY_RUN="1"; shift ;;
         --profile)              if [[ $# -lt 2 || -z "$2" || ! "$2" =~ ^[a-zA-Z0-9._-]+$ ]]; then echo "❌ Invalid profile name: '${2:-}'" >&2; exit 2; fi; export PROFILE="$2"; shift 2 ;;
         --no-celina)            export ENABLE_CELINA="false"; shift ;;
-        --name)                 if [[ $# -lt 2 ]]; then echo "❌ Missing name" >&2; exit 2; fi; export CELINA_NAME="$2"; shift 2 ;;
-        --nickname)             if [[ $# -lt 2 ]]; then echo "❌ Missing nickname" >&2; exit 2; fi; export CELINA_NICKNAME="$2"; shift 2 ;;
+        --name)                 if [[ $# -lt 2 || -z "$2" || "$2" == *$'\n'* || "$2" == *$'\r'* || "$2" =~ [\;\`\|\&] || "$2" == *'$('* ]]; then echo "❌ Invalid --name: '${2:-}'" >&2; exit 2; fi; export CELINA_NAME="$2"; shift 2 ;;
+        --nickname)             if [[ $# -lt 2 || -z "$2" || "$2" == *$'\n'* || "$2" == *$'\r'* || "$2" =~ [\;\`\|\&] || "$2" == *'$('* ]]; then echo "❌ Invalid --nickname: '${2:-}'" >&2; exit 2; fi; export CELINA_NICKNAME="$2"; shift 2 ;;
         --only)                 if [[ $# -lt 2 || -z "$2" || ! "$2" =~ ^[a-zA-Z0-9._,-]+$ ]]; then echo "❌ Invalid stage list for --only: '${2:-}'" >&2; exit 2; fi; ONLY_LIST="$2"; shift 2 ;;
         --skip)                 if [[ $# -lt 2 ]]; then echo "❌ Missing stage list" >&2; exit 2; fi; SKIP_LIST="$2"; shift 2 ;;
         --from)                 if [[ $# -lt 2 ]]; then echo "❌ Missing stage number" >&2; exit 2; fi; FROM_STAGE="$2"; shift 2 ;;
@@ -465,8 +465,16 @@ for st in "${ALL_STAGES[@]}"; do
     SELECTED+=("$st")
 done
 
+if [[ -n "${TARGET_USER:-}" && ! "${TARGET_USER}" =~ ^[a-z_][a-z0-9_-]*\$?$ ]]; then
+    echo "❌ Invalid TARGET_USER: '${TARGET_USER}'" >&2
+    exit 2
+fi
+
 if [[ ${#SELECTED[@]} -eq 0 ]]; then
-    echo "⚠️  No stages matched your filter (--only/--skip/--from)."
+    echo "⚠️  No stages matched your filter (--only/--skip/--from)." >&2
+    if [[ -n "${ONLY_LIST:-}" ]]; then
+        exit 2
+    fi
     exit 0
 fi
 
