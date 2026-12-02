@@ -36,13 +36,34 @@ class TestInstallCliValidation(unittest.TestCase):
             self.assertIn("Invalid stage list for --only", proc.stderr)
 
     def test_unmatched_only_rejected(self):
+        """An unmatched --only selector is a usage error, not a no-op install.
+
+        Asserts exit 2 and that the message names the offending selector. The
+        wording changed when per-selector validation landed (32066af): the old
+        text was "No stages matched your filter", emitted from the
+        nothing-selected branch *after* stage selection, which meant a mixed
+        list like `--only 00,999` ran stage 00 first and reported that exit 1
+        instead of refusing the typo. Matching the selector, not the sentence,
+        keeps this test about the contract rather than about copy.
+        """
         proc = subprocess.run(
             ["bash", str(INSTALL_SH), "--dry-run", "--profile", "macos-only", "--only", "999"],
             capture_output=True,
             text=True,
         )
         self.assertEqual(proc.returncode, 2)
-        self.assertIn("No stages matched", proc.stderr)
+        self.assertIn("Invalid --only", proc.stderr)
+        self.assertIn("999", proc.stderr)
+
+    def test_partially_unmatched_only_list_is_rejected(self):
+        """A list with one valid and one typo'd selector must not half-run."""
+        proc = subprocess.run(
+            ["bash", str(INSTALL_SH), "--dry-run", "--profile", "macos-only", "--only", "00,999"],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(proc.returncode, 2, f"mixed list accepted (rc={proc.returncode})")
+        self.assertIn("999", proc.stderr)
 
     def test_name_and_nickname_metacharacters_rejected(self):
         for flag in ("--name", "--nickname"):
