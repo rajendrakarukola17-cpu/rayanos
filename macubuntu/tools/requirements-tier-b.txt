@@ -9,7 +9,7 @@
 #   aiohttp 3.11.13 → 3.14.4 (20+ PYSEC-2026-*, 4x CVE-2026-*)
 
 cryptography==50.0.0
-pycryptodomex==3.21.0
+pycryptodomex==3.24.2
 requests==2.34.2
 protobuf==5.29.6
 srp==1.0.22
