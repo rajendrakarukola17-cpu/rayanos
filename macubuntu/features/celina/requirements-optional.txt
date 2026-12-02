@@ -43,7 +43,7 @@ model2vec==0.10.0
 pyaudio==0.2.14
 
 # System monitoring
-psutil==6.0.0
+psutil==7.2.2
 
 # JSON Schema validation (Gear 0.5 intent validation requires this).
 # Pinned in requirements.txt (4.25.1) — NOT duplicated here. pip-audit fails
