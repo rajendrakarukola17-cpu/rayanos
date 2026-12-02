@@ -66,8 +66,24 @@ BUDGET_RSS_AFTER_REQUEST_MB = 260.0
 
 
 def _child_env() -> dict[str, str]:
+    """Environment for a measurement child.
+
+    PYTHONPATH is built from the *caller's* working directory, not from this
+    file's location, because `celina_pkg` is imported as a package from
+    `macubuntu/` (where `features/celina` is a path entry) as well as from inside
+    `features/celina/` (`celina_pkg` directly). Hard-coding one of those broke the
+    CI invocation, which runs from `macubuntu/`. Any existing PYTHONPATH entries
+    are preserved so other path setups keep working.
+    """
     env = dict(os.environ)
-    env["PYTHONPATH"] = str(CELINA_ROOT)
+    roots = [str(CELINA_ROOT), str(Path.cwd()), str(Path.cwd() / "features" / "celina")]
+    existing = [p for p in env.get("PYTHONPATH", "").split(os.pathsep) if p]
+    seen: list[str] = []
+    for entry in [*existing, *roots]:
+        resolved = str(Path(entry).resolve()) if entry else entry
+        if resolved and resolved not in seen and Path(entry).exists():
+            seen.append(resolved)
+    env["PYTHONPATH"] = os.pathsep.join(seen)
     # Isolate HOME so a real ~/.celina cannot change the measurement.
     env["HOME"] = tempfile.mkdtemp(prefix="bench_home_")
     env["CELINA_STORAGE_DIR"] = str(Path(env["HOME"]) / ".celina" / "storage")
@@ -82,11 +98,22 @@ def _time_import(module: str, n: int) -> list[float]:
     env = _child_env()
     probe = f"import {module}"
     times = []
-    for _ in range(n):
+    for i in range(n):
         t0 = time.perf_counter()
-        subprocess.run(
-            [sys.executable, "-c", probe], env=env, capture_output=True, timeout=300, check=True
+        proc = subprocess.run(
+            [sys.executable, "-c", probe], env=env, capture_output=True, text=True, timeout=300
         )
+        if proc.returncode != 0:
+            # A bare CalledProcessError says nothing about why the measurement
+            # could not run, which is exactly what happened the first time this
+            # ran in CI. Report the child's error and the environment it used.
+            raise RuntimeError(
+                f"could not import {module!r} in the measurement child "
+                f"(attempt {i + 1}/{n}):\n"
+                f"  interpreter: {sys.executable}\n"
+                f"  PYTHONPATH : {env.get('PYTHONPATH')}\n"
+                f"  stderr     :\n{proc.stderr.strip()}"
+            )
         times.append((time.perf_counter() - t0) * 1000.0)
     return times
 

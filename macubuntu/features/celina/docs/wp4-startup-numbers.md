@@ -3,14 +3,19 @@
 Reproduce with:
 
 ```
-cd macubuntu/features/celina
-python3 tools/bench_startup.py --n 7                 # print
-python3 tools/bench_startup.py --n 7 --json out.json # machine-readable
-python3 tools/bench_startup.py --n 5 --budget        # CI gate
+python3 macubuntu/features/celina/tools/bench_startup.py --n 7   # from the repo root
+python3 .../bench_startup.py --n 7 --json out.json               # machine-readable
+python3 .../bench_startup.py --n 5 --budget                      # CI gate
 ```
 
-The CI job `ops-layer` runs the `--budget` form on every PR, so these numbers are
-enforced rather than merely recorded.
+The `project-tests` job runs the `--budget` form on every PR, so these numbers
+are enforced rather than merely recorded.
+
+**Why that job and not the static one:** the benchmark performs a real
+`import celina_pkg.router`, and `ops-layer` installs no third-party packages by
+design, so `import requests` fails there. The first version of this gate was in
+`ops-layer` and failed CI for exactly that reason. The static-tier constraint is
+the point of that job, so the gate moved rather than adding deps to it.
 
 ## Method
 

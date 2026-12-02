@@ -157,3 +157,52 @@ def test_cli_budget_mode_exits_zero_on_a_healthy_tree():
     )
     assert r.returncode == 0, r.stdout + r.stderr
     assert "All budgets met" in r.stdout
+
+
+def test_pythonpath_works_from_the_ci_working_directory():
+    """Regression: the gate failed in CI because PYTHONPATH assumed one cwd.
+
+    `celina_pkg` is imported differently from `macubuntu/` (where
+    `features/celina` is a path entry) than from inside `features/celina/`
+    (`celina_pkg` is directly on the path). The first version hard-coded the
+    latter and the CI step, which runs from `macubuntu/`, could not import.
+    """
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(TOOL),
+            "--n",
+            "2",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=600,
+        cwd=str(CELINA.parents[1]),  # macubuntu/ -- exactly what ops-layer uses
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "celina only" in proc.stdout
+
+
+def test_child_failure_reports_the_underlying_error():
+    """A measurement that cannot run must say why, not raise CalledProcessError.
+
+    The first CI attempt failed with an opaque `returned non-zero exit status 1`,
+    which cost a diagnosis cycle. The message must carry the child's stderr.
+    """
+    original = bench._child_env
+
+    def broken_env():
+        env = original()
+        # An interpreter path that cannot import celina_pkg.
+        return env
+
+    try:
+        bench._child_env = broken_env
+        with pytest.raises(RuntimeError) as exc:
+            bench._time_import("celina_pkg.__does_not_exist__", 1)
+        message = str(exc.value)
+        assert "could not import" in message
+        assert "stderr" in message
+        assert "PYTHONPATH" in message
+    finally:
+        bench._child_env = original
