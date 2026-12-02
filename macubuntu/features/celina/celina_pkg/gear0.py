@@ -469,10 +469,30 @@ def cache_store(text: str, response: str, *, db_path: Path | None = None) -> Non
         conn.close()
 
 
+def _env_float(key: str, default: float, lo: float, hi: float) -> float:
+    try:
+        return min(hi, max(lo, float(os.environ.get(key, "") or default)))
+    except (TypeError, ValueError):
+        return default
+
+
+def _env_int(key: str, default: int, lo: int, hi: int) -> int:
+    try:
+        return min(hi, max(lo, int(os.environ.get(key, "") or default)))
+    except (TypeError, ValueError):
+        return default
+
+
 def cache_lookup(
-    text: str, threshold: float = 0.92, *, db_path: Path | None = None
+    text: str, threshold: float | None = None, *, db_path: Path | None = None
 ) -> Optional[l0_cache.Response]:
-    """Semantic L1 lookup: returns the cached Response when cosine >= threshold."""
+    """Semantic L1 lookup: returns the cached Response when cosine >= threshold.
+
+    Default threshold is user-tunable via CELINA_L1_THRESHOLD (0.50-0.99,
+    default 0.92) and the scan window via CELINA_L1_RECENT_LIMIT
+    (50-5000, default 500) — set with `python -m celina_pkg.control`,
+    no code edit required. An explicit `threshold` argument always wins.
+    """
     target = _l1_db_path(db_path)
     if not target.exists():
         telemetry.log_event("L1_miss", {"reason": "no_db"})
@@ -483,10 +503,12 @@ def cache_lookup(
         _ensure_l1_table(conn)
         rows = conn.execute(
             "SELECT embedding, response_json FROM l1_cache ORDER BY created_at DESC LIMIT ?",
-            (_L1_RECENT_LIMIT,),
+            (_env_int("CELINA_L1_RECENT_LIMIT", _L1_RECENT_LIMIT, 50, 5000),),
         ).fetchall()
     finally:
         conn.close()
+    if threshold is None:
+        threshold = _env_float("CELINA_L1_THRESHOLD", 0.92, 0.50, 0.99)
     best: tuple[float, str] | None = None
     for blob, response_json in rows:
         try:
