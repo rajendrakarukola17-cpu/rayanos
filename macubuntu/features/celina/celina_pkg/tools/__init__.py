@@ -3331,8 +3331,15 @@ def libreoffice_edit(
 
 def move_file(src: str, dst: str, approval_cb: ApprovalCallback | None = None) -> str:
     """Moves or renames a file/folder inside $HOME after argument-bound approval."""
-    src_p = Path(src).expanduser().resolve()
-    dst_p = Path(dst).expanduser().resolve()
+    # Issue #40: same unguarded resolve() as read_file, but on *two* arguments, so
+    # a NUL in either one escaped as an unhandled ValueError.
+    if "\x00" in str(src) or "\x00" in str(dst):
+        return "Error: Invalid path (contains a NUL byte)."
+    try:
+        src_p = Path(src).expanduser().resolve()
+        dst_p = Path(dst).expanduser().resolve()
+    except (OSError, RuntimeError, ValueError) as exc:
+        return f"Error: Invalid path: {exc}"
     if not (_is_within_home(src_p) and _is_within_home(dst_p)):
         return "Error: Move/rename is restricted to paths inside your home directory."
     if not src_p.exists():
@@ -3393,7 +3400,13 @@ def move_file(src: str, dst: str, approval_cb: ApprovalCallback | None = None) -
 
 def trash_file(path: str, approval_cb: ApprovalCallback | None = None) -> str:
     """Safely moves a file to Ubuntu Trash (recoverable) after argument-bound approval."""
-    target = Path(path).expanduser().resolve()
+    # Issue #40: unguarded resolve() -- see read_file.
+    if "\x00" in str(path):
+        return "Error: Invalid path (contains a NUL byte)."
+    try:
+        target = Path(path).expanduser().resolve()
+    except (OSError, RuntimeError, ValueError) as exc:
+        return f"Error: Invalid path: {exc}"
     if not _is_within_home(target) or not target.exists():
         return f"Error: Path not found inside home directory: {target}"
     if target == config.HOME.resolve() or _is_sensitive_path(target):

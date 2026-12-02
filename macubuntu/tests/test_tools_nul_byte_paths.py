@@ -57,6 +57,47 @@ def test_read_lines_nul_byte_returns_error():
     _assert_structured_error(tools.read_lines(NUL_PATH), "read_lines")
 
 
+def test_move_file_nul_byte_in_either_argument_returns_error():
+    """move_file resolves *two* paths, so a NUL in either one escaped unguarded.
+
+    Parametrised over both arguments: guarding only `src` would leave the same
+    crash reachable by passing the bad path as the destination.
+    """
+    for label, call in (
+        ("src", lambda: tools.move_file(NUL_PATH, "/tmp/fine.txt")),
+        ("dst", lambda: tools.move_file("/tmp/fine.txt", NUL_PATH)),
+    ):
+        _assert_structured_error(call(), f"move_file({label})")
+
+
+def test_trash_file_nul_byte_returns_error():
+    """trash_file is reachable from the model too; it used a bare resolve()."""
+    _assert_structured_error(tools.trash_file(NUL_PATH, approval_cb=lambda *a: True), "trash_file")
+
+
+def test_every_nul_path_tool_returns_error_not_an_exception():
+    """The regression net for the whole class, not one call at a time.
+
+    #40 was filed against read_file. The defect was in the pattern -- a bare
+    Path(...).resolve() on caller input -- so this walks every path-taking tool
+    and asserts none of them can raise. A new tool that copies the pattern fails
+    here even though nobody remembered to add a case for it.
+    """
+    calls = {
+        "read_file": lambda: tools.read_file(NUL_PATH),
+        "write_file": lambda: tools.write_file(NUL_PATH, "x"),
+        "edit_file": lambda: tools.edit_file(NUL_PATH, "a", "b"),
+        "list_files": lambda: tools.list_files(NUL_DIR),
+        "move_file": lambda: tools.move_file(NUL_PATH, "/tmp/fine.txt"),
+        "trash_file": lambda: tools.trash_file(NUL_PATH, approval_cb=lambda *a: True),
+        "read_lines": lambda: tools.read_lines(NUL_PATH),
+        "read_function_signatures": lambda: tools.read_function_signatures(NUL_PATH),
+        "search_files": lambda: tools.search_files("needle", directory=NUL_DIR),
+    }
+    for name, call in calls.items():
+        _assert_structured_error(call(), name)
+
+
 def test_read_document_style_paths_nul_byte_returns_error():
     """The Office/PDF branch must not bypass the guard."""
     _assert_structured_error(tools.read_file("/tmp/a\x00b.docx"), "read_file(.docx)")
