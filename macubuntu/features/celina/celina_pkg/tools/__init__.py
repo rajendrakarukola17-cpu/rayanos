@@ -6117,8 +6117,7 @@ def execute_tool(
     # trusted approval broker. Broker down or disabled => deny, always.
     if is_t2 and not approval.approval_broker_available():
         return (
-            f"Denied: Tier-2 tool '{name}' requires the approval broker, "
-            "which is down or disabled."
+            f"Denied: Tier-2 tool '{name}' requires the approval broker, which is down or disabled."
         )
     if (
         is_t2
