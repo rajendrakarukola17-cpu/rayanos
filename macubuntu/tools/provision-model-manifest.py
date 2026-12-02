@@ -13,7 +13,6 @@ import argparse
 import hashlib
 import json
 import subprocess
-import sys
 from pathlib import Path
 
 MODEL_EXTENSIONS = frozenset({".gguf", ".onnx", ".bin", ".safetensors", ".pt", ".pth"})

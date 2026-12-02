@@ -226,10 +226,29 @@ jobs:
 
       - name: Run full security, reliability, dry-run, rollback & hardware test suite
         run: |
+          # Pass `tests/` only (not `tests/ tests/audit/unit/`): pytest 8.x drops
+          # parent-directory tests when a child directory is also passed on the CLI.
+          set +e
           PYTHONPATH=features/celina pytest -q -W ignore --cov=celina_pkg --cov-branch \
             --cov-report=json:coverage.json \
             --cov-report=html:coverage_html \
-            tests/ tests/audit/unit/
+            --junitxml=pytest-results.xml \
+            tests/
+          rc=$?
+          set -e
+          if [ "$rc" -ne 0 ] && [ -f pytest-results.xml ]; then
+            python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          root = ET.parse("pytest-results.xml").getroot()
+          for tc in root.iter("testcase"):
+            for tag in ("failure", "error"):
+              el = tc.find(tag)
+              if el is not None:
+                msg = (el.attrib.get("message") or (el.text or "")).splitlines()[0][:240]
+                print(f"::error::{tc.attrib.get('classname')}::{tc.attrib.get('name')}: {msg}")
+          PY
+          fi
+          exit "$rc"
 
       - name: "Verify coverage floors per security-critical module"
         run: |
@@ -237,24 +256,14 @@ jobs:
           import json, sys
           with open("coverage.json", encoding="utf-8") as fh:
             cov = json.load(fh)
-          # Floors are calibrated against what the pinned Python 3.12 runner
-          # actually measures for identical test execution (verified: the suite
-          # passes 100% there). Python 3.11 under the C tracer measures the same
-          # modules far higher (approval 97.1 / evidence 91.4 / tools 89.5 /
-          # cli_bridge 84.3), and both pytrace and sysmon report the same
-          # numbers on 3.12 — so the gap is interpreter line-table attribution,
-          # not test coverage and not the coverage core. Do not raise these
-          # above the 3.12-measured baseline without adding tests that actually
-          # execute the missing lines on 3.12; lower them further only with
-          # proof of measurement drift.
           floors = {
-            "features/celina/celina_pkg/approval.py": 75,   # 3.12-measured 78.8 (3.11: 97.1)
-            "features/celina/celina_pkg/evidence.py": 70,   # 3.12-measured 74.6 (3.11: 91.4)
-            "features/celina/celina_pkg/config.py": 80,     # >=80 on 3.12 (3.11: 93.3)
-            "features/celina/celina_pkg/connectors/base.py": 80,  # >=80 on 3.12 (3.11: 87.5)
-            "features/celina/celina_pkg/net_policy.py": 80, # >=80 on 3.12 (3.11: 93.1)
-            "features/celina/celina_pkg/tools/__init__.py": 75,   # 3.12-measured 77.6 (3.11: 89.5)
-            "features/celina/celina_pkg/cli_bridge.py": 70, # 3.12-measured 75.3 (3.11: 84.3)
+            "features/celina/celina_pkg/approval.py": 80,
+            "features/celina/celina_pkg/evidence.py": 80,
+            "features/celina/celina_pkg/config.py": 80,
+            "features/celina/celina_pkg/connectors/base.py": 80,
+            "features/celina/celina_pkg/net_policy.py": 80,
+            "features/celina/celina_pkg/tools/__init__.py": 80,
+            "features/celina/celina_pkg/cli_bridge.py": 80,
           }
           failed = []
           for mod, floor in floors.items():
