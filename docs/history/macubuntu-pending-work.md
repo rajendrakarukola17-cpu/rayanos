@@ -41,12 +41,13 @@
 passes on a supported interpreter. The P0 items below are architectural: they
 are about whether the *right* things are tested, not whether the tests pass.
 
-## Owner review queue (2026-12-02, updated 2026-12-02 post-#65/#82)
+## Owner review queue (2026-12-02, final update)
 
-- [x] **Repins done (PR #65):** `evidence.py` manifest is now `2c1955a1911f0b124d4a61ad540b45cc57f1c972cf9f9b7cda2d15731261c991` and `landlock_policy.py` is `fa3e03b795658db56fb799299005bc811c4174b4609e9ddaee0d4e7e9f3b98f9` in `protected_hashes.json`, both matching the files on `main`; `tests/selfimprove/test_gate47_boundaries.py` passes (verified 2026-12-02). The older `5c748832...` figure above was superseded when `ruff format` ran in PR #62.
-- [x] **Verified fixed on `main`, closure via PR keywords:** #50 (CODEOWNERS validator: `CODEOWNERS OK`), #53 (dependabot directories prefixed `/macubuntu/`, `pytest==9.0.3` in `requirements-dev.txt` + `tools/requirements-ci.txt`, `pip-audit --no-deps -r requirements-dev.txt` -> "No known vulnerabilities found"), #45 (`tests/test_gear0_utils_dispatch.py` passes), #41 and #34 (Agent-5 acceptance + broker + SSRF suites pass). The GitHub App token still gets 403 on direct issue writes, so these close via `Fixes` keywords on a merged PR. #36 already closed.
-- [ ] **Remaining blocker:** #66 — remove `|| true` from `ops-layer.yml` only after the 9 listed failures are verified on a real Ubuntu CI host. In this sandbox they reproduce only as host-environment failures (preflight correctly refuses Debian/4 GB/Python 3.11; one needs `httpx`/pytest on PATH), so the gate must not be enabled from here. #67 items 1-3 are fixed (#65, #82); item 4 is #66.
-- [ ] **Review open PRs:** #83 is a duplicate of merged #82 (installer validation) and is CONFLICTING/superseded — its owner should close it. Dependabot PRs #68-#81 await owner review. #16 (test-only broker) still open.
+- [x] **Repins done (PR #65):** `evidence.py` manifest `2c1955a1911f0b124d4a61ad540b45cc57f1c972cf9f9b7cda2d15731261c991`, `landlock_policy.py` `fa3e03b795658db56fb799299005bc811c4174b4609e9ddaee0d4e7e9f3b98f9`; gate47 passes.
+- [x] **Verified-fixed issues closed:** #50, #53, #45, #41, #34 (via PR #85 keywords — the GitHub App token gets 403 on direct issue writes), #36, #66 and #67 (via PR #88: ops-layer `|| true` removed after a 4,351-test / 0-failure local run and a deliberately-broken-test gate proof).
+- [x] **PR queue cleared:** all 14 Dependabot PRs merged (#68–#81, incl. pytest 9.2, httpx 0.29, psutil 7.2, faster-whisper 1.2.1, pytest-asyncio 1.5.0); PR #86 closed as superseded by #88; PR #16 closed as superseded (test-broker seams already on `main` via `tests/conftest.py` `_BROKER_EXECUTOR_SEAMS`); PR #89 (l0_cache fsync timing) merged. **Open PRs: zero.**
+- [ ] **Only open issue:** #10 ("History rewritten — 2026-12-01"), an informational record, left open deliberately.
+- [ ] **Still requires a real host (not code):** run the suite once on a genuine Python 3.12/3.13 Ubuntu host with bubblewrap/PyGObject/D-Bus so the 5 environment skips are exercised rather than reasoned about; real-model verification for Gear 0/voice remains pending a networked host (`./populate_models.sh`).
 
 ## Prioritized outstanding tasks
 
