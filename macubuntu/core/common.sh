@@ -16,6 +16,17 @@ umask 077
 
 # Capture the real (non-root) invoking user so privilege-dropping wrappers can
 # always return to the desktop user, even if a stage is somehow re-entered as root.
+# Fail closed on malformed privilege-escalation identity before it is used
+# in id/getent lookups or path construction.
+if [[ -n "${SUDO_USER:-}" && ! "${SUDO_USER}" =~ ^[a-z_][a-z0-9_-]*$ ]]; then
+    echo "❌ Invalid SUDO_USER: '${SUDO_USER}'" >&2
+    exit 2
+fi
+if [[ -n "${TARGET_USER:-}" && ! "${TARGET_USER}" =~ ^[a-z_][a-z0-9_-]*$ ]]; then
+    echo "❌ Invalid TARGET_USER: '${TARGET_USER}'" >&2
+    exit 2
+fi
+
 REAL_USER="${SUDO_USER:-${USER:-}}"
 export REAL_USER
 
