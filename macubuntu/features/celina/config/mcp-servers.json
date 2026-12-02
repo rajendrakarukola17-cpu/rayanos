@@ -8,7 +8,9 @@
       "role": "actuation",
       "sandbox": "bwrap_unshare_net",
       "command": "computer-use-linux",
-      "args": ["mcp"],
+      "args": [
+        "mcp"
+      ],
       "description": "Primary actuation — Wayland-native click/type/scroll with semantic selectors (@agent-sh/computer-use-linux)."
     },
     "shadow-vision": {
@@ -18,7 +20,11 @@
       "role": "perception",
       "sandbox": "bwrap_loopback_only",
       "command": "uvx",
-      "args": ["--from", "shadow-vision==0.1.0", "shadow-vision"],
+      "args": [
+        "--from",
+        "shadow-vision==0.1.0",
+        "shadow-vision"
+      ],
       "integrity": "sha256:2384ab65ea7c597fcd637699df99e76c798b1d0d3270b844132bea4c27ac3781",
       "env": {
         "VISION_BACKEND": "ollama",
@@ -43,7 +49,9 @@
       "role": "verification",
       "sandbox": "bwrap_unshare_net",
       "command": "eye2byte",
-      "args": ["mcp"],
+      "args": [
+        "mcp"
+      ],
       "description": "Verification layer — post-action screenshot diff + confidence scoring."
     },
     "uacc": {
@@ -53,7 +61,9 @@
       "role": "fallback_actuation",
       "sandbox": "bwrap_unshare_net",
       "command": "uacc",
-      "args": ["mcp"],
+      "args": [
+        "mcp"
+      ],
       "description": "Fallback actuator — 68 tools, vision-optional, self-healing retries."
     },
     "deskwright": {
@@ -63,7 +73,9 @@
       "role": "headless_desktop",
       "sandbox": "bwrap_unshare_net",
       "command": "deskwright",
-      "args": ["mcp"],
+      "args": [
+        "mcp"
+      ],
       "description": "Headless desktop — dedicated virtual monitor for isolated background sessions."
     },
     "n8n": {
@@ -88,7 +100,11 @@
       "role": "isolated_kde_desktop",
       "sandbox": "bwrap_unshare_net",
       "command": "uvx",
-      "args": ["--from", "kwin-mcp==0.12.0", "kwin-mcp"],
+      "args": [
+        "--from",
+        "kwin-mcp==0.12.0",
+        "kwin-mcp"
+      ],
       "integrity": "sha256:105d14641a423d1f613861397eba78757b6efa6e237e498fb92b9b6b2d061976",
       "description": "Isolated KDE Plasma 6 Wayland virtual KWin session (kwin_wayland --virtual + private EIS + AT-SPI2)."
     },
@@ -99,7 +115,10 @@
       "role": "system_bridge",
       "sandbox": "bwrap_unshare_net",
       "command": "npx",
-      "args": ["-y", "linux-system-mcp@1.2.1"],
+      "args": [
+        "-y",
+        "linux-system-mcp@1.2.1"
+      ],
       "integrity": "sha256:86de583a95390b99cc78e308ac7408d77e87a7e09e1e5803bd37f5409dfefc4e",
       "description": "Linux system bridge — GUI dialogs, notifications, timeout shell, GUI sudo, and mid-execution ask_user confirmation."
     },
@@ -110,7 +129,9 @@
       "role": "accessibility_fallback",
       "sandbox": "bwrap_unshare_net",
       "command": "vadgr-computer-use",
-      "args": ["mcp"],
+      "args": [
+        "mcp"
+      ],
       "description": "Accessibility-first CPU-friendly Linux fallback (UIA/AT-SPI/AX across GNOME, KDE, wlroots, X11, Wayland)."
     },
     "swadb-memory": {
@@ -129,8 +150,11 @@
       "role": "file_access",
       "sandbox": "bwrap_unshare_net",
       "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-filesystem@latest"],
-      "integrity": "sha256:placeholder-verify-before-enable",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem@2.4.1"
+      ],
+      "integrity": "sha256:b8345a2ff1ccab2eb838a923f667e85b390c169898e5392849fce64559cb5d31",
       "description": "Scoped, allow-listed directory access (reads, moves, searches) with explicit approval boundaries."
     },
     "mcp-memory": {
@@ -140,8 +164,11 @@
       "role": "knowledge_graph",
       "sandbox": "bwrap_unshare_net",
       "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-memory@latest"],
-      "integrity": "sha256:placeholder-verify-before-enable",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-memory@2.2.2"
+      ],
+      "integrity": "sha256:5cb71952f73f86d58477dd5fbc78f2168a20b158221d8be201032d2015a182cf",
       "description": "Persistent knowledge-graph memory paired with Celina's 17 SQLite tables."
     },
     "mcp-sequential-thinking": {
@@ -151,8 +178,11 @@
       "role": "reasoning",
       "sandbox": "bwrap_unshare_net",
       "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-sequential-thinking@latest"],
-      "integrity": "sha256:placeholder-verify-before-enable",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-sequential-thinking@2.2.0"
+      ],
+      "integrity": "sha256:7179c26a1a9fe99769832daeb41477cdd1e80f6e2d0301528c5b39888becd22d",
       "description": "Dynamic, reflective step-by-step reasoning for TreePlanner and cross-app workflows."
     },
     "mcp-git": {
@@ -161,10 +191,14 @@
       "priority": "optional",
       "role": "version_control",
       "sandbox": "bwrap_unshare_net",
-      "command": "npx",
-      "args": ["-y", "mcp-server-git@latest"],
-      "integrity": "sha256:placeholder-verify-before-enable",
-      "description": "Repository inspection — git log, diff, blame, status within sandboxed worktrees."
+      "command": "uvx",
+      "args": [
+        "--from",
+        "mcp-server-git==2026.11.27",
+        "mcp-server-git"
+      ],
+      "integrity": "sha256:8a360969892c06388f6260c46ac1ceff3b6c10ecadfd35c5fc9ca0f8d35a36e3",
+      "description": "Repository inspection — git log, diff, blame, status within sandboxed worktrees. (Migrated from npm npm 'latest' dist-tags, which resolved to 0.0.1-security placeholders; pinned to the official modelcontextprotocol PyPI reference server, wheel SHA-256 verified 2026-12-01.)"
     },
     "mcp-fetch": {
       "enabled": false,
@@ -172,10 +206,14 @@
       "priority": "optional",
       "role": "web_access",
       "sandbox": "bwrap_unshare_net",
-      "command": "npx",
-      "args": ["-y", "mcp-server-fetch@latest"],
-      "integrity": "sha256:placeholder-verify-before-enable",
-      "description": "Web-to-Markdown conversion — read-only fetch of public URLs for research."
+      "command": "uvx",
+      "args": [
+        "--from",
+        "mcp-server-fetch==2026.11.27",
+        "mcp-server-fetch"
+      ],
+      "integrity": "sha256:5e7aafb9077b5d3528a82d45292ef7d7453b65eb0995286ab5f2cb01582ba4ad",
+      "description": "Web-to-Markdown conversion — read-only fetch of public URLs for research. (Migrated from npm npm 'latest' dist-tags, which resolved to 0.0.1-security placeholders; pinned to the official modelcontextprotocol PyPI reference server, wheel SHA-256 verified 2026-12-01.)"
     },
     "mcp-time": {
       "enabled": false,
@@ -183,10 +221,14 @@
       "priority": "optional",
       "role": "scheduling",
       "sandbox": "bwrap_unshare_net",
-      "command": "npx",
-      "args": ["-y", "mcp-server-time@latest"],
-      "integrity": "sha256:placeholder-verify-before-enable",
-      "description": "Timezone-aware scheduling — current time, conversions, calendar math."
+      "command": "uvx",
+      "args": [
+        "--from",
+        "mcp-server-time==2026.11.27",
+        "mcp-server-time"
+      ],
+      "integrity": "sha256:2166a84f10d0f0be374f1dd7346a022f68e6229332487a2040aafd9aa2616080",
+      "description": "Timezone-aware scheduling — current time, conversions, calendar math. (Migrated from npm npm 'latest' dist-tags, which resolved to 0.0.1-security placeholders; pinned to the official modelcontextprotocol PyPI reference server, wheel SHA-256 verified 2026-12-01.)"
     },
     "mcp-dbus-desktop": {
       "enabled": false,
@@ -223,7 +265,14 @@
     "git": {
       "enabled": false,
       "transport": "stdio",
-      "command": ["uvx", "--from", "mcp-server-git==2026.11.18", "mcp-server-git", "--repository", "${HOME}"],
+      "command": [
+        "uvx",
+        "--from",
+        "mcp-server-git==2026.11.18",
+        "mcp-server-git",
+        "--repository",
+        "${HOME}"
+      ],
       "integrity": "sha256:4a1b5ee4edbc657eddec4b3ba809e458b50a03150f0295c3eaad426c8a19ffc2",
       "description": "Official open-source MCP Git server (local repo status, diffs, commits, zero cloud API).",
       "auto_approve_read_only": true
@@ -231,7 +280,14 @@
     "sqlite": {
       "enabled": false,
       "transport": "stdio",
-      "command": ["uvx", "--from", "mcp-server-sqlite==2025.4.25", "mcp-server-sqlite", "--db-path", "${HOME}/.local/share/celina/memory.db"],
+      "command": [
+        "uvx",
+        "--from",
+        "mcp-server-sqlite==2025.4.25",
+        "mcp-server-sqlite",
+        "--db-path",
+        "${HOME}/.local/share/celina/memory.db"
+      ],
       "integrity": "sha256:5ba5706aa29d249a3cde8226577e021c07792d3198e9db40fd005578d2a0801d",
       "description": "Open-source local SQLite MCP server for querying and analyzing local .db files.",
       "auto_approve_read_only": true
@@ -239,7 +295,12 @@
     "playwright": {
       "enabled": false,
       "transport": "stdio",
-      "command": ["npx", "-y", "@playwright/mcp@0.0.86", "--headless"],
+      "command": [
+        "npx",
+        "-y",
+        "@playwright/mcp@0.0.86",
+        "--headless"
+      ],
       "integrity": "sha256:a72b824664ebf803f3ae57ad9500a50ede12af44203482e74bcc64f9149d6ea1",
       "description": "Official open-source Playwright MCP server for reliable browser automation & web form workflows.",
       "auto_approve_read_only": false
@@ -247,7 +308,11 @@
     "context7": {
       "enabled": false,
       "transport": "stdio",
-      "command": ["npx", "-y", "@upstash/context7-mcp@4.7.3"],
+      "command": [
+        "npx",
+        "-y",
+        "@upstash/context7-mcp@4.7.3"
+      ],
       "integrity": "sha256:ffa998e5c835fc5eff2ae59770531340e4d7ed42be00740c52893097425548af",
       "description": "Open-source Context7 MCP server for live, up-to-date programming library & framework docs.",
       "auto_approve_read_only": true
@@ -255,7 +320,12 @@
     "time": {
       "enabled": false,
       "transport": "stdio",
-      "command": ["uvx", "--from", "mcp-server-time==2026.11.18", "mcp-server-time"],
+      "command": [
+        "uvx",
+        "--from",
+        "mcp-server-time==2026.11.18",
+        "mcp-server-time"
+      ],
       "integrity": "sha256:acb3ba2e0faf812ce49989fbe74d363501cf7720c8d7a103debef9815e838a34",
       "description": "Official open-source MCP Time & Timezone conversion server.",
       "auto_approve_read_only": true
@@ -293,16 +363,18 @@
     "activitywatch": {
       "enabled": false,
       "transport": "stdio",
-      "command": ["npx", "-y", "@activitywatch/mcp-server@latest"],
-      "integrity": "sha256:placeholder-verify-before-enable",
-      "description": "ActivityWatch MCP server — queries local desktop telemetry (active windows, browser URLs, AFK intervals) via AQL for anticipatory behavior context.",
+      "description": "ActivityWatch MCP server — UNPINNED AND UNINSTALLABLE as shipped. No registry-published package exists on npm or PyPI for this server; the previous 'latest'-dist-tag seed pointed at a non-existent package. Do NOT enable until a reviewed source repository and a lock pin (version + integrity) exist.",
       "auto_approve_read_only": true
     },
     "homeassistant": {
       "enabled": false,
       "transport": "stdio",
-      "command": ["npx", "-y", "home-assistant-mcp-server@latest"],
-      "integrity": "sha256:placeholder-verify-before-enable",
+      "command": [
+        "npx",
+        "-y",
+        "home-assistant-mcp-server@1.0.2"
+      ],
+      "integrity": "sha256:57294b6c93e476ae218a616018b2d59636aa286d6e0bc59a2116951aace80c17",
       "description": "Home Assistant MCP server — reads sensors and controls Matter/Zigbee/Wi-Fi lights, thermostats, and relays over LAN with scoped entity permissions.",
       "auto_approve_read_only": false
     }

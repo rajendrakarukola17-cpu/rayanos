@@ -26,6 +26,18 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "features" / "celina"))
 
 from celina_pkg import evidence, landlock_policy, router  # noqa: E402
+
+def _make_fake_bwrap(tmp_path):
+    """Hermetic stand-in for bubblewrap: strips the wrapper args up to `--`, execs the rest.
+
+    Only for exercising the spawn path with fake servers in tests; production
+    always uses the real bwrap (MCPPolicyError when absent).
+    """
+    stub = tmp_path / "bwrap-stub"
+    stub.write_text("#!/bin/sh\nwhile [ $# -gt 0 ] && [ \"$1\" != \"--\" ]; do shift; done\nshift\nexec \"$@\"\n", encoding="utf-8")
+    stub.chmod(0o755)
+    return str(stub)
+
 from celina_pkg.autonomy.engine import AutonomyEngine  # noqa: E402
 from celina_pkg.planner.task_graph import TaskGraph  # noqa: E402
 
@@ -303,7 +315,6 @@ def test_deep_audit_12_fixes_regression(tmp_path: Path, monkeypatch):
         "computer-use-linux",
         {"command": "echo", "args": ["ok"]},
         bwrap_bin="/usr/bin/bwrap",
-        enable_sandbox=True,
     )
     for masked in (f"{home}/.local/share/celina", f"{home}/.config/celina", f"{home}/.aws", f"{home}/.kube"):
         idx = argv.index(masked)
@@ -340,7 +351,7 @@ def test_deep_audit_12_fixes_regression(tmp_path: Path, monkeypatch):
         ),
         encoding="utf-8",
     )
-    loader = mcp_loader.MCPLoader(config_path=mcp_cfg, use_sandbox=False)
+    loader = mcp_loader.MCPLoader(config_path=mcp_cfg, bwrap_bin=_make_fake_bwrap(tmp_path))
     try:
         t0 = time.monotonic()
         with pytest.raises(TimeoutError):

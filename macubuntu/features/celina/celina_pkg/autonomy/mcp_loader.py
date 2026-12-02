@@ -49,6 +49,21 @@ BLOCKLISTED_MCP_IDENTIFIERS: tuple[str, ...] = (
 
 LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
+# Minimal ambient environment handed to third-party stdio MCP servers.
+# Anything beyond this must be operator-declared in the server's own
+# mcp-servers.json entry (e.g. via ${VAR} expansion) — never inherited wholesale.
+_BASE_STDIO_ENV_KEYS: tuple[str, ...] = (
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "TERM",
+    "TMPDIR",
+)
+
 # --- P4 D4: Verified local cache for uvx / npx packages ---
 # Cache directory for verified MCP packages (offline-first, hash-verified)
 MCP_CACHE_DIR = Path.home() / ".celina" / "cache" / "mcp"
@@ -420,12 +435,12 @@ MCP_SERVER_CATALOG: tuple[dict[str, Any], ...] = (
         "transport": "stdio",
         "priority": "optional",
         "sandbox": "bwrap_unshare_net",
-        "install_cmd": "npx -y @modelcontextprotocol/server-filesystem@latest",
+        "install_cmd": "npx -y @modelcontextprotocol/server-filesystem@2.4.1",
         "config": {
             "enabled": False,
             "command": "npx",
-            "args": ["-y", "@modelcontextprotocol/server-filesystem@latest"],
-            "integrity": "sha256:placeholder-verify-before-enable",
+            "args": ["-y", "@modelcontextprotocol/server-filesystem@2.4.1"],
+            "integrity": "sha256:b8345a2ff1ccab2eb838a923f667e85b390c169898e5392849fce64559cb5d31",
             "sandbox": "bwrap_unshare_net",
             "role": "file_access",
             "priority": "optional",
@@ -440,12 +455,12 @@ MCP_SERVER_CATALOG: tuple[dict[str, Any], ...] = (
         "transport": "stdio",
         "priority": "optional",
         "sandbox": "bwrap_unshare_net",
-        "install_cmd": "npx -y @modelcontextprotocol/server-memory@latest",
+        "install_cmd": "npx -y @modelcontextprotocol/server-memory@2.2.2",
         "config": {
             "enabled": False,
             "command": "npx",
-            "args": ["-y", "@modelcontextprotocol/server-memory@latest"],
-            "integrity": "sha256:placeholder-verify-before-enable",
+            "args": ["-y", "@modelcontextprotocol/server-memory@2.2.2"],
+            "integrity": "sha256:5cb71952f73f86d58477dd5fbc78f2168a20b158221d8be201032d2015a182cf",
             "sandbox": "bwrap_unshare_net",
             "role": "knowledge_graph",
             "priority": "optional",
@@ -460,12 +475,12 @@ MCP_SERVER_CATALOG: tuple[dict[str, Any], ...] = (
         "transport": "stdio",
         "priority": "optional",
         "sandbox": "bwrap_unshare_net",
-        "install_cmd": "npx -y @modelcontextprotocol/server-sequential-thinking@latest",
+        "install_cmd": "npx -y @modelcontextprotocol/server-sequential-thinking@2.2.0",
         "config": {
             "enabled": False,
             "command": "npx",
-            "args": ["-y", "@modelcontextprotocol/server-sequential-thinking@latest"],
-            "integrity": "sha256:placeholder-verify-before-enable",
+            "args": ["-y", "@modelcontextprotocol/server-sequential-thinking@2.2.0"],
+            "integrity": "sha256:7179c26a1a9fe99769832daeb41477cdd1e80f6e2d0301528c5b39888becd22d",
             "sandbox": "bwrap_unshare_net",
             "role": "reasoning",
             "priority": "optional",
@@ -480,12 +495,12 @@ MCP_SERVER_CATALOG: tuple[dict[str, Any], ...] = (
         "transport": "stdio",
         "priority": "optional",
         "sandbox": "bwrap_unshare_net",
-        "install_cmd": "npx -y mcp-server-git@latest",
+        "install_cmd": "uvx --from mcp-server-git==2026.11.27 mcp-server-git",
         "config": {
             "enabled": False,
-            "command": "npx",
-            "args": ["-y", "mcp-server-git@latest"],
-            "integrity": "sha256:placeholder-verify-before-enable",
+            "command": "uvx",
+            "args": ["--from", "mcp-server-git==2026.11.27", "mcp-server-git"],
+            "integrity": "sha256:8a360969892c06388f6260c46ac1ceff3b6c10ecadfd35c5fc9ca0f8d35a36e3",
             "sandbox": "bwrap_unshare_net",
             "role": "version_control",
             "priority": "optional",
@@ -500,12 +515,12 @@ MCP_SERVER_CATALOG: tuple[dict[str, Any], ...] = (
         "transport": "stdio",
         "priority": "optional",
         "sandbox": "bwrap_unshare_net",
-        "install_cmd": "npx -y mcp-server-fetch@latest",
+        "install_cmd": "uvx --from mcp-server-fetch==2026.11.27 mcp-server-fetch",
         "config": {
             "enabled": False,
-            "command": "npx",
-            "args": ["-y", "mcp-server-fetch@latest"],
-            "integrity": "sha256:placeholder-verify-before-enable",
+            "command": "uvx",
+            "args": ["--from", "mcp-server-fetch==2026.11.27", "mcp-server-fetch"],
+            "integrity": "sha256:5e7aafb9077b5d3528a82d45292ef7d7453b65eb0995286ab5f2cb01582ba4ad",
             "sandbox": "bwrap_unshare_net",
             "role": "web_access",
             "priority": "optional",
@@ -520,12 +535,12 @@ MCP_SERVER_CATALOG: tuple[dict[str, Any], ...] = (
         "transport": "stdio",
         "priority": "optional",
         "sandbox": "bwrap_unshare_net",
-        "install_cmd": "npx -y mcp-server-time@latest",
+        "install_cmd": "uvx --from mcp-server-time==2026.11.27 mcp-server-time",
         "config": {
             "enabled": False,
-            "command": "npx",
-            "args": ["-y", "mcp-server-time@latest"],
-            "integrity": "sha256:placeholder-verify-before-enable",
+            "command": "uvx",
+            "args": ["--from", "mcp-server-time==2026.11.27", "mcp-server-time"],
+            "integrity": "sha256:2166a84f10d0f0be374f1dd7346a022f68e6229332487a2040aafd9aa2616080",
             "sandbox": "bwrap_unshare_net",
             "role": "scheduling",
             "priority": "optional",
@@ -687,6 +702,28 @@ def validate_server_policy(
 ) -> None:
     """Enforces blocklist, loopback-only, and n8n opt-in web_comms policy fail-closed."""
     check_mcp_blocklist(server_name, spec)
+    # Reject mutable or unverifiable references (WP3): @latest is "whatever the
+    # registry serves today", not an integrity pin; placeholder pins are dead
+    # letters that read as reviewed but were never verified.
+    haystack = [
+        str(server_name or ""),
+        str(spec.get("command") or ""),
+        " ".join(str(a) for a in (spec.get("args") or [])),
+        str(spec.get("install_cmd") or ""),
+        str(spec.get("integrity") or ""),
+    ]
+    joined = " ".join(haystack).lower()
+    if "@latest" in joined:
+        raise MCPPolicyError(
+            f"MCP server '{server_name}' references @latest; pin an exact version and "
+            "integrity hash (see docs/security/MCP_SUPPLY_CHAIN.md).",
+        )
+    integrity_l = str(spec.get("integrity") or "").lower()
+    if "placeholder" in integrity_l or "verify-before-enable" in integrity_l:
+        raise MCPPolicyError(
+            f"MCP server '{server_name}' carries a placeholder integrity pin; fill the real "
+            "hash recorded by the lock tooling or do not enable it.",
+        )
     sname = server_name.strip().lower()
 
     # Shadow Vision: NEVER allow screenshots to leave loopback Ollama
@@ -800,9 +837,9 @@ def build_sandboxed_stdio_cmd(
     spec: dict[str, Any],
     *,
     bwrap_bin: str | None = None,
-    enable_sandbox: bool = True,
 ) -> list[str]:
-    """Constructs the command argv for a stdio MCP server.
+    """Constructs the command argv for a stdio MCP server. There is deliberately
+    no opt-out: if bubblewrap is absent, this raises MCPPolicyError (fail closed).
     - `computer-use-linux`, `eye2byte`, `uacc`, `deskwright`: wrapped in `bwrap --unshare-net`
       (plus `--die-with-parent`, `--new-session`) when bubblewrap is present.
     - `shadow-vision`: wrapped in `bwrap` WITHOUT `--unshare-net` so it can reach
@@ -815,9 +852,6 @@ def build_sandboxed_stdio_cmd(
         raw_argv = [cmd_val.strip(), *[str(a) for a in (spec.get("args") or [])]]
     else:
         raise ValueError(f"stdio MCP server '{server_name}' is missing 'command'.")
-
-    if not enable_sandbox:
-        return raw_argv
 
     bwrap = bwrap_bin if bwrap_bin is not None else shutil.which("bwrap")
     if not bwrap:
@@ -935,12 +969,21 @@ class MCPLoader:
         self,
         config_path: Path | None = None,
         *,
-        use_sandbox: bool = True,
         web_comms_enabled: bool | None = None,
         http_session: requests.Session | None = None,
+        bwrap_bin: str | None = None,
     ):
         self.config_path = Path(config_path) if config_path is not None else config.MCP_CONFIG_FILE
-        self.use_sandbox = bool(use_sandbox)
+        # Sandbox is not optional: bubblewrap missing => MCPPolicyError at spawn time.
+        # `bwrap_bin` is a TEST SEAM only (e.g. a stub that strips the wrapper for
+        # fake servers); if given it must be an absolute path to an executable file.
+        if bwrap_bin is not None:
+            bpath = Path(bwrap_bin)
+            if not bpath.is_absolute() or not bpath.is_file() or not os.access(bpath, os.X_OK):
+                raise MCPPolicyError(
+                    f"bwrap_bin must be an absolute path to an executable file: {bwrap_bin}"
+                )
+        self._bwrap_bin = bwrap_bin
         self._web_comms_override = web_comms_enabled
         self._http = http_session or requests.Session()
         self._lock = threading.RLock()
@@ -984,7 +1027,12 @@ class MCPLoader:
             return self._rpc_id
 
     def _expand_env(self, extra_env: dict[str, Any] | None) -> dict[str, str]:
-        env = dict(os.environ)
+        # Privacy-safe: NEVER inherit the full ambient environment. Third-party
+        # stdio MCP servers receive only a minimal allowlist; operator-declared
+        # `${VAR}` expansions in the *server's own config entry* are still
+        # resolved from os.environ (that is the explicit per-server credential
+        # mechanism, reviewed in mcp-servers.json), but nothing else leaks.
+        env = {k: os.environ[k] for k in _BASE_STDIO_ENV_KEYS if k in os.environ}
         if not isinstance(extra_env, dict):
             return env
         for k, v in extra_env.items():
@@ -1070,7 +1118,7 @@ class MCPLoader:
                     spec["command"] = cached_cmd[0]
                     spec["args"] = cached_cmd[1:]
 
-                argv = build_sandboxed_stdio_cmd(server_name, spec, enable_sandbox=self.use_sandbox)
+                argv = build_sandboxed_stdio_cmd(server_name, spec, bwrap_bin=self._bwrap_bin)
                 env = self._expand_env(spec.get("env"))
                 # Point uvx/npm at persistent cache directories (offline-first)
                 env["UV_CACHE_DIR"] = str(UV_CACHE_DIR)

@@ -24,6 +24,9 @@ def test_server_start_never_spawns_raw_when_bwrap_missing(tmp_path, monkeypatch)
     assert calls == []
 
 
-def test_sandbox_opt_out_is_explicit(monkeypatch):
+def test_sandbox_opt_out_does_not_exist(monkeypatch):
+    # The public enable_sandbox escape hatch was removed (WP3): there is no way
+    # to request a raw, unsandboxed command through this function at all.
     monkeypatch.setattr(mcp_loader.shutil, "which", lambda _name: None)
-    assert mcp_loader.build_sandboxed_stdio_cmd("fixture", {"command": "never-run"}, enable_sandbox=False) == ["never-run"]
+    with pytest.raises(TypeError):
+        mcp_loader.build_sandboxed_stdio_cmd("fixture", {"command": "never-run"}, enable_sandbox=False)  # type: ignore[call-arg]

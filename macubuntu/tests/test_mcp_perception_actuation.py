@@ -33,6 +33,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "features" / "celina"))
 
 from celina_pkg import (  # noqa: E402
+
     approval,
     capabilities,
     config,
@@ -48,6 +49,17 @@ from celina_pkg.autonomy.engine import AutonomyEngine  # noqa: E402
 from celina_pkg.autonomy.self_healing import SelfHealingExecutor  # noqa: E402
 from celina_pkg.planner.task_graph import TaskGraph  # noqa: E402
 
+
+def _make_fake_bwrap(tmp_path):
+    """Hermetic stand-in for bubblewrap: strips the wrapper args up to `--`, execs the rest.
+
+    Only for exercising the spawn path with fake servers in tests; production
+    always uses the real bwrap (MCPPolicyError when absent).
+    """
+    stub = tmp_path / "bwrap-stub"
+    stub.write_text("#!/bin/sh\nwhile [ $# -gt 0 ] && [ \"$1\" != \"--\" ]; do shift; done\nshift\nexec \"$@\"\n", encoding="utf-8")
+    stub.chmod(0o755)
+    return str(stub)
 
 def test_ordered_7_server_catalog_and_celo_blocklist():
     names = [e["name"] for e in mcp_loader.MCP_SERVER_CATALOG]
@@ -104,7 +116,6 @@ def test_sandboxing_loopback_and_n8n_web_comms_policies():
         "computer-use-linux",
         {"command": "computer-use-linux", "args": ["mcp"], "sandbox": "bwrap_unshare_net"},
         bwrap_bin="/usr/bin/bwrap",
-        enable_sandbox=True,
     )
     assert argv_cu[0] == "/usr/bin/bwrap"
     assert "--unshare-net" in argv_cu
@@ -116,7 +127,6 @@ def test_sandboxing_loopback_and_n8n_web_comms_policies():
         "shadow-vision",
         mcp_loader.MCP_CATALOG_BY_NAME["shadow-vision"]["config"],
         bwrap_bin="/usr/bin/bwrap",
-        enable_sandbox=True,
     )
     assert argv_sv[0] == "/usr/bin/bwrap"
     assert "--unshare-net" not in argv_sv
@@ -197,7 +207,7 @@ def test_mcp_loader_live_stdio_and_http_roundtrip(tmp_path: Path):
     }
     fake_http.post.return_value = fake_resp
 
-    loader = mcp_loader.MCPLoader(config_path=cfg_path, use_sandbox=False, http_session=fake_http)
+    loader = mcp_loader.MCPLoader(config_path=cfg_path, bwrap_bin=_make_fake_bwrap(tmp_path), http_session=fake_http)
     try:
         statuses = loader.start_all()
         assert statuses["computer-use-linux"] == "started"
