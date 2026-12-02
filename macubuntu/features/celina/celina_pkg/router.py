@@ -83,8 +83,6 @@ from . import persona as _persona_mod
 from . import prompt_transpiler as _pt_mod
 from . import sensory_buffer as _sensory_mod
 from .connectors import get_registry as _connectors_get_registry
-from .gear0_storage import initialize_storage
-from .plugins import data_oracle, habit_engine, os_shim, self_heal, sniffer_plugin
 from .prompt_transpiler import PromptLayer
 from .router_gear0 import (
     _gear0_classify_cached,
@@ -255,8 +253,45 @@ def _deterministic_intent(goal: str) -> tuple[str, dict[str, str]] | None:
     return None
 
 
-# Initialize storage backend state at import time (P0-03)
-initialize_storage()
+# Storage backend state is initialised lazily, not at import time.
+#
+# This used to be a module-scope `initialize_storage()`, which meant that merely
+# importing `celina_pkg.router` created ~/.celina/storage, took an exclusive
+# file lock and wrote backend_state.json. Verified: importing the module in a
+# clean HOME created 10 files before a single tool was called. Import-time I/O
+# is impossible to opt out of, makes `celina doctor` report a writable state
+# even on a read-only probe, and turns a disk-full or locked-storage condition
+# into an ImportError on a daemon that is otherwise healthy.
+#
+# Callers that need the layout ask for it explicitly via
+# `ensure_storage_initialized()`, which is idempotent and cached. Gear0 stays
+# default-off: the storage layout is only created when a gear0-backed path
+# actually runs.
+_storage_ready = False
+
+
+def ensure_storage_initialized() -> None:
+    """Create the gear0 storage layout on first real use. Idempotent.
+
+    Failures are deliberately non-fatal: gear0 is an optional, default-off
+    accelerator, so a storage problem must degrade that path rather than
+    prevent the daemon from starting.
+    """
+    global _storage_ready
+    if _storage_ready:
+        return
+    try:
+        from .gear0_storage import initialize_storage
+
+        initialize_storage()
+    except Exception as exc:  # pragma: no cover - depends on host state
+        import os as _os
+
+        if _os.environ.get("CELINA_DEBUG"):
+            print(f"[celina] gear0 storage init skipped: {exc!r}", file=sys.stderr)
+        return
+    _storage_ready = True
+
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -2639,6 +2674,19 @@ class CelinaRouter:
                     return safe_result, f"{mod_name}_{handler}"
 
         # ---- Gear 0 Plugins (5 plugins) ----
+        # Imported here rather than at module scope: these are experimental,
+        # default-off accelerators. At module scope they made five plugin
+        # packages a hard load-time dependency of the router, so a plugin
+        # containing a syntax error or an unwanted side effect would stop the
+        # whole daemon from importing instead of disabling one Gear 0 rule.
+        from .plugins import (
+            data_oracle,
+            habit_engine,
+            os_shim,
+            self_heal,
+            sniffer_plugin,
+        )
+
         gear0_plugins = [
             (
                 "plugin1_sniffer",
