@@ -53,8 +53,12 @@ jobs:
       - name: Generate baseline CSV from junit.xml
         run: |
           if [ ! -f /tmp/junit.xml ]; then
-            echo "::error file=.github/workflows/baseline.yml::pytest produced no /tmp/junit.xml; the suite step's output is below"
-            tail -20 /tmp/suite.log 2>/dev/null || echo "(no /tmp/suite.log either)"
+            # Put the log INSIDE the annotation. stdout of a failing step is not
+            # reachable from the job-log API used here, but annotations are.
+            detail=$(tail -6 /tmp/suite.log 2>/dev/null | tr '\n' '|' | tr -d '\r' | cut -c1-350)
+            echo "::error file=.github/workflows/baseline.yml::pytest produced no /tmp/junit.xml. suite log tail: ${detail:-(empty or absent)}"
+            echo "--- suite.log ---"; cat /tmp/suite.log 2>/dev/null || echo "(absent)"
+            echo "--- /tmp/junit.xml ---"; ls -l /tmp/junit.xml 2>&1 || true
             exit 1
           fi
           ls -l /tmp/junit.xml
