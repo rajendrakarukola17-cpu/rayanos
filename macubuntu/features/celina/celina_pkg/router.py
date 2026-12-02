@@ -1971,9 +1971,7 @@ class CelinaRouter:
                     stream=False,
                     tools=active_tools if use_tools else None,
                 )
-                content = (
-                    llama_resp.get("choices", [{}])[0].get("message", {}).get("content", "")
-                )
+                content = llama_resp.get("choices", [{}])[0].get("message", {}).get("content", "")
                 usage = llama_resp.get("usage", {})
                 result = {"message": {"role": "assistant", "content": content}, "raw": llama_resp}
                 if not want_stream and not use_tools and content:
@@ -3953,13 +3951,13 @@ def detect_ram_tier_safe(total_gb: float | None = None) -> str:
         try:
             import psutil  # type: ignore[import-untyped]
 
-            total_gb = float(psutil.virtual_memory().total) / (1024.0 ** 3)
+            total_gb = float(psutil.virtual_memory().total) / (1024.0**3)
         except Exception:
             try:
                 with open("/proc/meminfo", encoding="utf-8") as fh:
                     for line in fh:
                         if line.startswith("MemTotal:"):
-                            total_gb = int(line.split()[1]) * 1024 / (1024.0 ** 3)
+                            total_gb = int(line.split()[1]) * 1024 / (1024.0**3)
                             break
             except OSError:
                 total_gb = 0.0
@@ -3974,7 +3972,10 @@ def _agent2_gear0_decide(user_input: str) -> dict[str, Any]:
         result = _gear0.route(user_input, list(_AGENT2_CANDIDATES))
         _agent2_telemetry.log_event(
             "router_confidence",
-            {"confidence": result.get("confidence", 0.0), "task_shape": result.get("task_shape", "")},
+            {
+                "confidence": result.get("confidence", 0.0),
+                "task_shape": result.get("task_shape", ""),
+            },
         )
         return result
     except Exception:
@@ -3986,6 +3987,7 @@ def _agent2_rerank_docs(query: str, docs: list[dict[str, Any]]) -> list[dict[str
     if not docs:
         return docs
     try:
+
         def _doc_text(d: dict[str, Any]) -> str:
             for key in ("text", "content", "value", "summary", "fact", "title"):
                 val = d.get(key)

@@ -514,14 +514,14 @@ def weekly_rollup(
     local_rows = [r for r in rows if str(r[0]) in {"L0", "L1", "L3"}]
     local_resolution_rate = len(local_rows) / total
     local_quality = (
-        sum(1 for r in local_rows if int(r[1]) == 1) / len(local_rows)
-        if local_rows
-        else 0.0
+        sum(1 for r in local_rows if int(r[1]) == 1) / len(local_rows) if local_rows else 0.0
     )
     return {
         "local_resolution_rate": float(local_resolution_rate),
         "local_quality": float(local_quality),
     }
+
+
 # === END AGENT 1: FOUNDATION ===
 
 
@@ -530,7 +530,9 @@ def weekly_rollup(
 _GEAR0_EVENT_TYPES = ("L1_hit", "L1_miss", "router_confidence", "backend_status")
 
 
-def log_event(event_type: str, payload: dict[str, Any] | None = None, *, db_path: Path | None = None) -> None:
+def log_event(
+    event_type: str, payload: dict[str, Any] | None = None, *, db_path: Path | None = None
+) -> None:
     """Append a Gear 0 decision-layer event (L1_hit / L1_miss / router_confidence).
 
     Stored in a `gear0_events` table in the same request_log.db used by
@@ -563,7 +565,6 @@ def log_event(event_type: str, payload: dict[str, Any] | None = None, *, db_path
                 conn.close()
     except Exception:
         pass  # telemetry must never break the request path
-
 
 
 class OTLPJsonExporter:

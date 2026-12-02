@@ -152,9 +152,7 @@ def mint_approval_token(
     resolved_risk = risk if risk is not None else classify_risk(tool, arguments)
     resolved_target = target or infer_target(tool, arguments)
     resolved_hash = (
-        arguments_hash
-        if arguments_hash is not None
-        else compute_arguments_hash(tool, arguments)
+        arguments_hash if arguments_hash is not None else compute_arguments_hash(tool, arguments)
     )
     return ApprovalToken(
         tool=tool,
@@ -485,9 +483,7 @@ class ApprovalToken:
         expected = _token_signature(
             self.tool, self.target, self.arguments_hash, self.risk, self.expires_at_monotonic
         )
-        if not self.issuer_signature or not hmac.compare_digest(
-            self.issuer_signature, expected
-        ):
+        if not self.issuer_signature or not hmac.compare_digest(self.issuer_signature, expected):
             return False, "Denied: approval token lacks a valid issuer signature."
         return True, ""
 
@@ -573,8 +569,6 @@ def request_bound_approval(
     tgt = target or infer_target(tool, arguments)
     arg_hash = compute_arguments_hash(tool, arguments)
     ttl = max(5.0, min(300.0, float(ttl_seconds)))
-    expires_at = time.time() + ttl  # wall-clock, display only
-    expires_at_monotonic = time.monotonic() + ttl  # monotonic, authoritative
 
     token = mint_approval_token(
         tool,
@@ -584,9 +578,6 @@ def request_bound_approval(
         ttl_seconds=ttl,
         arguments_hash=arg_hash,
     )
-    expires_at = token.expires_at
-    expires_at_monotonic = token.expires_at_monotonic
-
     record = token.to_record()
     args_preview = json.dumps(arguments or {}, ensure_ascii=False, sort_keys=True)
     if len(args_preview) > 360:

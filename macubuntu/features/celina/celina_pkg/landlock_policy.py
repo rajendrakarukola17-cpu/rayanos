@@ -570,7 +570,14 @@ def build_kernel_sandbox_cmd(
 # Minimal allowlist for sandboxed children (issue #34): ambient secrets and
 # loader/startup injection variables must never leak into jailed processes.
 _CHILD_ENV_KEYS = (
-    "PATH", "HOME", "USER", "LOGNAME", "LANG", "LANGUAGE", "TERM", "TMPDIR",
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "LANG",
+    "LANGUAGE",
+    "TERM",
+    "TMPDIR",
     "XDG_RUNTIME_DIR",
 )
 

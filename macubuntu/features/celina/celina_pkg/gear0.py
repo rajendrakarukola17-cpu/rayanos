@@ -72,9 +72,7 @@ def _onnx_session(filename: str) -> Any | None:
             try:
                 import onnxruntime as ort  # type: ignore[import-not-found]
 
-                session = ort.InferenceSession(
-                    str(path), providers=["CPUExecutionProvider"]
-                )
+                session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
             except Exception:
                 session = None
         _sessions[filename] = session
@@ -124,9 +122,7 @@ def _fallback_embed(text: str) -> list[float]:
     """
     vec = [0.0] * EMBED_DIM
     tokens = [
-        _stem(tok)
-        for tok in _TOKEN_RE.findall((text or "").lower())
-        if tok not in _STOPWORDS
+        _stem(tok) for tok in _TOKEN_RE.findall((text or "").lower()) if tok not in _STOPWORDS
     ]
     for feat in tokens:
         digest = hashlib.sha256(feat.encode("utf-8")).digest()
@@ -145,9 +141,7 @@ def embed(text: str) -> Any:
             import numpy as np
 
             tokens = _TOKEN_RE.findall((text or "").lower())[:256] or ["[empty]"]
-            ids = np.array(
-                [[(hash(t) % 30000) + 1 for t in tokens]], dtype=np.int64
-            )
+            ids = np.array([[(hash(t) % 30000) + 1 for t in tokens]], dtype=np.int64)
             mask = np.ones_like(ids)
             inputs = {session.get_inputs()[0].name: ids}
             if len(session.get_inputs()) > 1:
@@ -173,7 +167,7 @@ def _cosine(a: Any, b: Any) -> float:
         bv = _np.asarray(b, dtype=_np.float32)
         denom = float(_np.linalg.norm(av) * _np.linalg.norm(bv)) or 1.0
         return float(_np.dot(av, bv) / denom)
-    dot = sum(x * y for x, y in zip(a, b))
+    dot = sum(x * y for x, y in zip(a, b, strict=False))
     na = math.sqrt(sum(x * x for x in a)) or 1.0
     nb = math.sqrt(sum(y * y for y in b)) or 1.0
     return dot / (na * nb)
@@ -227,18 +221,38 @@ def rerank(query: str, docs: list[str]) -> list[tuple[str, float]]:
 # route — Arch-Router via llama_server, GBNF-constrained JSON
 # --------------------------------------------------------------------------
 
-_ROUTE_GBNF = r'''
+_ROUTE_GBNF = r"""
 root   ::= "{" ws "\"intent\"" ws ":" ws string "," ws "\"task_shape\"" ws ":" ws string "," ws "\"confidence\"" ws ":" ws number ws "}"
 string ::= "\"" [^"\\]+ "\""
 number ::= [0-9]+ ("." [0-9]+)?
 ws     ::= [ \t\n]*
-'''
+"""
 
 _TASK_SHAPE_RULES: list[tuple[re.Pattern[str], str]] = [
-    (re.compile(r"\b(debug|error|traceback|python|code|coding|bug|function|compile|stack trace|exception)\b", re.I), "coding"),
-    (re.compile(r"\b(calculate|math|equation|integral|derivative|probability|algebra|geometry|sum of|percent)\b", re.I), "math"),
-    (re.compile(r"\b(email|write|draft|essay|letter|poem|story|rewrite|summarize|summarise)\b", re.I), "writing"),
-    (re.compile(r"\b(search|find|research|compare|latest|news|who|what is|when did)\b", re.I), "research"),
+    (
+        re.compile(
+            r"\b(debug|error|traceback|python|code|coding|bug|function|compile|stack trace|exception)\b",
+            re.I,
+        ),
+        "coding",
+    ),
+    (
+        re.compile(
+            r"\b(calculate|math|equation|integral|derivative|probability|algebra|geometry|sum of|percent)\b",
+            re.I,
+        ),
+        "math",
+    ),
+    (
+        re.compile(
+            r"\b(email|write|draft|essay|letter|poem|story|rewrite|summarize|summarise)\b", re.I
+        ),
+        "writing",
+    ),
+    (
+        re.compile(r"\b(search|find|research|compare|latest|news|who|what is|when did)\b", re.I),
+        "research",
+    ),
     (re.compile(r"\b(csv|json|table|data|dataset|spreadsheet|chart|plot)\b", re.I), "data"),
     (re.compile(r"\b(hi|hello|hey|chat|talk|joke|how are you)\b", re.I), "chat"),
 ]
@@ -316,11 +330,7 @@ def route(user_input: str, candidates: list[str]) -> dict[str, Any]:
                     temperature=0.0,
                     max_tokens=80,
                 )
-                content = (
-                    resp.get("choices", [{}])[0]
-                    .get("message", {})
-                    .get("content", "")
-                )
+                content = resp.get("choices", [{}])[0].get("message", {}).get("content", "")
                 parsed = json.loads(content)
                 intent = str(parsed["intent"])
                 if candidates and intent not in candidates:
@@ -344,7 +354,9 @@ _DATE_RE = re.compile(
     r"\b(\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{2,4}|"
     r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,2},? \d{4})\b"
 )
-_AMOUNT_RE = re.compile(r"(?:[$€£₹]\s?\d[\d,]*(?:\.\d{2})?|\b\d[\d,]*(?:\.\d{2})?\s?(?:USD|EUR|GBP|INR|dollars|rupees)\b)")
+_AMOUNT_RE = re.compile(
+    r"(?:[$€£₹]\s?\d[\d,]*(?:\.\d{2})?|\b\d[\d,]*(?:\.\d{2})?\s?(?:USD|EUR|GBP|INR|dollars|rupees)\b)"
+)
 _EMAIL_RE = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.]+\b")
 _PHONE_RE = re.compile(r"\b(?:\+?\d[\d\s-]{7,}\d)\b")
 _PERSON_RE = re.compile(r"\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2})\b")
