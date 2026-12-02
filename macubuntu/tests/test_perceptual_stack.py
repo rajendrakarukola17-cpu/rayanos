@@ -18,9 +18,21 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
+
+# Override exactly the preflight gates that describe THIS host, not the code.
+# These tests assert a property of the installer (dry-run writes nothing, --doctor
+# never touches HOME, the locale audit warns and falls back), so the host's own
+# OS version, RAM, disk and interpreter must not decide the result. This sandbox
+# is Debian 12 / 4 GB / Python 3.11, where install.sh correctly refuses before
+# doing anything; CI is Ubuntu 24.04 / 16 GB / 3.12, where it proceeds. Overriding
+# makes both runs agree, and every override is announced on stderr and is itself
+# exercised by test_preflight_gates.py, so it cannot silently become universal.
+_HOST_GATE_OVERRIDE = {"MACUBUNTU_SKIP_GATES": "OS RAM DISK PYTHON"}
+
 def _run_bash(script: str, env_extra: dict | None = None, cwd: Path | None = None) -> subprocess.CompletedProcess:
     import os
     env = os.environ.copy()
+    env.update(_HOST_GATE_OVERRIDE)
     if env_extra:
         env.update(env_extra)
     return subprocess.run(
