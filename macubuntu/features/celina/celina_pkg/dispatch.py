@@ -213,9 +213,7 @@ def dispatch(
     specialist = select_specialist(briefing, candidates)
     if specialist is None:
         actions.append("no_candidate")
-        return DispatchResult(
-            responded=False, reason=REASON_NO_CANDIDATE, actions=actions
-        )
+        return DispatchResult(responded=False, reason=REASON_NO_CANDIDATE, actions=actions)
 
     name = specialist["name"]
     min_ram = float(specialist.get("min_ram_gb", 0.0))
@@ -228,9 +226,7 @@ def dispatch(
         actions.append(f"model_check:{why}")
         reason = REASON_MODEL_TOO_SMALL if why.startswith("too_small") else REASON_MODEL_ABSENT
         log.info("dispatch: %s unavailable (%s)", name, why)
-        return DispatchResult(
-            responded=False, reason=reason, specialist=name, actions=actions
-        )
+        return DispatchResult(responded=False, reason=reason, specialist=name, actions=actions)
 
     # 2. Conflicts with something already resident.
     conflict = _conflicts_with_loaded(specialist, loaded)
@@ -297,9 +293,7 @@ def dispatch(
     #     GB specialist can each fit alone while neither can follow the other.
     post_sleep_ram = available_ram_gb + main_brain.ram_footprint_gb
     if post_sleep_ram < min_ram:
-        actions.append(
-            f"insufficient_ram:after_sleep({post_sleep_ram:.1f}<{min_ram:.1f})"
-        )
+        actions.append(f"insufficient_ram:after_sleep({post_sleep_ram:.1f}<{min_ram:.1f})")
         log.warning(
             "dispatch: %s needs %.1f GB but only %.1f GB would be free after "
             "sleeping the Main Brain -> NOT loading",
@@ -347,9 +341,7 @@ def dispatch(
         log.info(
             "dispatch: %s failed (%s), falling back",
             name,
-            None
-            if response is None
-            else (response.metadata or {}).get("reason", response.error),
+            None if response is None else (response.metadata or {}).get("reason", response.error),
         )
         return DispatchResult(
             responded=False,
@@ -371,9 +363,7 @@ def dispatch(
     )
 
 
-def _run_specialist(
-    specialist: dict, briefing: dict, *, runner: Any | None = None
-) -> Response:
+def _run_specialist(specialist: dict, briefing: dict, *, runner: Any | None = None) -> Response:
     """Run one specialist, normalised to Agent 3's `Response` contract.
 
     `runner` exists because no specialist model exists in the build sandbox.

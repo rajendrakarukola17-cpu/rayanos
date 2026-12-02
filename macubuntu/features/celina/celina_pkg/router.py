@@ -16,6 +16,7 @@ import datetime
 import gc
 import hashlib
 import json
+import logging
 import math
 import os
 import re
@@ -27,6 +28,8 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger("celina.router")
 
 from .l0_cache import get_l0_cache
 from .llm.llama_client import LlamaCppClient
@@ -3720,19 +3723,37 @@ class CelinaRouter:
         -- it permits sleeping the Main Brain, which is correct precisely
         because nothing is claiming to depend on its context.
 
-        The Gear 0.5 `Response` handed over carries the reason this turn
-        failed rather than a real worker answer: in the live path Gear 0.5
-        returns strings, not `Response` objects, so there is no worker verdict
-        to forward. That absence is stated in the briefing, not papered over.
+        The Gear 0.5 `Response` is passed as **None**, deliberately. The live
+        path (gear0_5_micro / _tier0_5_smollm_generate) returns `str | None`,
+        not a `Response`, so there is no worker verdict to forward. An earlier
+        revision synthesised an empty `L3_failed` here; that was worse, because
+        it implied a worker verdict that never existed. `None` says "no worker
+        opinion", and the briefing records that absence honestly.
+
+        The consequence is real and is documented in HANDOFF_AGENT4.md: a
+        briefing built this way has an empty `draft_answer_unverified` and an
+        empty `draft_plan_skeleton`. It is not an error -- the Main Brain just
+        receives less -- but it is asserted by a test rather than left to be
+        discovered.
         """
-        mode = os.environ.get("CELINA_ESCALATION", "none")
-        if mode == "none":
+        mode = os.environ.get("CELINA_ESCALATION", "none").strip()
+
+        # Both reserved names map to one slot. `orchestrator` was the name
+        # shipped first; `main_brain_preempt` is the one the follow-up brief
+        # uses. Accepting both keeps an operator from silently getting "none"
+        # by typing the name the docs happen to use.
+        if mode in {"orchestrator", "main_brain_preempt"}:
+            _agent4_log_event(
+                "escalation_requested",
+                {"mode": mode, "outcome": "reserved_for_agent_5"},
+            )
+            logger.info(
+                "CELINA_ESCALATION=%s is reserved for Agent 5; treating as 'none'",
+                mode,
+            )
             return None, None
 
-        if mode == "orchestrator":
-            # Reserved for Agent 5. Reported, not silently downgraded to
-            # `none`, so an operator who opted in can see it is a no-op.
-            _agent4_log_event("escalation_requested", {"mode": mode, "outcome": "not_implemented"})
+        if mode == "none":
             return None, None
 
         if mode != "main_brain":
@@ -3742,23 +3763,21 @@ class CelinaRouter:
                 "escalation_requested",
                 {"mode": mode, "outcome": "unknown_mode"},
             )
+            logger.warning("CELINA_ESCALATION=%r is not a known mode; treating as 'none'", mode)
             return None, None
 
-        failed = _agent4_main_brain.Response(
-            text="",
-            resolved_at="L3_failed",
-            error="model_unavailable",
-            metadata={"reason": "gear05_declined_live_path"},
-        )
-
         try:
+            # Positional, matching `escalate()`'s real signature. There is no
+            # `main_brain` kwarg and no `models_root` in scope here: escalate()
+            # owns the Main Brain singleton and resolves models_root itself.
             outcome = escalate(
                 clean,
                 self.route_result,
-                failed,
+                None,
                 multi_turn=False,
             )
         except Exception as exc:  # noqa: BLE001 - escalation must not break a reply
+            logger.warning("escalate() raised: %s; falling back to no_match", exc)
             _agent4_log_event(
                 "escalation_requested",
                 {"mode": mode, "outcome": f"raised:{type(exc).__name__}"},
@@ -3766,6 +3785,10 @@ class CelinaRouter:
             return None, None
 
         if not outcome.ok():
+            logger.info(
+                "escalate() returned %s; falling back to no_match",
+                outcome.resolved_at,
+            )
             _agent4_log_event(
                 "escalation_requested",
                 {
