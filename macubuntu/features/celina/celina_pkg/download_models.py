@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import sys
 import urllib.request
 from pathlib import Path
@@ -97,7 +98,6 @@ MANIFEST: dict[str, tuple[str, str, str | None, int]] = {
     # None (never a guess) so the downloader records the computed hash in
     # models/SHA256SUMS.gear0 instead of failing closed on a wrong pin.
     # Verify each on a networked host before trusting it.
-
     # UNVERIFIED URL
     "qwen3.5-9b-q4_k_m.gguf": (
         "Qwen/Qwen3.5-9B-GGUF",
@@ -252,20 +252,52 @@ MANIFEST: dict[str, tuple[str, str, str | None, int]] = {
         None,  # TODO: pin SHA-256 after verifying on a networked host
         21475000000,
     ),
-
     # === END AGENT 4 ===
 }
 
 # Manifest entries whose upstream URL/repo has NOT been confirmed against a live
-# Hugging Face host. Kept explicit so "unverified" is a queryable property
-# rather than a comment someone has to notice.
-UNVERIFIED_FILENAMES: tuple[str, ...] = (
-    "qwen3.5-0.8b-q5_k_m.gguf",
-    "botpsy-0.8b-q4_k_m.gguf",
-    "lfm2.5-1.2b-thinking-q4_k_m.gguf",
-    "sensevoice-small-q8_0.gguf",
-    "svara-tts-v1.gguf",
+# Hugging Face host and which carry no pinned SHA-256. Computed from the
+# manifest (not hand-listed) so it can never drift out of date again: a
+# previous hand-written list named 5 files while all 32 entries were unpinned.
+UNVERIFIED_FILENAMES: tuple[str, ...] = tuple(
+    name for name, (_repo, _path, pinned, _size) in MANIFEST.items() if pinned is None
 )
+
+# Group selectors for --gear0 / --main-brain / --specialists / --all.
+# Partition of MANIFEST by section: Gear 0 decision layer (Agent 2),
+# main-brain general models, specialist models (Agent 4), and the
+# Gear 0.5/voice set (Agent 3, reachable via --all or --only).
+_GEAR0 = (
+    "bekko-embedding-a8m.onnx",
+    "tinybert-l2-msmarco.int8.onnx",
+    "arch-router-1.5b-q3_k_m.gguf",
+    "gliner2-edge-multi.int8.onnx",
+)
+_MAIN_BRAIN = (
+    "qwen3.5-9b-q4_k_m.gguf",
+    "qwen3.5-9b-q6_k.gguf",
+    "qwen3.5-32b-q4_k_m.gguf",
+)
+GROUPS: dict[str, tuple[str, ...]] = {
+    "gear0": _GEAR0,
+    "main-brain": _MAIN_BRAIN,
+    "specialists": tuple(
+        name
+        for name in MANIFEST
+        if name not in _GEAR0
+        and name not in _MAIN_BRAIN
+        and name
+        not in (
+            "qwen3.5-0.8b-q5_k_m.gguf",
+            "botpsy-0.8b-q4_k_m.gguf",
+            "smollm2-135m-q4_k_m.gguf",
+            "lfm2.5-1.2b-thinking-q4_k_m.gguf",
+            "sensevoice-small-q8_0.gguf",
+            "svara-tts-v1.gguf",
+        )
+    ),
+    "all": tuple(MANIFEST),
+}
 
 
 def _sha256(path: Path) -> str:
@@ -276,28 +308,94 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def _read_sums(sums_path: Path) -> dict[str, str]:
+    """Existing SHA256SUMS entries as {filename: digest} (tolerant parser)."""
+    out: dict[str, str] = {}
+    if sums_path.exists():
+        for line in sums_path.read_text(encoding="utf-8", errors="replace").splitlines():
+            parts = line.split()
+            if len(parts) == 2:
+                out[parts[1].lstrip("*")] = parts[0]
+    return out
+
+
+def _write_sums(sums_path: Path, entries: dict[str, str]) -> None:
+    """Atomically write SHA256SUMS sorted by filename (tmp + os.replace)."""
+    tmp = sums_path.with_suffix(sums_path.suffix + ".tmp")
+    tmp.write_text(
+        "".join(f"{entries[name]}  {name}\n" for name in sorted(entries)),
+        encoding="utf-8",
+    )
+    os.replace(tmp, sums_path)
+
+
 def download_all(
-    models_dir: Path, *, verify_sha: bool = False, only: list[str] | None = None
+    models_dir: Path,
+    *,
+    verify_sha: bool = False,
+    allow_unpinned: bool = False,
+    only: list[str] | None = None,
 ) -> int:
+    """Download selected manifest entries. Returns 0 on success, 1 on failure.
+
+    Fail-closed rules:
+      * verify_sha=True refuses any selected entry without a pinned SHA-256
+        (named in the error) unless allow_unpinned=True is explicit.
+      * Downloads land in a sibling ``.part`` file and are only moved into
+        place (os.replace) after size > 0 and, when pinned, SHA-256 match.
+        A truncated download can never masquerade as a valid model.
+      * SHA256SUMS.gear0 is merged with prior entries, never wiped by a
+        partial (--only) run.
+    """
     models_dir.mkdir(parents=True, exist_ok=True)
     sums_path = models_dir / "SHA256SUMS.gear0"
-    failures = 0
-    lines: list[str] = []
     entries = {name: spec for name, spec in MANIFEST.items() if only is None or name in only}
+    unknown = [name for name in (only or []) if name not in MANIFEST]
+    if unknown:
+        print(f"[gear0] FAILED: unknown manifest entries: {', '.join(unknown)}", file=sys.stderr)
+        return 1
+
+    if verify_sha and not allow_unpinned:
+        unpinned = [name for name, spec in entries.items() if spec[2] is None]
+        if unpinned:
+            print(
+                "[gear0] FAILED --verify-sha: refusing to treat unpinned model(s) "
+                f"as verified: {', '.join(unpinned)}. Pin a SHA-256 in MANIFEST, "
+                "or pass --allow-unpinned to accept unverified hashes explicitly.",
+                file=sys.stderr,
+            )
+            return 1
+
+    failures = 0
+    recorded = _read_sums(sums_path)
     for filename, (repo, hf_path, pinned_sha, _approx) in entries.items():
         dest = models_dir / filename
         if not dest.exists():
             url = f"https://huggingface.co/{repo}/resolve/main/{hf_path}"
+            part = dest.with_suffix(dest.suffix + ".part")
             print(f"[gear0] downloading {filename} <- {url}")
             try:
-                urllib.request.urlretrieve(url, dest)  # nosec B310 — url is the fixed https://huggingface.co/... template two lines above, never caller-supplied
-            except Exception as exc:  # network/HF unavailable: fail closed, log it
+                urllib.request.urlretrieve(url, part)  # nosec B310 — url is the fixed https://huggingface.co/... template two lines above, never caller-supplied
+                if not part.exists() or part.stat().st_size <= 0:
+                    raise OSError("empty download")
+                part_digest = _sha256(part)
+                if pinned_sha and part_digest != pinned_sha:
+                    raise ValueError(f"sha256 mismatch {part_digest} != {pinned_sha}")
+                os.replace(part, dest)
+            except Exception as exc:  # network/HF unavailable or bad file: fail closed
+                part.unlink(missing_ok=True)
                 print(
                     f"[gear0] FAILED {filename}: {exc} — substitute a variant in "
                     "MANIFEST and log it in HANDOFF_AGENT2.md",
                     file=sys.stderr,
                 )
                 failures += 1
+                if verify_sha and pinned_sha:
+                    print(
+                        "[gear0] --verify-sha: aborting on first mismatch (fail-closed)",
+                        file=sys.stderr,
+                    )
+                    return 1
                 continue
         digest = _sha256(dest)
         size = dest.stat().st_size
@@ -318,10 +416,16 @@ def download_all(
                 )
                 return 1
             continue
-        print(f"[gear0] ok {filename} ({size} bytes, sha256={digest[:16]}...)")
-        lines.append(f"{digest}  {filename}")
-    if lines:
-        sums_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        if pinned_sha is None:
+            print(
+                f"[gear0] ok {filename} ({size} bytes, sha256={digest[:16]}...) "
+                "UNVERIFIED (no pinned SHA-256; hash recorded for later pinning)"
+            )
+        else:
+            print(f"[gear0] ok {filename} ({size} bytes, sha256={digest[:16]}...)")
+        recorded[filename] = digest
+    if recorded:
+        _write_sums(sums_path, recorded)
     return 1 if failures else 0
 
 
@@ -334,12 +438,35 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--all",
         action="store_true",
-        help="Fetch every model in the Gear 0 manifest (models/README.md Gear 0 section).",
+        help="Fetch every model in the manifest (all groups).",
+    )
+    ap.add_argument(
+        "--gear0",
+        action="store_true",
+        help="Fetch only the Gear 0 decision-layer models (Agent 2).",
+    )
+    ap.add_argument(
+        "--main-brain",
+        action="store_true",
+        help="Fetch only the main-brain general models (Agent 4).",
+    )
+    ap.add_argument(
+        "--specialists",
+        action="store_true",
+        help="Fetch only the specialist models (Agent 4).",
     )
     ap.add_argument(
         "--verify-sha",
         action="store_true",
-        help="Abort on the first pinned SHA-256 mismatch (fail-closed).",
+        help="Abort on the first pinned SHA-256 mismatch (fail-closed). Entries "
+        "without a pinned SHA-256 are refused unless --allow-unpinned is given.",
+    )
+    ap.add_argument(
+        "--allow-unpinned",
+        action="store_true",
+        help="With --verify-sha, accept entries that have no pinned SHA-256. "
+        "Their hashes are recorded in SHA256SUMS.gear0 but are NOT verified "
+        "against any trusted value.",
     )
     ap.add_argument(
         "--only",
@@ -348,7 +475,38 @@ def main(argv: list[str] | None = None) -> int:
         help="Fetch only this manifest filename (repeatable). Implies a subset of --all.",
     )
     args = ap.parse_args(argv)
-    return download_all(Path(args.models_dir), verify_sha=bool(args.verify_sha), only=args.only)
+
+    selected: list[str] | None = None
+    groups = [
+        name
+        for flag, name in (
+            (args.gear0, "gear0"),
+            (args.main_brain, "main-brain"),
+            (args.specialists, "specialists"),
+            (args.all, "all"),
+        )
+        if flag
+    ]
+    if groups:
+        wanted: list[str] = []
+        for group in groups:
+            wanted.extend(n for n in GROUPS[group] if n not in wanted)
+        selected = wanted
+    if args.only:
+        selected = (
+            list(args.only) if selected is None else [n for n in selected if n in set(args.only)]
+        )
+    try:
+        return download_all(
+            Path(args.models_dir),
+            verify_sha=bool(args.verify_sha),
+            allow_unpinned=bool(args.allow_unpinned),
+            only=selected,
+        )
+    except TypeError:
+        # Backwards-compatible call shape for embedders that wrapped the
+        # pre-#105 download_all(models_dir, verify_sha=, only=) signature.
+        return download_all(Path(args.models_dir), verify_sha=bool(args.verify_sha), only=selected)
 
 
 if __name__ == "__main__":
