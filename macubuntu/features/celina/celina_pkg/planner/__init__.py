@@ -2,6 +2,7 @@
 
 from .blast_radius import BlastRadiusAssessment, BlastRadiusEstimator
 from .control_flow import VALID_CONTROL_KINDS, ControlFlowNode
+from .reactree import ReAcTree, TreeNode
 from .scaffolding import LogicalScaffold, LogicalScaffolder
 from .task_graph import AUTONOMY_SCHEMA_VERSION, TaskGraph
 from .tree_planner import PLANNER_SYSTEM_PROMPT, PlannerConfig, TreePlanner
@@ -16,6 +17,8 @@ __all__ = [
     "LogicalScaffold",
     "LogicalScaffolder",
     "PlannerConfig",
+    "ReAcTree",
     "TaskGraph",
+    "TreeNode",
     "TreePlanner",
 ]

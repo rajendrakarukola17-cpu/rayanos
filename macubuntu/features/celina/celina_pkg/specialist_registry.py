@@ -326,51 +326,162 @@ _add(
 )
 
 # ---------------------------------------------------------------------------
-# 9 cognition stubs (Agent 5)
+# 9 cognition specialists (promoted from reserved_for_agent_5 -> execution)
 #
-# Empty trigger_rules and task_shapes are the contract, not an omission: these
-# entries exist so Agent 5 has stable names to fill in, and so the registry
-# shape is identical across both kinds. A stub that carried guessed triggers
-# would be selected by dispatch despite having no model.
+# All 9 cognition bench modules are implemented with honest graceful fallbacks
+# when optional models/libraries (awpredict, z3-solver, apscheduler) are absent.
+# Conflicts remain symmetric with the registry-wide conflict invariant.
 # ---------------------------------------------------------------------------
 
-_COGNITION: list[tuple[str, float, list[str], str]] = [
+_COGNITION: list[tuple[str, str, str, float, float, int, list[str], list[str], list[str], str]] = [
     (
         "world_model",
-        8.0,
+        "",  # optional 23 MB awpredict JEPA+MLP when installed
+        "fp16",
+        0.023,
+        0.023,
+        0,
         ["causal_debate", "meta_orchestrator", "embodied"],
-        "persistent world state",
+        [r"\bpredict\b.*\bstate\b", r"\bsimulate\b.*\boutcome\b"],
+        ["world_prediction"],
+        "persistent world state predictor (awpredict if installed, else identity fallback)",
     ),
-    ("causal_debate", 8.0, ["world_model", "tom"], "counterfactual reasoning"),
-    ("tom", 4.0, ["causal_debate", "narrative"], "theory of mind"),
-    ("evolution", 6.0, ["meta_orchestrator"], "self-improvement loop"),
-    ("planner", 6.0, ["meta_orchestrator", "symbolic_verifier"], "long-horizon planning"),
-    ("symbolic_verifier", 4.0, ["planner"], "formal checking of a candidate answer"),
-    ("embodied", 6.0, ["world_model"], "sensor/actuator grounding"),
+    (
+        "causal_debate",
+        "",  # reuses Main Brain weights / debater callables
+        "inherits",
+        0.0,
+        0.0,
+        0,
+        ["world_model", "tom"],
+        [r"\bcounterfactual\b", r"\bcausal\b.*\b(?:claim|debate)\b"],
+        ["causal"],
+        "counterfactual reasoning (sequential on 8 GB, parallel on 16/32 GB)",
+    ),
+    (
+        "tom",
+        "",  # reuses Main Brain weights / ToM backend
+        "inherits",
+        0.0,
+        0.0,
+        0,
+        ["causal_debate", "narrative"],
+        [r"\btheory of mind\b", r"\bknowledge gap\b"],
+        ["theory_of_mind"],
+        "theory of mind (returns all-None fallback without inventing mental states)",
+    ),
+    (
+        "evolution",
+        "",  # pure Python + optional APScheduler (02:00-03:59 window)
+        "none",
+        0.0,
+        0.0,
+        0,
+        ["meta_orchestrator"],
+        [r"\bnightly\b.*\bevolution\b", r"\bself[- ]?improv"],
+        ["nightly_evolution"],
+        "nightly 2-4 AM self-improvement loop (safety-gated skill proposals)",
+    ),
+    (
+        "planner",
+        "",  # pure Python ReAcTree decomposition (celina_pkg.planner.reactree)
+        "none",
+        0.0,
+        0.0,
+        0,
+        ["meta_orchestrator", "symbolic_verifier"],
+        [r"\bdecompose\b", r"\breactree\b"],
+        ["multi_step_planning"],
+        "long-horizon ReAcTree decomposition planner (pure, non-executing)",
+    ),
+    (
+        "symbolic_verifier",
+        "",  # z3-solver if installed, else default-deny regex policy
+        "none",
+        0.0,
+        0.0,
+        -1,
+        ["planner"],
+        [r"\bverify\b.*\bconstraints?\b", r"\bsymbolic\b.*\bcheck\b"],
+        ["symbolic_verification"],
+        "formal/default-deny safety verifier for high-stakes actions",
+    ),
+    (
+        "embodied",
+        "",  # default disabled; requires CELINA_EMBODIED=1 + gui_automation
+        "none",
+        0.0,
+        0.0,
+        0,
+        ["world_model"],
+        [r"\bclick\b.*\bscreen\b", r"\bgui\s+automation\b"],
+        ["gui_automation"],
+        "sensor/actuator grounding (default disabled behind CELINA_EMBODIED=1)",
+    ),
     (
         "meta_orchestrator",
-        8.0,
+        "",  # uses Main Brain weights + cognition bench modules
+        "inherits",
+        0.0,
+        0.0,
+        0,
         ["world_model", "evolution", "planner"],
-        "chooses among the other cognition modules",
+        [r"\bplan\b", r"\borchestrate\b"],
+        ["multi_step_planning"],
+        "top-level cognition coordinator above Main Brain and dispatcher",
     ),
-    ("narrative", 4.0, ["tom"], "long-term narrative coherence"),
+    (
+        "narrative",
+        "",  # uses Main Brain / narrative backend on creative tasks
+        "inherits",
+        0.0,
+        0.0,
+        0,
+        ["tom"],
+        [r"\bwrite\s+a\s+story\b", r"\bnarrative\b"],
+        ["creative"],
+        "creative narrative crafting (pass-through fallback without model)",
+    ),
 ]
 
-for _cog_name, _cog_ram, _cog_conflicts, _cog_note in _COGNITION:
+for (
+    _cog_name,
+    _cog_model,
+    _cog_quant,
+    _cog_size,
+    _cog_ram,
+    _cog_ka,
+    _cog_conflicts,
+    _cog_triggers,
+    _cog_shapes,
+    _cog_note,
+) in _COGNITION:
     _add(
         _cog_name,
-        model_path="",  # Agent 5 supplies the artifact
-        quant="TBD",
-        size_gb=0.0,
+        model_path=_cog_model,
+        quant=_cog_quant,
+        size_gb=_cog_size,
         min_ram_gb=_cog_ram,
+        keep_alive=_cog_ka,
         conflicts_with=_cog_conflicts,
-        trigger_rules=[],
-        task_shapes=[],
-        status="reserved_for_agent_5",
+        trigger_rules=_cog_triggers,
+        task_shapes=_cog_shapes,
+        status="execution",
         notes=_cog_note,
     )
 
-del _cog_name, _cog_ram, _cog_conflicts, _cog_note
+del (
+    _cog_name,
+    _cog_model,
+    _cog_quant,
+    _cog_size,
+    _cog_ram,
+    _cog_ka,
+    _cog_conflicts,
+    _cog_triggers,
+    _cog_shapes,
+    _cog_note,
+)
 
 
 # ---------------------------------------------------------------------------

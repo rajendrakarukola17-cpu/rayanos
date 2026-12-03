@@ -334,11 +334,7 @@ def test_escalation_raise_logs_warning(monkeypatch, stated, caplog):
 
 @pytest.mark.parametrize("mode", ["main_brain_preempt", "orchestrator"])
 def test_reserved_modes_are_inert_and_internally_logged(monkeypatch, stated, caplog, mode):
-    """Requested: main_brain_preempt is reserved -> treated as none, no crash.
-
-    Both reserved spellings map to one slot, so an operator typing either name
-    gets the same behaviour instead of silently getting 'none'.
-    """
+    """Both Agent 5 modes fall through cleanly to no_match when no models exist on disk."""
     import logging
 
     monkeypatch.setenv("CELINA_ESCALATION", mode)
@@ -347,10 +343,13 @@ def test_reserved_modes_are_inert_and_internally_logged(monkeypatch, stated, cap
     with caplog.at_level(logging.INFO, logger="celina.router"):
         reply, source = stated.ask("anything")
 
-    assert calls == [], f"{mode!r} must not escalate"
+    assert calls == [], f"{mode!r} must not call escalate() when no GGUF is on disk"
     assert source == "no_match"
     assert "couldn't process that request" in reply
-    assert any("reserved for Agent 5" in r.message for r in caplog.records)
+    assert any(
+        "no main_brain loaded" in r.message or "orchestrator failed" in r.message
+        for r in caplog.records
+    )
 
 
 def test_unrecognised_mode_warns_but_does_not_escalate(monkeypatch, stated, caplog):
