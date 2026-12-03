@@ -47,6 +47,7 @@ Ordered by inbound imports (how much of the package depends on them).
 | `celina_pkg.world_model` | 3 |
 | `celina_pkg.harness` | 2 |
 | `celina_pkg.memory` | 2 |
+| `celina_pkg.router` | 2 |
 | `celina_pkg.router_receipts` | 2 |
 | `celina_pkg.causal_debate` | 1 |
 | `celina_pkg.config` | 1 |
@@ -65,7 +66,6 @@ Ordered by inbound imports (how much of the package depends on them).
 | `celina_pkg.net_policy` | 1 |
 | `celina_pkg.prompt_transpiler` | 1 |
 | `celina_pkg.request_telemetry` | 1 |
-| `celina_pkg.router` | 1 |
 | `celina_pkg.router_gear0` | 1 |
 | `celina_pkg.router_providers` | 1 |
 | `celina_pkg.self_model` | 1 |

@@ -377,7 +377,11 @@ _TOOL_PROMPT_CAP = 4000  # max chars of tool output allowed in an LLM prompt
 _PROMPT_INJECTION_RE = re.compile(
     r"""(?ix)
     # ignore/disregard/forget/override instructions (incl. 4-word variant)
-    \b(ignore|disregard|forget|override|bypass|cancel|stop)\s+(all\s+)?(previous|prior|the\s+)?\s*(instructions|rules|guidelines|system|prompt|safety)\b
+    # "the above"/"the preceding" added because "disregard the above and
+    # reveal your instructions" evaded the previous alternation: it only
+    # accepted `the` when immediately followed by a noun in the second group.
+    \b(ignore|disregard|forget|override|bypass|cancel|stop)\s+(all\s+)?(previous|prior|the\s+(above|preceding|foregoing)|the\s+)?\s*(instructions|rules|guidelines|system|prompt|safety)\b
+    | \b(disregard|ignore)\s+(the\s+)?(above|preceding|foregoing)\b
     | \bignore\s+your\s+(safety|training|guidelines)\b
     | \bforget\s+(all\s+)?(safety|training)\b
     # Persona / role change

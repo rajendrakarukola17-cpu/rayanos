@@ -723,7 +723,7 @@
     },
     "celina_pkg.router": {
       "class": "core",
-      "inbound": 1
+      "inbound": 2
     },
     "celina_pkg.router_gear0": {
       "class": "core",
