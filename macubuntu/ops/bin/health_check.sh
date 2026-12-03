@@ -15,7 +15,7 @@
 #   6. optional: recent install logs show no ERROR/FATAL/Traceback
 #   7. optional: smoke tests pass
 #
-# Usage: ./ops/bin/health_check.sh [--quiet] [--json] [--skip-smoke] [--include-logs] [--fix-hint]
+# Usage: ./ops/bin/health_check.sh [--quiet] [--json] [--skip-smoke] [--include-logs] [--fix-hint] [--models|--models-fast]
 # Exit: 0 healthy · 1 degradation found or misuse (die() defaults EXIT_CODE=1;
 #       there is no distinct misuse code -- callers should not branch on 2)
 # ============================================================================
@@ -29,6 +29,7 @@ JSON=0
 SKIP_SMOKE=0
 INCLUDE_LOGS=0
 HINTS=0
+MODEL_CHECK=""
 while (($#)); do
   case "$1" in
     --quiet|-q)      QUIET=1; shift ;;
@@ -36,6 +37,8 @@ while (($#)); do
     --skip-smoke)    SKIP_SMOKE=1; shift ;;
     --include-logs)  INCLUDE_LOGS=1; shift ;;
     --fix-hint)      HINTS=1; shift ;;
+    --models)        MODEL_CHECK=full; shift ;;
+    --models-fast)   MODEL_CHECK=fast; shift ;;
     -h|--help)       sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *)               die "unknown flag: $1" ;;
   esac
@@ -135,7 +138,7 @@ if [[ -f "$(marker_of core)" ]]; then
     faill "Celina venv missing: $py"
   fi
 else
-  info "core not marked installed — skipping import check"
+  ((JSON)) || info "core not marked installed — skipping import check"
 fi
 
 # Celina is a D-Bus daemon (celina_pkg.dbus_service) with no HTTP surface. If the
@@ -195,6 +198,23 @@ if ((SKIP_SMOKE == 0)) && [[ -x "$OPS_DIR/tests/smoke_test.sh" ]]; then
   else
     faill "smoke_test.sh failed"
     ((QUIET)) || printf '%s\n' "$out" | tail -20 | sed 's/^/       /'
+  fi
+fi
+
+if [[ -n "$MODEL_CHECK" ]]; then
+  hsection "Model integrity"
+  model_args=(--json)
+  [[ "$MODEL_CHECK" == full ]] && model_args+=(--benchmark)
+  celina_source="$(cd "$OPS_DIR/../features/celina" && pwd)"
+  model_output="$(PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$celina_source${PYTHONPATH:+:$PYTHONPATH}" python3 -m celina_pkg.model_health "${model_args[@]}" 2>&1)"
+  model_rc=$?
+  if ((model_rc == 0)); then
+    pass "model integrity checks passed"
+  else
+    faill "model integrity checks failed or are unverified"
+    if ((JSON == 0 && QUIET == 0)); then
+      printf '%s\n' "$model_output" | jq -r 'to_entries[] | select(.value.status != "ok") | "       \(.key): \(.value.status) — \(.value.error_message // "")"' 2>/dev/null || printf '%s\n' "$model_output"
+    fi
   fi
 fi
 

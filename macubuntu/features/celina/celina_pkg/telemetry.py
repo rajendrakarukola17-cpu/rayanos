@@ -21,7 +21,7 @@ import sqlite3
 import threading
 import time
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -520,6 +520,76 @@ def weekly_rollup(
         "local_resolution_rate": float(local_resolution_rate),
         "local_quality": float(local_quality),
     }
+
+
+def get_trend(days: int = 30, *, db_path: Path | None = None) -> dict[str, Any]:
+    """Summarize request_log by UTC calendar day without creating a database.
+
+    This reflects what's in request_log. Until Agent 6's telemetry unification
+    lands, the router only writes L1 rows, so most trend values will be
+    near-zero. That is expected and will resolve automatically when Agent 6
+    merges. Escalation reasons are not stored in request_log and remain empty.
+    """
+    import math
+
+    if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= 3650:
+        raise ValueError("days must be an integer between 1 and 3650")
+    today = datetime.now(UTC).date()
+    dates = [(today - timedelta(days=offset)).isoformat() for offset in range(days - 1, -1, -1)]
+    result: dict[str, Any] = {
+        "dates": dates,
+        "local_resolution_rate": [0.0] * days,
+        "local_quality": [0.0] * days,
+        "router_confidence_histogram": {},
+        "escalation_reasons": {},
+        "avg_latency_by_tier": {},
+    }
+    target = db_path or _default_request_log_db()
+    if not target.is_file():
+        return result
+    start = datetime.fromisoformat(dates[0]).replace(tzinfo=UTC).timestamp()
+    end = datetime.combine(today + timedelta(days=1), datetime.min.time(), tzinfo=UTC).timestamp()
+    with _REQUEST_LOG_LOCK:
+        conn = sqlite3.connect(target.resolve().as_uri() + "?mode=ro", uri=True)
+        try:
+            try:
+                rows = conn.execute(
+                    "SELECT ts, resolved_at, router_confidence, latency_ms, user_accepted "
+                    "FROM request_log WHERE ts >= ? AND ts < ?",
+                    (start, end),
+                ).fetchall()
+            except sqlite3.OperationalError as exc:
+                if "no such table: request_log" not in str(exc):
+                    raise
+                return result
+        finally:
+            conn.close()
+    day_stats = {date: [0, 0, 0] for date in dates}
+    tier_stats: dict[str, list[float]] = {}
+    histogram: dict[float, int] = {}
+    for ts, tier, confidence, latency, accepted in rows:
+        date = datetime.fromtimestamp(ts, UTC).date().isoformat()
+        stats = day_stats[date]
+        stats[0] += 1
+        if str(tier) in {"L0", "L1", "L3"}:
+            stats[1] += 1
+            stats[2] += int(bool(accepted))
+        if confidence is not None and math.isfinite(float(confidence)):
+            bucket = min(9, max(0, int(float(confidence) * 10))) / 10
+            histogram[bucket] = histogram.get(bucket, 0) + 1
+        if latency is not None and math.isfinite(float(latency)):
+            total = tier_stats.setdefault(str(tier), [0.0, 0.0])
+            total[0] += float(latency)
+            total[1] += 1
+    for i, date in enumerate(dates):
+        total, local, accepted = day_stats[date]
+        result["local_resolution_rate"][i] = local / total if total else 0.0
+        result["local_quality"][i] = accepted / local if local else 0.0
+    result["router_confidence_histogram"] = histogram
+    result["avg_latency_by_tier"] = {
+        tier: total / count for tier, (total, count) in tier_stats.items()
+    }
+    return result
 
 
 # === END AGENT 1: FOUNDATION ===

@@ -1,0 +1,132 @@
+"""Best-effort, bounded pipeline events, with an asynchronous JSONL mirror.
+
+Only publish non-sensitive metadata: the mirror is local but persists on disk.
+A full queue or filesystem error drops events rather than blocking inference.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+from pathlib import Path
+import queue as thread_queue
+import threading
+import time
+from typing import Any
+
+log = logging.getLogger(__name__)
+_lock = threading.Lock()
+_subscribers: dict[asyncio.Queue, asyncio.AbstractEventLoop] = {}
+_mirror_queue: thread_queue.Queue = thread_queue.Queue(maxsize=1000)
+_writer_lock = threading.Lock()
+_writer_started = False
+MAX_BYTES = 10 * 1024 * 1024
+
+
+def event_path() -> Path:
+    default = (
+        Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
+        / "celina"
+        / "events.jsonl"
+    )
+    return Path(os.environ.get("CELINA_EVENTS_FILE", str(default))).expanduser()
+
+
+def subscribe() -> asyncio.Queue:
+    queue: asyncio.Queue = asyncio.Queue(maxsize=100)
+    with _lock:
+        _subscribers[queue] = asyncio.get_running_loop()
+    return queue
+
+
+def unsubscribe(queue: asyncio.Queue) -> None:
+    with _lock:
+        _subscribers.pop(queue, None)
+
+
+def _deliver(queue: asyncio.Queue, event: dict[str, Any]) -> None:
+    try:
+        queue.put_nowait(event)
+    except asyncio.QueueFull:
+        log.debug("pipeline subscriber queue full; event dropped")
+
+
+def _append(event: dict[str, Any]) -> None:
+    if event.get("type") == "pipeline.route":
+        # A model-generated task shape is not necessarily a safe label. Never
+        # persist arbitrary model output (which could echo a user prompt).
+        event = dict(event)
+        payload = dict(event.get("payload", {}))
+        if payload.get("task_shape") not in {
+            "general",
+            "coding",
+            "math",
+            "writing",
+            "research",
+            "data",
+            "chat",
+            "single_tool",
+            "short_gen",
+            "extract",
+            "translate_short",
+            "debug",
+        }:
+            payload["task_shape"] = "other"
+        if payload.get("intent") not in {"coder", "math", "chat", "writer", "research", "data"}:
+            payload["intent"] = "other"
+        event["payload"] = payload
+    line = (json.dumps(event, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+    if len(line) > MAX_BYTES:
+        log.debug("pipeline event exceeds mirror cap; dropped")
+        return
+    path = event_path()
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    # The mirror is intended for one Celina daemon. No cross-process locking is
+    # claimed; multiple writers may race at rotation.
+    if path.exists() and path.stat().st_size + len(line) > MAX_BYTES:
+        os.replace(path, path.with_name(path.name + ".1"))
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    with os.fdopen(fd, "ab") as stream:
+        stream.write(line)
+
+
+def _writer() -> None:
+    while True:
+        event = _mirror_queue.get()
+        try:
+            _append(event)
+        except (OSError, TypeError, ValueError):
+            log.debug("pipeline mirror write failed", exc_info=True)
+        finally:
+            _mirror_queue.task_done()
+
+
+def _start_writer() -> None:
+    global _writer_started
+    if _writer_started:
+        return
+    with _writer_lock:
+        if not _writer_started:
+            threading.Thread(target=_writer, name="celina-event-mirror", daemon=True).start()
+            _writer_started = True
+
+
+def emit(event_type: str, payload: dict[str, Any]) -> None:
+    event = {"type": event_type, "payload": dict(payload), "timestamp": time.time()}
+    with _lock:
+        subscribers = tuple(_subscribers.items())
+    for queue, loop in subscribers:
+        try:
+            # Keep the original in-process event shape for existing subscribers.
+            loop.call_soon_threadsafe(
+                _deliver, queue, {"type": event_type, "payload": dict(payload)}
+            )
+        except RuntimeError:
+            unsubscribe(queue)
+    try:
+        _start_writer()
+        _mirror_queue.put_nowait(event)
+    except (thread_queue.Full, RuntimeError, OSError):
+        log.debug("pipeline mirror queue full or unavailable; event dropped")

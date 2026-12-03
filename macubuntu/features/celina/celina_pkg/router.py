@@ -39,6 +39,7 @@ import requests
 
 from . import (
     automation,
+    events,
     cache,
     capabilities,
     config,
@@ -493,6 +494,7 @@ class CelinaRouter:
                     else False,
                 },
             )
+        events.emit("pipeline.complete", {"resolved_at": source, "verified": verdict.passed})
         return reply, source
 
         self._supervisor: Any | None = None
@@ -3563,11 +3565,13 @@ class CelinaRouter:
             consent_cb,
             task_glow_cb,
         )
+        events.emit("pipeline.stage", {"stage": "L0", "hit": tier0_reply is not None})
         if tier0_reply is not None:
             return self._finalize_reply(tier0_reply, tier0_source, self.last_trace, callbacks)
 
         # === AGENT 2: GEAR 0 === (after the L0/reflex miss, before any model)
         _l1_hit = _gear0.cache_lookup(clean)
+        events.emit("pipeline.stage", {"stage": "L1", "hit": _l1_hit is not None})
         if _l1_hit is not None:
             _agent2_telemetry.log_request(
                 resolved_at="L1",
@@ -3581,6 +3585,15 @@ class CelinaRouter:
             )
         # Route for Agents 3-4 (stored, NOT dispatched here)
         self.route_result = _agent2_gear0_decide(clean)
+        if isinstance(self.route_result, dict):
+            events.emit(
+                "pipeline.route",
+                {
+                    k: self.route_result[k]
+                    for k in ("intent", "task_shape", "confidence")
+                    if k in self.route_result
+                },
+            )
 
         # ------------------------------------------------------------------
         # Tier-based LLM fallback (only reached when Tier 0 has no match)
@@ -3601,6 +3614,9 @@ class CelinaRouter:
         if effective_tier in {None, 0.5}:
             # Step 1: Tier 0.5 micro-tier (intent classification → Gear 0 execution)
             # Always runs — this is the designed role (classifier, not answerer)
+            events.emit(
+                "pipeline.stage", {"stage": "Gear0.5", "phase": "start", "backend": "micro"}
+            )
             micro_reply, micro_err, micro_src = self._tier0_5_micro_classify(
                 clean,
                 effective_dry_run,
@@ -3608,6 +3624,15 @@ class CelinaRouter:
                 status_cb,
                 consent_cb,
                 task_glow_cb,
+            )
+            events.emit(
+                "pipeline.stage",
+                {
+                    "stage": "Gear0.5",
+                    "phase": "finish",
+                    "backend": "micro",
+                    "hit": micro_reply is not None,
+                },
             )
             if micro_reply is not None:
                 self._synthesize_gear05_response(
@@ -3624,9 +3649,21 @@ class CelinaRouter:
                 effective_tier is None and not self._tier1_available()
             )
             if try_smollm:
+                events.emit(
+                    "pipeline.stage", {"stage": "Gear0.5", "phase": "start", "backend": "smollm"}
+                )
                 reply, err, src = self._tier0_5_smollm_generate(
                     clean,
                     effective_dry_run,
+                )
+                events.emit(
+                    "pipeline.stage",
+                    {
+                        "stage": "Gear0.5",
+                        "phase": "finish",
+                        "backend": "smollm",
+                        "hit": reply is not None,
+                    },
                 )
                 if reply is not None:
                     self._synthesize_gear05_response(
@@ -3703,6 +3740,7 @@ class CelinaRouter:
         # so it cannot preempt Ollama or cloud. Default is "none": a machine
         # with no GGUF must keep returning the same honest `no_match` message
         # it returns today rather than an empty L3_failed.
+        events.emit("pipeline.escalation", {"mode": os.environ.get("CELINA_ESCALATION", "none")})
         _esc_reply, _esc_src = self._agent4_maybe_escalate(clean, callbacks)
         if _esc_reply is not None:
             return _esc_reply, _esc_src
@@ -3775,6 +3813,7 @@ class CelinaRouter:
         if mode != "main_brain_preempt":
             return None, None
 
+        events.emit("pipeline.escalation", {"phase": "start", "target": "main_brain", "mode": mode})
         brain = _agent4_get_main_brain()
         model_ready = brain is not None and (
             brain.is_loaded()
@@ -3868,6 +3907,9 @@ class CelinaRouter:
             return None, None
 
         if mode == "orchestrator":
+            events.emit(
+                "pipeline.escalation", {"phase": "start", "target": "orchestrator", "mode": mode}
+            )
             try:
                 from .meta_orchestrator import MetaOrchestrator
 
@@ -3919,6 +3961,7 @@ class CelinaRouter:
             logger.warning("CELINA_ESCALATION=%r is not a known mode; treating as 'none'", mode)
             return None, None
 
+        events.emit("pipeline.escalation", {"phase": "start", "target": "main_brain", "mode": mode})
         try:
             # Positional, matching `escalate()`'s real signature. There is no
             # `main_brain` kwarg and no `models_root` in scope here: escalate()
@@ -4490,6 +4533,7 @@ def escalate(
 
     brain = _agent4_get_main_brain()
 
+    events.emit("pipeline.escalation", {"phase": "start", "target": "specialist"})
     result = _agent4_dispatch.dispatch(
         packaged,
         brain,
@@ -4512,6 +4556,7 @@ def escalate(
 
     # No specialist could serve it: the Main Brain answers with the briefing,
     # which is the whole reason the briefing carries the evidence and draft.
+    events.emit("pipeline.escalation", {"phase": "start", "target": "main_brain"})
     return brain.reason(packaged)
 
 

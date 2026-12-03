@@ -25,7 +25,20 @@ once would exceed the RAM of the smallest tier that can run either of them.
 
 from __future__ import annotations
 
+import copy
+import logging
+import os
+from pathlib import Path
+import tempfile
 from typing import Any
+
+try:
+    import yaml
+except ImportError:
+    yaml = None
+
+log = logging.getLogger(__name__)
+REGISTRY_PATH = Path(__file__).resolve().parent.parent / "models" / "models.yaml"
 
 # Shared defaults so the 29 entries below stay readable and consistent. An
 # entry only overrides what genuinely differs.
@@ -68,6 +81,7 @@ def _add(
         "task_shapes": list(task_shapes),
         "status": status,
         "notes": notes,
+        "enabled": True,
     }
 
 
@@ -484,6 +498,157 @@ del (
 )
 
 
+# Immutable-by-convention snapshot retained as the compatibility fallback.
+_HARDCODED_SPECIALISTS = copy.deepcopy(SPECIALISTS)
+_DEFAULT_MAIN_BRAIN = {
+    tier: {
+        "model_path": path,
+        "quant": quant,
+        "n_ctx": 8192,
+        "keep_alive": keep_alive,
+        "min_ram_gb": ram,
+        "conflicts_with": [],
+        "trigger_rules": [],
+        "task_shapes": [],
+        "status": "execution",
+        "enabled": True,
+    }
+    for tier, path, quant, keep_alive, ram in (
+        ("8GB", "models/qwen3.5-9b-q4_k_m.gguf", "Q4_K_M", 0, 8.0),
+        ("16GB", "models/qwen3.5-9b-q6_k.gguf", "Q6_K", 600, 16.0),
+        ("32GB", "models/qwen3.5-32b-q4_k_m.gguf", "Q4_K_M", -1, 32.0),
+    )
+}
+
+
+if yaml is not None:
+
+    class _UniqueLoader(yaml.SafeLoader):
+        """Reject duplicate keys instead of silently changing a registry entry."""
+
+    def _construct_mapping(
+        loader: _UniqueLoader, node: yaml.MappingNode, deep: bool = False
+    ) -> dict:
+        result = {}
+        for key_node, value_node in node.value:
+            key = loader.construct_object(key_node, deep=deep)
+            if key in result:
+                raise ValueError(f"duplicate registry key: {key!r}")
+            result[key] = loader.construct_object(value_node, deep=deep)
+        return result
+
+    _UniqueLoader.add_constructor(
+        yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_mapping
+    )
+
+
+def _validate_entries(entries: Any, defaults: dict, *, specialists: bool) -> None:
+    if not isinstance(entries, dict) or set(entries) != set(defaults):
+        raise ValueError("registry must contain exactly the known entries")
+    for name, entry in entries.items():
+        if not isinstance(entry, dict) or set(entry) != set(defaults[name]):
+            raise ValueError(f"invalid fields for {name}")
+        for key in ("model_path", "quant", "status"):
+            if not isinstance(entry[key], str):
+                raise ValueError(f"{name}.{key} must be a string")
+        if specialists and (entry["name"] != name or not isinstance(entry["notes"], str)):
+            raise ValueError(f"invalid name or notes for {name}")
+        for key in ("n_ctx", "keep_alive"):
+            if type(entry[key]) is not int or (key == "n_ctx" and entry[key] <= 0):
+                raise ValueError(f"invalid {name}.{key}")
+        for key in ("min_ram_gb", "size_gb") if specialists else ("min_ram_gb",):
+            if type(entry[key]) not in (int, float) or not 0 <= entry[key] < 100000:
+                raise ValueError(f"invalid {name}.{key}")
+        if type(entry["enabled"]) is not bool:
+            raise ValueError(f"{name}.enabled must be a boolean")
+        for key in ("conflicts_with", "trigger_rules", "task_shapes"):
+            if not isinstance(entry[key], list) or not all(isinstance(v, str) for v in entry[key]):
+                raise ValueError(f"invalid {name}.{key}")
+        if entry["status"] not in ("execution", "reserved_for_agent_5"):
+            raise ValueError(f"invalid {name}.status")
+    for name, entry in entries.items():
+        for other in entry["conflicts_with"]:
+            if (
+                other == name
+                or other not in entries
+                or name not in entries[other]["conflicts_with"]
+            ):
+                raise ValueError(f"asymmetric or invalid conflict: {name} -> {other}")
+
+
+def _read_document() -> dict:
+    if yaml is None:
+        raise RuntimeError("PyYAML is not installed")
+    with REGISTRY_PATH.open(encoding="utf-8") as stream:
+        loader = _UniqueLoader(stream)
+        try:
+            doc = loader.get_single_data()
+        finally:
+            loader.dispose()
+    if not isinstance(doc, dict) or set(doc) != {"specialists", "main_brain"}:
+        raise ValueError("registry requires specialists and main_brain sections")
+    _validate_entries(doc["specialists"], _HARDCODED_SPECIALISTS, specialists=True)
+    _validate_entries(doc["main_brain"], _DEFAULT_MAIN_BRAIN, specialists=False)
+    return doc
+
+
+def reload_registry() -> dict[str, dict[str, Any]]:
+    """Return a fresh validated snapshot; never mutate the active registry."""
+    if yaml is None:
+        log.warning("PyYAML unavailable, using hardcoded specialist registry")
+        log.info("Specialist registry: using hardcoded defaults")
+        return copy.deepcopy(_HARDCODED_SPECIALISTS)
+    try:
+        result = _read_document()["specialists"]
+    except FileNotFoundError:
+        log.info("Specialist registry: using hardcoded defaults (YAML missing)")
+        return copy.deepcopy(_HARDCODED_SPECIALISTS)
+    except (OSError, yaml.YAMLError, ValueError, TypeError) as exc:
+        log.warning("Invalid specialist registry, using hardcoded defaults: %s", exc)
+        log.info("Specialist registry: using hardcoded defaults")
+        return copy.deepcopy(_HARDCODED_SPECIALISTS)
+    log.info("Specialist registry: using YAML from %s", REGISTRY_PATH)
+    return result
+
+
+def save_registry(data: dict[str, dict[str, Any]]) -> None:
+    """Atomically save a specialist snapshot without changing the active one.
+
+    Preserve valid main-brain configuration. Refuse malformed existing files
+    rather than overwriting another section with defaults.
+    """
+    if yaml is None:
+        raise RuntimeError("PyYAML is required to save the registry")
+    _validate_entries(data, _HARDCODED_SPECIALISTS, specialists=True)
+    try:
+        document = _read_document()
+    except FileNotFoundError:
+        document = {"main_brain": copy.deepcopy(_DEFAULT_MAIN_BRAIN)}
+    document["specialists"] = copy.deepcopy(data)
+    REGISTRY_PATH.parent.mkdir(parents=True, exist_ok=True)
+    temp_name = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=REGISTRY_PATH.parent,
+            prefix=".models-",
+            suffix=".tmp",
+            delete=False,
+        ) as stream:
+            temp_name = stream.name
+            yaml.safe_dump(document, stream, sort_keys=False, allow_unicode=True)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp_name, REGISTRY_PATH)
+    finally:
+        if temp_name and os.path.exists(temp_name):
+            os.unlink(temp_name)
+
+
+SPECIALISTS = reload_registry()
+
+
 # ---------------------------------------------------------------------------
 # Lookup helpers (pure; no I/O)
 # ---------------------------------------------------------------------------
@@ -498,7 +663,7 @@ def by_status(status: str) -> list[dict[str, Any]]:
 
 
 def execution_specialists() -> list[dict[str, Any]]:
-    return by_status(EXECUTION_STATUS)
+    return [s for s in by_status(EXECUTION_STATUS) if s.get("enabled", True)]
 
 
 def cognition_stubs() -> list[dict[str, Any]]:
