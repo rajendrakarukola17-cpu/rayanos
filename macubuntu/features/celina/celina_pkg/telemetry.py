@@ -446,10 +446,14 @@ def _ensure_request_log_table(conn: sqlite3.Connection) -> None:
             task_shape TEXT NOT NULL,
             router_confidence REAL NOT NULL,
             latency_ms REAL NOT NULL,
-            user_accepted INTEGER NOT NULL
+            user_accepted INTEGER NOT NULL,
+            escalation_reason TEXT DEFAULT NULL
         )
         """
     )
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(request_log)").fetchall()}
+    if "escalation_reason" not in cols:
+        conn.execute("ALTER TABLE request_log ADD COLUMN escalation_reason TEXT DEFAULT NULL")
 
 
 def log_request(
@@ -458,6 +462,7 @@ def log_request(
     router_confidence: float = 1.0,
     latency_ms: float = 0.0,
     user_accepted: bool = True,
+    escalation_reason: str | None = None,
     *,
     db_path: Path | None = None,
 ) -> None:
@@ -471,8 +476,8 @@ def log_request(
             conn.execute(
                 """
                 INSERT INTO request_log
-                    (ts, resolved_at, task_shape, router_confidence, latency_ms, user_accepted)
-                VALUES (?, ?, ?, ?, ?, ?)
+                    (ts, resolved_at, task_shape, router_confidence, latency_ms, user_accepted, escalation_reason)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     time.time(),
@@ -481,6 +486,7 @@ def log_request(
                     float(router_confidence),
                     float(latency_ms),
                     1 if user_accepted else 0,
+                    escalation_reason,
                 ),
             )
             conn.commit()
@@ -553,8 +559,10 @@ def get_trend(days: int = 30, *, db_path: Path | None = None) -> dict[str, Any]:
         conn = sqlite3.connect(target.resolve().as_uri() + "?mode=ro", uri=True)
         try:
             try:
+                cols = {row[1] for row in conn.execute("PRAGMA table_info(request_log)").fetchall()}
+                reason_expr = "escalation_reason" if "escalation_reason" in cols else "NULL"
                 rows = conn.execute(
-                    "SELECT ts, resolved_at, router_confidence, latency_ms, user_accepted "
+                    f"SELECT ts, resolved_at, router_confidence, latency_ms, user_accepted, {reason_expr} "
                     "FROM request_log WHERE ts >= ? AND ts < ?",
                     (start, end),
                 ).fetchall()
@@ -567,13 +575,17 @@ def get_trend(days: int = 30, *, db_path: Path | None = None) -> dict[str, Any]:
     day_stats = {date: [0, 0, 0] for date in dates}
     tier_stats: dict[str, list[float]] = {}
     histogram: dict[float, int] = {}
-    for ts, tier, confidence, latency, accepted in rows:
+    escalation_reasons: dict[str, int] = {}
+    for ts, tier, confidence, latency, accepted, reason in rows:
         date = datetime.fromtimestamp(ts, UTC).date().isoformat()
         stats = day_stats[date]
         stats[0] += 1
         if str(tier) in {"L0", "L1", "L3"}:
             stats[1] += 1
             stats[2] += int(bool(accepted))
+        elif str(tier) == "L4" and reason:
+            key = str(reason)
+            escalation_reasons[key] = escalation_reasons.get(key, 0) + 1
         if confidence is not None and math.isfinite(float(confidence)):
             bucket = min(9, max(0, int(float(confidence) * 10))) / 10
             histogram[bucket] = histogram.get(bucket, 0) + 1
@@ -586,6 +598,7 @@ def get_trend(days: int = 30, *, db_path: Path | None = None) -> dict[str, Any]:
         result["local_resolution_rate"][i] = local / total if total else 0.0
         result["local_quality"][i] = accepted / local if local else 0.0
     result["router_confidence_histogram"] = histogram
+    result["escalation_reasons"] = escalation_reasons
     result["avg_latency_by_tier"] = {
         tier: total / count for tier, (total, count) in tier_stats.items()
     }
