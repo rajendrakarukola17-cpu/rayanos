@@ -1,0 +1,140 @@
+"""Issue #105: download_models must fail closed, download atomically, and
+never let a partial run wipe SHA256SUMS.gear0."""
+
+from __future__ import annotations
+
+import sys
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "features" / "celina"))
+
+from celina_pkg import download_models  # noqa: E402
+
+
+@pytest.fixture()
+def one_entry(tmp_path, monkeypatch):
+    """A one-entry manifest whose file is already present (no network)."""
+    name = "bekko-embedding-a8m.onnx"
+    (tmp_path / name).write_bytes(b"fake model bytes")
+    monkeypatch.setattr(download_models, "MANIFEST", {name: ("example/repo", name, None, 16)})
+    return tmp_path, name
+
+
+def test_verify_sha_refuses_unpinned(one_entry):
+    models_dir, _name = one_entry
+    rc = download_models.download_all(models_dir, verify_sha=True)
+    assert rc == 1
+
+
+def test_verify_sha_unpinned_error_names_model(one_entry, capsys):
+    models_dir, name = one_entry
+    download_models.download_all(models_dir, verify_sha=True)
+    assert name in capsys.readouterr().err
+
+
+def test_allow_unpinned_opts_in(one_entry):
+    models_dir, name = one_entry
+    rc = download_models.download_all(models_dir, verify_sha=True, allow_unpinned=True)
+    assert rc == 0
+    sums = (models_dir / "SHA256SUMS.gear0").read_text(encoding="utf-8")
+    assert name in sums
+
+
+def test_verify_sha_pinned_match_and_mismatch(tmp_path, monkeypatch):
+    name = "bekko-embedding-a8m.onnx"
+    data = b"pinned bytes"
+    (tmp_path / name).write_bytes(data)
+    import hashlib
+
+    good = hashlib.sha256(data).hexdigest()
+    monkeypatch.setattr(
+        download_models, "MANIFEST", {name: ("example/repo", name, good, len(data))}
+    )
+    assert download_models.download_all(tmp_path, verify_sha=True) == 0
+    monkeypatch.setattr(
+        download_models, "MANIFEST", {name: ("example/repo", name, "0" * 64, len(data))}
+    )
+    assert download_models.download_all(tmp_path, verify_sha=True) == 1
+
+
+def test_failed_download_leaves_no_part_or_dest(tmp_path, monkeypatch):
+    name = "bekko-embedding-a8m.onnx"
+    monkeypatch.setattr(download_models, "MANIFEST", {name: ("example/repo", name, None, 16)})
+
+    def boom(url, filename, *a, **k):
+        Path(filename).write_bytes(b"truncated")
+        raise OSError("network died")
+
+    monkeypatch.setattr(urllib.request, "urlretrieve", boom)
+    rc = download_models.download_all(tmp_path)
+    assert rc == 1
+    assert not (tmp_path / name).exists(), "truncated download masquerading as model"
+    assert not (tmp_path / (name + ".part")).exists(), ".part left behind"
+
+
+def test_successful_download_is_atomic(tmp_path, monkeypatch):
+    name = "bekko-embedding-a8m.onnx"
+    monkeypatch.setattr(download_models, "MANIFEST", {name: ("example/repo", name, None, 16)})
+
+    def fake_fetch(url, filename, *a, **k):
+        Path(filename).write_bytes(b"complete model")
+        return filename, None
+
+    monkeypatch.setattr(urllib.request, "urlretrieve", fake_fetch)
+    assert download_models.download_all(tmp_path) == 0
+    assert (tmp_path / name).read_bytes() == b"complete model"
+    assert not (tmp_path / (name + ".part")).exists()
+
+
+def test_unverified_filenames_complete():
+    expected = {n for n, spec in download_models.MANIFEST.items() if spec[2] is None}
+    assert set(download_models.UNVERIFIED_FILENAMES) == expected
+    # All Agent 4 models are currently unpinned and must be counted.
+    assert len(expected) >= 22
+
+
+def test_groups_partition_manifest():
+    gear0 = set(download_models.GROUPS["gear0"])
+    main_brain = set(download_models.GROUPS["main-brain"])
+    specialists = set(download_models.GROUPS["specialists"])
+    assert not (gear0 & main_brain or gear0 & specialists or main_brain & specialists)
+    assert set(download_models.GROUPS["all"]) == set(download_models.MANIFEST)
+    assert gear0 | main_brain | specialists < set(download_models.MANIFEST)  # Agent 3 set only in --all
+
+
+def test_only_preserves_prior_sums(tmp_path, monkeypatch):
+    name_a, name_b = "bekko-embedding-a8m.onnx", "tinybert-l2-msmarco.int8.onnx"
+    (tmp_path / name_a).write_bytes(b"model a")
+    (tmp_path / name_b).write_bytes(b"model b")
+    (tmp_path / "SHA256SUMS.gear0").write_text(f"{'a' * 64}  {name_a}\n", encoding="utf-8")
+    monkeypatch.setattr(
+        download_models,
+        "MANIFEST",
+        {name_a: ("example/repo", name_a, None, 8), name_b: ("example/repo", name_b, None, 8)},
+    )
+    rc = download_models.download_all(tmp_path, only=[name_b])
+    assert rc == 0
+    lines = (tmp_path / "SHA256SUMS.gear0").read_text(encoding="utf-8").splitlines()
+    names = [line.split()[1] for line in lines]
+    assert name_a in names, "--only wiped a prior SHA256SUMS entry"
+    assert name_b in names
+    assert names == sorted(names), "SHA256SUMS must be deterministically sorted"
+
+
+def test_cli_group_selector(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(
+        download_models,
+        "download_all",
+        lambda models_dir, verify_sha=False, allow_unpinned=False, only=None: seen.update(
+            only=only, verify_sha=verify_sha, allow_unpinned=allow_unpinned
+        )
+        or 0,
+    )
+    rc = download_models.main(["--gear0", "--verify-sha", "--allow-unpinned"])
+    assert rc == 0
+    assert set(seen["only"]) == set(download_models.GROUPS["gear0"])
+    assert seen["verify_sha"] is True and seen["allow_unpinned"] is True
