@@ -43,6 +43,7 @@ def _log_resolved(
     router_confidence: float = 0.0,
     latency_ms: float = 0.0,
     user_accepted: bool = True,
+    escalation_reason: str | None = None,
     **extra: Any,
 ) -> None:
     """Unified logging: writes to BOTH the SQLite request_log (for
@@ -57,6 +58,7 @@ def _log_resolved(
             router_confidence=router_confidence,
             latency_ms=latency_ms,
             user_accepted=user_accepted,
+            escalation_reason=escalation_reason,
         )
     except Exception as exc:
         logger.warning("telemetry.log_request failed: %s", exc)
@@ -3718,11 +3720,22 @@ class CelinaRouter:
         if effective_tier is None:
             _preempt_reply, _preempt_src = self._maybe_preempt_main_brain(clean, callbacks)
             if _preempt_reply is not None:
+                _briefing = getattr(self, "_last_briefing", None)
+                _esc_reason = (
+                    (_briefing.get("escalation_reason") if isinstance(_briefing, dict) else None)
+                    or (
+                        self.route_result.get("escalation_reason")
+                        if isinstance(self.route_result, dict)
+                        else None
+                    )
+                    or "unknown"
+                )
                 _log_resolved(
                     resolved_at="L4",
                     task_shape=str(self.route_result.get("task_shape", "escalation")),
                     router_confidence=float(self.route_result.get("confidence", 0.0)),
                     user_accepted=True,
+                    escalation_reason=str(_esc_reason),
                 )
                 return _preempt_reply, _preempt_src
 

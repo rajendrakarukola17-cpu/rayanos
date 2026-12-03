@@ -446,10 +446,14 @@ def _ensure_request_log_table(conn: sqlite3.Connection) -> None:
             task_shape TEXT NOT NULL,
             router_confidence REAL NOT NULL,
             latency_ms REAL NOT NULL,
-            user_accepted INTEGER NOT NULL
+            user_accepted INTEGER NOT NULL,
+            escalation_reason TEXT DEFAULT NULL
         )
         """
     )
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(request_log)").fetchall()}
+    if "escalation_reason" not in cols:
+        conn.execute("ALTER TABLE request_log ADD COLUMN escalation_reason TEXT DEFAULT NULL")
 
 
 def log_request(
@@ -458,6 +462,7 @@ def log_request(
     router_confidence: float = 1.0,
     latency_ms: float = 0.0,
     user_accepted: bool = True,
+    escalation_reason: str | None = None,
     *,
     db_path: Path | None = None,
 ) -> None:
@@ -471,8 +476,8 @@ def log_request(
             conn.execute(
                 """
                 INSERT INTO request_log
-                    (ts, resolved_at, task_shape, router_confidence, latency_ms, user_accepted)
-                VALUES (?, ?, ?, ?, ?, ?)
+                    (ts, resolved_at, task_shape, router_confidence, latency_ms, user_accepted, escalation_reason)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     time.time(),
@@ -481,6 +486,7 @@ def log_request(
                     float(router_confidence),
                     float(latency_ms),
                     1 if user_accepted else 0,
+                    escalation_reason,
                 ),
             )
             conn.commit()

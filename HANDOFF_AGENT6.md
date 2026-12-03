@@ -99,3 +99,16 @@ cd macubuntu/features/celina
 cd /home/user/rayanos/macubuntu
 CELINA_VOICE_REAL=1 CELINA_MAIN_BRAIN=1 pytest tests/test_router_integration_e2e.py -v
 ```
+
+## Follow-up — escalation_reason
+
+- **Schema migration approach:** `_ensure_request_log_table()` in `celina_pkg/telemetry.py` includes `escalation_reason TEXT DEFAULT NULL` in the `CREATE TABLE IF NOT EXISTS request_log` DDL and guards existing databases with a `PRAGMA table_info(request_log)` check that runs `ALTER TABLE request_log ADD COLUMN escalation_reason TEXT DEFAULT NULL` only when the column is absent (idempotent; historical rows are not backfilled and remain `NULL`).
+- **Router & telemetry wiring:** Extended `telemetry.log_request()` and `router._log_resolved()` with optional `escalation_reason: str | None = None`. Only the L4 escalation call site in `router.py` populates `escalation_reason` (from `_last_briefing["escalation_reason"]` or `route_result["escalation_reason"]`, defaulting to `"unknown"`); L0/L1/L3 call sites were left untouched.
+- **5 new tests (`macubuntu/tests/test_telemetry_escalation_reason.py`):**
+  - `test_escalation_reason_persisted`
+  - `test_l3_rows_have_null_reason`
+  - `test_escalation_reason_optional`
+  - `test_schema_migration_idempotent`
+  - `test_get_trend_histogram_populated`
+- **Mutation test:** Removing `escalation_reason=str(_esc_reason)` from the L4 call site caused `test_escalation_reason_persisted` to fail (`exit=1`); restored byte-identically.
+- **Note for Agent 7:** `get_trend()['escalation_reasons']` will now populate for L4 rows on new traffic. Historical rows are `NULL`.
