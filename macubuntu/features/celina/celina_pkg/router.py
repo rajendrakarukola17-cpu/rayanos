@@ -31,9 +31,42 @@ from typing import Any
 
 logger = logging.getLogger("celina.router")
 
+from . import l0_cache
 from .l0_cache import get_l0_cache
 from .llm.llama_client import LlamaCppClient
 from .request_telemetry import get_request_telemetry
+
+
+def _log_resolved(
+    resolved_at: str,
+    task_shape: str = "unknown",
+    router_confidence: float = 0.0,
+    latency_ms: float = 0.0,
+    user_accepted: bool = True,
+    **extra: Any,
+) -> None:
+    """Unified logging: writes to BOTH the SQLite request_log (for
+    weekly_rollup) and the JSONL request_telemetry (for live dashboard
+    streaming). This is a transition-period dual-write; drop the JSONL
+    side after 30 days of verified parity."""
+    # SQLite (canonical for metrics)
+    try:
+        _agent2_telemetry.log_request(
+            resolved_at=resolved_at,
+            task_shape=task_shape,
+            router_confidence=router_confidence,
+            latency_ms=latency_ms,
+            user_accepted=user_accepted,
+        )
+    except Exception as exc:
+        logger.warning("telemetry.log_request failed: %s", exc)
+    # JSONL (live dashboard)
+    if "request_id" in extra:
+        try:
+            get_request_telemetry().log_request(latency_ms=latency_ms, **extra)
+        except Exception as exc:
+            logger.warning("request_telemetry.log_request failed: %s", exc)
+
 
 import requests
 
@@ -1960,21 +1993,25 @@ class CelinaRouter:
 
         # === AGENT 1: FOUNDATION ===
         # Deterministic L0 cache (<1ms) before any model is called
-        l0_cache = get_l0_cache()
-        telemetry = get_request_telemetry()
+        _l0_mem_cache = get_l0_cache()
         req_id = getattr(trace, "trace_id", None) or f"req-{int(time.time() * 1000)}"
-        l0_key = l0_cache.make_key(messages=messages, gear=gear, model=str(config.LOCAL_MODEL))
+        l0_key = _l0_mem_cache.make_key(messages=messages, gear=gear, model=str(config.LOCAL_MODEL))
         if not want_stream and not use_tools:
             t_l0 = time.perf_counter()
-            cached = l0_cache.lookup(l0_key)
+            cached = _l0_mem_cache.lookup(l0_key)
             if cached is not None:
-                telemetry.log_request(
+                _l0_ms = (time.perf_counter() - t_l0) * 1000.0
+                _log_resolved(
+                    resolved_at="L0",
+                    task_shape="l0_completion_cache",
+                    router_confidence=1.0,
+                    latency_ms=_l0_ms,
+                    user_accepted=True,
                     request_id=req_id,
                     backend="l0_cache",
                     model=str(config.LOCAL_MODEL),
                     gear=gear,
                     cache_hit=True,
-                    latency_ms=(time.perf_counter() - t_l0) * 1000.0,
                     status="ok",
                 )
                 return cached
@@ -1996,27 +2033,37 @@ class CelinaRouter:
                 usage = llama_resp.get("usage", {})
                 result = {"message": {"role": "assistant", "content": content}, "raw": llama_resp}
                 if not want_stream and not use_tools and content:
-                    l0_cache.store(l0_key, result)
-                telemetry.log_request(
+                    _l0_mem_cache.store(l0_key, result)
+                _llama_ms = (time.perf_counter() - t_llama) * 1000.0
+                _log_resolved(
+                    resolved_at="L3",
+                    task_shape="local_llm",
+                    router_confidence=1.0,
+                    latency_ms=_llama_ms,
+                    user_accepted=True,
                     request_id=req_id,
                     backend="llama.cpp",
                     model=str(config.LOCAL_MODEL),
                     gear=gear,
                     cache_hit=False,
-                    latency_ms=(time.perf_counter() - t_llama) * 1000.0,
                     tokens_in=int(usage.get("prompt_tokens", 0)),
                     tokens_out=int(usage.get("completion_tokens", 0)),
                     status="ok",
                 )
                 return result
             except Exception as exc:
-                telemetry.log_request(
+                _llama_ms = (time.perf_counter() - t_llama) * 1000.0
+                _log_resolved(
+                    resolved_at="L4",
+                    task_shape="local_llm_error",
+                    router_confidence=0.0,
+                    latency_ms=_llama_ms,
+                    user_accepted=False,
                     request_id=req_id,
                     backend="llama.cpp",
                     model=str(config.LOCAL_MODEL),
                     gear=gear,
                     cache_hit=False,
-                    latency_ms=(time.perf_counter() - t_llama) * 1000.0,
                     status="error",
                     error=str(exc),
                 )
@@ -3554,6 +3601,20 @@ class CelinaRouter:
                 )
                 low = clean.lower()
 
+        # Capture ASR emotion into route context for downstream response & TTS
+        _user_emotion = voice.last_user_emotion()
+        if _user_emotion:
+            if not isinstance(getattr(self, "route_result", None), dict):
+                self.route_result = {}
+            self.route_result["user_emotion"] = _user_emotion
+
+        # ---- L0 deterministic fast path (<1ms, zero-token, zero-AI-RAM) ----
+        _l0_hit = l0_cache.check(clean)
+        if _l0_hit is not None:
+            _l0_text = _l0_hit.content if hasattr(_l0_hit, "content") else str(_l0_hit)
+            _l0_src = getattr(_l0_hit, "source", "L0") or "L0"
+            return self._finalize_reply(_l0_text, _l0_src, self.last_trace, callbacks)
+
         # ---- Tier 0: zero-token, zero-AI-RAM, sub-20ms local reflexes ----
         tier0_reply, tier0_source = self._tier0_dispatch(
             clean,
@@ -3581,6 +3642,8 @@ class CelinaRouter:
             )
         # Route for Agents 3-4 (stored, NOT dispatched here)
         self.route_result = _agent2_gear0_decide(clean)
+        if _user_emotion:
+            self.route_result["user_emotion"] = _user_emotion
 
         # ------------------------------------------------------------------
         # Tier-based LLM fallback (only reached when Tier 0 has no match)
@@ -3614,6 +3677,12 @@ class CelinaRouter:
                     micro_reply,
                     source=micro_src or "tier0_5_micro",
                 )
+                _log_resolved(
+                    resolved_at="L3",
+                    task_shape=str(self.route_result.get("task_shape", "tier0_5_micro")),
+                    router_confidence=float(self.route_result.get("confidence", 0.0)),
+                    user_accepted=True,
+                )
                 return self._finalize_reply(
                     micro_reply, micro_src or "tier0_5_micro", self.last_trace, callbacks
                 )
@@ -3633,6 +3702,12 @@ class CelinaRouter:
                         reply,
                         source=src or "tier0_5_smolLM",
                     )
+                    _log_resolved(
+                        resolved_at="L3",
+                        task_shape=str(self.route_result.get("task_shape", "tier0_5_smolLM")),
+                        router_confidence=float(self.route_result.get("confidence", 0.0)),
+                        user_accepted=True,
+                    )
                     return self._finalize_reply(
                         reply, src or "tier0_5_smolLM", self.last_trace, callbacks
                     )
@@ -3643,6 +3718,12 @@ class CelinaRouter:
         if effective_tier is None:
             _preempt_reply, _preempt_src = self._maybe_preempt_main_brain(clean, callbacks)
             if _preempt_reply is not None:
+                _log_resolved(
+                    resolved_at="L4",
+                    task_shape=str(self.route_result.get("task_shape", "escalation")),
+                    router_confidence=float(self.route_result.get("confidence", 0.0)),
+                    user_accepted=True,
+                )
                 return _preempt_reply, _preempt_src
 
         if effective_tier in {None, 1}:
@@ -4077,6 +4158,17 @@ def _terminal_privacy_consent(summary: str, preview: str) -> str:
         return "local"
 
 
+def _resolve_speak_emotion(cr: CelinaRouter) -> str:
+    """Resolve the TTS emotion tag: prefer response.emotion, else infer from ASR user_emotion."""
+    resp_obj = getattr(cr, "_last_gear05_response", None)
+    resp_emotion = getattr(resp_obj, "emotion", None)
+    if resp_emotion:
+        return str(resp_emotion)
+    route = getattr(cr, "route_result", None)
+    user_emotion = route.get("user_emotion") if isinstance(route, dict) else None
+    return voice.infer_emotion_tag(user_emotion)
+
+
 def main() -> None:
     config.set_process_name("celina-daemon")
 
@@ -4149,6 +4241,11 @@ def main() -> None:
         if err or not transcript:
             print(f"[voice] {err or 'No speech detected.'}")
             return
+        _user_emotion = voice.last_user_emotion()
+        if _user_emotion:
+            if not isinstance(getattr(cr, "route_result", None), dict):
+                cr.route_result = {}
+            cr.route_result["user_emotion"] = _user_emotion
         print(f"You (voice): {transcript}")
         reply, src = cr.ask(
             transcript,
@@ -4160,7 +4257,12 @@ def main() -> None:
         )
         print(f"[{src}] {reply}")
         if speak_flag and src not in {"error", "privacy"}:
-            voice.speak_text(reply, enabled=True, lang=lang)
+            voice.speak_text(
+                reply,
+                enabled=True,
+                lang=lang,
+                emotion_tag=_resolve_speak_emotion(cr),
+            )
         return
 
     if args.prompt:
@@ -4176,7 +4278,12 @@ def main() -> None:
         )
         print(f"[{src}] {reply}")
         if speak_flag and src not in {"error", "privacy"}:
-            voice.speak_text(reply, enabled=True, lang=lang)
+            voice.speak_text(
+                reply,
+                enabled=True,
+                lang=lang,
+                emotion_tag=_resolve_speak_emotion(cr),
+            )
         return
 
     print(
@@ -4210,7 +4317,12 @@ def main() -> None:
             )
             print(f"\n{config.get_assistant_name()} [{src}]: {reply}")
             if speak_flag and src not in {"error", "privacy"}:
-                voice.speak_text(reply, enabled=True, lang=lang)
+                voice.speak_text(
+                    reply,
+                    enabled=True,
+                    lang=lang,
+                    emotion_tag=_resolve_speak_emotion(cr),
+                )
         except (KeyboardInterrupt, EOFError):
             print("\nGoodbye.")
             break

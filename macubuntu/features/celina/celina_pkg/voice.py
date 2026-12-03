@@ -1508,9 +1508,18 @@ def listen_and_transcribe(
     if on_status:
         on_status("Transcribing...")
 
+    global _LAST_USER_EMOTION
     try:
-        text, _detected, t_err = transcribe_in_subprocess(wav_path, lang_hint=lang_hint)
-        return text, t_err
+        try:
+            audio_bytes = Path(wav_path).read_bytes()
+            result = transcribe_with_emotion(audio_bytes)
+            _LAST_USER_EMOTION = result.get("emotion") or "<|NEUTRAL|>"
+            return str(result.get("text", "")), None
+        except Exception as exc:
+            logger.info("SenseVoice unavailable (%s); using faster-whisper", exc)
+            _LAST_USER_EMOTION = "<|NEUTRAL|>"
+            text, _detected, t_err = transcribe_in_subprocess(wav_path, lang_hint=lang_hint)
+            return text, t_err
     finally:
         try:
             os.remove(wav_path)
