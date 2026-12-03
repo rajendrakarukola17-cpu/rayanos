@@ -100,3 +100,56 @@ def test_export_masks_secrets(capsys):
 
 def test_profile_show_missing_install(capsys):
     assert control.main(["profile", "show"]) == 0
+
+
+def _ns(action: str, dry_run: bool):
+    """Minimal argparse Namespace for cmd_profile."""
+    import argparse
+
+    return argparse.Namespace(action=action, dry_run=dry_run)
+
+
+class TestProfileTimeout:
+    """`cmd_profile` runs tools/macubuntu-reconfigure as a child process.
+
+    It rewrites /etc config files and does a couple of daemon-reloads; no
+    network, and a dry run takes ~0.1s. Without a timeout a wedged reconfigure
+    (or a sudo password prompt nobody answers) hangs the CLI indefinitely.
+    """
+
+    def test_timeout_is_passed_to_subprocess(self, monkeypatch, tmp_path):
+        script = tmp_path / "macubuntu-reconfigure"
+        script.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        monkeypatch.setattr(control, "_reconfigure_path", lambda: script)
+
+        seen = {}
+
+        def fake_run(cmd, **kwargs):
+            seen["cmd"] = cmd
+            seen["kwargs"] = kwargs
+            return type("R", (), {"returncode": 0})()
+
+        monkeypatch.setattr("subprocess.run", fake_run)
+        rc = control.cmd_profile(_ns(action="16gb", dry_run=False))
+
+        assert rc == 0
+        assert "timeout" in seen["kwargs"], "subprocess.run must be given a timeout"
+        assert seen["kwargs"]["timeout"] > 0
+
+    def test_timeout_expiry_is_reported_not_raised(self, monkeypatch, tmp_path):
+        script = tmp_path / "macubuntu-reconfigure"
+        script.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        monkeypatch.setattr(control, "_reconfigure_path", lambda: script)
+
+        def fake_run(cmd, **kwargs):
+            raise_subprocess_timeout(cmd)
+
+        def raise_subprocess_timeout(cmd):
+            import subprocess
+
+            raise subprocess.TimeoutExpired(cmd, 180)
+
+        monkeypatch.setattr("subprocess.run", fake_run)
+        # A hung reconfigure must come back as a normal failure exit code, not
+        # as an unhandled exception in the CLI.
+        assert control.cmd_profile(_ns(action="16gb", dry_run=False)) == 1
