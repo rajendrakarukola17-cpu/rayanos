@@ -209,7 +209,16 @@ def cmd_profile(args: argparse.Namespace) -> int:
     if args.dry_run:
         cmd.append("--dry-run")
     print("running:", " ".join(cmd))
-    return int(subprocess.run(cmd, check=False).returncode)
+    # Rewrites a handful of config files under /etc plus two daemon-reloads; no
+    # network, no downloads. A dry run takes ~0.1s. 180s is the ceiling used
+    # elsewhere in this package for a subprocess that does real work (voice
+    # synthesis), and it is enough for slow sudo prompts without letting a
+    # genuinely stuck reconfigure hang the CLI for ten minutes.
+    try:
+        return int(subprocess.run(cmd, check=False, timeout=180).returncode)
+    except subprocess.TimeoutExpired:
+        print(f"reconfigure timed out after 180s: {' '.join(cmd)}", file=sys.stderr)
+        return 1
 
 
 def cmd_export(_args: argparse.Namespace) -> int:
