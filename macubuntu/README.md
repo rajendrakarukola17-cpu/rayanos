@@ -1,7 +1,8 @@
 # macubuntu — Ubuntu Desktop Ecosystem & Built-In Celina AI
 
-> **Honest Status Notice (2026-12-02, verified against `main` `9db8c38`):** Read **[`../docs/STATUS.md`](../docs/STATUS.md)** and **[`../docs/RELEASE_READINESS.md`](../docs/RELEASE_READINESS.md)** before installing.
-> - **G0–G3 are all `MET`** on `9db8c38` (3/3 GitHub Actions workflows green, 4,348 tests flake-free, 29/29 adversarial red-team acceptance tests passing, 0 Bandit High/Medium, 0 `pip-audit` vulns). **Ready for `0.1.0-rc1` pre-release (`macos-only` / actuation disabled).**
+> **Honest Status Notice (2026-12-02, verified against `main` `43309d1`):** Read **[`../docs/STATUS.md`](../docs/STATUS.md)** and **[`../docs/RELEASE_READINESS.md`](../docs/RELEASE_READINESS.md)** before installing.
+> - **Core suite (`43309d1`):** 4,963 tests (0 failed, 0 flakiness), 29/29 adversarial acceptance tests passing, `ops-layer` blocking full pytest enabled.
+> - **Active Pass 4 regressions (`#103`–`#107`):** `0.1.0-rc1` is on brief **HOLD** until `#103` (`Celina CI / lint` formatting) and `#104` (`requests==2.32.3` CVEs in `tools/requirements-ci.txt`) land; keep `CELINA_ESCALATION=none` (default) and real voice binaries disabled until `#105`–`#107` are fixed.
 > - **Celina Tier-2 Actuation is fail-closed unless the out-of-process broker daemon (`celina-approval-broker.service`) is running.**
 > - **Python >= 3.12** is required by Stage 00 preflight and `ops/bin/check_imports.py`.
 > - **G4 (`NOT VERIFIED`):** Live bare-metal Ubuntu 26.04 LTS desktop/hardware tests (including live broker daemon E2E and 8 GB hardware soak) are not yet executed in CI and block `1.0.0` GA.

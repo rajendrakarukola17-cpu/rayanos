@@ -1,74 +1,61 @@
 # Project Status (`rayanos` / `macubuntu`)
 
 **Single source of truth for release gates, open P0/P1 defects, and last verified evidence.**
-Last independent verification: **2026-12-02** by **Agent 5 (Independent Verifier — Pass 3)** against `origin/main` commit `9db8c38cb6ed15b3103ad43193423f65fbf9719b` (following merged PRs `#42`, `#44`, `#46`–`#65`, and `#82`).
+Last independent verification: **2026-12-02** by **Agent 5 (Independent Verifier — Pass 4 Deep Audit)** against `origin/main` commit `43309d1` (following merged PRs `#84`–`#100`, with PR `#101` open).
 
 ---
 
 ## 1. Live Release Gate Status (G0–G4)
 
-| Gate | Scope | Status | Summary & Evidence (`9db8c38`) |
+| Gate | Scope | Status | Summary & Evidence (`43309d1`) |
 | --- | --- | --- | --- |
-| **G0 — Repository Hygiene & Supply Chain** | Clean git tree, no leaked secrets/logs/archives, protected hashes, pinned deps, `pip-audit`, `gitleaks` | **MET** *(local `gitleaks` CI-verified)* | `update_protected_hashes.py --check` (**6/6 OK**), `validate_codeowners.py` (**OK**), `validate_configs.py` (**3/3 OK**), `manifest_integrity.py --verify` (**OK**), `check_tool_pins_sync.py` (**OK**), `check_version_consistency.py` (**OK `4.4.0`**), `pip-audit --no-deps --disable-pip` (**0 vulnerabilities** across all 4 requirements files including `requirements-dev.txt` with `pytest==9.0.3`), CI `Celina CI / security` (`46914579725`, `gitleaks`) **SUCCESS**, 0 tracked `.log`/`.tar.gz`, 0 `@latest`/placeholder MCP entries, all 3 Dependabot workflows **SUCCESS**. |
-| **G1 — Static Analysis, Types, Imports & Flake-Free Tests** | `ruff`, `mypy --strict`, `bandit -ll`, `verify_layer.sh`, `check_imports` (static + runtime), 2x flakiness pytest | **MET** | **3/3 GitHub Actions workflows on `9db8c38` (Ubuntu 24.04, Python 3.12) are `SUCCESS`:**<br>- `macubuntu Security, Reliability & Hardware CI` (`46914579666`): **SUCCESS** (`mypy --strict`, `ruff`, `pip-audit`, `CODEOWNERS`, `protected_hashes`, full pytest + coverage >= 80%).<br>- `ops-layer` (`46914579689`): **SUCCESS** (`verify_layer.sh`, `check_imports.py --static`, **`check_imports.py --runtime`**).<br>- `Celina CI` (`46914579725`): **SUCCESS** (`lint`, `security`, `test`).<br>- Fresh-clone local checks (`uid=1001`, Python 3.11.2): `ruff check` & `ruff format` **PASS** (254 files), `bandit -lll` & **`bandit -ll` PASS** (0 High, 0 Medium), 2x flakiness pytest: **4,348 tests — 4,337 passed, 6 local Python 3.11 Stage 00 preflight fails (0 real `main` failures), 5 skipped, 0 errors; 0 flakiness**. *(CI hygiene follow-up tracked in [#66](https://github.com/rajendrakarukola17-cpu/rayanos/issues/66): remove `\|\| true` from `ops-layer.yml:135` now that the suite is green.)* |
-| **G2 — Security & Red-Team Acceptance (Offline Automated)** | Prompt-injection defense, approval broker binding, sandbox isolation, SSRF, file-tool path/symlink defenses | **MET** *(live desktop broker E2E under G4)* | **29/29** Agent 5 adversarial acceptance tests (`tests/acceptance/test_agent5_adversarial_verification.py`) **PASS with 0 xfails and 0 failures**. All red-team defects verified fixed on `9db8c38`: `#34`, `#35`, `#36`, `#40`, `#41`, `#45`, `#49`, `#51`. |
-| **G3 — Installer, Upgrade & Rollback Safety (Offline / Dry-Run)** | Dry-run zero side effects, malformed arg rejection, upgrade idempotency, rollback | **MET** *(live host install under G4)* | PR `#61` + PR `#82` (`9db8c38`) fixed all remaining `#37`, `#38`, `#52`, and `#67` items 2–3: malformed/empty `--profile`, unmatched `--only 999`, shell metachars/control chars in `TARGET_USER`/`--name`/`--nickname` all exit 2; 3x offline + read-only HOME dry-run zero mutations; `migrate-memory-v45.py` idempotent across 3 in-place runs with zero FTS row duplication (`78/78` targeted tests PASS). |
-| **G4 — Target Host / Hardware / Desktop E2E** | Bare-metal Ubuntu 26.04 LTS install, live `bwrap`, live `celina-approval-broker.service`, Whisper STT, LibreOffice UNO, AT-SPI2, 8 GB OOM/soak | **NOT VERIFIED** | Not executed on real hardware or an Ubuntu 24.04/26.04 LTS desktop VM (`bwrap`, `shellcheck` locally, live broker systemd/socket E2E, desktop D-Bus/Audio/GUI, and 8 GB `tools/hardware-release-gate.sh` soak remain unverified). |
+| **G0 — Repository Hygiene & Supply Chain** | Clean git tree, no leaked secrets/logs/archives, protected hashes, pinned deps, `pip-audit`, `gitleaks` | **FAIL (Regressed)** | Protected hashes (**6/6 OK**), `validate_codeowners.py` (**OK**), `validate_configs.py` (**3/3 OK**), `manifest_integrity.py` (**OK**), `version_consistency` (**`4.4.0` OK**), 0 tracked `.log`/`.tar.gz`, 0 `@latest`/placeholder MCP entries.<br>**Regressions / Gaps blocking G0:**<br>1. **[#104](https://github.com/rajendrakarukola17-cpu/rayanos/issues/104):** `pip-audit --no-deps --disable-pip -r macubuntu/tools/requirements-ci.txt` **FAILS** with **2 CVEs** in `requests==2.32.3` (`PYSEC-2026-1872`, `PYSEC-2026-2275`, also hardcoded in `.github/workflows/ci.yml:32`) + 7-package CI pin drift omitted from `check_tool_pins_sync.py`.<br>2. **[#105](https://github.com/rajendrakarukola17-cpu/rayanos/issues/105):** `download_models.py --verify-sha` fails **open** when `pinned_sha is None` (all 27+ models), downloads non-atomically, omits 22 Agent 4 models from `UNVERIFIED_FILENAMES`, and `--only` wipes `SHA256SUMS.gear0`. |
+| **G1 — Static Analysis, Types, Imports & Flake-Free Tests** | `ruff`, `mypy --strict`, `bandit -ll`, `verify_layer.sh`, `check_imports` (static + runtime), 2x flakiness pytest | **FAIL (Regressed)** | - **Huge wins since Pass 3:** PR `#88` (`#66`) removed `\|\| true` from `.github/workflows/ops-layer.yml:161`; fresh-clone 2x flakiness run on `43309d1` executed **4,963 tests: 4,953 passed, 0 failed, 0 errors, 10 skipped, 0 flakiness** (even on Python 3.11.2); `bandit -ll` **0 High / 0 Medium**; `ops-layer` (`46937130513`) & `macubuntu Security, Reliability & Hardware CI` (`46937130526`) **SUCCESS**.<br>- **Regression blocking G1 — [#103](https://github.com/rajendrakarukola17-cpu/rayanos/issues/103):** PRs `#99` & `#100` were merged with `Celina CI / lint` **FAILING** (`ruff format --check` fails on `briefing.py`, `dispatch.py`, `download_models.py`, `prompts.py`) and `Celina CI / test` **SKIPPED**. `Celina CI` on `main` (`04f35cb`, `43309d1`) was **CANCELLED** and has not passed since PR `#98` (`1e4bdb1`). |
+| **G2 — Security & Red-Team Acceptance (Offline Automated)** | Prompt-injection defense, approval broker binding, sandbox isolation, SSRF, file-tool path/symlink defenses | **CONDITIONAL / NEW GAPS** | All **29/29** existing Agent 5 adversarial acceptance tests (`tests/acceptance/test_agent5_adversarial_verification.py`) **PASS (0 xfails)** for the core runtime.<br>**New defects in PR `#97`/`#99`/`#100` opt-in paths:**<br>- **[#106](https://github.com/rajendrakarukola17-cpu/rayanos/issues/106):** `voice_backends.py` leaks ambient secrets to child subprocesses (`#34` regression), passes typo `"---json"`, and has unguarded `-t` arg.<br>- **[#107](https://github.com/rajendrakarukola17-cpu/rayanos/issues/107):** `prompts.py` dumps untrusted `evidence` & `web_fetch`/`web_search` `prefetched_tool_results` straight into `user` JSON without prompt-injection sanitization or an untrusted-data system rule. |
+| **G3 — Installer, Upgrade & Rollback Safety (Offline / Dry-Run)** | Dry-run zero side effects, malformed arg rejection, upgrade idempotency, rollback | **MET** *(live host install under G4)* | Dry-run zero side effects, exit-2 input validation, and idempotent FTS DB migration remain verified passing within the 4,963-test suite on `43309d1`. |
+| **G4 — Target Host / Hardware / Desktop E2E** | Bare-metal Ubuntu 26.04 LTS install, live `bwrap`, live `celina-approval-broker.service`, Whisper STT, LibreOffice UNO, AT-SPI2, 8 GB OOM/soak | **NOT VERIFIED** | Not executed on real hardware or an Ubuntu 24.04/26.04 LTS desktop VM. In addition, code inspection of the new escalation layer (**[#107](https://github.com/rajendrakarukola17-cpu/rayanos/issues/107)**) revealed runtime bugs that will break real-host runs: wrong repo root (`parents[3]` vs `parents[4]`), missing specialist `load()`/`unload()` (8 GB OOM rule un-enforced), and `yolo`/`biometric` ONNX specialists permanently rejected by the 100 MB guard. |
 
 ---
 
-## 2. Open GitHub Issues Status (`9db8c38`)
+## 2. Open GitHub Issues Status (`43309d1`)
 
-### Remaining Actionable Items
-
-| Issue | Severity | Status on `9db8c38` | Action Needed |
+| Issue | Severity | Owner | Summary |
 | --- | --- | --- | --- |
-| [#66](https://github.com/rajendrakarukola17-cpu/rayanos/issues/66) | **Low / CI Hygiene** | Open (now unblocked!) | Full pytest is now green on Python 3.12 (`46914579666`); remove `\|\| true` at `.github/workflows/ops-layer.yml:135` so `ops-layer` enforces full pytest directly. |
-| [#10](https://github.com/rajendrakarukola17-cpu/rayanos/issues/10) | **Info / Ops** | Open (informational) | Notice: history rewritten on 2026-12-01 (secret purge); collaborators must re-clone. |
+| [#103](https://github.com/rajendrakarukola17-cpu/rayanos/issues/103) | **Blocker / CI** | Agent 4 | `Celina CI / lint` red on `main` (`43309d1`): 4 unformatted files (`briefing.py`, `dispatch.py`, `download_models.py`, `prompts.py`) cause `Celina CI / test` to skip (PR `#101` also red). |
+| [#104](https://github.com/rajendrakarukola17-cpu/rayanos/issues/104) | **High / Supply Chain** | Agent 1 | `tools/requirements-ci.txt` & `ci.yml:32` pin vulnerable `requests==2.32.3` (`PYSEC-2026-1872`, `PYSEC-2026-2275`); 7-package CI pin drift; `tools/requirements-ci.txt` omitted from `ci.yml` `pip-audit` loop. |
+| [#105](https://github.com/rajendrakarukola17-cpu/rayanos/issues/105) | **High / Supply Chain** | Agent 2 | `download_models.py --verify-sha` fails open on `pinned_sha=None`, non-atomic `urlretrieve`, incomplete `UNVERIFIED_FILENAMES` (22 missing), `--only` wipes `SHA256SUMS.gear0`, broken `populate_models.sh` flags. |
+| [#106](https://github.com/rajendrakarukola17-cpu/rayanos/issues/106) | **High / Security & Runtime** | Agent 3 | `voice_backends.py` leaks ambient env to subprocesses (`#34` regression) & passes `"---json"` typo; `gear05.py:retry_reasoning()` drops `keep_alive=0`; unwired `execute_short()` seam. |
+| [#107](https://github.com/rajendrakarukola17-cpu/rayanos/issues/107) | **High / Security, OOM & Runtime** | Agent 4 | `main_brain.py`/`dispatch.py` wrong repo root (`parents[3]` vs `parents[4]`) + Git LFS pointer bug; `dispatch.py` never calls `server.load()`/`unload()` (8 GB OOM rule un-enforced); `yolo`/`biometric` ONNX permanently blocked; `prompts.py` missing prompt-injection boundary. |
+| [#10](https://github.com/rajendrakarukola17-cpu/rayanos/issues/10) | **Info / Ops** | Maintainer | Notice: history rewritten on 2026-12-01 (secret purge); collaborators must re-clone. |
 
-### Verified Fixed on `main` (`9db8c38`) — Open GitHub Issues Ready for Maintainer to Close
-
-| Issue | Fixed By | Verification Evidence (`9db8c38`) |
-| --- | --- | --- |
-| [#67](https://github.com/rajendrakarukola17-cpu/rayanos/issues/67) | PR `#65` (`53cb6a2`) + PR `#82` (`9db8c38`) | `macubuntu Security, Reliability & Hardware CI` (`46914579666`), `ops-layer` (`46914579689`), `Celina CI` (`46914579725`) all **SUCCESS**; 78/78 migrate + installer + WP2 tests PASS; 0 real failures across 4,348 tests. |
-| [#53](https://github.com/rajendrakarukola17-cpu/rayanos/issues/53) | PR `#65` (`53cb6a2`) | All 3 Dependabot workflows **SUCCESS**; `pip-audit` on `requirements-dev.txt` (`pytest==9.0.3`) **0 vulnerabilities**. |
-| [#50](https://github.com/rajendrakarukola17-cpu/rayanos/issues/50) | PR `#65` (`53cb6a2`) | `python3 tools/validate_codeowners.py` **OK** (exit 0). |
-| [#45](https://github.com/rajendrakarukola17-cpu/rayanos/issues/45) | PR `#48` (`61a4963`) | `gear0` tests **56/56 PASS**. |
-| [#41](https://github.com/rajendrakarukola17-cpu/rayanos/issues/41) | PR `#46` (`9abfc1d`) | `test_self_forged_approval_token_without_broker_rejected` **PASS** (HMAC issuer-bound tokens + broker daemon). |
-| [#34](https://github.com/rajendrakarukola17-cpu/rayanos/issues/34) | PR `#46` (`9abfc1d`) | `test_landlock_subprocess_strips_ambient_secrets_and_loader_vars` & `test_self_healing_sandbox_strips_ambient_secrets` **PASS**. |
-
-*(Already closed on GitHub and re-verified on `9db8c38`: `#35`, `#36`, `#37`, `#38`, `#39`, `#40`, `#49`, `#51`, `#52`.)*
+*(All Pass 1–3 issues `#34`–`#41`, `#45`, `#49`–`#53`, `#66`, `#67` and superseded PR `#16` are **CLOSED** and verified fixed on `43309d1`.)*
 
 ---
 
-## 3. Open Pull Requests (`9db8c38`)
+## 3. Open Pull Requests (`43309d1`)
 
-- **Non-Dependabot open PRs:** Only superseded **PR [#16](https://github.com/rajendrakarukola17-cpu/rayanos/pull/16)** (`arena/2842532e-rayanos`, `CONFLICTING`, superseded by merged PR `#46` — recommend closing).
-- **Dependabot PRs:** `#68`–`#81` (automated dependency bumps opened after PR `#65` fixed `.github/dependabot.yml` paths).
-
----
-
-## 4. Last Independent Evidence Run (`9db8c38`, 2026-12-02)
-
-- **Target commit:** `origin/main` `9db8c38cb6ed15b3103ad43193423f65fbf9719b`
-- **GitHub Actions on `9db8c38` (Ubuntu 24.04, Python 3.12) — 3/3 SUCCESS:**
-  - `macubuntu Security, Reliability & Hardware CI` (`46914579666`): **SUCCESS** (0 failed steps)
-  - `ops-layer` (`46914579689`): **SUCCESS** (`verify_layer.sh`, `check_imports.py --static`, `check_imports.py --runtime`, `macubuntu test suite`)
-  - `Celina CI` (`46914579725`): **SUCCESS** (`lint`, `security` incl. `gitleaks` & `bandit`, `test`)
-- **Fresh clone (`uid=1001`, Debian 12, Python 3.11.2, exact `requirements-dev.txt` + `tools/requirements-ci.txt` pins):**
-  - `PYTHONPATH=features/celina pytest -q -W ignore tests/` (2 consecutive runs): **4,348 collected — 4,337 passed, 6 failed (all 6 are expected local Python 3.11.2 Stage 00 Python >= 3.12 preflight checks; 0 real `main` failures), 5 skipped, 0 errors; 0 flakiness (empty set-diff between Run 1 & Run 2).**
-  - `tests/acceptance/test_agent5_adversarial_verification.py`: **29 passed, 0 failed, 0 xfailed**.
-  - `tests/test_migrate_memory_idempotent.py` + `tests/test_migrate_memory_idempotent_v45.py` + `tests/test_installer_input_validation.py` + `tests/acceptance/test_agent5_adversarial_verification.py`: **78/78 passed**.
-  - `ruff check --select F,E9,B features/celina/celina_pkg tools/`: **PASS**; `ruff format --check features/celina/celina_pkg`: **PASS** (254 files).
-  - `bandit -lll` & **`bandit -ll`**: **PASS** (0 High, 0 Medium).
-  - `pip-audit --no-deps --disable-pip`: **0 vulnerabilities** across all 4 requirements files.
-  - `update_protected_hashes.py --check` (**6/6 OK**), `validate_codeowners.py` (**OK**), `validate_configs.py` (**3/3 OK**), `manifest_integrity.py --verify` (**OK**), `check_tool_pins_sync.py` (**OK**), `check_version_consistency.py` (**OK `4.4.0`**), `ops/bin/verify_layer.sh` (**PASS**, 3 local non-target skips).
-  - Tracked `.log` / `.tar.gz` count: **0**.
-  - `gitleaks`: **NOT VERIFIED locally** (binary absent); **PASS** in CI `Celina CI / security` (`46914579725`).
+- **PR [#101](https://github.com/rajendrakarukola17-cpu/rayanos/pull/101)** (`arena/40bc6006-rayanos` — `agent4: wire escalate() as additive fallback`): **HOLD** — currently **RED on `Celina CI / lint`** (`46941385818`) and should wait for `#103` & `#107` fixes.
 
 ---
 
-## 5. Stale Status Files Inventory (Outside Agent 5 Write Scope)
+## 4. Last Independent Evidence Run (`43309d1`, 2026-12-02)
 
-- Legacy pending logs and archives were purged in PR `#33`.
-- Remaining superseded status files outside Agent 5's write scope: `notes/release/READINESS.md`, `notes/release/STATE.md`, `macubuntu/audit-reports/FINAL.md`.
+- **Target commit:** `origin/main` `43309d1`
+- **GitHub Actions on `43309d1` (Ubuntu 24.04, Python 3.12):**
+  - `macubuntu Security, Reliability & Hardware CI` (`46937130526`): **SUCCESS**
+  - `ops-layer` (`46937130513`, with `\|\| true` removed by PR `#88`): **SUCCESS**
+  - `Celina CI` (`46937130563`): **CANCELLED** (and **FAILED** at `Ruff format check` on PR `#99` `46937314055`, PR `#100` `46938331277`, PR `#101` `46941385818`)
+- **Fresh clone (`uid=1001`, Debian 12, Python 3.11.2):**
+  - `PYTHONPATH=features/celina pytest -q -W ignore tests/` (2 consecutive runs): **4,963 collected — 4,953 passed, 0 failed, 0 errors, 10 skipped; 0 flakiness**.
+  - `tests/acceptance/test_agent5_adversarial_verification.py`: **29/29 passed**.
+  - `ruff check --select F,E9,B features/celina/celina_pkg tools/`: **PASS**; `ruff format --check features/celina/celina_pkg`: **FAIL** (4 files: `briefing.py`, `dispatch.py`, `download_models.py`, `prompts.py`).
+  - `bandit -lll` & `bandit -ll`: **PASS** (0 High, 0 Medium).
+  - `pip-audit --no-deps --disable-pip`: **PASS** on 5 requirements files, **FAIL (2 CVEs)** on `macubuntu/tools/requirements-ci.txt` (`requests==2.32.3`).
+  - `update_protected_hashes.py --check` (**6/6 OK**), `validate_codeowners.py` (**OK**), `validate_configs.py` (**3/3 OK**), `manifest_integrity.py --verify` (**OK**), `check_tool_pins_sync.py` (**OK** — misses `tools/requirements-ci.txt`), `check_version_consistency.py` (**OK `4.4.0`**), `ops/bin/verify_layer.sh` (**PASS**).
+
+---
+
+## 5. Stale / Scratch Files Inventory (Outside Agent 5 Write Scope)
+
+- Root scratch/handoff files committed to `main` (recommend moving under `notes/` or deleting before tagging): `HANDOFF_AGENT1.md`–`HANDOFF_AGENT4.md`, `macubuntu-tools-package-plan.md`, `macubuntu-tools-package-proposed.diff`, `macubuntu-pending-tests/`.
+- Remaining superseded status files: `notes/release/READINESS.md`, `notes/release/STATE.md`, `macubuntu/audit-reports/FINAL.md`.
