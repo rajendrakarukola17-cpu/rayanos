@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Verify that tool pins in macubuntu/requirements-dev.txt match CI pip install commands."""
+"""Verify that pinned Python deps agree across the files CI installs them from.
+
+Covers macubuntu/requirements-dev.txt, macubuntu/tools/requirements-ci.txt,
+macubuntu/features/celina/requirements.txt and the two workflow pip install
+lines, so a dependency cannot be pinned twice at different versions.
+"""
+
 import re
 import sys
 from pathlib import Path
@@ -23,14 +29,21 @@ def parse_pins(text: str, *, pip_only: bool = False) -> dict[str, str]:
 def main() -> int:
     dev = parse_pins((ROOT / "macubuntu/requirements-dev.txt").read_text(encoding="utf-8"))
     ci = parse_pins((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"), pip_only=True)
-    celina_ci = parse_pins((ROOT / ".github/workflows/celina-ci.yml").read_text(encoding="utf-8"), pip_only=True)
+    celina_ci = parse_pins(
+        (ROOT / ".github/workflows/celina-ci.yml").read_text(encoding="utf-8"), pip_only=True
+    )
+    # requirements-ci.txt is what ops-layer.yml installs. This script never read
+    # it, so nothing it pins was checked against anything.
+    req_ci = parse_pins((ROOT / "macubuntu/tools/requirements-ci.txt").read_text(encoding="utf-8"))
 
     errors: list[str] = []
     for tool in ("pytest", "pytest-asyncio", "ruff", "bandit", "pip-audit"):
         if tool in dev and tool in ci and dev[tool] != ci[tool]:
             errors.append(f"{tool}: requirements-dev.txt={dev[tool]} != ci.yml={ci[tool]}")
         if tool in dev and tool in celina_ci and dev[tool] != celina_ci[tool]:
-            errors.append(f"{tool}: requirements-dev.txt={dev[tool]} != celina-ci.yml={celina_ci[tool]}")
+            errors.append(
+                f"{tool}: requirements-dev.txt={dev[tool]} != celina-ci.yml={celina_ci[tool]}"
+            )
 
     # Packages that macubuntu/features/celina/requirements.txt and
     # macubuntu/requirements-dev.txt BOTH pin, and that baseline.yml installs in
@@ -55,6 +68,29 @@ def main() -> int:
                 f"!= features/celina/requirements.txt={runtime[pkg]} "
                 f"(both are installed together by baseline.yml)"
             )
+
+    # tools/requirements-ci.txt is installed by ops-layer.yml, and its own
+    # header asks that it not drift from ci.yml. Nothing enforced that: this
+    # script never read the file. Dependabot bumps macubuntu/tools on its own
+    # schedule while ci.yml and requirements-dev.txt are advanced by hand, so
+    # six pins had rotted apart silently (pytest, pytest-cov, pytest-asyncio,
+    # PyYAML, httpx, filelock).
+    #
+    # Scope is `set(req_ci) & set(other)`, not a hardcoded tool list: whatever
+    # these files pin in common must agree. requirements-ci.txt is deliberately
+    # NOT compared against features/celina/requirements.txt -- that is a
+    # different tier (ops tooling vs the Celina runtime), the two are never
+    # installed together, and a difference there is legitimate.
+    for other, other_path in (
+        (dev, "requirements-dev.txt"),
+        (ci, "ci.yml"),
+        (celina_ci, "celina-ci.yml"),
+    ):
+        for pkg in sorted(set(req_ci) & set(other)):
+            if req_ci[pkg] != other[pkg]:
+                errors.append(
+                    f"{pkg}: tools/requirements-ci.txt={req_ci[pkg]} != {other_path}={other[pkg]}"
+                )
 
     if errors:
         for e in errors:

@@ -7,7 +7,7 @@
 
 ## Why this file exists
 
-`celina_pkg` is 261 modules. Nothing said which of them the
+`celina_pkg` is 262 modules. Nothing said which of them the
 daemon actually needs. Without that, an experimental subsystem can become a
 hard dependency of startup and no test notices.
 
@@ -17,7 +17,7 @@ hard dependency of startup and no test notices.
 | --- | --- | --- |
 | core | 29 | reachable from a daemon entry point without
  passing through an experimental module |
-| optional | 119 | only reachable from a feature entry point;
+| optional | 120 | only reachable from a feature entry point;
  safe to be absent |
 | experimental | 113 | default-off subsystem |
 
@@ -37,7 +37,7 @@ Ordered by inbound imports (how much of the package depends on them).
 
 | Module | Inbound |
 | --- | --- |
-| `celina_pkg` | 87 |
+| `celina_pkg` | 88 |
 | `celina_pkg.approval` | 9 |
 | `celina_pkg.connectors.base` | 7 |
 | `celina_pkg.model_integrity` | 4 |
@@ -232,6 +232,7 @@ Ordered by inbound imports (how much of the package depends on them).
 - `celina_pkg.computer_use` (inbound 0)
 - `celina_pkg.context_compressor` (inbound 0)
 - `celina_pkg.continuity` (inbound 0)
+- `celina_pkg.control` (inbound 0)
 - `celina_pkg.controlled_computer_use` (inbound 0)
 - `celina_pkg.db_cutover` (inbound 0)
 - `celina_pkg.db_migration` (inbound 0)

@@ -9,15 +9,17 @@
 #   .github/workflows/ops-layer.yml  (was unpinned; see ops/FIXES.md F-21)
 #   .github/workflows/ci.yml         (kept inline; contains extra type stubs)
 #
-# Keep this list in the same order and versioning used by ci.yml:32-33 so
-# the two do not drift.
-pytest==9.2.0
-pytest-cov==7.1.0
-pytest-asyncio==1.5.0
+# Keep this list in the same versioning used by ci.yml, celina-ci.yml and
+# requirements-dev.txt. `ops/bin/check_tool_pins_sync.py` enforces it now:
+# Dependabot bumps this directory on its own schedule, so without the guard
+# these pins rot away from the workflows that are edited by hand.
+pytest==9.0.3
+pytest-cov==6.0.0
+pytest-asyncio==1.3.0
 jsonschema==4.26.0
 defusedxml==0.7.1
 requests==2.32.3
-PyYAML==6.0.4
+PyYAML==6.0.2
 numpy==2.5.5
-httpx==0.29.0
-filelock==4.3.2
+httpx==0.28.1
+filelock==3.16.1
