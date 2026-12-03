@@ -296,7 +296,6 @@ def _llama_generate(model_path: Path, prompt: str, options: dict[str, Any]) -> s
     request body, which is where ``chat(**kwargs)`` puts it.
     """
     from .llama_server import LlamaServer
-    from .voice_backends import ModelNotAvailable
 
     server = LlamaServer(
         model_path=str(model_path),
@@ -326,9 +325,13 @@ def _llama_generate(model_path: Path, prompt: str, options: dict[str, Any]) -> s
         wake = getattr(server, "wake", None)
         if callable(health) and not health():
             if not (callable(wake) and wake()):
-                raise ModelNotAvailable(
-                    f"llama-server for {model_path.name} never became reachable"
-                )
+                # RuntimeError, not voice_backends.ModelNotAvailable: the
+                # only handler for this is the blanket `except Exception` in
+                # execute_short(), so the type carries no meaning here. Borrowing
+                # voice_backends' exception would add a gear05 -> voice_backends
+                # dependency edge and drag both it and landlock_policy into the
+                # core reachability set, which is a lie: this worker is optional.
+                raise RuntimeError(f"llama-server for {model_path.name} never became reachable")
         reply = server.chat(messages, **kwargs)
         return str(reply.get("choices", [{}])[0].get("message", {}).get("content", ""))
     finally:
