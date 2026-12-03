@@ -14,14 +14,38 @@ from celina_pkg import specialist_registry as reg  # noqa: E402
 
 
 EXPECTED_EXECUTION = {
-    "coder", "debugger", "diagram", "math", "sql", "csv", "extract", "vision",
-    "ocr", "gui", "yolo", "biometric", "translate", "citation_rag",
-    "html_clean", "safety", "agentic", "json", "memory_daemon", "knowledge_moe",
+    "coder",
+    "debugger",
+    "diagram",
+    "math",
+    "sql",
+    "csv",
+    "extract",
+    "vision",
+    "ocr",
+    "gui",
+    "yolo",
+    "biometric",
+    "translate",
+    "citation_rag",
+    "html_clean",
+    "safety",
+    "agentic",
+    "json",
+    "memory_daemon",
+    "knowledge_moe",
 }
 
 EXPECTED_COGNITION = {
-    "world_model", "causal_debate", "tom", "evolution", "planner",
-    "symbolic_verifier", "embodied", "meta_orchestrator", "narrative",
+    "world_model",
+    "causal_debate",
+    "tom",
+    "evolution",
+    "planner",
+    "symbolic_verifier",
+    "embodied",
+    "meta_orchestrator",
+    "narrative",
 }
 
 
@@ -29,11 +53,13 @@ EXPECTED_COGNITION = {
 
 
 def test_exactly_twenty_execution_specialists():
-    assert len(reg.execution_specialists()) == 20
+    """Original 20 execution specialists + 9 promoted Agent 5 cognition modules = 29."""
+    assert len(reg.execution_specialists()) == 29
 
 
 def test_exactly_nine_cognition_stubs():
-    assert len(reg.cognition_stubs()) == 9
+    """All 9 Agent 5 cognition stubs have been promoted to execution."""
+    assert len(reg.cognition_stubs()) == 0
 
 
 def test_registry_has_twenty_nine_entries_total():
@@ -41,25 +67,38 @@ def test_registry_has_twenty_nine_entries_total():
 
 
 def test_execution_names_are_exactly_the_expected_set():
-    assert {s["name"] for s in reg.execution_specialists()} == EXPECTED_EXECUTION
+    assert {s["name"] for s in reg.execution_specialists()} == (
+        EXPECTED_EXECUTION | EXPECTED_COGNITION
+    )
 
 
 def test_cognition_names_are_exactly_the_expected_set():
-    assert {s["name"] for s in reg.cognition_stubs()} == EXPECTED_COGNITION
+    assert EXPECTED_COGNITION <= {s["name"] for s in reg.execution_specialists()}
+    assert reg.cognition_stubs() == []
 
 
 def test_no_entry_has_an_unknown_status():
     statuses = {s["status"] for s in reg.SPECIALISTS.values()}
-    assert statuses == {"execution", "reserved_for_agent_5"}
+    assert statuses <= {"execution", "reserved_for_agent_5", "reserved_for_agent_6"}
+    assert "execution" in statuses
 
 
 # -- entry schema ------------------------------------------------------------
 
 
 REQUIRED_FIELDS = {
-    "name", "model_path", "quant", "n_ctx", "keep_alive", "size_gb",
-    "min_ram_gb", "conflicts_with", "trigger_rules", "task_shapes",
-    "status", "notes",
+    "name",
+    "model_path",
+    "quant",
+    "n_ctx",
+    "keep_alive",
+    "size_gb",
+    "min_ram_gb",
+    "conflicts_with",
+    "trigger_rules",
+    "task_shapes",
+    "status",
+    "notes",
 }
 
 
@@ -81,28 +120,16 @@ def test_list_fields_are_lists_not_tuples(name):
         assert isinstance(entry[field], list), field
 
 
-# -- cognition stubs are inert by contract ----------------------------------
+# -- promoted cognition entries carry full execution metadata ----------------
 
 
-@pytest.mark.parametrize("stub", reg.cognition_stubs(), ids=lambda s: s["name"])
-def test_stub_has_no_trigger_rules(stub):
-    """Guessed triggers would let dispatch select a model that does not exist."""
-    assert stub["trigger_rules"] == []
-
-
-@pytest.mark.parametrize("stub", reg.cognition_stubs(), ids=lambda s: s["name"])
-def test_stub_has_no_task_shapes(stub):
-    assert stub["task_shapes"] == []
-
-
-@pytest.mark.parametrize("stub", reg.cognition_stubs(), ids=lambda s: s["name"])
-def test_stub_has_no_model_path(stub):
-    assert stub["model_path"] == ""
-
-
-@pytest.mark.parametrize("stub", reg.cognition_stubs(), ids=lambda s: s["name"])
-def test_stub_records_a_note_for_agent_5(stub):
-    assert stub["notes"]
+@pytest.mark.parametrize("name", sorted(EXPECTED_COGNITION))
+def test_cognition_entry_is_promoted_to_execution(name):
+    entry = reg.SPECIALISTS[name]
+    assert entry["status"] == "execution"
+    assert entry["trigger_rules"], f"{name} missing trigger_rules"
+    assert entry["task_shapes"], f"{name} missing task_shapes"
+    assert entry["notes"], f"{name} missing notes"
 
 
 # -- execution entries are usable -------------------------------------------
@@ -195,8 +222,8 @@ def test_get_returns_none_for_unknown_name():
 
 
 def test_by_status_filters_correctly():
-    assert len(reg.by_status("execution")) == 20
-    assert len(reg.by_status("reserved_for_agent_5")) == 9
+    assert len(reg.by_status("execution")) == 29
+    assert len(reg.by_status("reserved_for_agent_5")) == 0
 
 
 def test_candidates_for_matches_task_shape():
@@ -231,8 +258,9 @@ def test_candidates_for_tolerates_a_bad_regex(monkeypatch):
 
 def test_registry_imports_no_inference_backend():
     """It must be importable where no model, ONNX runtime, or GPU exists."""
-    source = (REPO_ROOT / "features" / "celina" / "celina_pkg" /
-              "specialist_registry.py").read_text()
+    source = (
+        REPO_ROOT / "features" / "celina" / "celina_pkg" / "specialist_registry.py"
+    ).read_text()
     for forbidden in ("import onnxruntime", "import torch", "import llama_cpp"):
         assert forbidden not in source
 

@@ -4,10 +4,10 @@
   "package": "celina_pkg",
   "root": "features/celina/celina_pkg",
   "counts": {
-    "total": 262,
-    "core": 29,
+    "total": 270,
+    "core": 36,
     "optional": 120,
-    "experimental": 113
+    "experimental": 114
   },
   "core_roots": [
     "celina_pkg.dbus_service",
@@ -27,7 +27,7 @@
   "modules": {
     "celina_pkg": {
       "class": "core",
-      "inbound": 88
+      "inbound": 89
     },
     "celina_pkg.__main__": {
       "class": "optional",
@@ -157,6 +157,10 @@
       "class": "optional",
       "inbound": 0
     },
+    "celina_pkg.causal_debate": {
+      "class": "core",
+      "inbound": 1
+    },
     "celina_pkg.cli_bridge": {
       "class": "core",
       "inbound": 0
@@ -269,6 +273,10 @@
       "class": "optional",
       "inbound": 0
     },
+    "celina_pkg.embodied": {
+      "class": "optional",
+      "inbound": 0
+    },
     "celina_pkg.event_bus": {
       "class": "optional",
       "inbound": 0
@@ -285,6 +293,10 @@
       "class": "optional",
       "inbound": 3
     },
+    "celina_pkg.evolution_daemon": {
+      "class": "optional",
+      "inbound": 0
+    },
     "celina_pkg.frontier_escalation": {
       "class": "optional",
       "inbound": 0
@@ -294,8 +306,8 @@
       "inbound": 0
     },
     "celina_pkg.gear05": {
-      "class": "optional",
-      "inbound": 2
+      "class": "core",
+      "inbound": 3
     },
     "celina_pkg.gear0_5_1_mirage": {
       "class": "experimental",
@@ -466,7 +478,7 @@
       "inbound": 0
     },
     "celina_pkg.llama_server": {
-      "class": "optional",
+      "class": "core",
       "inbound": 3
     },
     "celina_pkg.llm": {
@@ -549,6 +561,10 @@
       "class": "optional",
       "inbound": 0
     },
+    "celina_pkg.meta_orchestrator": {
+      "class": "core",
+      "inbound": 1
+    },
     "celina_pkg.model_integrity": {
       "class": "core",
       "inbound": 4
@@ -560,6 +576,10 @@
     "celina_pkg.model_selector": {
       "class": "core",
       "inbound": 4
+    },
+    "celina_pkg.narrative": {
+      "class": "core",
+      "inbound": 1
     },
     "celina_pkg.net_policy": {
       "class": "core",
@@ -596,6 +616,10 @@
     "celina_pkg.planner.control_flow": {
       "class": "experimental",
       "inbound": 3
+    },
+    "celina_pkg.planner.reactree": {
+      "class": "experimental",
+      "inbound": 2
     },
     "celina_pkg.planner.scaffolding": {
       "class": "experimental",
@@ -1025,6 +1049,10 @@
       "class": "optional",
       "inbound": 0
     },
+    "celina_pkg.symbolic_verifier": {
+      "class": "core",
+      "inbound": 1
+    },
     "celina_pkg.telemetry": {
       "class": "optional",
       "inbound": 1
@@ -1032,6 +1060,10 @@
     "celina_pkg.token_speed": {
       "class": "optional",
       "inbound": 0
+    },
+    "celina_pkg.tom_agent": {
+      "class": "core",
+      "inbound": 1
     },
     "celina_pkg.tools": {
       "class": "optional",
@@ -1067,7 +1099,7 @@
     },
     "celina_pkg.world_model": {
       "class": "core",
-      "inbound": 2
+      "inbound": 3
     },
     "celina_pkg.writing_tools": {
       "class": "optional",
@@ -1080,6 +1112,7 @@
     "celina_pkg.dbus_service -> celina_pkg.autonomy",
     "celina_pkg.dbus_service -> celina_pkg.planner.task_graph",
     "celina_pkg.dbus_service -> celina_pkg.planner.tree_planner",
+    "celina_pkg.meta_orchestrator -> celina_pkg.planner.reactree",
     "celina_pkg.router -> celina_pkg.autonomy.supervisor",
     "celina_pkg.router -> celina_pkg.gear0_storage",
     "celina_pkg.router -> celina_pkg.plugins"

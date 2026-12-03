@@ -7,7 +7,7 @@
 
 ## Why this file exists
 
-`celina_pkg` is 262 modules. Nothing said which of them the
+`celina_pkg` is 270 modules. Nothing said which of them the
 daemon actually needs. Without that, an experimental subsystem can become a
 hard dependency of startup and no test notices.
 
@@ -15,11 +15,11 @@ hard dependency of startup and no test notices.
 
 | Class | Count | Meaning |
 | --- | --- | --- |
-| core | 29 | reachable from a daemon entry point without
+| core | 36 | reachable from a daemon entry point without
  passing through an experimental module |
 | optional | 120 | only reachable from a feature entry point;
  safe to be absent |
-| experimental | 113 | default-off subsystem |
+| experimental | 114 | default-off subsystem |
 
 Daemon entry points: `celina_pkg.dbus_service`, `celina_pkg.router`, `celina_pkg.cli_bridge`.
 
@@ -37,15 +37,18 @@ Ordered by inbound imports (how much of the package depends on them).
 
 | Module | Inbound |
 | --- | --- |
-| `celina_pkg` | 88 |
+| `celina_pkg` | 89 |
 | `celina_pkg.approval` | 9 |
 | `celina_pkg.connectors.base` | 7 |
 | `celina_pkg.model_integrity` | 4 |
 | `celina_pkg.model_selector` | 4 |
+| `celina_pkg.gear05` | 3 |
+| `celina_pkg.llama_server` | 3 |
+| `celina_pkg.world_model` | 3 |
 | `celina_pkg.harness` | 2 |
 | `celina_pkg.memory` | 2 |
 | `celina_pkg.router_receipts` | 2 |
-| `celina_pkg.world_model` | 2 |
+| `celina_pkg.causal_debate` | 1 |
 | `celina_pkg.config` | 1 |
 | `celina_pkg.connectors` | 1 |
 | `celina_pkg.connectors.github` | 1 |
@@ -57,6 +60,8 @@ Ordered by inbound imports (how much of the package depends on them).
 | `celina_pkg.dbus_service` | 1 |
 | `celina_pkg.l0_cache` | 1 |
 | `celina_pkg.llm.llama_client` | 1 |
+| `celina_pkg.meta_orchestrator` | 1 |
+| `celina_pkg.narrative` | 1 |
 | `celina_pkg.net_policy` | 1 |
 | `celina_pkg.prompt_transpiler` | 1 |
 | `celina_pkg.request_telemetry` | 1 |
@@ -64,6 +69,8 @@ Ordered by inbound imports (how much of the package depends on them).
 | `celina_pkg.router_gear0` | 1 |
 | `celina_pkg.router_providers` | 1 |
 | `celina_pkg.self_model` | 1 |
+| `celina_pkg.symbolic_verifier` | 1 |
+| `celina_pkg.tom_agent` | 1 |
 | `celina_pkg.cli_bridge` | 0 |
 | `celina_pkg.llm` | 0 |
 
@@ -115,6 +122,7 @@ Ordered by inbound imports (how much of the package depends on them).
 - `celina_pkg.planner`
 - `celina_pkg.planner.blast_radius`
 - `celina_pkg.planner.control_flow`
+- `celina_pkg.planner.reactree`
 - `celina_pkg.planner.scaffolding`
 - `celina_pkg.planner.task_graph`
 - `celina_pkg.planner.tree_planner`
@@ -198,9 +206,7 @@ Ordered by inbound imports (how much of the package depends on them).
 - `celina_pkg.runtime.tier_policy` (inbound 5)
 - `celina_pkg.security` (inbound 5)
 - `celina_pkg.evidence` (inbound 3)
-- `celina_pkg.llama_server` (inbound 3)
 - `celina_pkg.approval_audit` (inbound 2)
-- `celina_pkg.gear05` (inbound 2)
 - `celina_pkg.shortcuts.engine` (inbound 2)
 - `celina_pkg.approval_coordinator` (inbound 1)
 - `celina_pkg.automation` (inbound 1)
@@ -243,9 +249,11 @@ Ordered by inbound imports (how much of the package depends on them).
 - `celina_pkg.edge0_inference` (inbound 0)
 - `celina_pkg.edge_glow` (inbound 0)
 - `celina_pkg.embeddings` (inbound 0)
+- `celina_pkg.embodied` (inbound 0)
 - `celina_pkg.event_bus` (inbound 0)
 - `celina_pkg.everyday_agents` (inbound 0)
 - `celina_pkg.everyday_trainer` (inbound 0)
+- `celina_pkg.evolution_daemon` (inbound 0)
 - `celina_pkg.frontier_escalation` (inbound 0)
 - `celina_pkg.gear0` (inbound 0)
 - `celina_pkg.governance` (inbound 0)

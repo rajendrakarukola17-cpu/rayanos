@@ -76,9 +76,7 @@ def _run(brain, **kw):
 
 def test_successful_dispatch_takes_the_exact_four_steps(models):
     brain = FakeBrain(loaded=True)
-    result = _run(
-        brain, root=models, available_ram_gb=16.0, runner=lambda s, b: "fixed"
-    )
+    result = _run(brain, root=models, available_ram_gb=16.0, runner=lambda s, b: "fixed")
     assert result.responded
     assert result.actions == [
         "sleep(main_brain)",
@@ -91,18 +89,14 @@ def test_successful_dispatch_takes_the_exact_four_steps(models):
 def test_main_brain_sleeps_before_the_specialist_loads(models):
     brain = FakeBrain(loaded=True)
     result = _run(brain, root=models, available_ram_gb=16.0, runner=lambda s, b: "ok")
-    assert result.actions.index("sleep(main_brain)") < result.actions.index(
-        "load(specialist)"
-    )
+    assert result.actions.index("sleep(main_brain)") < result.actions.index("load(specialist)")
 
 
 def test_main_brain_wakes_only_after_the_specialist_unloads(models):
     """Both resident at once is the condition the rule exists to prevent."""
     brain = FakeBrain(loaded=True)
     result = _run(brain, root=models, available_ram_gb=16.0, runner=lambda s, b: "ok")
-    assert result.actions.index("unload(specialist)") < result.actions.index(
-        "wake(main_brain)"
-    )
+    assert result.actions.index("unload(specialist)") < result.actions.index("wake(main_brain)")
 
 
 def test_real_call_order_wake_after_main_brain_sleep(models):
@@ -153,9 +147,7 @@ def test_insufficient_ram_with_multiturn_never_loads(models):
     def must_not_run(_s, _b):
         raise AssertionError("specialist was loaded despite insufficient RAM")
 
-    result = _run(
-        brain, root=models, available_ram_gb=2.0, multi_turn=True, runner=must_not_run
-    )
+    result = _run(brain, root=models, available_ram_gb=2.0, multi_turn=True, runner=must_not_run)
     assert result.reason == dispatch.REASON_INSUFFICIENT_RAM
     assert result.loaded is False
     assert result.slept_main_brain is False
@@ -165,9 +157,7 @@ def test_insufficient_ram_with_multiturn_never_loads(models):
 def test_insufficient_ram_with_multiturn_does_not_sleep_the_main_brain(models):
     """Sleeping is what loses the context; it must not happen at all."""
     brain = FakeBrain(loaded=True)
-    result = _run(
-        brain, root=models, available_ram_gb=2.0, multi_turn=True, runner=None
-    )
+    result = _run(brain, root=models, available_ram_gb=2.0, multi_turn=True, runner=None)
     assert "sleep" not in brain.calls
     assert brain._loaded is True
     assert result.slept_main_brain is False
@@ -186,9 +176,7 @@ def test_insufficient_ram_without_reclaimable_memory_never_loads(models):
     def must_not_run(_s, _b):
         raise AssertionError("loaded a specialist with no room and nothing to free")
 
-    result = _run(
-        brain, root=models, available_ram_gb=1.0, multi_turn=False, runner=must_not_run
-    )
+    result = _run(brain, root=models, available_ram_gb=1.0, multi_turn=False, runner=must_not_run)
     assert result.reason == dispatch.REASON_INSUFFICIENT_RAM
     assert result.loaded is False
     # The no-reclaim path must not touch a Main Brain it never slept. Without
@@ -302,13 +290,24 @@ def test_placeholder_model_is_too_small_not_present(models):
 
 def test_missing_model_path_is_absent_not_an_error(models):
     spec = dict(
-        name="noload", model_path="", min_ram_gb=1.0, task_shapes=["coding"],
-        trigger_rules=[], conflicts_with=[], status="execution",
-        quant="Q4", n_ctx=4096, size_gb=1.0, keep_alive=0,
+        name="noload",
+        model_path="",
+        min_ram_gb=1.0,
+        task_shapes=["coding"],
+        trigger_rules=[],
+        conflicts_with=[],
+        status="execution",
+        quant="Q4",
+        n_ctx=4096,
+        size_gb=1.0,
+        keep_alive=0,
     )
     result = dispatch.dispatch(
-        CODING, FakeBrain(), available_ram_gb=32.0,
-        candidates=[spec], models_root=models,
+        CODING,
+        FakeBrain(),
+        available_ram_gb=32.0,
+        candidates=[spec],
+        models_root=models,
     )
     assert result.reason == dispatch.REASON_MODEL_ABSENT
     assert "no_model_path" in " ".join(result.actions)
@@ -330,9 +329,7 @@ def test_conflicting_loaded_specialist_blocks_the_load(models):
 
 
 def test_conflict_is_reported_by_name(models):
-    result = _run(
-        FakeBrain(), root=models, available_ram_gb=32.0, loaded_specialists=["math"]
-    )
+    result = _run(FakeBrain(), root=models, available_ram_gb=32.0, loaded_specialists=["math"])
     assert any("math" in a for a in result.actions)
 
 
@@ -367,7 +364,25 @@ def test_reserved_cognition_stub_is_never_selected(models):
     """A stub has no model and no triggers; dispatch must not pick it."""
     from celina_pkg import specialist_registry
 
-    stub = specialist_registry.cognition_stubs()[0]
+    stubs = specialist_registry.cognition_stubs()
+    stub = (
+        stubs[0]
+        if stubs
+        else {
+            "name": "future_stub",
+            "model_path": "",
+            "quant": "TBD",
+            "n_ctx": 4096,
+            "keep_alive": 0,
+            "size_gb": 0.0,
+            "min_ram_gb": 4.0,
+            "conflicts_with": [],
+            "trigger_rules": [],
+            "task_shapes": [],
+            "status": "reserved_for_agent_6",
+            "notes": "synthetic non-execution stub",
+        }
+    )
     result = dispatch.dispatch(
         {"intent": "anything", "task_shape": "coding"},
         FakeBrain(),
@@ -382,16 +397,16 @@ def test_reserved_cognition_stub_is_never_selected(models):
 
 
 def test_string_runner_result_becomes_a_response(models):
-    result = _run(FakeBrain(), root=models, available_ram_gb=16.0,
-                  runner=lambda s, b: "plain string answer")
+    result = _run(
+        FakeBrain(), root=models, available_ram_gb=16.0, runner=lambda s, b: "plain string answer"
+    )
     assert result.responded
     assert result.response.text == "plain string answer"
 
 
 def test_empty_string_runner_result_is_a_failure_not_an_answer(models):
     """An empty reply must never be presented as success."""
-    result = _run(FakeBrain(), root=models, available_ram_gb=16.0,
-                  runner=lambda s, b: "")
+    result = _run(FakeBrain(), root=models, available_ram_gb=16.0, runner=lambda s, b: "")
     assert not result.responded
     assert result.reason == dispatch.REASON_SPECIALIST_FAILED
 
@@ -402,7 +417,9 @@ def test_failed_response_from_runner_triggers_fallback(models):
         root=models,
         available_ram_gb=16.0,
         runner=lambda s, b: Response(
-            text="", resolved_at="L3_failed", error="model_unavailable",
+            text="",
+            resolved_at="L3_failed",
+            error="model_unavailable",
             metadata={"reason": "worker_oom"},
         ),
     )
@@ -411,8 +428,7 @@ def test_failed_response_from_runner_triggers_fallback(models):
 
 
 def test_unexpected_runner_type_is_a_failure(models):
-    result = _run(FakeBrain(), root=models, available_ram_gb=16.0,
-                  runner=lambda s, b: 12345)
+    result = _run(FakeBrain(), root=models, available_ram_gb=16.0, runner=lambda s, b: 12345)
     assert result.reason == dispatch.REASON_SPECIALIST_FAILED
 
 
@@ -423,13 +439,9 @@ def test_every_reason_string_is_declared(models):
     """Telemetry groups on these strings; a stray one would be invisible."""
     observed = set()
     observed.add(
-        _run(FakeBrain(), root=models, available_ram_gb=16.0,
-             runner=lambda s, b: "ok").reason
+        _run(FakeBrain(), root=models, available_ram_gb=16.0, runner=lambda s, b: "ok").reason
     )
-    observed.add(
-        _run(FakeBrain(), root=models, available_ram_gb=1.0,
-             multi_turn=True).reason
-    )
+    observed.add(_run(FakeBrain(), root=models, available_ram_gb=1.0, multi_turn=True).reason)
     for reason in observed:
         assert reason in dispatch.REASONS
 
@@ -457,15 +469,20 @@ def test_select_never_returns_a_cognition_stub():
 def test_select_breaks_ties_toward_lower_ram():
     """Dispatch's scarce resource is memory, not quality."""
     a = {
-        "name": "big", "model_path": "m", "min_ram_gb": 20.0,
-        "task_shapes": ["coding"], "trigger_rules": [], "conflicts_with": [],
-        "status": "execution", "quant": "Q4", "n_ctx": 4096,
-        "size_gb": 19.0, "keep_alive": 0,
+        "name": "big",
+        "model_path": "m",
+        "min_ram_gb": 20.0,
+        "task_shapes": ["coding"],
+        "trigger_rules": [],
+        "conflicts_with": [],
+        "status": "execution",
+        "quant": "Q4",
+        "n_ctx": 4096,
+        "size_gb": 19.0,
+        "keep_alive": 0,
     }
     b = dict(a, name="small", min_ram_gb=4.0)
-    chosen = dispatch.select_specialist(
-        {"intent": "x", "task_shape": "coding"}, candidates=[a, b]
-    )
+    chosen = dispatch.select_specialist({"intent": "x", "task_shape": "coding"}, candidates=[a, b])
     assert chosen["name"] == "small"
 
 

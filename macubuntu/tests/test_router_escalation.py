@@ -34,8 +34,8 @@ def test_exactly_one_agent4_block_exists():
 
 
 @pytest.mark.parametrize(
-    "marker", ["# === AGENT 1: FOUNDATION ===", "# === AGENT 2: GEAR 0 ===",
-               "# === AGENT 3: GEAR 0.5 ==="]
+    "marker",
+    ["# === AGENT 1: FOUNDATION ===", "# === AGENT 2: GEAR 0 ===", "# === AGENT 3: GEAR 0.5 ==="],
 )
 def test_prior_agent_blocks_still_exist(marker):
     assert marker in ROUTER_SRC
@@ -72,11 +72,13 @@ def test_router_exposes_escalation_status():
 
 
 def test_escalation_status_reports_twenty_execution_specialists():
-    assert router.escalation_status()["execution_specialists"] == 20
+    """20 original execution specialists + 9 Agent 5 cognition specialists = 29."""
+    assert router.escalation_status()["execution_specialists"] == 29
 
 
 def test_escalation_status_reports_nine_stubs():
-    assert router.escalation_status()["cognition_stubs"] == 9
+    """All 9 cognition stubs promoted to execution by Agent 5."""
+    assert router.escalation_status()["cognition_stubs"] == 0
 
 
 def test_escalation_status_reports_registry_conflicts_ok():
@@ -118,7 +120,9 @@ def test_escalate_never_raises_when_route_is_none():
 
 def test_escalate_refuses_summarised_evidence():
     resp = router.escalate(
-        "q", {"task_shape": "chat"}, None,
+        "q",
+        {"task_shape": "chat"},
+        None,
         evidence=[{"text": "raw", "summary": "pre-digested"}],
     )
     assert resp.error == "invalid_briefing"
@@ -134,9 +138,7 @@ def test_escalate_refuses_a_write_tool_in_prefetch():
 
 
 def test_escalate_accepts_a_read_only_prefetch():
-    resp = router.escalate(
-        "q", {"task_shape": "chat"}, None, tool_prefetch={"calendar_read": {}}
-    )
+    resp = router.escalate("q", {"task_shape": "chat"}, None, tool_prefetch={"calendar_read": {}})
     assert resp.error != "invalid_briefing"
 
 

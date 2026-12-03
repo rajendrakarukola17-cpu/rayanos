@@ -764,6 +764,58 @@ def dispatch_post_check(
     )
 
 
+# ---------------------------------------------------------------------------
+# Cognition Bench WorldModel (predict(state, action) -> (next_state, surprise))
+# ---------------------------------------------------------------------------
+# Kept additive alongside OSWorldModel so all existing Tier-2 OS simulation
+# callers and tests remain byte-for-byte compatible.
+
+
+class WorldModel:
+    """Lightweight state-transition predictor for MetaOrchestrator planning.
+
+    Uses ``awpredict`` (23 MB JEPA + MLP) when installed; otherwise degrades
+    honestly to a deterministic identity fallback ``(dict(state), 0.0)`` so the
+    cognition pipeline runs cleanly without a downloaded model.
+    """
+
+    SURPRISE_THRESHOLD: float = 0.7
+
+    def __init__(self, *, backend: Any | None = None) -> None:
+        self._backend = backend
+        self._awpredict: Any | None = None
+        if backend is None:
+            try:
+                import awpredict  # type: ignore[import-not-found]
+
+                self._awpredict = awpredict
+            except Exception:
+                self._awpredict = None
+
+    @property
+    def is_real(self) -> bool:
+        return self._backend is not None or self._awpredict is not None
+
+    def predict(self, state: dict[str, Any], action: str) -> tuple[dict[str, Any], float]:
+        """Predict ``(next_state, surprise_score)`` with ``surprise_score`` in ``[0.0, 1.0]``."""
+        base_state = dict(state) if isinstance(state, dict) else {}
+        if self._backend is not None:
+            next_state, surprise = self._backend(base_state, str(action))
+            clamped = max(0.0, min(1.0, float(surprise)))
+            return (dict(next_state) if isinstance(next_state, dict) else base_state), clamped
+
+        if self._awpredict is not None and hasattr(self._awpredict, "predict"):
+            try:
+                next_state, surprise = self._awpredict.predict(base_state, str(action))
+                clamped = max(0.0, min(1.0, float(surprise)))
+                return (dict(next_state) if isinstance(next_state, dict) else base_state), clamped
+            except Exception:
+                return base_state, 0.0
+
+        # Honest fallback when awpredict is not installed.
+        return base_state, 0.0
+
+
 __all__ = [
     "DispatchGateOutcome",
     "DispatchGateResult",
@@ -771,6 +823,7 @@ __all__ = [
     "SimResult",
     "SimulationTimeoutError",
     "Violation",
+    "WorldModel",
     "dispatch_post_check",
     "dispatch_pre_check",
     "simulate_intervention",

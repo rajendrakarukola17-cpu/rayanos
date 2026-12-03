@@ -462,6 +462,7 @@ class CelinaRouter:
         self._persona_style: str = "celina"
         self._persona_channel: str = "text"
         self.os_world_model = os_world_model or OSWorldModel()
+        self._last_gear05_response: Any | None = None
 
     def _finalize_reply(
         self,
@@ -3609,6 +3610,10 @@ class CelinaRouter:
                 task_glow_cb,
             )
             if micro_reply is not None:
+                self._synthesize_gear05_response(
+                    micro_reply,
+                    source=micro_src or "tier0_5_micro",
+                )
                 return self._finalize_reply(
                     micro_reply, micro_src or "tier0_5_micro", self.last_trace, callbacks
                 )
@@ -3624,11 +3629,21 @@ class CelinaRouter:
                     effective_dry_run,
                 )
                 if reply is not None:
+                    self._synthesize_gear05_response(
+                        reply,
+                        source=src or "tier0_5_smolLM",
+                    )
                     return self._finalize_reply(
                         reply, src or "tier0_5_smolLM", self.last_trace, callbacks
                     )
+                # Preserve prior self._last_gear05_response on transient failure
                 if err and effective_tier == 0.5:
                     return f"Tier 0.5 smolLM unavailable: {err}", "tier0_5_error"
+
+        if effective_tier is None:
+            _preempt_reply, _preempt_src = self._maybe_preempt_main_brain(clean, callbacks)
+            if _preempt_reply is not None:
+                return _preempt_reply, _preempt_src
 
         if effective_tier in {None, 1}:
             # Try Tier 1 (local Ollama fast)
@@ -3700,6 +3715,116 @@ class CelinaRouter:
             "no_match",
         )
 
+    def _infer_emotion_from_context(self) -> str | None:
+        """Read sensed emotion from route_result or last_trace without inventing one.
+
+        Normalizes SenseVoice uppercase tokens (e.g. ``<|HAPPY|>``) into the
+        TTS prosody tag contract (``<happy>``) without importing optional
+        ``voice.py`` at module scope. Returns ``None`` when no emotion was sensed.
+        """
+        raw: Any = None
+        route = getattr(self, "route_result", None)
+        if isinstance(route, dict):
+            raw = route.get("user_emotion") or route.get("emotion")
+        if not raw:
+            trace = getattr(self, "last_trace", None)
+            raw = getattr(trace, "user_emotion", None) or getattr(trace, "emotion", None)
+        if not isinstance(raw, str) or not raw.strip():
+            return None
+        token = raw.strip()
+        sensevoice_map = {
+            "<|HAPPY|>": "<happy>",
+            "<|SAD|>": "<sad>",
+            "<|ANGRY|>": "<anger>",
+            "<|NEUTRAL|>": "<neutral>",
+        }
+        return sensevoice_map.get(token, token)
+
+    def _synthesize_gear05_response(
+        self,
+        generated_text: str,
+        *,
+        source: str = "tier0_5_smolLM",
+    ) -> Any:
+        """Wrap live Gear 0.5 string output into a ``Response`` and store it.
+
+        Preserved across subsequent transient Tier 0.5 failures so escalation
+        briefings receive the most recent valid draft rather than an empty one.
+        """
+        resp = _agent4_main_brain.Response(
+            text=str(generated_text),
+            resolved_at="L3_gear05",
+            emotion=self._infer_emotion_from_context(),
+            metadata={"source": source},
+        )
+        self._last_gear05_response = resp
+        return resp
+
+    def _maybe_preempt_main_brain(
+        self,
+        clean: str,
+        callbacks: "_bh_mod.BrainCallbacks | None" = None,
+    ) -> tuple[str | None, str | None]:
+        """Preempt Tier 1/2/3 with Main Brain when ``CELINA_ESCALATION=main_brain_preempt``.
+
+        Default OFF (inert unless explicitly enabled). Only fires when a Main Brain
+        instance is loaded or its GGUF is present on disk; on missing model, failure,
+        or exception it logs and returns ``(None, None)`` so Tier 1 runs normally.
+        """
+        mode = os.environ.get("CELINA_ESCALATION", "none").strip()
+        if mode != "main_brain_preempt":
+            return None, None
+
+        brain = _agent4_get_main_brain()
+        model_ready = brain is not None and (
+            brain.is_loaded()
+            or _agent4_main_brain._model_file_present(getattr(brain, "model_path", ""))
+        )
+        if not model_ready:
+            logger.info("preempt: no main_brain loaded; falling through to Tier 1")
+            _agent4_log_event(
+                "escalation_requested",
+                {"mode": mode, "outcome": "no_model_fallthrough"},
+            )
+            return None, None
+
+        try:
+            outcome = escalate(
+                clean,
+                self.route_result,
+                getattr(self, "_last_gear05_response", None),
+                multi_turn=False,
+            )
+        except Exception as exc:  # noqa: BLE001 - preempt must never crash a turn
+            logger.warning("preempt: escalate raised %s; falling through to Tier 1", exc)
+            _agent4_log_event(
+                "escalation_requested",
+                {"mode": mode, "outcome": f"raised:{type(exc).__name__}"},
+            )
+            return None, None
+
+        if outcome.ok():
+            _agent4_log_event(
+                "escalation_requested",
+                {"mode": mode, "outcome": outcome.resolved_at},
+            )
+            return self._finalize_reply(
+                outcome.text,
+                "main_brain_preempt",
+                self.last_trace,
+                callbacks,
+            )
+
+        logger.warning(
+            "preempt: escalate returned %s; falling through to Tier 1",
+            outcome.resolved_at,
+        )
+        _agent4_log_event(
+            "escalation_requested",
+            {"mode": mode, "outcome": outcome.resolved_at},
+        )
+        return None, None
+
     def _agent4_maybe_escalate(
         self,
         clean: str,
@@ -3738,22 +3863,50 @@ class CelinaRouter:
         """
         mode = os.environ.get("CELINA_ESCALATION", "none").strip()
 
-        # Both reserved names map to one slot. `orchestrator` was the name
-        # shipped first; `main_brain_preempt` is the one the follow-up brief
-        # uses. Accepting both keeps an operator from silently getting "none"
-        # by typing the name the docs happen to use.
-        if mode in {"orchestrator", "main_brain_preempt"}:
-            _agent4_log_event(
-                "escalation_requested",
-                {"mode": mode, "outcome": "reserved_for_agent_5"},
-            )
-            logger.info(
-                "CELINA_ESCALATION=%s is reserved for Agent 5; treating as 'none'",
-                mode,
-            )
+        if mode in {"none", "main_brain_preempt"}:
+            # `main_brain_preempt` already had its chance before Tier 1.
             return None, None
 
-        if mode == "none":
+        if mode == "orchestrator":
+            try:
+                from .meta_orchestrator import MetaOrchestrator
+
+                ram = _agent4_available_ram_gb()
+                packaged = _agent4_briefing.build(
+                    clean,
+                    self.route_result or {},
+                    getattr(self, "_last_gear05_response", None),
+                    {},
+                    ram,
+                )
+                brain = _agent4_get_main_brain()
+                orch = MetaOrchestrator()
+                esc = orch.orchestrate(packaged, brain, _agent4_dispatch)
+            except Exception as exc:  # noqa: BLE001 - orchestrator must not break a reply
+                logger.warning("orchestrator raised: %s; falling back to no_match", exc)
+                _agent4_log_event(
+                    "escalation_requested",
+                    {"mode": mode, "outcome": f"raised:{type(exc).__name__}"},
+                )
+                return None, None
+
+            if esc.ok():
+                _agent4_log_event(
+                    "escalation_requested",
+                    {"mode": mode, "outcome": esc.resolved_at},
+                )
+                return self._finalize_reply(
+                    esc.text,
+                    "orchestrator",
+                    self.last_trace,
+                    callbacks,
+                )
+
+            logger.warning("orchestrator failed: %s", esc.error or esc.resolved_at)
+            _agent4_log_event(
+                "escalation_requested",
+                {"mode": mode, "outcome": esc.error or esc.resolved_at},
+            )
             return None, None
 
         if mode != "main_brain":
@@ -3773,7 +3926,7 @@ class CelinaRouter:
             outcome = escalate(
                 clean,
                 self.route_result,
-                None,
+                getattr(self, "_last_gear05_response", None),
                 multi_turn=False,
             )
         except Exception as exc:  # noqa: BLE001 - escalation must not break a reply
