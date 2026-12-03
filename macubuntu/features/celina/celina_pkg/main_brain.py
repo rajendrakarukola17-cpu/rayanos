@@ -16,6 +16,7 @@ indistinguishable from success.
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any
 
 from . import llama_server, prompts
@@ -100,7 +101,7 @@ class MainBrain:
         per call would lose the sleeping flag.
         """
         if self._server is None:
-            self._server = llama_server.LlamaServer(model_path=self.model_path)
+            self._server = llama_server.LlamaServer(port=8082)
         return self._server
 
     # -- reasoning -----------------------------------------------------------
@@ -114,7 +115,8 @@ class MainBrain:
         """
         messages = prompts.assemble(briefing)
 
-        if not _model_file_present(self.model_path):
+        model_file = _resolve_model(self.model_path)
+        if model_file is None:
             return self._unavailable("model_file_absent")
 
         kwargs: dict[str, Any] = {"keep_alive": self.keep_alive}
@@ -122,7 +124,16 @@ class MainBrain:
             kwargs["n_ctx"] = int(n_ctx)
 
         try:
-            reply = self._transport().chat(messages, **kwargs)
+            server = self._transport()
+            if not server.running():
+                self._loaded = False
+                server.start_ready(model_file)
+            self._loaded = True
+            try:
+                reply = server.chat(messages, **kwargs)
+            finally:
+                if self.keep_alive == 0:
+                    self.unload()
         except ModelUnavailable as exc:
             return self._unavailable(f"model_not_available: {exc}")
         except Exception as exc:  # noqa: BLE001 - transport failure must not crash a reply
@@ -134,7 +145,6 @@ class MainBrain:
             # A 200 with no content is a failure, not an empty answer.
             return self._unavailable("empty_completion")
 
-        self._loaded = True
         return Response(
             text=text,
             resolved_at="L4_mainbrain",
@@ -154,43 +164,44 @@ class MainBrain:
 
     # -- lifecycle -----------------------------------------------------------
 
-    def sleep(self) -> None:
+    def sleep(self) -> bool:
         """Evict the model from RAM, keeping the process and its context."""
         try:
-            self._transport().sleep()
+            if not self._transport().sleep():
+                return False
         except Exception as exc:  # noqa: BLE001 - lifecycle must not raise
             log.warning("main brain sleep failed: %s", exc)
+            return False
         self._loaded = False
         self._slept_by_us = True
+        return True
 
     def wake(self) -> None:
         """Bring back a model *we* slept. No-op otherwise.
 
-        The guard is load-bearing, not tidiness. Agent 1's `LlamaServer.wake()`
-        falls back to `load()`, which is a `subprocess.Popen` of the real
-        llama-server binary. Calling `wake()` on a MainBrain that was never
-        resident therefore starts a process -- during a request, or during a
-        test. Only undoing our own `sleep()` keeps the lifecycle honest and
-        the side effects bounded.
+        The transport can start a new process when waking a cold server.
+        Only undoing our own `sleep()` keeps those side effects bounded.
         """
         if not self._slept_by_us:
             return
         try:
-            self._transport().wake()
+            if self._transport().wake():
+                self._loaded = True
+                self._slept_by_us = False
         except Exception as exc:  # noqa: BLE001
             log.warning("main brain wake failed: %s", exc)
-        self._slept_by_us = False
 
     def unload(self) -> None:
         try:
             self._transport().unload()
         except Exception as exc:  # noqa: BLE001
             log.warning("main brain unload failed: %s", exc)
+            return
         self._loaded = False
         self._slept_by_us = False
 
     def is_loaded(self) -> bool:
-        return self._loaded
+        return bool(self._loaded and self._transport().running())
 
     @property
     def ram_footprint_gb(self) -> float:
@@ -205,28 +216,15 @@ class MainBrain:
         return self.MODEL_RAM_GB[self.tier]
 
 
-def _model_file_present(model_path: str) -> bool:
-    """True when the GGUF is on disk.
-
-    Deliberately lenient about size (only >0): `dispatch._model_exists` is the
-    place that applies the 100 MB placeholder guard, because that guard exists
-    to stop a *specialist* cold-load. The Main Brain reports `L4_failed` on a
-    missing file either way, and being opinionated here as well would mean two
-    different thresholds to keep in sync.
-    """
-    from pathlib import Path
-
-    candidates = [Path(model_path)]
-    # Accept the repo-relative spelling from inside features/celina too.
-    if not Path(model_path).is_absolute():
-        candidates.append(Path(__file__).resolve().parents[3] / model_path)
-    for path in candidates:
+def _resolve_model(model_path: str) -> Path | None:
+    """Resolve local GGUF weights, skipping empty files and Git LFS pointers."""
+    for path in llama_server.model_candidates(model_path):
         try:
-            if path.is_file() and path.stat().st_size > 0:
-                return True
+            if path.is_file() and path.stat().st_size > 0 and not llama_server.is_lfs_pointer(path):
+                return path.resolve()
         except OSError:
             continue
-    return False
+    return None
 
 
 def _extract_text(reply: dict) -> str:
@@ -236,8 +234,9 @@ def _extract_text(reply: dict) -> str:
         if not choices:
             return ""
         message = choices[0].get("message") or {}
-        return str(message.get("content") or "").strip()
-    except AttributeError:
+        content = message.get("content")
+        return content.strip() if isinstance(content, str) else ""
+    except (AttributeError, KeyError, TypeError):
         return ""
 
 

@@ -20,6 +20,15 @@ class TestCelinaInstallerPolicy(unittest.TestCase):
         for unit in ("celina.service", "celina-eventd.service", "celina-daemon.service"):
             self.assertIn(f"would render {unit} from", proc.stdout)
 
+    def test_locked_install_passes_hash_mode_with_the_lockfile(self):
+        proc = subprocess.run(
+            ["bash", str(INSTALL_SH), "--dry-run"], capture_output=True, text=True, check=True
+        )
+        pip_commands = [line for line in proc.stdout.splitlines() if "/bin/pip install " in line]
+        self.assertEqual(len(pip_commands), 1)
+        self.assertIn("install --require-hashes -r ", pip_commands[0])
+        self.assertTrue(pip_commands[0].endswith("/requirements.lock"))
+
     def test_dry_run_simulated_deb_layout_resolves_all_units(self):
         with tempfile.TemporaryDirectory() as tmp:
             deb_root = Path(tmp) / "usr/share/macubuntu"

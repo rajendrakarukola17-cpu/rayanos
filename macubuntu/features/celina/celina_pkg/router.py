@@ -26,6 +26,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -3911,7 +3912,7 @@ class CelinaRouter:
         brain = _agent4_get_main_brain()
         model_ready = brain is not None and (
             brain.is_loaded()
-            or _agent4_main_brain._model_file_present(getattr(brain, "model_path", ""))
+            or _agent4_main_brain._resolve_model(getattr(brain, "model_path", "")) is not None
         )
         if not model_ready:
             logger.info("preempt: no main_brain loaded; falling through to Tier 1")
@@ -4017,7 +4018,10 @@ class CelinaRouter:
                 )
                 brain = _agent4_get_main_brain()
                 orch = MetaOrchestrator()
-                esc = orch.orchestrate(packaged, brain, _agent4_dispatch)
+                dispatcher = partial(
+                    _agent4_dispatch.dispatch, measure_available_ram=_agent4_available_ram_gb
+                )
+                esc = orch.orchestrate(packaged, brain, dispatcher)
             except Exception as exc:  # noqa: BLE001 - orchestrator must not break a reply
                 logger.warning("orchestrator raised: %s; falling back to no_match", exc)
                 _agent4_log_event(
@@ -4666,6 +4670,7 @@ def escalate(
         multi_turn=multi_turn,
         runner=runner,
         models_root=models_root,
+        measure_available_ram=_agent4_available_ram_gb,
     )
     _agent4_log_event(
         "escalation",
@@ -4678,6 +4683,13 @@ def escalate(
     )
     if result.responded and result.response is not None:
         return result.response
+    if not result.can_retry_main_brain:
+        return _agent4_main_brain.Response(
+            text="",
+            resolved_at="L4_failed",
+            error="model_unavailable",
+            metadata={"reason": result.reason},
+        )
 
     # No specialist could serve it: the Main Brain answers with the briefing,
     # which is the whole reason the briefing carries the evidence and draft.

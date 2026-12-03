@@ -399,6 +399,21 @@ def test_orchestrator_falls_back_to_main_brain_when_dispatcher_raises() -> None:
     assert len(brain.calls) == 1
 
 
+def test_orchestrator_does_not_wake_main_brain_after_specialist_cleanup_failure() -> None:
+    from celina_pkg.dispatch import DispatchResult, REASON_CLEANUP_FAILED
+
+    def dispatcher(_briefing, _brain, **_kwargs):
+        return DispatchResult(
+            responded=False, reason=REASON_CLEANUP_FAILED, can_retry_main_brain=False
+        )
+
+    brain = _FakeBrain()
+    res = MetaOrchestrator().orchestrate(_sample_briefing(), brain, dispatcher)
+    assert not res.ok()
+    assert res.metadata["reason"] == REASON_CLEANUP_FAILED
+    assert not brain.calls
+
+
 def test_orchestrator_handles_none_main_brain_gracefully() -> None:
     res = MetaOrchestrator().orchestrate(_sample_briefing(), main_brain=None, dispatcher=None)
     assert res.ok() is False

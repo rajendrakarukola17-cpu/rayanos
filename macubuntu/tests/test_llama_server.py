@@ -111,3 +111,58 @@ class TestWakeReportsFailureHonestly(unittest.TestCase):
         joined = "\n".join(captured.output)
         self.assertIn("could not start llama-server", joined)
         self.assertIn("definitely-not-a-real-binary-xyz", joined)
+
+    def test_failed_sleep_does_not_claim_memory_was_released(self) -> None:
+        with patch("urllib.request.urlopen", side_effect=OSError("unavailable")):
+            self.assertFalse(self._server().sleep())
+
+    def test_start_rejects_an_existing_listener_without_launching(self) -> None:
+        server = self._server()
+        with (
+            patch("socket.create_connection"),
+            patch("subprocess.Popen") as popen,
+            self.assertRaisesRegex(RuntimeError, "already in use"),
+        ):
+            server.start_ready("fixture.gguf")
+        popen.assert_not_called()
+
+    def test_failed_start_reaps_its_child(self) -> None:
+        server = self._server()
+        proc = MagicMock()
+        proc.poll.return_value = 1
+        with (
+            patch("socket.create_connection", side_effect=ConnectionRefusedError),
+            patch("subprocess.Popen", return_value=proc),
+            self.assertRaisesRegex(RuntimeError, "exited before becoming ready"),
+        ):
+            server.start_ready("fixture.gguf")
+        self.assertIsNone(server._proc)
+
+    def test_cold_wake_waits_until_health_reports_ready(self) -> None:
+        server = self._server(model_path="fixture.gguf")
+        proc = MagicMock()
+        proc.poll.return_value = None
+        with (
+            patch("urllib.request.urlopen", side_effect=OSError("not listening")),
+            patch("socket.create_connection", side_effect=ConnectionRefusedError),
+            patch("subprocess.Popen", return_value=proc),
+            patch.object(server, "health", side_effect=[False, True]) as health,
+            patch("time.sleep"),
+        ):
+            try:
+                self.assertTrue(server.wake())
+                self.assertEqual(health.call_count, 2)
+            finally:
+                server.unload()
+
+    def test_cold_wake_does_not_report_an_exited_process_as_ready(self) -> None:
+        server = self._server(model_path="fixture.gguf")
+        proc = MagicMock()
+        proc.poll.return_value = 1
+        with (
+            patch("urllib.request.urlopen", side_effect=OSError("not listening")),
+            patch("socket.create_connection", side_effect=ConnectionRefusedError),
+            patch("subprocess.Popen", return_value=proc),
+        ):
+            self.assertFalse(server.wake())
+        self.assertIsNone(server._proc)

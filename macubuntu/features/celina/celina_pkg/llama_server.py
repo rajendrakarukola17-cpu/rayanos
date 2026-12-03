@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import atexit
 import json
 import logging
 import os
 import shutil
+import socket
 import subprocess
 import time
 import urllib.error
@@ -14,6 +16,28 @@ from pathlib import Path
 from typing import Any
 
 _LOG = logging.getLogger(__name__)
+_LFS_POINTER = b"version https://git-lfs.github.com/spec/v1"
+
+
+def model_candidates(model_path: str, root: Path | None = None) -> list[Path]:
+    """Find an absolute, configured or checkout-relative model path."""
+    path = Path(model_path)
+    if path.is_absolute():
+        return [path]
+    if root is not None:
+        return [root / path]
+    checkout = Path(__file__).resolve().parents[4]
+    candidates = [checkout / path, path]
+    configured = os.environ.get("CELINA_MODELS_DIR")
+    if configured and path.parts[:1] == ("models",):
+        candidates.insert(0, Path(configured).joinpath(*path.parts[1:]))
+    return candidates
+
+
+def is_lfs_pointer(path: Path) -> bool:
+    """Identify a Git LFS pointer without reading the whole weights file."""
+    with path.open("rb") as stream:
+        return stream.read(len(_LFS_POINTER)) == _LFS_POINTER
 
 
 def detect_ram_tier() -> str:
@@ -76,6 +100,8 @@ class LlamaServer:
             m,
             "-c",
             str(self.ctx),
+            "--host",
+            "127.0.0.1",
             "--port",
             str(self.port),
             "--sleep-idle-seconds",
@@ -95,7 +121,34 @@ class LlamaServer:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
+        atexit.register(self.unload)
         self._sleeping = False
+
+    def running(self) -> bool:
+        """Whether this instance owns a live server process."""
+        return self._proc is not None and self._proc.poll() is None
+
+    def start_ready(self, model_path: str | Path) -> None:
+        """Start our server and wait for its weights to be ready."""
+        try:
+            with socket.create_connection(("127.0.0.1", self.port), timeout=0.2):
+                raise RuntimeError(f"llama-server port {self.port} is already in use")
+        except ConnectionRefusedError:
+            pass
+
+        self.load(model_path)
+        deadline = time.monotonic() + self.timeout
+        try:
+            while self.running():
+                if self.health() and self.running():
+                    return
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("llama-server did not finish loading")
+                time.sleep(0.1)
+            raise RuntimeError("llama-server exited before becoming ready")
+        except Exception:
+            self.unload()
+            raise
 
     def unload(self) -> None:
         """Terminate the managed llama-server subprocess if running."""
@@ -108,6 +161,7 @@ class LlamaServer:
                     self._proc.kill()
                     self._proc.wait(timeout=2.0)
             self._proc = None
+            atexit.unregister(self.unload)
         self._sleeping = False
 
     def health(self) -> bool:
@@ -119,7 +173,7 @@ class LlamaServer:
             return False
 
     def sleep(self) -> bool:
-        """Put llama-server into sleep mode (or mark sleeping if endpoint unavailable)."""
+        """Request sleep; return False if the server did not confirm it."""
         req = urllib.request.Request(
             f"{self.base_url}/sleep",
             data=b"{}",
@@ -130,20 +184,15 @@ class LlamaServer:
             with urllib.request.urlopen(req, timeout=2.5) as resp:  # nosec B310 — base_url is the loopback literal above
                 self._sleeping = int(getattr(resp, "status", 0)) in (200, 204)
                 return self._sleeping
-        except (urllib.error.URLError, TimeoutError, OSError):
-            self._sleeping = True
-            return True
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            _LOG.debug("sleep request to %s failed: %s", self.base_url, exc)
+            return False
 
     def wake(self) -> bool:
         """Wake llama-server from sleep mode, starting it if it is not running.
 
-        Returns True only when the server is actually reachable afterwards.
-        Previously this returned True on every path: the ``/wake`` request was
-        swallowed with ``except: pass``, and the fallback ``load()`` was called
-        without a guard and its result discarded -- while its ``Popen`` sends
-        stderr to DEVNULL, so a missing binary or a bad GGUF vanished entirely.
-        ``chat()`` then issued a completion to a server that was never started
-        and reported the connection error, blaming the wrong layer.
+        A running server confirms wake through its HTTP endpoint. A cold
+        start waits for the health check within the server startup timeout.
         """
         t0 = time.monotonic()
         req = urllib.request.Request(
@@ -162,13 +211,10 @@ class LlamaServer:
             # decides the real outcome. Logged so "wake did nothing" is visible.
             _LOG.debug("wake request to %s failed: %s", self.base_url, exc)
 
-        if self.model_path and (time.monotonic() - t0) < 2.5 and self._proc is None:
+        if self.model_path and (time.monotonic() - t0) < 2.5 and not self.running():
             try:
-                self.load(self.model_path)
-            except (OSError, ValueError) as exc:
-                # Popen raises OSError (e.g. binary not on PATH) and load() raises
-                # ValueError for an unusable model path. Neither may escape here:
-                # wake() is a bool-returning "make it ready" call.
+                self.start_ready(self.model_path)
+            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
                 _LOG.warning(
                     "could not start llama-server for %r: %s (server binary: %r)",
                     self.model_path,

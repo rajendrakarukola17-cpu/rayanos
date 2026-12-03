@@ -33,6 +33,25 @@ def test_trend_sees_logged_rows(tmp_path):
     assert trend["avg_latency_by_tier"] == {"L3": 10, "L4": 10}
 
 
+def test_trend_reads_legacy_database_without_changing_it(tmp_path):
+    path = tmp_path / "legacy.db"
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            "CREATE TABLE request_log (ts REAL, resolved_at TEXT, router_confidence REAL, "
+            "latency_ms REAL, user_accepted INTEGER)"
+        )
+        conn.execute(
+            "INSERT INTO request_log VALUES (?, 'L4', 0.5, 10, 1)",
+            (datetime.now(UTC).timestamp(),),
+        )
+
+    original = path.read_bytes()
+    trend = telemetry.get_trend(days=2, db_path=path)
+    assert trend["avg_latency_by_tier"] == {"L4": 10}
+    assert trend["escalation_reasons"] == {}
+    assert path.read_bytes() == original
+
+
 def test_trend_handles_gaps(tmp_path):
     path = tmp_path / "db"
     insert(path, "L3", days_ago=0)

@@ -179,6 +179,13 @@ class MetaOrchestrator:
         if not revised and dispatcher is not None:
             try:
                 disp = _dispatch_call(dispatcher, data, main_brain)
+                if not getattr(disp, "can_retry_main_brain", True):
+                    return Response(
+                        text="",
+                        resolved_at="L5_failed",
+                        error="model_unavailable",
+                        metadata={**cognition_meta, "reason": disp.reason},
+                    )
                 if disp is not None and getattr(disp, "responded", False):
                     resp = getattr(disp, "response", None)
                     if resp is not None and resp.ok():

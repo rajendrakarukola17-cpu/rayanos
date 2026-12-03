@@ -97,9 +97,7 @@ PIP_INSTALL_ARGS=()
 
 if [[ -f "${CELINA_DIR}/requirements.lock" ]]; then
     log "Hash-pinned install detected: enforcing --require-hashes from requirements.lock"
-    PIP_INSTALL_ARGS+=(--require-hashes)
-    run "${PIP}" install --upgrade pip "${PIP_INSTALL_ARGS[@]}" || fail "pip upgrade failed"
-    run "${PIP}" install -r "${CELINA_DIR}/requirements.lock" || fail "Core requirements (locked) install failed"
+    run "${PIP}" install --require-hashes -r "${CELINA_DIR}/requirements.lock" || fail "Core requirements (locked) install failed"
 else
     log "No requirements.lock — installing from requirements.txt (unpinned)"
     run "${PIP}" install --upgrade pip || fail "pip upgrade failed"
