@@ -580,7 +580,11 @@ def _read_document() -> dict:
     if yaml is None:
         raise RuntimeError("PyYAML is not installed")
     with REGISTRY_PATH.open(encoding="utf-8") as stream:
-        doc = yaml.load(stream, Loader=_UniqueLoader)
+        loader = _UniqueLoader(stream)
+        try:
+            doc = loader.get_single_data()
+        finally:
+            loader.dispose()
     if not isinstance(doc, dict) or set(doc) != {"specialists", "main_brain"}:
         raise ValueError("registry requires specialists and main_brain sections")
     _validate_entries(doc["specialists"], _HARDCODED_SPECIALISTS, specialists=True)

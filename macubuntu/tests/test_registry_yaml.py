@@ -92,3 +92,12 @@ def test_reload_returns_independent_fallback(registry_file):
     data = registry.reload_registry()
     data["coder"]["enabled"] = False
     assert registry.reload_registry()["coder"]["enabled"] is True
+
+
+def test_yaml_rejects_python_object_tags(registry_file, tmp_path):
+    marker = tmp_path / "executed"
+    registry_file.write_text(
+        "!!python/object/apply:os.system ['touch " + str(marker) + "']", encoding="utf-8"
+    )
+    assert registry.reload_registry() == registry._HARDCODED_SPECIALISTS
+    assert not marker.exists()
