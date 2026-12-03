@@ -16,6 +16,7 @@ indistinguishable from success.
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any
 
 from . import llama_server, prompts
@@ -205,24 +206,56 @@ class MainBrain:
         return self.MODEL_RAM_GB[self.tier]
 
 
+# Git LFS "smudge" replaces a tracked file with a small text pointer when the
+# object was never fetched. `*.gguf` and `*.onnx` are both LFS-tracked in
+# `.gitattributes`, so a fresh clone without `git lfs pull` (or a `populate_models.sh`
+# that was never run) leaves these on disk, ~130 bytes each, and every size check
+# that only asks `> 0` treats them as real weights. The spec puts the version line
+# first, which is what this matches; a real GGUF starts with the `GGUF` magic.
+_LFS_POINTER_MAGIC = b"version https://git-lfs.github.com/spec/v1"
+_LFS_POINTER_PROBE = len(_LFS_POINTER_MAGIC)
+
+
+def _is_git_lfs_pointer(path: Path) -> bool:
+    """True when `path` is a Git LFS pointer rather than the model itself.
+
+    Reads only the first line's worth of bytes, so this is cheap enough to call
+    on every dispatch decision. Any I/O error answers `False` (not-a-pointer):
+    the caller already treats an unreadable file as absent, and swallowing the
+    error here would hide the difference between "LFS pointer" and "cannot read"
+    that an operator needs to tell apart.
+    """
+    try:
+        with path.open("rb") as handle:
+            return handle.read(_LFS_POINTER_PROBE) == _LFS_POINTER_MAGIC
+    except OSError:
+        return False
+
+
 def _model_file_present(model_path: str) -> bool:
-    """True when the GGUF is on disk.
+    """True when the GGUF is on disk and is not an unresolved LFS pointer.
 
     Deliberately lenient about size (only >0): `dispatch._model_exists` is the
-    place that applies the 100 MB placeholder guard, because that guard exists
-    to stop a *specialist* cold-load. The Main Brain reports `L4_failed` on a
+    place that applies the format-aware size floor, because that floor exists to
+    stop a *specialist* cold-load. The Main Brain reports `L4_failed` on a
     missing file either way, and being opinionated here as well would mean two
     different thresholds to keep in sync.
-    """
-    from pathlib import Path
 
+    The LFS check is the one exception, and it is not a size policy: a pointer
+    file is not a small model, it is *not a model*. Reporting it as present made
+    the Main Brain try to load 130 bytes of text as a GGUF and fail deep inside
+    llama-server instead of reporting `L4_failed` with a fixable cause.
+    """
     candidates = [Path(model_path)]
     # Accept the repo-relative spelling from inside features/celina too.
+    # parents[4] is the repo root: celina_pkg -> celina -> features -> macubuntu
+    # -> <root>. parents[3] resolved to <root>/macubuntu, where no model is ever
+    # downloaded, so the relative case never matched anything (#107).
     if not Path(model_path).is_absolute():
-        candidates.append(Path(__file__).resolve().parents[3] / model_path)
+        candidates.append(Path(__file__).resolve().parents[4] / model_path)
     for path in candidates:
         try:
-            if path.is_file() and path.stat().st_size > 0:
+            if path.is_file() and path.stat().st_size > 0 and not _is_git_lfs_pointer(path):
                 return True
         except OSError:
             continue

@@ -39,14 +39,44 @@ from typing import Any
 
 from . import specialist_registry
 from .gear05 import Response
-from .main_brain import MainBrain
+from .main_brain import MainBrain, _is_git_lfs_pointer
 
 log = logging.getLogger(__name__)
 
-# Below this size a "model" is a Git LFS pointer, a truncated download, or a
-# placeholder committed by mistake. Loading it would fail at the mmap, deep
-# inside llama-server, where the error is far less clear than here.
-_MIN_MODEL_BYTES = 100 * 1024 * 1024
+# Size floors are per-format because the two families are not interchangeable.
+# A GGUF under 50 MB is a truncated download or a placeholder; a real quantised
+# executor is never that small. ONNX executors legitimately *are* small --
+# yolov11-nano is 6.4 MB and speechbrain-ecapa 85 MB -- so the old flat 100 MB
+# floor made both permanently unreachable (#107). 1 MB still rejects a Git LFS
+# pointer (~130 B), a zero-byte file, and a truncated header.
+#
+# The LFS pointer check is the real guard for both: `_is_git_lfs_pointer` reads
+# the magic line, which is exact, where a size floor is only a heuristic.
+_MIN_MODEL_BYTES_BY_SUFFIX: dict[str, int] = {
+    ".gguf": 50 * 1024 * 1024,
+    ".onnx": 1 * 1024 * 1024,
+}
+# Fallback for an entry whose filename has no recognised suffix. Kept at the old
+# value so an unknown format is held to the stricter bar, not waved through.
+_MIN_MODEL_BYTES = 50 * 1024 * 1024
+
+
+def _min_model_bytes(model_path: str) -> int:
+    """Size floor for a model filename, decided by its suffix."""
+    suffix = Path(model_path).suffix.lower()
+    return _MIN_MODEL_BYTES_BY_SUFFIX.get(suffix, _MIN_MODEL_BYTES)
+
+
+def _is_onnx(model_path: str) -> bool:
+    """True for an ONNX executor, which no GGUF runtime can load.
+
+    yolo and biometric are ONNX by design -- the registry says so in their
+    own `notes`. The bug was not that they are ONNX; it was that dispatch
+    measured them with a GGUF-shaped rule and then handed them to
+    `LlamaServer`, which only speaks GGUF.
+    """
+    return Path(model_path).suffix.lower() == ".onnx"
+
 
 # Reasons recorded in `DispatchResult.reason`. Treated as a closed vocabulary
 # so telemetry stays groupable; a test asserts every reachable branch's string
@@ -58,6 +88,9 @@ REASON_MODEL_TOO_SMALL = "model_too_small"
 REASON_INSUFFICIENT_RAM = "insufficient_ram"
 REASON_CONFLICT = "conflict"
 REASON_SPECIALIST_FAILED = "specialist_failed"
+# An ONNX executor has no GGUF runtime. Distinct from specialist_failed so
+# telemetry separates "we cannot run this format yet" from "it ran and broke".
+REASON_UNSUPPORTED_RUNTIME = "unsupported_runtime"
 REASON_RESERVED = "reserved_for_agent_5"
 
 REASONS = (
@@ -68,6 +101,7 @@ REASONS = (
     REASON_INSUFFICIENT_RAM,
     REASON_CONFLICT,
     REASON_SPECIALIST_FAILED,
+    REASON_UNSUPPORTED_RUNTIME,
     REASON_RESERVED,
 )
 
@@ -99,12 +133,23 @@ def _model_exists(model_path: str, *, root: Path | None = None) -> tuple[bool, s
     """
     if not model_path:
         return False, "no_model_path"
-    base = root or Path(__file__).resolve().parents[3]
+    # parents[4] is the repo root, matching download_models/gear05/voice_backends.
+    # parents[3] resolved to <root>/macubuntu, where nothing is ever downloaded,
+    # so the relative branch could not match a real model (#107).
+    base = root or Path(__file__).resolve().parents[4]
     path = Path(model_path)
     candidates = [path] if path.is_absolute() else [base / model_path, Path(model_path)]
+    floor = _min_model_bytes(model_path)
     for candidate in candidates:
         try:
-            if candidate.is_file() and candidate.stat().st_size >= _MIN_MODEL_BYTES:
+            if not candidate.is_file():
+                continue
+            if _is_git_lfs_pointer(candidate):
+                # Not a small model: not a model at all. Named separately because
+                # the fix is `git lfs pull`, not "download it again".
+                return False, "lfs_pointer"
+            size = candidate.stat().st_size
+            if size >= floor:
                 return True, "present"
         except OSError:
             continue
@@ -113,7 +158,7 @@ def _model_exists(model_path: str, *, root: Path | None = None) -> tuple[bool, s
         try:
             if candidate.is_file():
                 size = candidate.stat().st_size
-                return False, f"too_small({size}B)"
+                return False, f"too_small({size}B/{floor}B for {path.suffix or 'no suffix'})"
         except OSError:
             continue
     return False, "absent"
@@ -182,6 +227,24 @@ def _conflicts_with_loaded(specialist: dict, loaded: list[str]) -> str | None:
     return None
 
 
+def _append_unload_action(actions: list[str], specialist: dict, *, using_runner: bool) -> None:
+    """Record the unload step truthfully.
+
+    Three cases, and the log has to tell them apart because it is the only
+    record an operator has of what actually ran:
+
+    * a runner was supplied -- no server exists, and never did;
+    * an ONNX executor -- refused before a server was built;
+    * anything else -- `_run_specialist` built a server and unloaded it in its
+      own `finally`, so the step happened even when the result is a failure.
+    """
+    model_path = str(specialist.get("model_path", ""))
+    if not using_runner and _is_onnx(model_path):
+        actions.append("no_unload(onnx_has_no_gguf_runtime)")
+    else:
+        actions.append("unload(specialist)")
+
+
 def dispatch(
     briefing: dict,
     main_brain: MainBrain,
@@ -224,6 +287,9 @@ def dispatch(
     present, why = _model_exists(specialist.get("model_path", ""), root=models_root)
     if not present:
         actions.append(f"model_check:{why}")
+        # "too_small" is the only diagnostic that means "the file is here but
+        # wrong"; absent and lfs_pointer both mean "no usable weights", and the
+        # `model_check:` action carries which one for the operator.
         reason = REASON_MODEL_TOO_SMALL if why.startswith("too_small") else REASON_MODEL_ABSENT
         log.info("dispatch: %s unavailable (%s)", name, why)
         return DispatchResult(responded=False, reason=reason, specialist=name, actions=actions)
@@ -323,12 +389,18 @@ def dispatch(
     #    `wake()` is called after `unload()` on purpose: the specialist's
     #    weights must be gone before the Main Brain asks for its memory back,
     #    otherwise the two are resident at once -- exactly the condition the
-    #    8 GB rule exists to prevent.
+    #    8 GB rule exists to prevent. That ordering is `_run_specialist`'s job:
+    #    it unloads in its own `finally`, so by the time it returns the weights
+    #    are already gone and this `wake()` is genuinely after the unload.
+    #
+    #    The action log used to append `unload(specialist)` here unconditionally,
+    #    which recorded an unload that never happened. It is now recorded only
+    #    when the runtime actually owns a server, and the ONNX path says so.
     response: Response | None = None
     try:
         actions.append("load(specialist)")
         response = _run_specialist(specialist, briefing, runner=runner)
-        actions.append("unload(specialist)")
+        _append_unload_action(actions, specialist, using_runner=runner is not None)
     except Exception as exc:  # noqa: BLE001 - a specialist failure must not escape
         actions.append(f"specialist_raised:{type(exc).__name__}")
         log.warning("dispatch: specialist %s raised: %s", name, exc)
@@ -374,18 +446,31 @@ def _run_specialist(specialist: dict, briefing: dict, *, runner: Any | None = No
     if runner is not None:
         return _normalise(runner(specialist, briefing))
 
-    # Real path: only reachable with a model on disk. Deliberately minimal --
-    # building the full specialist invocation is out of scope for this commit,
-    # and pretending otherwise would mean shipping an untested code path.
+    # Real path: only reachable with a model on disk.
     from . import prompts
 
+    model_path = str(specialist.get("model_path", ""))
+
+    # An ONNX executor cannot be handed to LlamaServer, which speaks GGUF only.
+    # Refuse it *by name* rather than letting the constructor raise a confusing
+    # parse error deep inside llama-server: yolo and biometric are legitimately
+    # ONNX, and "this format has no runner yet" is a different fact from "this
+    # specialist broke" (#107).
+    if _is_onnx(model_path):
+        return _failed("unsupported_runtime:onnx")
+
+    server = None
     try:
         from .llama_server import LlamaServer
 
         server = LlamaServer(
-            model_path=specialist["model_path"],
+            model_path=model_path,
             ctx=int(specialist.get("n_ctx", 8192)),
         )
+        # load() starts the subprocess. Without it chat() only ever worked when
+        # a server happened to be running already, which is why the sandbox
+        # never noticed: no model exists here, so the real path is never taken.
+        server.load(model_path)
         reply = server.chat(prompts.assemble_specialist(specialist, briefing))
         text = str(reply.get("choices", [{}])[0].get("message", {}).get("content", ""))
         if not text:
@@ -398,6 +483,18 @@ def _run_specialist(specialist: dict, briefing: dict, *, runner: Any | None = No
     except Exception as exc:  # noqa: BLE001 - must fall back, never crash
         log.warning("specialist %s raised: %s", specialist.get("name"), exc)
         return _failed(f"specialist_error: {type(exc).__name__}")
+    finally:
+        # The 8 GB rule is not enforced by `wake()`; it is enforced here. The
+        # caller's action log claimed `unload(specialist)` while nothing was
+        # ever unloaded, so on a real 8 GB host the specialist's weights were
+        # still resident when the Main Brain asked for its memory back (#107).
+        # Unconditional, including when chat() raised: a raised chat() is
+        # exactly when a half-loaded server is most likely to be left behind.
+        if server is not None:
+            try:
+                server.unload()
+            except Exception as exc:  # noqa: BLE001 - unload must not mask the real error
+                log.warning("specialist %s unload failed: %s", specialist.get("name"), exc)
 
 
 def _normalise(value: Any) -> Response:
