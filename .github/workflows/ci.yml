@@ -29,7 +29,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y shellcheck libglib2.0-bin dpkg-dev
-          python3 -m pip install --upgrade pip==24.3.1 pytest==9.0.3 pytest-cov==6.0.0 pytest-asyncio==1.3.0 jsonschema==4.26.0 defusedxml==0.7.1 requests==2.32.3 PyYAML==6.0.2 numpy==2.5.5 httpx==0.28.1 filelock==3.16.1 types-defusedxml==0.7.0.20240218 types-requests==2.32.0.20241016 types-PyYAML==6.0.12.20240917
+          python3 -m pip install --upgrade pip==24.3.1 pytest==9.0.3 pytest-cov==6.0.0 pytest-asyncio==1.3.0 jsonschema==4.26.0 defusedxml==0.7.1 requests==2.34.2 PyYAML==6.0.2 numpy==2.5.5 httpx==0.28.1 filelock==3.16.1 types-defusedxml==0.7.0.20240218 types-requests==2.32.0.20241016 types-PyYAML==6.0.12.20240917
           python3 -m pip install ruff==0.17.6 mypy==1.13.0 bandit==1.8.0 pip-audit==2.7.3 detect-secrets==1.5.0
 
       - name: "Security: ruff config must parse before it is trusted"
@@ -95,6 +95,7 @@ jobs:
           for req in \
             features/celina/requirements.txt \
             tools/requirements-tier-b.txt \
+            tools/requirements-ci.txt \
             tests/audit/requirements-tools.txt
           do
             echo "::group::pip-audit $req"
