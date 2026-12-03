@@ -7,7 +7,7 @@
 
 ## Why this file exists
 
-`celina_pkg` is 270 modules. Nothing said which of them the
+`celina_pkg` is 273 modules. Nothing said which of them the
 daemon actually needs. Without that, an experimental subsystem can become a
 hard dependency of startup and no test notices.
 
@@ -17,7 +17,7 @@ hard dependency of startup and no test notices.
 | --- | --- | --- |
 | core | 36 | reachable from a daemon entry point without
  passing through an experimental module |
-| optional | 120 | only reachable from a feature entry point;
+| optional | 123 | only reachable from a feature entry point;
  safe to be absent |
 | experimental | 114 | default-off subsystem |
 
@@ -40,9 +40,9 @@ Ordered by inbound imports (how much of the package depends on them).
 | `celina_pkg` | 89 |
 | `celina_pkg.approval` | 9 |
 | `celina_pkg.connectors.base` | 7 |
-| `celina_pkg.model_integrity` | 4 |
+| `celina_pkg.model_integrity` | 5 |
+| `celina_pkg.gear05` | 4 |
 | `celina_pkg.model_selector` | 4 |
-| `celina_pkg.gear05` | 3 |
 | `celina_pkg.llama_server` | 3 |
 | `celina_pkg.world_model` | 3 |
 | `celina_pkg.harness` | 2 |
@@ -207,12 +207,17 @@ Ordered by inbound imports (how much of the package depends on them).
 - `celina_pkg.security` (inbound 5)
 - `celina_pkg.evidence` (inbound 3)
 - `celina_pkg.approval_audit` (inbound 2)
+- `celina_pkg.main_brain` (inbound 2)
 - `celina_pkg.shortcuts.engine` (inbound 2)
 - `celina_pkg.approval_coordinator` (inbound 1)
 - `celina_pkg.automation` (inbound 1)
+- `celina_pkg.download_models` (inbound 1)
 - `celina_pkg.ebpf_sensor` (inbound 1)
-- `celina_pkg.main_brain` (inbound 1)
+- `celina_pkg.events` (inbound 1)
+- `celina_pkg.landlock_policy` (inbound 1)
 - `celina_pkg.provider_profiles` (inbound 1)
+- `celina_pkg.specialist_registry` (inbound 1)
+- `celina_pkg.tail` (inbound 1)
 - `celina_pkg.telemetry` (inbound 1)
 - `celina_pkg.voice` (inbound 1)
 - `celina_pkg.web_scraper` (inbound 1)
@@ -245,7 +250,6 @@ Ordered by inbound imports (how much of the package depends on them).
 - `celina_pkg.dispatch` (inbound 0)
 - `celina_pkg.doctor` (inbound 0)
 - `celina_pkg.documents` (inbound 0)
-- `celina_pkg.download_models` (inbound 0)
 - `celina_pkg.edge0_inference` (inbound 0)
 - `celina_pkg.edge_glow` (inbound 0)
 - `celina_pkg.embeddings` (inbound 0)
@@ -264,7 +268,6 @@ Ordered by inbound imports (how much of the package depends on them).
 - `celina_pkg.island_ui` (inbound 0)
 - `celina_pkg.keychain_login` (inbound 0)
 - `celina_pkg.kg_promoter` (inbound 0)
-- `celina_pkg.landlock_policy` (inbound 0)
 - `celina_pkg.libreoffice_uno` (inbound 0)
 - `celina_pkg.llm.lifecycle_router` (inbound 0)
 - `celina_pkg.llm.neural_backends` (inbound 0)
@@ -282,6 +285,7 @@ Ordered by inbound imports (how much of the package depends on them).
 - `celina_pkg.memory_mcp_server` (inbound 0)
 - `celina_pkg.memory_tiers` (inbound 0)
 - `celina_pkg.memory_wal` (inbound 0)
+- `celina_pkg.model_health` (inbound 0)
 - `celina_pkg.model_router` (inbound 0)
 - `celina_pkg.os_events` (inbound 0)
 - `celina_pkg.os_hardening` (inbound 0)
@@ -308,7 +312,6 @@ Ordered by inbound imports (how much of the package depends on them).
 - `celina_pkg.shortcuts.triggers` (inbound 0)
 - `celina_pkg.skills` (inbound 0)
 - `celina_pkg.skilspector_tool` (inbound 0)
-- `celina_pkg.specialist_registry` (inbound 0)
 - `celina_pkg.spotlight_index` (inbound 0)
 - `celina_pkg.state_ops` (inbound 0)
 - `celina_pkg.token_speed` (inbound 0)

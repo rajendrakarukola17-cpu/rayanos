@@ -134,6 +134,11 @@ check_legacy_dispatcher || exit 1
 run mkdir -p "${CELINA_APP}"
 # Copy source tree (not symlink — editable installs break when the repo moves)
 run cp -r "${CELINA_DIR}/celina_pkg" "${CELINA_APP}/" || fail "Copy of celina_pkg failed"
+# Preserve an existing operator-edited registry on reinstall.
+if [[ ! -f "${CELINA_APP}/models/models.yaml" ]]; then
+    run mkdir -p "${CELINA_APP}/models"
+    run cp "${CELINA_DIR}/models/models.yaml" "${CELINA_APP}/models/models.yaml" || fail "Copy of model registry failed"
+fi
 run cp -r "${CELINA_DIR}/celina_hardware" "${CELINA_APP}/" || fail "Copy of celina_hardware failed"
 run cp -r "${CELINA_DIR}/config" "${CELINA_APP}/" || fail "Copy of config failed"
 
@@ -164,7 +169,7 @@ make_wrapper celina-island celina_pkg.island_ui
 make_wrapper celina-dbus celina_pkg.dbus_service
 make_wrapper celina-npu-runner celina_pkg.neural.npu_worker
 make_wrapper celina-memory celina_pkg.memory
-make_wrapper celina celina_pkg.router
+make_wrapper celina celina_pkg
 make_wrapper celina-autonomy celina_pkg.router   # autonomy subcommand handled by router
 make_wrapper celina-writing-tools celina_pkg.router
 make_wrapper celina-live-text celina_pkg.router

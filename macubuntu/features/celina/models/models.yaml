@@ -1,0 +1,606 @@
+specialists:
+  coder:
+    name: coder
+    model_path: models/qwen3.5-coder-7b-q4.gguf
+    quant: Q4_K_M
+    n_ctx: 8192
+    keep_alive: 0
+    size_gb: 4.4
+    min_ram_gb: 8.0
+    conflicts_with:
+    - math
+    - sql
+    - csv
+    - knowledge_moe
+    trigger_rules:
+    - '```'
+    - Traceback
+    - def\s+\w+
+    - import\s+
+    - \bclass\s+\w+
+    task_shapes:
+    - coding
+    - debug
+    status: execution
+    notes: ''
+    enabled: true
+  debugger:
+    name: debugger
+    model_path: models/phi-4-mini-3.8b-q4.gguf
+    quant: Q4_K_M
+    n_ctx: 8192
+    keep_alive: 0
+    size_gb: 2.5
+    min_ram_gb: 6.0
+    conflicts_with:
+    - math
+    - citation_rag
+    trigger_rules:
+    - Traceback
+    - '\bError:'
+    - segmentation fault
+    - \bwhy (does|is)\b.*\b(fail|break)
+    task_shapes:
+    - debug
+    status: execution
+    notes: ''
+    enabled: true
+  diagram:
+    name: diagram
+    model_path: models/qwen2.5-coder-3b-q4.gguf
+    quant: Q4_K_M
+    n_ctx: 8192
+    keep_alive: 0
+    size_gb: 2.0
+    min_ram_gb: 5.0
+    conflicts_with:
+    - csv
+    - vision
+    trigger_rules:
+    - \b(mermaid|plantuml|graphviz)\b
+    - \bdraw\b.*\b(diagram|flowchart)\b
+    - ->.*->
+    task_shapes:
+    - diagram
+    status: execution
+    notes: ''
+    enabled: true
+  math:
+    name: math
+    model_path: models/skywork-or1-math-7b-q4.gguf
+    quant: Q4_K_M
+    n_ctx: 8192
+    keep_alive: 0
+    size_gb: 4.7
+    min_ram_gb: 8.0
+    conflicts_with:
+    - coder
+    - debugger
+    - sql
+    - knowledge_moe
+    trigger_rules:
+    - \bintegral\b
+    - \bderivative\b
+    - \\frac
+    - \bprove\b
+    - \bsolve for\b
+    task_shapes:
+    - math
+    status: execution
+    notes: ''
+    enabled: true
+  sql:
+    name: sql
+    model_path: models/llama-3.2-3b-sql-instruct-q4.gguf
+    quant: Q4_K_M
+    n_ctx: 8192
+    keep_alive: 0
+    size_gb: 2.0
+    min_ram_gb: 5.0
+    conflicts_with:
+    - coder
+    - math
+    trigger_rules:
+    - \bSELECT\b.*\bFROM\b
+    - \bJOIN\b
+    - \bGROUP BY\b
+    - \bCREATE TABLE\b
+    task_shapes:
+    - sql
+    status: execution
+    notes: ''
+    enabled: true
+  csv:
+    name: csv
+    model_path: models/tablegpt2-7b-q4.gguf
+    quant: Q4_K_M
+    n_ctx: 8192
+    keep_alive: 0
+    size_gb: 4.4
+    min_ram_gb: 8.0
+    conflicts_with:
+    - coder
+    - diagram
+    - knowledge_moe
+    trigger_rules:
+    - \.csv\b
+    - \bdataframe\b
+    - \bcolumns?\b.*\brows?\b
+    - \bpivot\b
+    task_shapes:
+    - data
+    status: execution
+    notes: ''
+    enabled: true
+  extract:
+    name: extract
+    model_path: models/nuextract-1.5-q4.gguf
+    quant: Q4_K_M
+    n_ctx: 8192
+    keep_alive: 0
+    size_gb: 2.3
+    min_ram_gb: 6.0
+    conflicts_with:
+    - html_clean
+    - ocr
+    - json
+    trigger_rules:
+    - \bextract\b
+    - \bpull out\b
+    - \bparse\b.*\b(json|fields?)\b
+    task_shapes:
+    - extraction
+    status: execution
+    notes: ''
+    enabled: true
+  vision:
+    name: vision
+    model_path: models/qwen3.5-2b-vision-q4.gguf
+    quant: Q4_K_M
+    n_ctx: 8192
+    keep_alive: 0
+    size_gb: 1.9
+    min_ram_gb: 5.0
+    conflicts_with:
+    - diagram
+    - ocr
+    - gui
+    trigger_rules:
+    - \b(this|the) (image|photo|picture|screenshot)\b
+    - \bwhat('s| is) in (the|this)\b
+    task_shapes:
+    - vision
+    status: execution
+    notes: needs the mmproj companion file; see models/specialists/vision.md
+    enabled: true
+  ocr:
+    name: ocr
+    model_path: models/paddleocr-vl-0.9b-q4.gguf
+    quant: Q4_K_M
+    n_ctx: 8192
+    keep_alive: 0
+    size_gb: 1.0
+    min_ram_gb: 4.0
+    conflicts_with:
+    - extract
+    - vision
+    trigger_rules:
+    - \bocr\b
+    - \btranscribe\b.*\b(scanned|pdf|image)\b
+    - \bread the text\b
+    task_shapes:
+    - ocr
+    status: execution
+    notes: ''
+    enabled: true
+  gui:
+    name: gui
+    model_path: models/lfm2.5-vl-3b-q4.gguf
+    quant: Q4_K_M
+    n_ctx: 8192
+    keep_alive: 0
+    size_gb: 2.0
+    min_ram_gb: 5.0
+    conflicts_with:
+    - vision
+    trigger_rules:
+    - \bclick\b.*\b(button|menu)\b
+    - \bscreenshot\b.*\bwhere\b
+    task_shapes:
+    - gui
+    status: execution
+    notes: ''
+    enabled: true
+  yolo:
+    name: yolo
+    model_path: models/yolov11-nano.onnx
+    quant: FP16
+    n_ctx: 8192
+    keep_alive: 0
+    size_gb: 0.006
+    min_ram_gb: 2.0
+    conflicts_with: []
+    trigger_rules:
+    - \bdetect\b.*\b(objects?|people|cars?)\b
+    - \bbounding box
+    task_shapes:
+    - detection
+    status: execution
+    notes: ONNX runtime, not llama-server; dispatch only reports it is present
+    enabled: true
+  biometric:
+    name: biometric
+    model_path: models/speechbrain-ecapa.onnx
+    quant: FP32
+    n_ctx: 8192
+    keep_alive: 0
+    size_gb: 0.08
+    min_ram_gb: 2.0
+    conflicts_with: []
+    trigger_rules:
+    - \b(whose|speaker|voice) (is this|identification)\b
+    - \bverify\b.*\bvoice\b
+    task_shapes:
+    - speaker_id
+    status: execution
+    notes: ONNX runtime, not llama-server
+    enabled: true
+  translate:
+    name: translate
+    model_path: models/hy-mt3-1.8b-q5_k_m.gguf
+    quant: Q5_K_M
+    n_ctx: 8192
+    keep_alive: 0
+    size_gb: 1.4
+    min_ram_gb: 4.0
+    conflicts_with:
+    - html_clean
+    trigger_rules:
+    - \btranslate\b
+    - \bin (tamil|telugu|hindi|spanish|french|german)\b
+    task_shapes:
+    - translate
+    status: execution
+    notes: ''
+    enabled: true
+  citation_rag:
+    name: citation_rag
+    model_path: models/granite-4.2-8b-q4.gguf
+    quant: Q4_K_M
+    n_ctx: 8192
+    keep_alive: 0
+    size_gb: 5.0
+    min_ram_gb: 9.0
+    conflicts_with:
+    - debugger
+    - html_clean
+    - knowledge_moe
+    trigger_rules:
+    - \bcite\b
+    - \baccording to\b
+    - \bsource(s)? for\b
+    - \breferences?\b
+    task_shapes:
+    - research
+    status: execution
+    notes: ''
+    enabled: true
+  html_clean:
+    name: html_clean
+    model_path: models/readerlm-v2-1.5b-q5.gguf
+    quant: Q5_K_M
+    n_ctx: 8192
+    keep_alive: 0
+    size_gb: 1.2
+    min_ram_gb: 4.0
+    conflicts_with:
+    - extract
+    - citation_rag
+    - translate
+    trigger_rules:
+    - <html
+    - <div
+    - \bboilerplate\b
+    - \bclean\b.*\b(markup|html)\b
+    task_shapes:
+    - html_cleanup
+    status: execution
+    notes: ''
+    enabled: true
+  safety:
+    name: safety
+    model_path: models/llama-guard-3-1b-q4.gguf
+    quant: Q4_K_M
+    n_ctx: 8192
+    keep_alive: -1
+    size_gb: 0.955
+    min_ram_gb: 3.0
+    conflicts_with: []
+    trigger_rules:
+    - \bis (this|it) (safe|allowed|legal)\b
+    - \bshould i (report|flag)\b
+    task_shapes:
+    - safety
+    status: execution
+    notes: 'keep_alive=-1: a guard that has to cold-load is a guard that is skipped'
+    enabled: true
+  agentic:
+    name: agentic
+    model_path: models/graft-1b-agentic-q6.gguf
+    quant: Q6_K
+    n_ctx: 8192
+    keep_alive: 0
+    size_gb: 0.97
+    min_ram_gb: 3.0
+    conflicts_with: []
+    trigger_rules:
+    - \bthen\b.*\bthen\b
+    - \bstep by step\b.*\bdo\b
+    - \borchestrate\b
+    task_shapes:
+    - agentic
+    status: execution
+    notes: ''
+    enabled: true
+  json:
+    name: json
+    model_path: models/granite-4.2-3b-q4.gguf
+    quant: Q4_K_M
+    n_ctx: 8192
+    keep_alive: 0
+    size_gb: 2.24
+    min_ram_gb: 5.0
+    conflicts_with:
+    - extract
+    trigger_rules:
+    - \bvalid json\b
+    - \bjson (output|schema)\b
+    - ^\s*[\{\[]
+    task_shapes:
+    - json
+    status: execution
+    notes: ''
+    enabled: true
+  memory_daemon:
+    name: memory_daemon
+    model_path: ''
+    quant: inherits
+    n_ctx: 8192
+    keep_alive: -1
+    size_gb: 0.0
+    min_ram_gb: 0.0
+    conflicts_with: []
+    trigger_rules:
+    - \bremember\b
+    - \b(memory|recall)\b.*\b(that|this)\b
+    task_shapes:
+    - memory
+    status: execution
+    notes: 'no model of its own: runs on the Main Brain slot, so dispatch routes to
+      L4'
+    enabled: true
+  knowledge_moe:
+    name: knowledge_moe
+    model_path: models/knowledge-moe-32b-q4.gguf
+    quant: Q4_K_M
+    n_ctx: 8192
+    keep_alive: 0
+    size_gb: 20.0
+    min_ram_gb: 24.0
+    conflicts_with:
+    - coder
+    - math
+    - csv
+    - citation_rag
+    trigger_rules:
+    - \bcomprehensive\b.*\boverview\b
+    - \bacross (domains|fields)\b
+    task_shapes:
+    - broad_knowledge
+    status: execution
+    notes: 32 GB tier only; on smaller tiers min_ram_gb excludes it by design
+    enabled: true
+  world_model:
+    name: world_model
+    model_path: ''
+    quant: fp16
+    n_ctx: 8192
+    keep_alive: 0
+    size_gb: 0.023
+    min_ram_gb: 0.023
+    conflicts_with:
+    - causal_debate
+    - meta_orchestrator
+    - embodied
+    trigger_rules:
+    - \bpredict\b.*\bstate\b
+    - \bsimulate\b.*\boutcome\b
+    task_shapes:
+    - world_prediction
+    status: execution
+    notes: persistent world state predictor (awpredict if installed, else identity
+      fallback)
+    enabled: true
+  causal_debate:
+    name: causal_debate
+    model_path: ''
+    quant: inherits
+    n_ctx: 8192
+    keep_alive: 0
+    size_gb: 0.0
+    min_ram_gb: 0.0
+    conflicts_with:
+    - world_model
+    - tom
+    trigger_rules:
+    - \bcounterfactual\b
+    - \bcausal\b.*\b(?:claim|debate)\b
+    task_shapes:
+    - causal
+    status: execution
+    notes: counterfactual reasoning (sequential on 8 GB, parallel on 16/32 GB)
+    enabled: true
+  tom:
+    name: tom
+    model_path: ''
+    quant: inherits
+    n_ctx: 8192
+    keep_alive: 0
+    size_gb: 0.0
+    min_ram_gb: 0.0
+    conflicts_with:
+    - causal_debate
+    - narrative
+    trigger_rules:
+    - \btheory of mind\b
+    - \bknowledge gap\b
+    task_shapes:
+    - theory_of_mind
+    status: execution
+    notes: theory of mind (returns all-None fallback without inventing mental states)
+    enabled: true
+  evolution:
+    name: evolution
+    model_path: ''
+    quant: none
+    n_ctx: 8192
+    keep_alive: 0
+    size_gb: 0.0
+    min_ram_gb: 0.0
+    conflicts_with:
+    - meta_orchestrator
+    trigger_rules:
+    - \bnightly\b.*\bevolution\b
+    - \bself[- ]?improv
+    task_shapes:
+    - nightly_evolution
+    status: execution
+    notes: nightly 2-4 AM self-improvement loop (safety-gated skill proposals)
+    enabled: true
+  planner:
+    name: planner
+    model_path: ''
+    quant: none
+    n_ctx: 8192
+    keep_alive: 0
+    size_gb: 0.0
+    min_ram_gb: 0.0
+    conflicts_with:
+    - meta_orchestrator
+    - symbolic_verifier
+    trigger_rules:
+    - \bdecompose\b
+    - \breactree\b
+    task_shapes:
+    - multi_step_planning
+    status: execution
+    notes: long-horizon ReAcTree decomposition planner (pure, non-executing)
+    enabled: true
+  symbolic_verifier:
+    name: symbolic_verifier
+    model_path: ''
+    quant: none
+    n_ctx: 8192
+    keep_alive: -1
+    size_gb: 0.0
+    min_ram_gb: 0.0
+    conflicts_with:
+    - planner
+    trigger_rules:
+    - \bverify\b.*\bconstraints?\b
+    - \bsymbolic\b.*\bcheck\b
+    task_shapes:
+    - symbolic_verification
+    status: execution
+    notes: formal/default-deny safety verifier for high-stakes actions
+    enabled: true
+  embodied:
+    name: embodied
+    model_path: ''
+    quant: none
+    n_ctx: 8192
+    keep_alive: 0
+    size_gb: 0.0
+    min_ram_gb: 0.0
+    conflicts_with:
+    - world_model
+    trigger_rules:
+    - \bclick\b.*\bscreen\b
+    - \bgui\s+automation\b
+    task_shapes:
+    - gui_automation
+    status: execution
+    notes: sensor/actuator grounding (default disabled behind CELINA_EMBODIED=1)
+    enabled: true
+  meta_orchestrator:
+    name: meta_orchestrator
+    model_path: ''
+    quant: inherits
+    n_ctx: 8192
+    keep_alive: 0
+    size_gb: 0.0
+    min_ram_gb: 0.0
+    conflicts_with:
+    - world_model
+    - evolution
+    - planner
+    trigger_rules:
+    - \bplan\b
+    - \borchestrate\b
+    task_shapes:
+    - multi_step_planning
+    status: execution
+    notes: top-level cognition coordinator above Main Brain and dispatcher
+    enabled: true
+  narrative:
+    name: narrative
+    model_path: ''
+    quant: inherits
+    n_ctx: 8192
+    keep_alive: 0
+    size_gb: 0.0
+    min_ram_gb: 0.0
+    conflicts_with:
+    - tom
+    trigger_rules:
+    - \bwrite\s+a\s+story\b
+    - \bnarrative\b
+    task_shapes:
+    - creative
+    status: execution
+    notes: creative narrative crafting (pass-through fallback without model)
+    enabled: true
+main_brain:
+  8GB:
+    model_path: models/qwen3.5-9b-q4_k_m.gguf
+    quant: Q4_K_M
+    n_ctx: 8192
+    keep_alive: 0
+    min_ram_gb: 8.0
+    conflicts_with: []
+    trigger_rules: []
+    task_shapes: []
+    status: execution
+    enabled: true
+  16GB:
+    model_path: models/qwen3.5-9b-q6_k.gguf
+    quant: Q6_K
+    n_ctx: 8192
+    keep_alive: 600
+    min_ram_gb: 16.0
+    conflicts_with: []
+    trigger_rules: []
+    task_shapes: []
+    status: execution
+    enabled: true
+  32GB:
+    model_path: models/qwen3.5-32b-q4_k_m.gguf
+    quant: Q4_K_M
+    n_ctx: 8192
+    keep_alive: -1
+    min_ram_gb: 32.0
+    conflicts_with: []
+    trigger_rules: []
+    task_shapes: []
+    status: execution
+    enabled: true

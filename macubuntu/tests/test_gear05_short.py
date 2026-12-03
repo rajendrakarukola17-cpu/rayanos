@@ -224,3 +224,149 @@ class TestRetryReasoning:
         assert gear05.ESCALATION_MARKER == "# Agent 4 will handle escalation here"
         source = Path(gear05.__file__).read_text(encoding="utf-8")
         assert gear05.ESCALATION_MARKER in source
+
+
+# ---------------------------------------------------------------------------
+# keep_alive forwarding (issue #106)
+# ---------------------------------------------------------------------------
+#
+# `retry_reasoning` asks for keep_alive=0 ("release the ~1 GB when done") and
+# reports it in metadata, but `_llama_generate` originally never forwarded it to
+# chat(). The bug is invisible to a truthiness check because 0 is falsy, so
+# these tests assert on the actual kwargs reaching LlamaServer.chat().
+
+
+class _FakeServer:
+    """Stand-in for LlamaServer that records what chat() was called with."""
+
+    instances: list["_FakeServer"] = []
+
+    def __init__(self, **kwargs):
+        self.init_kwargs = kwargs
+        self.binary = "fake-llama-server"
+        self.chat_calls: list[dict] = []
+        self.unloaded = False
+        self.health_calls = 0
+        self.wake_calls = 0
+        self._healthy = True
+        _FakeServer.instances.append(self)
+
+    def health(self):
+        self.health_calls += 1
+        return self._healthy
+
+    def wake(self):
+        self.wake_calls += 1
+        self._healthy = True
+        return True
+
+    def chat(self, messages, **kwargs):
+        self.chat_calls.append(kwargs)
+        return {"choices": [{"message": {"content": "the answer"}}]}
+
+    def unload(self):
+        self.unloaded = True
+
+
+@pytest.fixture()
+def reasoning_model(tmp_path, monkeypatch):
+    """A models dir containing a (non-empty) reasoning worker, with a fake server."""
+    model = tmp_path / "lfm2.5-1.2b-thinking-q4_k_m.gguf"
+    model.write_bytes(b"x" * 64)  # non-empty: available_workers rejects 0-byte files
+    monkeypatch.setattr(gear05, "MODELS_DIR", tmp_path)
+    monkeypatch.setattr("celina_pkg.llama_server.LlamaServer", _FakeServer)
+    _FakeServer.instances.clear()
+    return model
+
+
+class TestKeepAliveForwarding:
+    def test_keep_alive_zero_reaches_chat(self, reasoning_model):
+        gear05.retry_reasoning("think about it")
+        server = _FakeServer.instances[-1]
+        assert server.chat_calls, "chat() was never called"
+        assert server.chat_calls[-1].get("keep_alive") == 0, (
+            f"keep_alive=0 was dropped; chat got {server.chat_calls[-1]}"
+        )
+
+    def test_zero_is_not_treated_as_absent(self, reasoning_model):
+        """The specific falsiness trap: 0 must forward, not be skipped."""
+        gear05._llama_generate(
+            reasoning_model, "p", {"ctx": 512, "keep_alive": 0, "temperature": 0.1}
+        )
+        kwargs = _FakeServer.instances[-1].chat_calls[-1]
+        assert "keep_alive" in kwargs
+        assert kwargs["keep_alive"] == 0
+
+    def test_positive_keep_alive_also_forwarded(self, reasoning_model):
+        gear05._llama_generate(reasoning_model, "p", {"keep_alive": 300})
+        assert _FakeServer.instances[-1].chat_calls[-1]["keep_alive"] == 300
+
+    def test_absent_keep_alive_is_not_invented(self, reasoning_model):
+        """No keep_alive in options -> not sent, so the server default applies."""
+        gear05._llama_generate(reasoning_model, "p", {"temperature": 0.2})
+        assert "keep_alive" not in _FakeServer.instances[-1].chat_calls[-1]
+
+    def test_none_keep_alive_is_not_sent(self, reasoning_model):
+        gear05._llama_generate(reasoning_model, "p", {"keep_alive": None})
+        assert "keep_alive" not in _FakeServer.instances[-1].chat_calls[-1]
+
+    def test_keep_alive_zero_unloads_the_process(self, reasoning_model):
+        """The ~1 GB must actually be released, not just requested."""
+        gear05._llama_generate(reasoning_model, "p", {"keep_alive": 0})
+        assert _FakeServer.instances[-1].unloaded is True
+
+    def test_keep_alive_positive_does_not_unload(self, reasoning_model):
+        gear05._llama_generate(reasoning_model, "p", {"keep_alive": 60})
+        assert _FakeServer.instances[-1].unloaded is False
+
+    def test_retry_reasoning_reports_what_it_did(self, reasoning_model):
+        resp = gear05.retry_reasoning("why")
+        assert resp.error is None
+        assert resp.metadata["keep_alive"] == 0
+        assert resp.text == "the answer"
+
+
+class TestServerReadiness:
+    def test_healthy_server_is_not_woken(self, reasoning_model):
+        """No point starting a process that is already answering."""
+        gear05._llama_generate(reasoning_model, "p", {"keep_alive": 0})
+        server = _FakeServer.instances[-1]
+        assert server.health_calls >= 1, "health() was never probed"
+        assert server.wake_calls == 0
+
+    def test_cold_server_is_woken_before_chat(self, reasoning_model, monkeypatch):
+        class ColdServer(_FakeServer):
+            def __init__(self, **kwargs):
+                super().__init__(**kwargs)
+                self._healthy = False
+
+        monkeypatch.setattr("celina_pkg.llama_server.LlamaServer", ColdServer)
+        gear05._llama_generate(reasoning_model, "p", {"keep_alive": 0})
+        server = ColdServer.instances[-1]
+        assert server.wake_calls >= 1, "an unhealthy server was never woken"
+
+    def test_unreachable_server_fails_closed(self, reasoning_model, monkeypatch):
+        """No server -> honest model_unavailable, never a fabricated answer."""
+        class DeadServer(_FakeServer):
+            def health(self):
+                return False
+
+            def wake(self):
+                return False
+
+        monkeypatch.setattr("celina_pkg.llama_server.LlamaServer", DeadServer)
+        resp = gear05.retry_reasoning("why")
+        assert resp.error == "model_unavailable"
+        assert resp.text == ""
+        assert resp.resolved_at == "L3_failed"
+
+    def test_injected_generator_still_bypasses_the_server(self, reasoning_model):
+        """Tests that inject `generator` must not need a LlamaServer at all."""
+        resp = gear05.execute_short(
+            "hi",
+            {"task_shape": "short_gen", "confidence": 0.95},
+            generator=lambda *a: "injected",
+            workers={"general": reasoning_model},
+        )
+        assert resp.text == "injected"
+        assert _FakeServer.instances == [], "injected generator should not touch LlamaServer"

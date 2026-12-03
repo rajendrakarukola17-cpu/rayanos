@@ -77,6 +77,7 @@ FROM_STAGE=""
 LIST_ONLY=0
 VERIFY_ONLY=0
 DOCTOR_ONLY=0
+DOCTOR_MODELS=""
 LOCALE_ONLY=0
 UPGRADE_MODE=0
 
@@ -110,6 +111,8 @@ Options:
   --rollback               Restore pre-change snapshots of /etc/fstab, GRUB, PAM (emergency rollback)
   --experimental-uinput    Opt into legacy /dev/uinput ydotoold fallback (NOT recommended; Portal/AT-SPI preferred)
   --doctor                 Run read-only fast-path health check with actionable fixes (zero sudo/writes)
+  --models-fast            With --doctor: check model files and SHA-256
+  --models                 With --doctor: request full model check (benchmark not yet implemented)
   --locale                 Run read-only Stage 00 locale & AT-SPI2 .mo localization audit (zero sudo/writes)
   --verify                 Run only Stage 99 strict verification audit (returns nonzero on required failure)
   --verify-models          Run Stage 99 + verify pulled Ollama model SHA-256 digests against model-digests.sha256
@@ -156,6 +159,8 @@ while [[ $# -gt 0 ]]; do
         --rollback)             ROLLBACK_ONLY=1; shift ;;
         --experimental-uinput)  export ENABLE_EXPERIMENTAL_UINPUT="true"; shift ;;
         --doctor)               DOCTOR_ONLY=1; shift ;;
+        --models-fast)          DOCTOR_MODELS=fast; shift ;;
+        --models)               DOCTOR_MODELS=full; shift ;;
         --locale)               LOCALE_ONLY=1; shift ;;
         --list)                 LIST_ONLY=1; shift ;;
         --verify)               VERIFY_ONLY=1; shift ;;
@@ -164,6 +169,10 @@ while [[ $# -gt 0 ]]; do
         *)                      echo "❌ Unknown option: $1" >&2; usage; exit 2 ;;
     esac
 done
+
+if [[ -n "$DOCTOR_MODELS" && "$DOCTOR_ONLY" -ne 1 ]]; then
+    echo "--models and --models-fast require --doctor" >&2; exit 2
+fi
 
 # Validate --from strictly as digits (prevents arithmetic injection & crash on non-numeric input)
 if [[ -n "$FROM_STAGE" ]]; then
@@ -225,6 +234,12 @@ if [[ "${ROLLBACK_ONLY:-0}" == "1" ]]; then
 fi
 
 if [[ "$DOCTOR_ONLY" -eq 1 ]]; then
+    if [[ -n "$DOCTOR_MODELS" ]]; then
+        doctor_rc=0; bash "$REPO_DIR/tools/doctor.sh" || doctor_rc=$?
+        model_args=(); [[ "$DOCTOR_MODELS" == full ]] && model_args+=(--benchmark)
+        PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$REPO_DIR/features/celina${PYTHONPATH:+:$PYTHONPATH}" python3 -m celina_pkg.model_health "${model_args[@]}" || doctor_rc=1
+        exit "$doctor_rc"
+    fi
     exec bash "$REPO_DIR/tools/doctor.sh"
 fi
 

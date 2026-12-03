@@ -6,7 +6,7 @@ Usage: python3 -m celina_pkg or ./celina.pyz
 
 from __future__ import annotations
 
-from .router import main
+import sys
 
 
 def _log_backend_status() -> None:
@@ -34,5 +34,12 @@ def _log_backend_status() -> None:
 
 
 if __name__ == "__main__":
-    _log_backend_status()
-    main()
+    if len(sys.argv) > 1 and sys.argv[1] == "tail":
+        from .tail import main as tail_main
+
+        tail_main(sys.argv[2:])
+    else:
+        from .router import main
+
+        _log_backend_status()
+        main()
