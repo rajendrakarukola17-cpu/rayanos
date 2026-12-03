@@ -122,3 +122,128 @@ class TestDominantFrequency:
     def test_render_is_16khz_by_default(self):
         with wave.open(io.BytesIO(vb.render_sine_wav(440.0)), "rb") as wf:
             assert wf.getframerate() == vb.SAMPLE_RATE
+
+
+# ---------------------------------------------------------------------------
+# Real backend: subprocess invocation contract (issue #106)
+# ---------------------------------------------------------------------------
+
+
+class TestSpeakBinaryEnvScrubbing:
+    """svara-tts must not inherit the daemon's API keys or loader vars."""
+
+    SECRETS = {
+        "AWS_SECRET_ACCESS_KEY": "AKIA-LEAK",
+        "OPENAI_API_KEY": "sk-leak",
+        "ANTHROPIC_API_KEY": "sk-ant-leak",
+        "GITHUB_TOKEN": "ghp_leak",
+        "LD_PRELOAD": "/tmp/evil.so",
+        "LD_LIBRARY_PATH": "/tmp/evil",
+        "PYTHONPATH": "/tmp/evil",
+    }
+
+    def _capture(self, monkeypatch, tmp_path, text="hello<happy>"):
+        for k, v in self.SECRETS.items():
+            monkeypatch.setenv(k, v)
+
+        binary = tmp_path / "svara"
+        binary.write_text("#!/bin/sh\nexit 0\n")
+        binary.chmod(0o755)
+        model = tmp_path / "m.gguf"
+        model.write_bytes(b"x" * 16)
+
+        captured: dict[str, object] = {}
+        import subprocess as real_subprocess
+
+        def fake_run(cmd, **kwargs):
+            captured["cmd"] = cmd
+            captured["env"] = kwargs.get("env")
+            # The real binary writes the WAV; emulate that so speak() succeeds.
+            out_idx = cmd.index("-o") + 1
+            Path(cmd[out_idx]).write_bytes(b"RIFFfake")
+            return type("P", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+        monkeypatch.setattr(real_subprocess, "run", fake_run)
+        vb.RealSvaraBackend(model_path=model, binary=binary)._speak_binary(text)
+        return captured
+
+    def test_secrets_are_absent_from_child_env(self, monkeypatch, tmp_path):
+        env = self._capture(monkeypatch, tmp_path)["env"]
+        assert env is not None, "subprocess.run called without env=, leaking ambient secrets"
+        leaked = sorted(k for k in self.SECRETS if k in env)
+        assert leaked == [], f"secrets leaked to child: {leaked}"
+
+    def test_child_env_is_minimal_allowlist(self, monkeypatch, tmp_path):
+        env = self._capture(monkeypatch, tmp_path)["env"]
+        unexpected = sorted(k for k in env if k not in vb._CHILD_ENV_KEYS and not k.startswith("LC_"))
+        assert unexpected == [], f"unexpected vars in child env: {unexpected}"
+
+    def test_matches_the_shared_scrubber(self, monkeypatch, tmp_path):
+        from celina_pkg import landlock_policy
+
+        env = self._capture(monkeypatch, tmp_path)["env"]
+        assert env == landlock_policy.scrubbed_child_env()
+
+
+class TestLeadingDashSafety:
+    """Free text must never be parsed as another option by the child."""
+
+    def _argv_for(self, monkeypatch, tmp_path, text):
+        binary = tmp_path / "svara"
+        binary.write_text("#!/bin/sh\nexit 0\n")
+        binary.chmod(0o755)
+        model = tmp_path / "m.gguf"
+        model.write_bytes(b"x" * 16)
+        captured: dict[str, object] = {}
+
+        import subprocess as real_subprocess
+
+        def fake_run(cmd, **kwargs):
+            captured["cmd"] = cmd
+            Path(cmd[cmd.index("-o") + 1]).write_bytes(b"RIFFfake")
+            return type("P", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+        monkeypatch.setattr(real_subprocess, "run", fake_run)
+        vb.RealSvaraBackend(model_path=model, binary=binary)._speak_binary(text)
+        return captured["cmd"]
+
+    def _value_after_t(self, argv):
+        return argv[argv.index("-t") + 1]
+
+    def test_normal_text_passes_through_unchanged(self, monkeypatch, tmp_path):
+        argv = self._argv_for(monkeypatch, tmp_path, "good morning<happy>")
+        assert self._value_after_t(argv) == "good morning<happy>"
+
+    @pytest.mark.parametrize(
+        "hostile",
+        [
+            "--output-file=/etc/passwd",
+            "-o /etc/passwd",
+            "-rf",
+            "--",
+            "-",
+        ],
+    )
+    def test_leading_dash_text_is_neutralised(self, monkeypatch, tmp_path, hostile):
+        argv = self._argv_for(monkeypatch, tmp_path, hostile)
+        value = self._value_after_t(argv)
+        assert not value.startswith("-"), f"{hostile!r} still looks like a flag: {value!r}"
+        # The payload must survive so the text is still spoken, just inert.
+        assert value.strip() == hostile
+
+    def test_no_injected_option_appears_in_argv(self, monkeypatch, tmp_path):
+        """A smuggled flag must not become its own argv token."""
+        argv = self._argv_for(monkeypatch, tmp_path, "--output-file=/tmp/pwn")
+        assert "--output-file=/tmp/pwn" not in argv, f"injected option became a token: {argv}"
+
+    def test_output_path_flag_is_still_ours(self, monkeypatch, tmp_path):
+        """The guard must not shift -o/-m into the wrong positions."""
+        argv = self._argv_for(monkeypatch, tmp_path, "--evil")
+        assert argv.index("-m") == 1
+        assert argv.index("-t") == 3
+        assert argv.index("-o") == 5
+        assert len(argv) == 7
+
+    def test_empty_text_is_safe(self, monkeypatch, tmp_path):
+        argv = self._argv_for(monkeypatch, tmp_path, "")
+        assert self._value_after_t(argv) == ""

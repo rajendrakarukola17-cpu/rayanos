@@ -287,7 +287,14 @@ Generator = Callable[[str, str, dict[str, Any]], str]
 
 
 def _llama_generate(model_path: Path, prompt: str, options: dict[str, Any]) -> str:
-    """Default generator: one completion from the worker via llama-server."""
+    """Default generator: one completion from the worker via llama-server.
+
+    ``keep_alive`` is forwarded whenever the key is *present*, including ``0``.
+    ``0`` means "unload as soon as this request finishes" and is the entire
+    point of the on-demand reasoning worker; testing it with truthiness would
+    silently drop exactly the value that matters. llama-server takes it in the
+    request body, which is where ``chat(**kwargs)`` puts it.
+    """
     from .llama_server import LlamaServer
 
     server = LlamaServer(
@@ -301,8 +308,43 @@ def _llama_generate(model_path: Path, prompt: str, options: dict[str, Any]) -> s
         kwargs["response_format"] = {"type": "json_object"}
     if options.get("max_tokens"):
         kwargs["max_tokens"] = int(options["max_tokens"])
-    reply = server.chat(messages, **kwargs)
-    return str(reply.get("choices", [{}])[0].get("message", {}).get("content", ""))
+    # `is not None`, not truthiness: 0 is a meaningful value here.
+    if options.get("keep_alive") is not None:
+        kwargs["keep_alive"] = int(options["keep_alive"])
+
+    try:
+        # llama-server is a separate process; a cold worker must be started (or
+        # woken) before the request, otherwise chat() dies on ECONNREFUSED and
+        # the caller reports "worker failed" for what is really a lifecycle bug.
+        #
+        # Probed through getattr on purpose: LlamaServer exposes health()/wake(),
+        # but a double that only models chat() is still a valid server for the
+        # purposes of this function, and forcing every test double to grow
+        # lifecycle methods couples them to this implementation.
+        health = getattr(server, "health", None)
+        wake = getattr(server, "wake", None)
+        if callable(health) and not health():
+            if not (callable(wake) and wake()):
+                # RuntimeError, not voice_backends.ModelNotAvailable: the
+                # only handler for this is the blanket `except Exception` in
+                # execute_short(), so the type carries no meaning here. Borrowing
+                # voice_backends' exception would add a gear05 -> voice_backends
+                # dependency edge and drag both it and landlock_policy into the
+                # core reachability set, which is a lie: this worker is optional.
+                raise RuntimeError(f"llama-server for {model_path.name} never became reachable")
+        reply = server.chat(messages, **kwargs)
+        return str(reply.get("choices", [{}])[0].get("message", {}).get("content", ""))
+    finally:
+        # keep_alive=0 promises the ~1 GB is released when the answer is out.
+        # The request parameter asks llama-server to unload; terminating the
+        # process guarantees it even if the server ignored the parameter.
+        if options.get("keep_alive") is not None and int(options["keep_alive"]) == 0:
+            unload = getattr(server, "unload", None)
+            if callable(unload):
+                try:
+                    unload()
+                except Exception as exc:  # unloading is best-effort, never fatal
+                    logger.debug("could not unload %s: %s", model_path.name, exc)
 
 
 def _generator_for(model_path: Path) -> Generator:
