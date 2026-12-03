@@ -94,6 +94,70 @@ MOCK_FREQ: dict[str, float] = {
 }
 
 
+# --- child-process environment ------------------------------------------------
+#
+# Both binaries below are third-party executables given paths to our audio and
+# model files. Handing them os.environ by inheritance leaks every secret the
+# daemon happens to hold (AWS_*, OPENAI_API_KEY, ANTHROPIC_API_KEY,
+# GITHUB_TOKEN) and every loader-injection variable (LD_PRELOAD,
+# LD_LIBRARY_PATH, PYTHONPATH), which turns "run a TTS binary" into arbitrary
+# code execution under our credentials. This is the same defect #34 fixed for
+# the Landlock runner, so we call the same helper rather than re-deriving the
+# allowlist and drifting from it.
+_CHILD_ENV_KEYS: tuple[str, ...] = (
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "LANG",
+    "LANGUAGE",
+    "TERM",
+    "TMPDIR",
+    "XDG_RUNTIME_DIR",
+)
+
+
+def _child_env() -> dict[str, str]:
+    """Minimal allowlisted environment for a voice-model child process.
+
+    Delegates to :func:`landlock_policy.scrubbed_child_env` when importable so
+    there is exactly one definition of "safe child env" in the codebase;
+    falls back to this module's copy of the same allowlist if that import
+    fails, because a voice backend must not become unusable over a missing
+    optional dependency. Both paths keep only PATH/HOME/locale/TMPDIR and the
+    ``LC_*`` family.
+    """
+    try:
+        from .landlock_policy import scrubbed_child_env
+
+        return scrubbed_child_env()
+    except Exception:  # pragma: no cover - exercised only if the import breaks
+        env = {k: os.environ[k] for k in _CHILD_ENV_KEYS if k in os.environ}
+        env.update({k: v for k, v in os.environ.items() if k.startswith("LC_")})
+        return env
+
+
+def _guard_flag_value(value: str) -> str:
+    """Neutralise a leading dash before it is passed as a flag's argument.
+
+    ``svara-tts`` takes free text via ``-t``. Text beginning with ``-`` would be
+    parsed as another option by most argv parsers, so a caller could smuggle
+    flags into the binary (``-t "--output-file /etc/...``). We cannot use the
+    usual ``--`` terminator because it is only honoured *before* positional
+    arguments and ``-t`` here takes an option value, and we cannot switch to
+    stdin because svara-tts has no documented stdin mode.
+
+    So: prefix one space. A leading space is semantically inert for speech
+    synthesis (leading whitespace is not spoken) but makes the value a
+    non-flag token, which any POSIX argv parser treats as data. This is the
+    documented contract: **svara-tts -t always receives a value that does not
+    begin with '-'**.
+    """
+    if value.startswith("-"):
+        return " " + value
+    return value
+
+
 class ModelNotAvailable(RuntimeError):
     """Raised when a real backend's model file or runtime is absent.
 
@@ -359,10 +423,15 @@ class RealSenseVoiceBackend(ASRBackend):
             tmp.write(audio_bytes)
             tmp.flush()
             proc = subprocess.run(
-                [str(self.binary), "-m", str(self.model_path), "-f", tmp.name, "---json"],
+                # "--json", not "---json": the triple-hyphen form is not a flag
+                # FunASR recognises, so the binary would have emitted its default
+                # (non-JSON) output and json.loads() below would have failed on
+                # every real transcription.
+                [str(self.binary), "-m", str(self.model_path), "-f", tmp.name, "--json"],
                 capture_output=True,
                 text=True,
                 timeout=120,
+                env=_child_env(),
             )
         if proc.returncode != 0:
             raise ModelNotAvailable(
@@ -438,10 +507,19 @@ class RealSvaraBackend(TTSBackend):
         with tempfile.TemporaryDirectory() as tmpdir:
             out = Path(tmpdir) / "out.wav"
             proc = subprocess.run(
-                [str(self.binary), "-m", str(self.model_path), "-t", tagged_text, "-o", str(out)],
+                [
+                    str(self.binary),
+                    "-m",
+                    str(self.model_path),
+                    "-t",
+                    _guard_flag_value(tagged_text),
+                    "-o",
+                    str(out),
+                ],
                 capture_output=True,
                 text=True,
                 timeout=180,
+                env=_child_env(),
             )
             if proc.returncode != 0 or not out.exists():
                 raise ModelNotAvailable(

@@ -467,7 +467,7 @@
     },
     "celina_pkg.landlock_policy": {
       "class": "optional",
-      "inbound": 0
+      "inbound": 1
     },
     "celina_pkg.learning": {
       "class": "experimental",
