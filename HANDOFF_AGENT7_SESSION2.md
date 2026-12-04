@@ -67,3 +67,86 @@ persistence controls, authentication/authorization for a future API, model
 load/unload/switch and benchmark lifecycle, model-health SQLite caching, the
 API and all GTK control-centre panels. The production model-signing key remains
 unprovisioned; local checksum drift detection is not upstream authenticity.
+
+## Session 2.5 — rebase + emit coverage
+
+### Rebase and coordination
+
+Agent 6 PR #119 was merged as `ff4e28b`. The initial rebase encountered
+spurious add/add conflicts because this checkout was shallow; it was aborted.
+After deepening history, `ac595316` was confirmed to be an ancestor of
+`ff4e28b` and the rebase fast-forwarded with **zero conflict hunks**. There is
+therefore no conflict-resolution diff to paste: Agent 6's existing
+`_log_resolved()` calls and the Agent 7 emissions were both already in the
+merged base. This session does not change `_log_resolved()` or its call sites,
+L0/emotion/telemetry behavior, or `voice.py`, `briefing.py`, `main_brain.py`,
+`dispatch.py`, `control.py`, or `gear05.py`.
+
+### Event sites and coverage
+
+`tests/test_events_emit_coverage.py` exercises:
+
+1. `pipeline.start` and `pipeline.complete` for normal, early-return and
+   exception paths (`test_l0_hit_emits_pipeline_start_and_l0_and_complete`,
+   `test_early_return_emits_completion`, `test_exception_emits_error_completion`).
+2. Actual L0 cache hit/miss with latency and source (L0 and L1 tests). The old
+   reflex event is now named `reflex`, rather than incorrectly reporting a
+   second L0 cache result (`test_reflex_hit_reports_reflex_not_cache`).
+3. L1 hit/miss with latency (`test_l1_hit_emits_pipeline_start_and_l0miss_and_l1hit_and_complete`,
+   `test_gear05_hit_emits_ordered_start_finish`).
+4. Route decision metadata (`test_gear05_hit_emits_ordered_start_finish`,
+   `test_escalation_emits_route_and_escalation_and_l4_finish`).
+5. Gear 0.5 micro and SmolLM L3 start/finish with latency and outcome
+   (`test_gear05_hit_emits_ordered_start_finish`,
+   `test_smollm_start_finish_after_micro_miss`).
+6. Escalation decisions from actual briefings for specialist, Main Brain and
+   orchestrator, with reason and confidence (`test_escalation_emits_route_and_escalation_and_l4_finish`,
+   `test_specialist_escalation_includes_specialist_name_in_emit`,
+   `test_orchestrator_emits_decision_and_finish`).
+7. L4 completion with specialist name and latency for each of those paths
+   (the same three escalation tests).
+8. End-to-end JSONL reader sequence (`test_jsonl_tail_shows_escalation_path`).
+   Separate local/cloud tier start/finish events are covered by the
+   orchestrator test. Existing verified-completion metadata is retained where
+   `_finalize_reply` was called.
+
+Every one of the 23 router `events.emit()` call sites was individually replaced
+with `None`; the event-coverage test module failed for each mutation. The file
+was then restored byte-identically (SHA-256 comparison). The tests use stubbed
+model/dispatch backends, not real inference.
+
+### JSONL tail transcript
+
+The following was produced by the real `celina_pkg.tail` reader from a test
+request with a stubbed Main Brain, not a production inference:
+
+```text
+18:35:57.876  pipeline.start  {"input_len": 29}
+18:35:57.877  pipeline.stage  {"stage": "L0", "hit": false, "source": null, "latency_ms": 0.0012560000186567777}
+18:35:57.877  pipeline.stage  {"stage": "reflex", "hit": false, "latency_ms": 0.0017479999314673478}
+18:35:57.877  pipeline.stage  {"stage": "L1", "hit": false, "latency_ms": 0.0018389999922874267}
+18:35:57.878  pipeline.route  {"intent": "coder", "task_shape": "coding", "confidence": 0.3}
+18:35:57.878  pipeline.stage  {"stage": "L3", "phase": "start", "backend": "micro"}
+18:35:57.878  pipeline.stage  {"stage": "L3", "phase": "finish", "backend": "micro", "hit": false, "resolved_at": null, "latency_ms": 0.0012630000583158107}
+18:35:57.878  pipeline.escalation  {"reason": "low_confidence", "target": "specialist", "confidence": 0.3}
+18:35:57.878  pipeline.escalation  {"reason": "low_confidence", "target": "main_brain", "confidence": 0.3}
+18:35:57.878  pipeline.stage  {"stage": "L4", "phase": "finish", "specialist": null, "latency_ms": 0.0009469999895372894}
+18:35:57.881  pipeline.complete  {"resolved_at": "main_brain_preempt", "latency_ms": 4.9658049999834475, "verified": true}
+```
+
+### Verification and remaining limitations
+
+- Full test suite: **5,259 passed, 12 skipped, 2 subtests passed** using a
+  temporary Python 3.11 venv. From `macubuntu/features/celina`, both
+  `ruff check --select F,E9,B celina_pkg/ tools/` and
+  `ruff format --check celina_pkg/ tools/` pass. A broader check of
+  `macubuntu/tools` still flags the unchanged pre-existing
+  `macubuntu/tools/unit_hardening_review.py`.
+- Events remain best-effort: bounded queues and the JSONL writer can drop
+  records, and the stream has no request identifier, so concurrent requests
+  cannot be reliably correlated. A stage that raises may emit the enclosing
+  error completion without its own finish event. Commands that return before
+  routing emit start/complete only. The transcript above does not prove real
+  model availability or reliable delivery.
+- Agent 6's request-log changes are untouched. Model signing remains a
+  separate infrastructure issue; this session does not implement the API or UI.

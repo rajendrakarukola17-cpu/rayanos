@@ -11,8 +11,10 @@
 
 import argparse
 import ctypes
+import contextvars
 import dataclasses
 import datetime
+import functools
 import gc
 import hashlib
 import json
@@ -484,6 +486,41 @@ def _route_confidence_default() -> float:
         return 0.82
 
 
+_pipeline_result = contextvars.ContextVar("celina_pipeline_result", default=None)
+
+
+def _trace_pipeline(ask):
+    """Emit one start and one completion for every ask, including early returns."""
+
+    @functools.wraps(ask)
+    def traced(self, text, *args, **kwargs):
+        started = time.perf_counter()
+        state: dict[str, Any] = {}
+        token = _pipeline_result.set(state)
+        events.emit("pipeline.start", {"input_len": len(text.strip())})
+        try:
+            reply = ask(self, text, *args, **kwargs)
+        except Exception:
+            events.emit(
+                "pipeline.complete",
+                {"resolved_at": "error", "latency_ms": (time.perf_counter() - started) * 1000},
+            )
+            raise
+        else:
+            payload = {
+                "resolved_at": reply[1],
+                "latency_ms": (time.perf_counter() - started) * 1000,
+            }
+            if "verified" in state:
+                payload["verified"] = state["verified"]
+            events.emit("pipeline.complete", payload)
+            return reply
+        finally:
+            _pipeline_result.reset(token)
+
+    return traced
+
+
 class CelinaRouter:
     def __init__(
         self,
@@ -518,6 +555,9 @@ class CelinaRouter:
 
         # Run final completion verification (anti-victory-bias gate)
         verdict = _bh_mod.verify_final_completion(reply, getattr(self, "_turn_tool_results", []))
+        _pipeline_state = _pipeline_result.get()
+        if _pipeline_state is not None:
+            _pipeline_state["verified"] = verdict.passed
         if trace is not None:
             trace.completion_verified = verdict.passed
         if verdict.corrected:
@@ -533,7 +573,6 @@ class CelinaRouter:
                     else False,
                 },
             )
-        events.emit("pipeline.complete", {"resolved_at": source, "verified": verdict.passed})
         return reply, source
 
         self._supervisor: Any | None = None
@@ -3136,6 +3175,7 @@ class CelinaRouter:
         except Exception as exc:
             return None, f"Tier 3 cloud error: {exc}", None
 
+    @_trace_pipeline
     def ask(
         self,
         text: str,
@@ -3617,13 +3657,26 @@ class CelinaRouter:
             self.route_result["user_emotion"] = _user_emotion
 
         # ---- L0 deterministic fast path (<1ms, zero-token, zero-AI-RAM) ----
+        _l0_started = time.perf_counter()
         _l0_hit = l0_cache.check(clean)
+        events.emit(
+            "pipeline.stage",
+            {
+                "stage": "L0",
+                "hit": _l0_hit is not None,
+                "source": (getattr(_l0_hit, "source", "L0") or "L0")
+                if _l0_hit is not None
+                else None,
+                "latency_ms": (time.perf_counter() - _l0_started) * 1000,
+            },
+        )
         if _l0_hit is not None:
             _l0_text = _l0_hit.content if hasattr(_l0_hit, "content") else str(_l0_hit)
             _l0_src = getattr(_l0_hit, "source", "L0") or "L0"
             return self._finalize_reply(_l0_text, _l0_src, self.last_trace, callbacks)
 
         # ---- Tier 0: zero-token, zero-AI-RAM, sub-20ms local reflexes ----
+        _reflex_started = time.perf_counter()
         tier0_reply, tier0_source = self._tier0_dispatch(
             clean,
             effective_dry_run,
@@ -3632,13 +3685,28 @@ class CelinaRouter:
             consent_cb,
             task_glow_cb,
         )
-        events.emit("pipeline.stage", {"stage": "L0", "hit": tier0_reply is not None})
+        events.emit(
+            "pipeline.stage",
+            {
+                "stage": "reflex",
+                "hit": tier0_reply is not None,
+                "latency_ms": (time.perf_counter() - _reflex_started) * 1000,
+            },
+        )
         if tier0_reply is not None:
             return self._finalize_reply(tier0_reply, tier0_source, self.last_trace, callbacks)
 
         # === AGENT 2: GEAR 0 === (after the L0/reflex miss, before any model)
+        _l1_started = time.perf_counter()
         _l1_hit = _gear0.cache_lookup(clean)
-        events.emit("pipeline.stage", {"stage": "L1", "hit": _l1_hit is not None})
+        events.emit(
+            "pipeline.stage",
+            {
+                "stage": "L1",
+                "hit": _l1_hit is not None,
+                "latency_ms": (time.perf_counter() - _l1_started) * 1000,
+            },
+        )
         if _l1_hit is not None:
             _agent2_telemetry.log_request(
                 resolved_at="L1",
@@ -3683,9 +3751,8 @@ class CelinaRouter:
         if effective_tier in {None, 0.5}:
             # Step 1: Tier 0.5 micro-tier (intent classification → Gear 0 execution)
             # Always runs — this is the designed role (classifier, not answerer)
-            events.emit(
-                "pipeline.stage", {"stage": "Gear0.5", "phase": "start", "backend": "micro"}
-            )
+            events.emit("pipeline.stage", {"stage": "L3", "phase": "start", "backend": "micro"})
+            _micro_started = time.perf_counter()
             micro_reply, micro_err, micro_src = self._tier0_5_micro_classify(
                 clean,
                 effective_dry_run,
@@ -3697,10 +3764,14 @@ class CelinaRouter:
             events.emit(
                 "pipeline.stage",
                 {
-                    "stage": "Gear0.5",
+                    "stage": "L3",
                     "phase": "finish",
                     "backend": "micro",
                     "hit": micro_reply is not None,
+                    "resolved_at": (micro_src or "tier0_5_micro")
+                    if micro_reply is not None
+                    else None,
+                    "latency_ms": (time.perf_counter() - _micro_started) * 1000,
                 },
             )
             if micro_reply is not None:
@@ -3725,8 +3796,9 @@ class CelinaRouter:
             )
             if try_smollm:
                 events.emit(
-                    "pipeline.stage", {"stage": "Gear0.5", "phase": "start", "backend": "smollm"}
+                    "pipeline.stage", {"stage": "L3", "phase": "start", "backend": "smollm"}
                 )
+                _smollm_started = time.perf_counter()
                 reply, err, src = self._tier0_5_smollm_generate(
                     clean,
                     effective_dry_run,
@@ -3734,10 +3806,12 @@ class CelinaRouter:
                 events.emit(
                     "pipeline.stage",
                     {
-                        "stage": "Gear0.5",
+                        "stage": "L3",
                         "phase": "finish",
                         "backend": "smollm",
                         "hit": reply is not None,
+                        "resolved_at": (src or "tier0_5_smolLM") if reply is not None else None,
+                        "latency_ms": (time.perf_counter() - _smollm_started) * 1000,
                     },
                 )
                 if reply is not None:
@@ -3782,6 +3856,8 @@ class CelinaRouter:
 
         if effective_tier in {None, 1}:
             # Try Tier 1 (local Ollama fast)
+            events.emit("pipeline.stage", {"stage": "tier1", "phase": "start"})
+            _tier1_started = time.perf_counter()
             reply, err, src = self._tier1_local_fast(
                 clean,
                 effective_dry_run,
@@ -3790,6 +3866,16 @@ class CelinaRouter:
                 consent_cb,
                 task_glow_cb,
                 stream_cb,
+            )
+            events.emit(
+                "pipeline.stage",
+                {
+                    "stage": "tier1",
+                    "phase": "finish",
+                    "hit": reply is not None,
+                    "resolved_at": src if reply is not None else None,
+                    "latency_ms": (time.perf_counter() - _tier1_started) * 1000,
+                },
             )
             if reply is not None:
                 return self._finalize_reply(
@@ -3800,6 +3886,8 @@ class CelinaRouter:
 
         if effective_tier in {None, 2}:
             # Try Tier 2 (local Ollama heavy)
+            events.emit("pipeline.stage", {"stage": "tier2", "phase": "start"})
+            _tier2_started = time.perf_counter()
             reply, err, src = self._tier2_local_heavy(
                 clean,
                 effective_dry_run,
@@ -3808,6 +3896,16 @@ class CelinaRouter:
                 consent_cb,
                 task_glow_cb,
                 stream_cb,
+            )
+            events.emit(
+                "pipeline.stage",
+                {
+                    "stage": "tier2",
+                    "phase": "finish",
+                    "hit": reply is not None,
+                    "resolved_at": src if reply is not None else None,
+                    "latency_ms": (time.perf_counter() - _tier2_started) * 1000,
+                },
             )
             if reply is not None:
                 return self._finalize_reply(
@@ -3818,6 +3916,8 @@ class CelinaRouter:
 
         if effective_tier in {None, 3}:
             # Try Tier 3 (cloud via provider_router)
+            events.emit("pipeline.stage", {"stage": "tier3", "phase": "start"})
+            _tier3_started = time.perf_counter()
             reply, err, src = self._tier3_cloud(
                 clean,
                 effective_dry_run,
@@ -3826,6 +3926,16 @@ class CelinaRouter:
                 consent_cb,
                 task_glow_cb,
                 stream_cb,
+            )
+            events.emit(
+                "pipeline.stage",
+                {
+                    "stage": "tier3",
+                    "phase": "finish",
+                    "hit": reply is not None,
+                    "resolved_at": src if reply is not None else None,
+                    "latency_ms": (time.perf_counter() - _tier3_started) * 1000,
+                },
             )
             if reply is not None:
                 return self._finalize_reply(reply, src or "tier3_cloud", self.last_trace, callbacks)
@@ -3838,7 +3948,6 @@ class CelinaRouter:
         # so it cannot preempt Ollama or cloud. Default is "none": a machine
         # with no GGUF must keep returning the same honest `no_match` message
         # it returns today rather than an empty L3_failed.
-        events.emit("pipeline.escalation", {"mode": os.environ.get("CELINA_ESCALATION", "none")})
         _esc_reply, _esc_src = self._agent4_maybe_escalate(clean, callbacks)
         if _esc_reply is not None:
             return _esc_reply, _esc_src
@@ -3911,7 +4020,6 @@ class CelinaRouter:
         if mode != "main_brain_preempt":
             return None, None
 
-        events.emit("pipeline.escalation", {"phase": "start", "target": "main_brain", "mode": mode})
         brain = _agent4_get_main_brain()
         model_ready = brain is not None and (
             brain.is_loaded()
@@ -4005,9 +4113,6 @@ class CelinaRouter:
             return None, None
 
         if mode == "orchestrator":
-            events.emit(
-                "pipeline.escalation", {"phase": "start", "target": "orchestrator", "mode": mode}
-            )
             try:
                 from .meta_orchestrator import MetaOrchestrator
 
@@ -4021,7 +4126,25 @@ class CelinaRouter:
                 )
                 brain = _agent4_get_main_brain()
                 orch = MetaOrchestrator()
+                events.emit(
+                    "pipeline.escalation",
+                    {
+                        "reason": packaged["escalation_reason"],
+                        "target": "orchestrator",
+                        "confidence": packaged["confidence"],
+                    },
+                )
+                _orch_started = time.perf_counter()
                 esc = orch.orchestrate(packaged, brain, _agent4_dispatch)
+                events.emit(
+                    "pipeline.stage",
+                    {
+                        "stage": "L4",
+                        "phase": "finish",
+                        "specialist": (getattr(esc, "metadata", None) or {}).get("specialist"),
+                        "latency_ms": (time.perf_counter() - _orch_started) * 1000,
+                    },
+                )
             except Exception as exc:  # noqa: BLE001 - orchestrator must not break a reply
                 logger.warning("orchestrator raised: %s; falling back to no_match", exc)
                 _agent4_log_event(
@@ -4059,7 +4182,6 @@ class CelinaRouter:
             logger.warning("CELINA_ESCALATION=%r is not a known mode; treating as 'none'", mode)
             return None, None
 
-        events.emit("pipeline.escalation", {"phase": "start", "target": "main_brain", "mode": mode})
         try:
             # Positional, matching `escalate()`'s real signature. There is no
             # `main_brain` kwarg and no `models_root` in scope here: escalate()
@@ -4662,7 +4784,15 @@ def escalate(
 
     brain = _agent4_get_main_brain()
 
-    events.emit("pipeline.escalation", {"phase": "start", "target": "specialist"})
+    events.emit(
+        "pipeline.escalation",
+        {
+            "reason": packaged["escalation_reason"],
+            "target": "specialist",
+            "confidence": packaged["confidence"],
+        },
+    )
+    _dispatch_started = time.perf_counter()
     result = _agent4_dispatch.dispatch(
         packaged,
         brain,
@@ -4681,12 +4811,39 @@ def escalate(
         },
     )
     if result.responded and result.response is not None:
+        events.emit(
+            "pipeline.stage",
+            {
+                "stage": "L4",
+                "phase": "finish",
+                "specialist": result.specialist,
+                "latency_ms": (time.perf_counter() - _dispatch_started) * 1000,
+            },
+        )
         return result.response
 
     # No specialist could serve it: the Main Brain answers with the briefing,
     # which is the whole reason the briefing carries the evidence and draft.
-    events.emit("pipeline.escalation", {"phase": "start", "target": "main_brain"})
-    return brain.reason(packaged)
+    events.emit(
+        "pipeline.escalation",
+        {
+            "reason": packaged["escalation_reason"],
+            "target": "main_brain",
+            "confidence": packaged["confidence"],
+        },
+    )
+    _brain_started = time.perf_counter()
+    response = brain.reason(packaged)
+    events.emit(
+        "pipeline.stage",
+        {
+            "stage": "L4",
+            "phase": "finish",
+            "specialist": None,
+            "latency_ms": (time.perf_counter() - _brain_started) * 1000,
+        },
+    )
+    return response
 
 
 def _agent4_log_event(event_type: str, payload: dict[str, Any]) -> None:
