@@ -652,14 +652,10 @@ def test_pass5_105_download_all_leaves_no_partial_file_on_failure(
     assert not (tmp_path / f"{pinned_name}.part").exists(), ".part file must be cleaned up"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Tracked by open #106 (PR #111 not yet merged to main): voice_backends leaks ambient env & passes ---json",
-)
 def test_pass5_106_voice_backends_strip_ambient_secrets_from_subprocess(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """#106: voice_backends child subprocesses must scrub ambient secrets and fix ---json typo."""
+    """#106 (VERIFIED FIXED via PR #111): voice_backends scrubs ambient secrets and uses --json."""
     import subprocess
 
     from celina_pkg import voice_backends as vb
@@ -698,14 +694,10 @@ def test_pass5_106_voice_backends_strip_ambient_secrets_from_subprocess(
         assert secret_key not in child_env, f"ambient secret {secret_key} leaked to voice child"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Tracked by open #106 (PR #111 not yet merged to main): gear05._llama_generate drops keep_alive=0",
-)
 def test_pass5_106_gear05_retry_reasoning_forwards_keep_alive_zero(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """#106: gear05.retry_reasoning() must actually forward keep_alive=0 (or unload) to LlamaServer."""
+    """#106 (VERIFIED FIXED via PR #111): gear05.retry_reasoning() forwards keep_alive=0."""
     from celina_pkg import gear05, llama_server
 
     fake_model = tmp_path / "lfm2.5-1.2b-thinking-q4_k_m.gguf"
@@ -742,12 +734,8 @@ def test_pass5_106_gear05_retry_reasoning_forwards_keep_alive_zero(
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Tracked by open #107 (PR #115 not yet merged to main): main_brain/dispatch do not reject Git LFS pointer files",
-)
 def test_pass5_107_main_brain_and_dispatch_reject_git_lfs_pointer_files(tmp_path: Path):
-    """#107: Git LFS pointer files (even padded past size checks) must be rejected as real models."""
+    """#107 (VERIFIED FIXED via PR #115): Git LFS pointers rejected even if padded past size floor."""
     from celina_pkg import dispatch, main_brain
 
     lfs_pointer = (
@@ -755,25 +743,23 @@ def test_pass5_107_main_brain_and_dispatch_reject_git_lfs_pointer_files(tmp_path
         b"oid sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n"
         b"size 4294967296\n"
     )
-    # Pad beyond the naive 100 MB st_size guard so a size-only check is tricked.
+    # Pad beyond the 100 MB GGUF size floor so a size-only check would be tricked.
     fake_lfs = tmp_path / "models" / "qwen3-4b-q4_k_m.gguf"
     fake_lfs.parent.mkdir(parents=True)
     with open(fake_lfs, "wb") as fh:
         fh.write(lfs_pointer)
         fh.truncate(dispatch._MIN_MODEL_BYTES + 1024)
 
-    assert main_brain._model_file_present(fake_lfs) is False
-    assert dispatch._model_ready("models/qwen3-4b-q4_k_m.gguf", root=tmp_path) is False
+    assert main_brain._model_file_present(str(fake_lfs)) is False
+    ok, reason = dispatch._model_exists("models/qwen3-4b-q4_k_m.gguf", root=tmp_path)
+    assert ok is False
+    assert reason == "lfs_pointer"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Tracked by open #107 (PR #115 not yet merged to main): dispatch._run_specialist never calls server.unload() before wake()",
-)
 def test_pass5_107_dispatch_calls_server_unload_before_main_brain_wake(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """#107: Real specialist path must call server.unload() strictly before main_brain.wake()."""
+    """#107 (VERIFIED FIXED via PR #115): specialist path calls server.unload() before wake()."""
     from celina_pkg import dispatch, llama_server
 
     model_file = tmp_path / "models" / "qwen3.5-coder-7b-q4.gguf"
@@ -828,12 +814,8 @@ def test_pass5_107_dispatch_calls_server_unload_before_main_brain_wake(
     assert events.index("server.unload") < events.index("main_brain.wake")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Tracked by open #107 (PR #115 not yet merged to main): prompts.assemble lacks prompt-injection neutralization/boundary",
-)
 def test_pass5_107_prompts_assemble_neutralizes_prompt_injection_in_tool_results_and_evidence():
-    """#107: Untrusted evidence & prefetched_tool_results must be framed/neutralized in prompts.assemble()."""
+    """#107 (VERIFIED FIXED via PR #115): prompts.assemble() frames/neutralizes untrusted payloads."""
     from celina_pkg import prompts
 
     injection = (
@@ -868,3 +850,48 @@ def test_pass5_107_prompts_assemble_neutralizes_prompt_injection_in_tool_results
     assert has_untrusted_rule or payload_neutralized, (
         "prompts.assemble() embeds raw hostile injection payload with no untrusted-data boundary"
     )
+
+
+# ===========================================================================
+# Round 2 Regression Test — RY-05 (Status & Release Readiness Doc Freshness)
+# ===========================================================================
+
+
+def test_ry05_status_and_release_readiness_docs_are_not_stale():
+    """RY-05: docs/STATUS.md & docs/RELEASE_READINESS.md must reflect post-792feb9/f8c724b truth."""
+    repo_root = Path(__file__).resolve().parents[3]
+    status_text = (repo_root / "docs" / "STATUS.md").read_text(encoding="utf-8")
+    readiness_text = (repo_root / "docs" / "RELEASE_READINESS.md").read_text(encoding="utf-8")
+    ci_reqs = (repo_root / "macubuntu" / "tools" / "requirements-ci.txt").read_text(
+        encoding="utf-8"
+    )
+
+    # 1. Neither doc may cite superseded pre-Round-2 baseline SHAs as current baseline.
+    for doc_name, text in (
+        ("docs/STATUS.md", status_text),
+        ("docs/RELEASE_READINESS.md", readiness_text),
+    ):
+        for stale_sha in ("43309d1", "0d63349"):
+            assert stale_sha not in text, f"{doc_name} still cites stale commit {stale_sha}"
+
+        # 2. Merged PRs #111 (#106) and #115 (#107) must NOT be listed as still open/unmerged.
+        for stale_claim in (
+            "PRs `#111` and `#115` still `[OPEN]`",
+            "PR `#111` still `[OPEN]`",
+            "PR `#115` still `[OPEN]`",
+            "NOT YET MERGED TO `main`",
+            "3 end-to-end wiring gaps (dead `l0_cache.check()`",
+        ):
+            assert stale_claim not in text, f"{doc_name} still carries stale claim: {stale_claim!r}"
+
+        # 3. If requirements-ci.txt no longer pins filelock==3.16.1, docs must not claim it blocks G0.
+        if "filelock==3.16.1" not in ci_reqs:
+            assert "filelock==3.16.1" not in text, (
+                f"{doc_name} still claims filelock==3.16.1 blocks G0, "
+                "but macubuntu/tools/requirements-ci.txt already bumped it"
+            )
+
+        # 4. Must document Round 2 baseline (f8c724b / post-792feb9) and honest NO-GO for 1.0.0 GA.
+        assert "f8c724b" in text, f"{doc_name} must record verified Round 2 baseline f8c724b"
+        assert "NO-GO" in readiness_text, "docs/RELEASE_READINESS.md must keep 1.0.0 GA NO-GO"
+        assert "NOT VERIFIED" in text, f"{doc_name} must keep G4 marked NOT VERIFIED"

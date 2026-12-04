@@ -8,16 +8,17 @@ Versioning follows three explicit release tracks defined in [`../docs/RELEASE_RE
 
 ---
 
-## [Unreleased] — Post-v4.4.0 Hardening & Independent Verification Pass 5 (2026-12-03)
+## [Unreleased] — Round 2 Hardening Audit (`RY-05`, 2026-12-01)
 
-### Verified Hardening & Test Coverage (`main` `0d63349`)
-- Expanded automated test suite to **5,182 tests** (5,171 passed, 0 failed, 11 skipped, 0 flakiness across 2x fresh-clone runs; 5,189 with 7 new Pass 5 red-team acceptance tests).
-- Verified closed/fixed on `main`: **`#103`** (`Celina CI` `lint`/`security`/`test` all `SUCCESS`; 280 files formatted; ready to close), **`#104`** (`requests==2.34.2`, PR `#114`), **`#105`** (fail-closed `download_models.py --verify-sha` + atomic `.part`, PR `#110`, permanently locked by 2 passing red-team tests), PR `#101` (`escalate()` fallback), PR `#102`/`#113` (`celina_pkg.control` + 180s timeout), and PR `#116` (Agent 5 cognition bench + meta-orchestrator + `main_brain_preempt` + Gear 0.5 live `Response` synthesis).
-- All static/governance gates pass on fresh clone (`ruff check`, `ruff format --check`, `bandit -ll/-lll`, `update_protected_hashes.py --check`, `validate_codeowners.py`, `validate_configs.py`, `manifest_integrity.py --verify`, `check_tool_pins_sync.py`, `check_version_consistency.py`, `classify_modules.py --check`, `verify_layer.sh`).
+### Verified Hardening & Test Coverage (`main` `f8c724b`)
+- Verified merged & fixed on `main`: **`#103`** (`ruff format --check` clean across 283 files; stale issue ready to close), **`#104`** (all 6/6 `requirements*.txt` files clean under `pip-audit`, including `requests==2.34.2` and `filelock==4.3.2`), **`#105`** (PR `#110`), **`#106`** (PR `#111`), **`#107`** (PR `#115`), Agent 6's 3 pipeline wiring seams (PR `#119`), and control-centre registry/event-tail/trend features (PRs `#118`, `#120`).
+- Resolved 4 `[XPASS(strict)]` CI failures in `tests/acceptance/test_agent5_adversarial_verification.py` and added `test_ry05_status_and_release_readiness_docs_are_not_stale` (**37 passed, 0 failed, 0 xfailed**).
+- Verified governance & static gates on `f8c724b`: `ruff check`, `ruff format --check` (283 files), `pip-audit` (6/6 files, 0 CVEs), `update_protected_hashes.py --check` (6/6 OK), `validate_codeowners.py`, `validate_configs.py` (3/3 OK), `manifest_integrity.py --verify`, `check_tool_pins_sync.py`, `check_version_consistency.py` (`4.4.0`), `classify_modules.py --check` (273 modules), and `verify_layer.sh`.
 
-### Remaining Pass 5 Blockers & G4
-- **New G0 Supply-Chain Blocker (`filelock==3.16.1`):** `macubuntu/tools/requirements-ci.txt` triggers 6 `pip-audit` advisories (`PYSEC-2026-1374`, `PYSEC-2026-1375`, `CVE-2026-112909`, `CVE-2026-112910`; fix `4.2.1`), causing `macubuntu Security, Reliability & Hardware CI` (`lint-and-security-tests`) to fail on `main` (`0d63349`) and holding `0.1.0-rc1`. (5 of 6 `requirements*.txt` files return 0 CVEs.)
-- **`#106` (PR `#111` `[OPEN]`) & `#107` (PR `#115` `[OPEN]`):** Fixes are not yet merged to `main`; 5 new `xfail(strict=True)` red-team acceptance tests in `tests/acceptance/test_agent5_adversarial_verification.py` lock each defect so CI automatically enforces flipping them to standard passes upon merge.
+### Remaining Round 2 Blockers & G4
+- **Bandit Medium `B608` (`celina_pkg/telemetry.py:565`):** Blocks `Celina CI / lint`, `lint-and-security-tests`, and `test_bandit_ll_is_clean` (out of Agent 5 scope; handoff filed in `HANDOFF_R2_AGENT5.md`).
+- **Missing root `LICENSE` (`NEW-07`):** Owner decision tracked in `docs/LICENSE_DECISION.md`.
+- **Parallel Round 2 P1 hardening findings (`RY-01`–`RY-04`, `RY-06`–`RY-07`, `NEW-01`–`NEW-06`):** Open across Round 2 agent PRs.
 - **G4 (`NOT VERIFIED`):** Live Ubuntu 24.04/26.04 LTS install → `--doctor` → `uninstall.sh`, live `celina-approval-broker.service` E2E, live `bwrap`, and 8 GB `tools/hardware-release-gate.sh` soak on real hardware/desktop VM remain mandatory before `1.0.0` GA.
 
 ---

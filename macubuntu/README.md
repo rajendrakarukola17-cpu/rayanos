@@ -1,8 +1,8 @@
 # macubuntu — Ubuntu Desktop Ecosystem & Built-In Celina AI
 
-> **Honest Status Notice (2026-12-03, Pass 5 verified against `main` `0d63349`):** Read **[`../docs/STATUS.md`](../docs/STATUS.md)** and **[`../docs/RELEASE_READINESS.md`](../docs/RELEASE_READINESS.md)** before installing.
-> - **Core suite (`0d63349`):** 5,182 tests (5,171 passed, 0 failed, 11 skipped, 0 flakiness across 2x fresh-clone runs), `Celina CI` (`lint`, `security`, `test`) + `ops-layer` green (`#103`, `#104` `requests`, `#105` verified fixed), and 31 passing + 5 strict-xfail adversarial acceptance tests.
-> - **Active Pass 5 blockers:** `0.1.0-rc1` is on brief **HOLD** solely on `filelock==3.16.1` (`pip-audit` CVEs in `tools/requirements-ci.txt`, fix `4.2.1`); keep `CELINA_ESCALATION=none` (default) and real voice binaries disabled until open PRs `#111` (`#106`) and `#115` (`#107`) merge.
+> **Honest Status Notice (2026-12-01, Round 2 verified against `main` `f8c724b`):** Read **[`../docs/STATUS.md`](../docs/STATUS.md)** and **[`../docs/RELEASE_READINESS.md`](../docs/RELEASE_READINESS.md)** before installing.
+> - **Core suite (`f8c724b`):** `pip-audit` clean across all 6/6 `requirements*.txt` files (0 CVEs; `requests==2.34.2`, `filelock==4.3.2`), `#103`–`#107` and Agent 6 wiring seams (PR `#119`) merged & verified, and **37/37** adversarial acceptance tests pass on this branch.
+> - **Active Round 2 blockers:** `0.1.0-rc1` is on **HOLD** on 1 Bandit Medium finding (`B608` at `celina_pkg/telemetry.py:565`) and missing root `LICENSE` (`NEW-07`); keep `CELINA_ESCALATION=none` (default) until Round 2 P1 hardening PRs and G4 real-host verification complete.
 > - **Celina Tier-2 Actuation is fail-closed unless the out-of-process broker daemon (`celina-approval-broker.service`) is running.**
 > - **Python >= 3.12** is required by Stage 00 preflight and `ops/bin/check_imports.py`.
 > - **G4 (`NOT VERIFIED`):** Live bare-metal Ubuntu 26.04 LTS desktop/hardware tests (including live broker daemon E2E and 8 GB hardware soak) are not yet executed in CI and block `1.0.0` GA.
