@@ -68,7 +68,7 @@ def test_failed_download_leaves_no_part_or_dest(tmp_path, monkeypatch):
         raise OSError("network died")
 
     monkeypatch.setattr(urllib.request, "urlopen", boom)
-    rc = download_models.download_all(tmp_path)
+    rc = download_models.download_all(tmp_path, allow_unpinned=True)
     assert rc == 1
     assert not (tmp_path / name).exists(), "truncated download masquerading as model"
     assert not (tmp_path / (name + ".part")).exists(), ".part left behind"
@@ -96,7 +96,7 @@ def test_successful_download_is_atomic(tmp_path, monkeypatch):
         return _Resp(b"\x08\x01complete model")
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_fetch)
-    assert download_models.download_all(tmp_path) == 0
+    assert download_models.download_all(tmp_path, allow_unpinned=True) == 0
     assert (tmp_path / name).read_bytes() == b"\x08\x01complete model"
     assert not (tmp_path / (name + ".part")).exists()
 
@@ -114,7 +114,9 @@ def test_groups_partition_manifest():
     specialists = set(download_models.GROUPS["specialists"])
     assert not (gear0 & main_brain or gear0 & specialists or main_brain & specialists)
     assert set(download_models.GROUPS["all"]) == set(download_models.MANIFEST)
-    assert gear0 | main_brain | specialists < set(download_models.MANIFEST)  # Agent 3 set only in --all
+    assert gear0 | main_brain | specialists < set(
+        download_models.MANIFEST
+    )  # Agent 3 set only in --all
 
 
 def test_only_preserves_prior_sums(tmp_path, monkeypatch):
@@ -127,7 +129,7 @@ def test_only_preserves_prior_sums(tmp_path, monkeypatch):
         "MANIFEST",
         {name_a: ("example/repo", name_a, None, 8), name_b: ("example/repo", name_b, None, 8)},
     )
-    rc = download_models.download_all(tmp_path, only=[name_b])
+    rc = download_models.download_all(tmp_path, only=[name_b], allow_unpinned=True)
     assert rc == 0
     lines = (tmp_path / "SHA256SUMS.gear0").read_text(encoding="utf-8").splitlines()
     names = [line.split()[1] for line in lines]
@@ -141,10 +143,9 @@ def test_cli_group_selector(monkeypatch):
     monkeypatch.setattr(
         download_models,
         "download_all",
-        lambda models_dir, verify_sha=False, allow_unpinned=False, only=None: seen.update(
-            only=only, verify_sha=verify_sha, allow_unpinned=allow_unpinned
-        )
-        or 0,
+        lambda models_dir, verify_sha=False, allow_unpinned=False, only=None: (
+            seen.update(only=only, verify_sha=verify_sha, allow_unpinned=allow_unpinned) or 0
+        ),
     )
     rc = download_models.main(["--gear0", "--verify-sha", "--allow-unpinned"])
     assert rc == 0
@@ -159,10 +160,8 @@ def test_existing_file_changed_since_recorded_fails_closed(tmp_path, monkeypatch
     name = "bekko-embedding-a8m.onnx"
     (tmp_path / name).write_bytes(b"\x08\x01tampered or truncated")
     (tmp_path / "SHA256SUMS.gear0").write_text(f"{'a' * 64}  {name}\n", encoding="utf-8")
-    monkeypatch.setattr(
-        download_models, "MANIFEST", {name: ("example/repo", name, None, 16)}
-    )
-    rc = download_models.download_all(tmp_path)
+    monkeypatch.setattr(download_models, "MANIFEST", {name: ("example/repo", name, None, 16)})
+    rc = download_models.download_all(tmp_path, allow_unpinned=True)
     assert rc == 1, "existing file differing from its recorded hash must fail closed"
     sums = (tmp_path / "SHA256SUMS.gear0").read_text(encoding="utf-8")
     assert "a" * 64 in sums, "recorded hash must not be silently overwritten"
@@ -170,9 +169,7 @@ def test_existing_file_changed_since_recorded_fails_closed(tmp_path, monkeypatch
 
 def test_download_uses_explicit_timeout(tmp_path, monkeypatch):
     name = "bekko-embedding-a8m.onnx"
-    monkeypatch.setattr(
-        download_models, "MANIFEST", {name: ("example/repo", name, None, 100)}
-    )
+    monkeypatch.setattr(download_models, "MANIFEST", {name: ("example/repo", name, None, 100)})
     seen = {}
 
     class _Resp:
@@ -190,7 +187,7 @@ def test_download_uses_explicit_timeout(tmp_path, monkeypatch):
         raise OSError("no network in test")
 
     monkeypatch.setattr(download_models.urllib.request, "urlopen", fake_urlopen)
-    download_models.download_all(tmp_path)
+    download_models.download_all(tmp_path, allow_unpinned=True)
     assert seen.get("timeout"), "download must pass an explicit timeout, not hang forever"
 
 
@@ -214,7 +211,7 @@ def test_truncated_download_below_size_floor_fails(tmp_path, monkeypatch):
             return self._chunks.pop(0) if self._chunks else b""
 
     monkeypatch.setattr(urllib.request, "urlopen", lambda url, **k: _Resp())
-    rc = download_models.download_all(tmp_path)
+    rc = download_models.download_all(tmp_path, allow_unpinned=True)
     assert rc == 1
     assert not (tmp_path / name).exists()
 
@@ -224,9 +221,7 @@ def test_lfs_pointer_is_rejected(tmp_path, monkeypatch):
     (tmp_path / name).write_bytes(
         b"version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 123\n"
     )
-    monkeypatch.setattr(
-        download_models, "MANIFEST", {name: ("example/repo", name, None, 16)}
-    )
+    monkeypatch.setattr(download_models, "MANIFEST", {name: ("example/repo", name, None, 16)})
     assert download_models.download_all(tmp_path) == 1
     assert not (tmp_path / "SHA256SUMS.gear0").exists()
 
@@ -234,16 +229,16 @@ def test_lfs_pointer_is_rejected(tmp_path, monkeypatch):
 def test_gguf_magic_enforced(tmp_path, monkeypatch):
     name = "arch-router-1.5b-q3_k_m.gguf"
     (tmp_path / name).write_bytes(b"NOTGGUF at all........")
-    monkeypatch.setattr(
-        download_models, "MANIFEST", {name: ("example/repo", name, None, 16)}
-    )
+    monkeypatch.setattr(download_models, "MANIFEST", {name: ("example/repo", name, None, 16)})
     assert download_models.download_all(tmp_path) == 1
 
 
 def test_resume_appends_with_range_header(tmp_path, monkeypatch):
     name = "arch-router-1.5b-q3_k_m.gguf"
     monkeypatch.setattr(
-        download_models, "MANIFEST", {name: ("example/repo", name, None, 16)}
+        download_models,
+        "MANIFEST",
+        {name: ("example/repo", name, _sha(b"GGUF-part"), 9)},
     )
     part = tmp_path / (name + ".part")
     part.write_bytes(b"GGUF-part")
@@ -267,6 +262,170 @@ def test_resume_appends_with_range_header(tmp_path, monkeypatch):
         return _Resp()
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
-    assert download_models.download_all(tmp_path) == 0
+    assert download_models.download_all(tmp_path, allow_unpinned=True) == 0
     assert seen["range"] == "bytes=9-"
     assert (tmp_path / name).read_bytes().startswith(b"GGUF-part")
+
+
+# --- Review round 2: default fail-closed, resume rules, exact size -----------
+
+import hashlib as _hashlib
+import urllib.error as _urlerr
+
+
+def _sha(data: bytes) -> str:
+    return _hashlib.sha256(data).hexdigest()
+
+
+def test_main_no_flags_refuses_unpinned(tmp_path, monkeypatch, capsys):
+    name = "bekko-embedding-a8m.onnx"
+    (tmp_path / name).write_bytes(b"\x08\x01fake model bytes")
+    monkeypatch.setattr(download_models, "MANIFEST", {name: ("example/repo", name, None, 16)})
+    rc = download_models.main(["--models-dir", str(tmp_path)])
+    assert rc == 1, "CLI with no flags must refuse unpinned entries by default"
+    assert name in capsys.readouterr().err
+    rc = download_models.main(["--models-dir", str(tmp_path), "--allow-unpinned"])
+    assert rc == 0
+
+
+def test_download_all_default_refuses_unpinned(one_entry):
+    models_dir, _name = one_entry
+    assert download_models.download_all(models_dir) == 1
+    assert download_models.download_all(models_dir, allow_unpinned=True) == 0
+
+
+class _FailingResp:
+    status = 200
+    headers: dict = {}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def read(self, _n=-1):
+        raise ConnectionResetError("dropped mid-stream")
+
+
+def test_transient_error_keeps_part_only_when_pinned(tmp_path, monkeypatch):
+    name = "arch-router-1.5b-q3_k_m.gguf"
+    part = tmp_path / (name + ".part")
+    part.write_bytes(b"GGUF-partial")
+
+    def drop(url, *a, **k):
+        raise _urlerr.URLError("connection dropped")
+
+    monkeypatch.setattr(urllib.request, "urlopen", drop)
+    pinned = _sha(b"whatever the full file would be")
+    monkeypatch.setattr(download_models, "MANIFEST", {name: ("example/repo", name, pinned, 100)})
+    assert download_models.download_all(tmp_path, allow_unpinned=True) == 1
+    assert part.exists(), "pinned entry: .part must survive a transient error for resume"
+
+    monkeypatch.setattr(download_models, "MANIFEST", {name: ("example/repo", name, None, 100)})
+    assert download_models.download_all(tmp_path, allow_unpinned=True) == 1
+    assert not part.exists(), "unpinned entry: .part must be deleted, restart from zero"
+
+
+def test_hash_failure_deletes_part(tmp_path, monkeypatch):
+    name = "arch-router-1.5b-q3_k_m.gguf"
+    monkeypatch.setattr(
+        download_models,
+        "MANIFEST",
+        {name: ("example/repo", name, _sha(b"the real model"), 100)},
+    )
+
+    class _Resp:
+        status = 200
+        headers: dict = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self, _n=-1):
+            data, self._data = getattr(self, "_data", b"GGUF-wrong-content"), b""
+            return data
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda url, **k: _Resp())
+    assert download_models.download_all(tmp_path, allow_unpinned=True) == 1
+    assert not (tmp_path / (name + ".part")).exists()
+    assert not (tmp_path / name).exists()
+
+
+def _full_resp(data: bytes, status: int = 200, headers: dict | None = None):
+    class _Resp:
+        def __init__(self):
+            self.status = status
+            self.headers = headers or {}
+            self._data = data
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self, _n=-1):
+            data, self._data = self._data, b""
+            return data
+
+    return _Resp()
+
+
+def test_content_range_mismatch_restarts_from_zero(tmp_path, monkeypatch):
+    name = "arch-router-1.5b-q3_k_m.gguf"
+    full = b"GGUF" + b"x" * 60
+    (tmp_path / (name + ".part")).write_bytes(b"GGUF-part")  # 9 bytes
+    monkeypatch.setattr(
+        download_models, "MANIFEST", {name: ("example/repo", name, _sha(full), len(full))}
+    )
+    calls = []
+
+    def fake_urlopen(request, timeout=None, **k):
+        calls.append(request.headers.get("Range"))
+        if len(calls) == 1:
+            return _full_resp(b"", status=206, headers={"Content-Range": "bytes 999-1063/1064"})
+        return _full_resp(full, status=200)
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    assert download_models.download_all(tmp_path, allow_unpinned=True) == 0
+    assert calls[0] == "bytes=9-" and calls[1] is None, "bad Content-Range must restart from zero"
+    assert (tmp_path / name).read_bytes() == full
+
+
+def test_416_restarts_from_zero(tmp_path, monkeypatch):
+    name = "arch-router-1.5b-q3_k_m.gguf"
+    full = b"GGUF" + b"y" * 60
+    (tmp_path / (name + ".part")).write_bytes(b"GGUF-beyond-eof-part")
+    monkeypatch.setattr(
+        download_models, "MANIFEST", {name: ("example/repo", name, _sha(full), len(full))}
+    )
+    calls = []
+
+    def fake_urlopen(request, timeout=None, **k):
+        calls.append(1)
+        if len(calls) == 1:
+            raise _urlerr.HTTPError("https://example", 416, "range not satisfiable", None, None)
+        return _full_resp(full, status=200)
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    assert download_models.download_all(tmp_path, allow_unpinned=True) == 0
+    assert len(calls) == 2
+    assert (tmp_path / name).read_bytes() == full
+
+
+def test_pinned_exact_size_enforced(tmp_path, monkeypatch):
+    name = "bekko-embedding-a8m.onnx"
+    data = b"\x08\x01exact-size-model"
+    (tmp_path / name).write_bytes(data)
+    monkeypatch.setattr(
+        download_models,
+        "MANIFEST",
+        {name: ("example/repo", name, _sha(data), len(data) + 10)},
+    )
+    assert download_models.download_all(tmp_path) == 1, (
+        "pinned entry: size must match the pinned expected size exactly"
+    )
