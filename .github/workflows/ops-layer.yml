@@ -156,8 +156,15 @@ jobs:
         if: always()
         continue-on-error: true
         run: |
-          PYTHONPATH=features/celina python3 -m pytest -q -W ignore tests/ 2>&1 \
-            | grep -E '^(FAILED|ERROR)' | head -40 || true
+          set +e
+          PYTHONPATH=features/celina python3 -m pytest -q -W ignore tests/ > /tmp/diag.log 2>&1
+          echo "pytest rc=$?"
+          grep -E '^(FAILED|ERROR)' /tmp/diag.log | head -8 | while IFS= read -r line; do
+            echo "::error::DIAG ${line}"
+          done
+          tail -3 /tmp/diag.log | while IFS= read -r line; do
+            echo "::warning::TAIL ${line}"
+          done
 
       - name: Pytest
         # The full in-tree suite. This was `|| true` ("remove once it is green")
