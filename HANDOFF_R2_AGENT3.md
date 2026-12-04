@@ -371,6 +371,34 @@ stay **False**; D1=(b) holds.
 | bandit `-ll -q` | 1 finding, `telemetry.py:565` B608 — pre-existing, identical on base |
 | `verify_layer.sh` | all gates passed (2 host gates skipped) |
 
+**`main` is red at `351d419` — before my work.** This surprised me and I only
+found it after opening #127, because my local gate run passed. Check runs on that
+commit:
+
+| job | failing step |
+| --- | --- |
+| `lint` | Bandit security scan |
+| `macubuntu test suite` | Pytest |
+| `lint-and-security-tests` | mypy --strict on critical modules |
+
+Causes, each reproduced locally with CI's pins:
+
+- **bandit** — `telemetry.py:565` B608, exit 1 on a pristine `351d419` worktree
+  too (`1 issue` either side, same location, 283 `nosec` warnings both sides).
+  This is also why **#125 fails `lint` despite changing only Markdown**, and why
+  `test_bandit_ll_is_clean` is red. Repo-wide, not per-PR.
+- **mypy --strict** — `tools/__init__.py` is in the target list, so I checked:
+  `3 errors` on base and `3` here, identical text, one line shift
+  (`:314` → `:322`). The error is `_run_capture_env` returning the untyped
+  `scrubbed_child_env(...)`. Pre-existing; **found, not fixed** — a `cast` is a
+  separate finding.
+- **pytest** — `NOT VERIFIED` against CI: `gh api .../logs` returned `EOF` from
+  the artifact store, so I will not claim CI's failures are exactly my 8. Locally
+  the id lists are identical to base.
+
+I corrected the PR body after opening it rather than leaving the first version's
+implication that CI was green.
+
 Zero new failures was **proved** by running the 3 affected files on a pristine
 worktree at `351d419` and diffing the failure id lists — `IDENTICAL`. The 8
 pre-existing failures are the four `agent5_adversarial_verification` tests, the
@@ -408,6 +436,11 @@ dedicated `celina-approval` uid is a prerequisite for the §1A design.
 ## Found, not fixed
 
 - `telemetry.py:565` — bandit B608 (medium). Pre-existing; makes
-  `test_bandit_ll_is_clean` red at baseline. Not my file.
+  `test_bandit_ll_is_clean` red at baseline and keeps `main`'s `lint` job red.
+  Not my file.
+- `_run_capture_env` — mypy `no-any-return` on `scrubbed_child_env(...)`;
+  pre-existing and unchanged by W-1 (it was line 314, now 322). Silencing it with
+  a `cast` would be a separate finding, and a `cast` would also hide whether the
+  protected helper's return type is right. Not fixed.
 - ~~`run_capture()` drops stderr when stdout is non-empty~~ — fixed in #126, then
   narrowed by W-2 (#127) so stderr is appended only on failure.
