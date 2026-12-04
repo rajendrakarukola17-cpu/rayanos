@@ -85,17 +85,83 @@ class LlamaServer:
         ]
         return cmd
 
-    def load(self, model_path: str | Path) -> None:
-        """Start (or restart) llama-server with the given GGUF model_path."""
+    def load(self, model_path: str | Path, *, ready_timeout: float | None = None) -> None:
+        """Start llama-server and wait until it can actually answer.
+
+        `Popen` returning is not the same as the server being usable: it still
+        has to map the GGUF, allocate the KV cache and bind its port, which for
+        a multi-GB model is seconds, not microseconds. Returning here let the
+        caller's next `chat()` hit ECONNREFUSED immediately after a successful
+        `load()`, which reads as a transport fault rather than a slow start
+        (RY-02).
+
+        Raises:
+            RuntimeError: the process exited during startup. The captured
+                stderr tail is included -- it used to go to DEVNULL, so a bad
+                GGUF or a missing shared library produced no diagnostic at all.
+            TimeoutError: it stayed alive but never became reachable within
+                `ready_timeout` (default: `self.timeout`).
+
+        On either failure the process is terminated: a half-started server left
+        running would hold a port and a fraction of the model in RAM, which is
+        worse than not starting it.
+        """
         self.unload()
         self.model_path = str(model_path)
         cmd = self.build_command(self.model_path)
+        # stderr is captured rather than discarded: it is the only place
+        # llama-server explains why it refused to start.
         self._proc = subprocess.Popen(
             cmd,
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
         )
         self._sleeping = False
+
+        timeout = float(ready_timeout if ready_timeout is not None else self.timeout)
+        deadline = time.monotonic() + timeout
+        # Poll rather than sleep-then-check: a model that loads in 200ms should
+        # not pay a fixed one-second penalty, and the interval is what makes
+        # this cheap enough to call on every dispatch.
+        interval = 0.05
+        while time.monotonic() < deadline:
+            if self._proc.poll() is not None:
+                raise RuntimeError(self._startup_failure_detail())
+            if self.health():
+                return
+            time.sleep(interval)
+            interval = min(interval * 2, 0.5)
+
+        # Still alive but never answered. Kill it before raising so the port is
+        # released and the partial load does not stay resident.
+        detail = self._startup_failure_detail()
+        self.unload()
+        raise TimeoutError(f"llama-server did not become ready within {timeout:.0f}s ({detail})")
+
+    def _startup_failure_detail(self) -> str:
+        """Best-effort description of why a just-started server is not usable.
+
+        Never raises: this runs on failure paths, and a diagnostic helper that
+        can itself throw would mask the error it is describing.
+        """
+        parts = []
+        proc = self._proc
+        if proc is not None and proc.poll() is not None:
+            parts.append(f"llama-server exited with code {proc.returncode}")
+        else:
+            parts.append("llama-server is running but not answering")
+        if proc is not None and proc.stderr is not None:
+            try:
+                tail = proc.stderr.read() or b""
+                text = tail.decode("utf-8", "replace").strip()
+            except (OSError, ValueError):
+                text = ""
+            if text:
+                # Last few lines only: this ends up in an exception message.
+                lines = [ln for ln in text.splitlines() if ln.strip()][-5:]
+                parts.append("stderr: " + " | ".join(lines))
+        parts.append(f"command: {' '.join(self.build_command())}")
+        return "; ".join(parts)
 
     def unload(self) -> None:
         """Terminate the managed llama-server subprocess if running."""
@@ -182,10 +248,13 @@ class LlamaServer:
         if self.model_path and (time.monotonic() - t0) < 2.5 and self._proc is None:
             try:
                 self.load(self.model_path)
-            except (OSError, ValueError) as exc:
-                # Popen raises OSError (e.g. binary not on PATH) and load() raises
-                # ValueError for an unusable model path. Neither may escape here:
-                # wake() is a bool-returning "make it ready" call.
+            except (OSError, ValueError, RuntimeError, TimeoutError) as exc:
+                # Popen raises OSError (e.g. binary not on PATH); load() raises
+                # ValueError for an unusable model path, RuntimeError when the
+                # process exits during startup, and TimeoutError when it never
+                # becomes reachable. None may escape here: wake() is a
+                # bool-returning "make it ready" call, and `chat()` calls it
+                # from inside a request.
                 _LOG.warning(
                     "could not start llama-server for %r: %s (server binary: %r)",
                     self.model_path,

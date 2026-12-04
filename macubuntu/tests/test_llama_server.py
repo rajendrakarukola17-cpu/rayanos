@@ -38,7 +38,16 @@ class TestLlamaServerAcceptance(unittest.TestCase):
 
             mock_proc = MagicMock()
             mock_proc.poll.return_value = None
-            with patch("subprocess.Popen", return_value=mock_proc):
+            # `load()` now waits for the server to answer before returning
+            # (RY-02). This is a contract change, not a test relaxation: a
+            # mocked process that never becomes reachable is exactly the case
+            # that used to slip through and fail later in chat() with
+            # ECONNREFUSED. Readiness is stubbed so the rest of the flow can
+            # still be exercised without a real binary.
+            with (
+                patch("subprocess.Popen", return_value=mock_proc),
+                patch.object(type(srv), "health", return_value=True),
+            ):
                 srv.load(dummy_gguf)
 
             mock_resp = MagicMock()
