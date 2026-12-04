@@ -246,6 +246,9 @@ def test_resume_appends_with_range_header(tmp_path, monkeypatch):
 
     class _Resp:
         status = 206
+        # A real 206 always carries Content-Range; without it the client
+        # must restart from zero (see test_206_missing_content_range_*).
+        headers = {"Content-Range": "bytes 9-8/9"}
 
         def __enter__(self):
             return self
