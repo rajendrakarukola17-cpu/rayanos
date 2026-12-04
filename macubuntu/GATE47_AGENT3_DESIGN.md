@@ -95,124 +95,133 @@ MATCH  features/celina/celina_pkg/net_policy.py
 
 ---
 
-## 1A. REVISION — peer UID is not process isolation (owner correction)
+## 1A. REVISION — separate broker identity (owner correction)
 
-An earlier revision of this document treated the broker's `SO_PEERCRED` UID check
-as the isolation boundary. **That was wrong, and the owner is right to reject
-it.** This section replaces that reasoning.
+An earlier revision treated the broker's `SO_PEERCRED` UID check as the isolation
+boundary. **That was wrong.** A UID check answers "is this the same user?", not
+"is this the process I intended?". Under the current single-UID deployment it
+compares an identity to itself. This section replaces that reasoning with a
+design in which the check means something.
 
-### The defect, stated exactly
+### The defect, measured in code
 
-`approval_broker_daemon.py` authenticates *both* channels with a UID comparison
-only — `_peer_uid(conn)` at the accept loop (`:229`, `:268`), compared against
-`expected_uid` (`:233`, `:272`). The UI channel adds a shared `ui_hello` secret
-(`:299-303`, `hmac.compare_digest` against `CELINA_BROKER_UI_SECRET`). The
-**command channel has no per-message authentication at all**: it dispatches
-`op == "request"` and `op == "execute"` on the strength of the UID check alone
-(`:384-387`).
+| Fact | Evidence |
+|---|---|
+| Both channels authenticate by UID comparison only | `approval_broker_daemon.py:229,268` → compare at `:233,272` |
+| **Command channel has no per-message authentication** — dispatches `request`/`execute` on that UID check alone | `:384-387` |
+| **Client never authenticates the broker** | `approval_transport.py:4,177` state outright that these helpers "do not authenticate a peer" |
+| Broker defaults to the caller's own uid | `:191` `self.expected_uid = os.getuid() if expected_uid is None` |
 
-A UID check answers "is this the same user?". It does **not** answer "is this the
-process I intended?". Any process running as the same user — a tool subprocess, a
-compromised dependency, a second app, the very model-driven code the broker is
-supposed to contain — satisfies it. So today:
+So today a same-UID process can open the command socket and submit
+`request`/`execute`; a same-UID process that learns the UI secret can impersonate
+the trusted UI and **forgive** a pending request; and a decoy broker on the same
+path would be accepted by any client, because no client checks.
 
-- a same-UID process can open the command socket and submit `request`/`execute`;
-- a same-UID process that learns the UI secret can impersonate the trusted UI and
-  **forgive** a pending request;
-- a same-UID process can bind a look-alike socket path first and be waited on by
-  a client that never verifies the server (see below).
+### Bind-mode consequence that shapes the whole design
 
-`SO_PEERCRED` is a useful *supplementary* signal. It cannot be the boundary.
+`_bind_private_socket` (`:126-146`) requires `st_uid == os.getuid()` and sets
+mode **0600**. That is correct for a single-UID deployment, and it means:
 
-### Three separate authentication directions, all currently incomplete
+> **If the broker runs as a separate user with the sockets at 0600, the session
+> user cannot connect at all.** A separate identity therefore requires a
+> deliberate channel redesign, not just a different `User=` in the unit file.
 
-| Direction | Today | Required |
-| --- | --- | --- |
-| broker ← client (assistant) | UID only, no per-message auth | broker must authenticate the client |
-| broker ← UI | UID + shared secret (the strongest link present) | keep secret, add a channel the assistant cannot read, and bind the session |
-| client → broker | **nothing** — `approval_transport.py:4,177` state outright that these helpers "do not authenticate a peer" | client must verify it is talking to the real broker |
-| client → UI | n/a | UI is the only party allowed to produce a decision |
+That is why the plan below changes the bind mode and the socket directory
+together, and why "run the broker as another user" on its own would produce a
+broker that authorizes nothing (fail-closed, but useless).
 
-The client→broker gap is the dangerous one for D1=(b): if the client cannot
-verify the broker, a **decoy broker** on the same path can answer `health` and
-later mint grants the real broker never issued. Adding a client without fixing
-this would make things worse, not better.
+### Target design
 
-### Design: separate identity (the part that actually isolates)
+**Identities.**
 
-1. **Dedicated system user**, e.g. `celina-approval`, that no desktop session,
-   tool process, or model-driven code runs as. Sockets live in a directory owned
-   by that user, mode `0750`, with the *session* user admitted via group
-   membership — not world-accessible, and not in a shared `/tmp`.
-2. **Two UIDs, so the check becomes meaningful.** With the broker on its own
-   UID, `SO_PEERCRED` starts to separate "broker" from "everything in the
-   session". Under the current single-UID design the same check separates
-   nothing.
-3. **The decisive property:** approval is produced only by the UI, which runs as
-   the *session* user and holds the secret. The assistant — the process that
-   executes untrusted model output — runs as the session user too, so it must
-   **not** be able to read the secret or reach the UI channel. Concretely: the
-   secret reaches the UI over an inherited fd or an owner-only file the
-   assistant cannot read; the UI channel is a separate socket the assistant has
-   no permission to connect to.
-4. **Honest limit, stated up front:** a same-session-UID process that can read
-   the secret, or that can ptrace/inject the UI, can still forge consent. That is
-   *not* closed by the above and must not be claimed as closed. Closing it needs
-   the UI to be a separately confined process (its own UID or a sandbox) so the
-   assistant cannot touch it, which is a deployment decision (D6 below).
+| Party | Identity | Holds |
+|---|---|---|
+| session user (`$UID`) | the desktop session | nothing security-critical |
+| `celina-ui` | the trusted approval UI | the per-session UI secret |
+| `celina-approval` | the broker | the issuer key, grant store, audit log |
+| assistant process | session user | **neither** secret |
 
-### Client authenticates the broker (mandatory before any client ships)
+**Sockets.** A `celina-approval`-owned directory, mode `0750`, group
+`celina-approval-clients`. Each socket `0660` with that group. Directory and
+sockets must be under `/run` (a tmpfs), **never** `/tmp`.
 
-Because D1=(b) is "build the client, availability stays `False`", the client must
-be safe even while it only performs liveness probes:
+| Channel | Mode | Members | Purpose |
+|---|---|---|---|
+| `cmd.sock` | `0660` group `celina-approval-clients` | assistant | `request` / `execute` / `health` |
+| `ui.sock` | `0600`, **no group, broker-owned** | broker + `celina-ui` only | approval decisions |
 
-1. **Verify the server's identity via peer credentials of the *server* side** —
-   `SO_PEERCRED` reports the peer's UID/PID; require it to be the dedicated
-   broker UID, **not** merely "some uid". Combined with (2) above this is the
-   first check that means anything.
-2. **Verify the socket path is not attacker-chosen**: `lstat` (not `stat`), reject
-   symlinks, require directory owner == broker UID with mode `0750`, reject a
-   group/other-writable parent. This is what stops the decoy-broker path.
-3. **Challenge–response, not a bearer string.** Broker proves it holds a key the
-   client can verify (`hmac` over a fresh nonce from a 0600 key file readable by
-   the client, or a signature from a broker-only key). A shared secret the
-   *client* also holds would prove nothing about the server.
-4. Treat every failure (wrong UID, wrong mode, symlink, bad MAC, timeout,
-   malformed frame) as `False` — never as "probably fine".
+The UI socket must not be group-accessible by the assistant, or the assistant can
+answer its own requests — the exact forgery this design exists to prevent.
+`celina-ui` therefore needs a different mechanism for `ui.sock`: a socketpair
+created by the trusted launcher and inherited as an fd by both broker and UI
+(the design document's §4 already prefers this), rather than a filesystem socket
+the assistant could reach.
 
-### Broker authenticates the client
+**Authentication, all four directions.**
 
-The client is the untrusted side. Today's command channel takes `request`/`execute`
-on a UID check alone. Required: a per-connection handshake proving the caller is
-the *expected assistant instance* (a broker-issued, per-boot random token handed
-to the daemon's child at exec time, or a `SO_PEERCRED` PID that the broker
-validates against the launcher-recorded PID **and** whose executable it checks),
-plus per-message binding of `request_id` to that session. A same-UID process that
-did not receive the token cannot submit. This is the piece that must exist before
-`approval_broker_available()` could ever be revisited — and per D1 it is not
-being revisited now.
+1. **broker ⇐ client.** SO_PEERCRED must report the session uid **and** the
+   client must present a per-boot client token: 32 random bytes written by the
+   launcher to a `0600` file readable by the assistant, hashed by the broker at
+   startup and compared with `hmac.compare_digest`. SO_PEERCRED alone is
+   insufficient (same-UID peers); the token distinguishes *this* assistant
+   instance. Bound per connection, not per message, and re-verified on reconnect
+   so a crash cannot leave a stale grant reachable.
+2. **broker ⇐ UI.** UI socketpair is unguessable by construction (no
+   filesystem name). Plus the existing `ui_hello` shared secret via
+   `hmac.compare_digest` (`:299-303`), read from a `0600` file owned by
+   `celina-ui`. The assistant must not be able to read it — this is D6.
+3. **client ⇒ broker.** SO_PEERCRED on the connected socket must report
+   `celina-approval`'s uid (not `os.getuid()`). Then a **challenge–response**:
+   client sends a 32-byte nonce, broker replies `HMAC(k_broker, nonce)` where
+   `k_broker` is broker-only and the client holds the verify half. A decoy broker
+   cannot produce the MAC. A shared secret the client also holds would prove
+   nothing about the server's identity, so it is not used here.
+4. **client ⇒ UI.** The client never talks to the UI. Only the broker does.
 
-### How a same-user process is stopped from forging approval (summary)
+**Path checks before connecting (client side).** `lstat` the socket (never
+`stat`), reject symlinks, require parent dir owner == `celina-approval` and mode
+`0750`, reject group/other-writable, require the socket's group to be
+`celina-approval-clients`. This is what stops a decoy broker that binds first.
+
+### How a same-user process is stopped from forging approval
 
 | Attempt | Stopped by |
-| --- | --- |
-| open command socket, send `request`/`execute` | broker-issued per-boot client token + per-message session binding |
-| learn the UI secret and answer instead of the UI | UI on a separate UID/channel the assistant cannot read or connect to (D6) |
-| bind a decoy socket before the broker | client `lstat` + owner/mode checks + keyed challenge–response |
-| replay an old approval | one-use grants, monotonic expiry, no reuse across sessions (already implemented) |
-| mutate the approved arguments | canonical bytes + SHA-256 frozen at request time (already implemented) |
-| have the model mint its own grant | grant is constructed only inside the broker; a Python object with matching fields is not a grant (already implemented) |
+|---|---|
+| open `cmd.sock`, send `request`/`execute` | SO_PEERCRED + per-boot client token (1) |
+| read the UI secret and impersonate the UI | secret is `0600 celina-ui`; UI channel is an unguessable socketpair (2) |
+| bind a decoy socket first | client `lstat` + owner/mode checks + keyed challenge–response (3) |
+| replay a consumed grant | one-use grants, monotonic expiry, no cross-session reuse (already implemented) |
+| mutate approved arguments | canonical bytes + frozen SHA-256 (already implemented) |
+| have the model mint a grant | grants exist only inside the broker; a Python object is not a grant (already implemented) |
+| persist a grant across a broker restart | memory-only state, invalidated on restart (already implemented) |
 
-### What this revision changes in the plan
+### What this still does NOT close (say it plainly)
 
-- The claim "`SO_PEERCRED` establishes the boundary" is **withdrawn** everywhere.
-- D1=(b) stands, and it is now *more* clearly correct: **no client may be wired
-  to flip availability** until the client can authenticate the broker (step 4
-  above). The client is therefore built with the verification checks in place,
-  default-off, and `approval_broker_available()` remains `False`.
-- A separate system UID and a separately confined UI become **prerequisites** for
-  any future claim of isolation — not deployment nice-to-haves.
-- New decision **D6** below.
+- A process running as **`celina-ui`** can forge consent. That is the trusted
+  party; confining it further is not in scope.
+- A same-user process that can **ptrace or inject into the assistant** can use
+  the assistant's token to *request* — but not to approve, because it still
+  cannot reach the UI channel. Request forgery without approval forgery is a
+  denial-of-service surface, not an authorization bypass.
+- A **root** attacker, or one with the owner's password, is outside every
+  boundary here.
+- The broker's own confinement (seccomp, namespaces, read-only FS) remains
+  deployment work; the unit file sets what a *user* manager permits and the
+  daemon is unconfined beyond that.
+
+### Consequences for the plan
+
+- D1=(b) stands and is reinforced: **no client that flips availability may ship
+  before check (3) exists**, because a client that cannot authenticate the broker
+  is worse than no client.
+- The **separate system UID is a prerequisite** for any isolation claim (D6).
+  Without it, checks (1)–(3) collapse into the UID comparison this revision
+  rejects.
+- The UI socket **cannot** be a `0600` filesystem socket reachable by both
+  `celina-ui` and the broker unless they share a uid; a launcher-created
+  socketpair is the mechanism that fits.
+- `expected_uid` must stop defaulting to `os.getuid()` (`:191`); defaulting to
+  the caller's own uid makes the deployment check vacuous.
 
 ## 2. The client, under D1=(b)
 
@@ -616,6 +625,34 @@ CI on `main` @ `f8c724b` agrees: `lint` fails at *"Bandit security scan"*,
 bandit -r approval*.py broker_host.py policy.py cli_bridge.py prompts.py \
         tools/ connectors/ -ll -q   → exit 0, 0 issues
 ```
+
+## 8A. Test coverage honesty — how much of the suite actually tests the boundary
+
+**Recounted with pytest collection.** An earlier figure I reported (29 marks /
+521 tests) was **wrong**; this replaces it.
+
+```
+$ cd macubuntu && pytest tests/ -q --collect-only                    → 5331 tests collected
+$ pytest tests/ -q --collect-only -m fail_closed_boundary
+                                                    → 114/5331 collected (5217 deselected)
+$ pytest tests/ -q --collect-only -m "not fail_closed_boundary"
+                                                    → 5217/5331 collected (114 deselected)
+```
+
+**5217 of 5331 tests (97.9%) run with the fail-closed approval seam stubbed
+open. 114 tests keep the real seam.** The two selections sum to 5331, which
+confirms the split.
+
+`tests/conftest.py:62-84` is an `autouse=True` fixture that returns early only
+for `@pytest.mark.fail_closed_boundary`. For every other test it patches
+`approval._trusted_issuer_available` → `True`,
+`mcp_loader._trusted_mcp_broker_available` → `True`, and all **twelve** entries
+in `_BROKER_EXECUTOR_SEAMS` → `True`.
+
+Consequence: in 97.9% of the suite the production fail-closed behaviour is
+replaced by a constant, so "passing" says nothing about real authorization. The
+114 marked tests are the ones that carry weight for the security boundary. I ran
+that subset explicitly and it is green.
 
 ## 9. NOT VERIFIED (needs a real host / binary)
 

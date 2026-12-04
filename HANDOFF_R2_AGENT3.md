@@ -194,24 +194,85 @@ to exceed. It is recorded separately as a **process-lifetime** question (nothing
 reaps a `start_new_session=True` child), with no reproduction claimed, and it is
 unreachable today because `launch_detached` returns `False` before the `Popen`.
 
-## Revision — peer UID is not process isolation
+## Revision — separate broker identity (peer UID is not isolation)
 
-Owner's correction, and it was right. Design §1A replaces the earlier reasoning:
+Owner's correction, applied. Design §1A is rewritten around identities, not UIDs.
 
-- The daemon authenticates **both** channels with a UID check only
-  (`approval_broker_daemon.py:229,268`); the **command channel has no
-  per-message authentication** and dispatches `request`/`execute` on that UID
-  check alone (`:384-387`).
-- The **client never authenticates the broker** — `approval_transport.py:4,177`
-  say so outright. A decoy broker on the same path could answer `health`.
-- Therefore the earlier claim that `SO_PEERCRED` was the boundary is withdrawn.
-- Required: a **separate broker identity**, client-side challenge–response
-  (not a bearer string), `lstat` + owner/mode checks against a decoy, and a
-  broker-issued per-boot client token so a same-UID process cannot submit.
-- Honest limit: a same-user process that can read the UI secret or ptrace the UI
-  can still forge consent. Closing that needs the UI separately confined — **D6**.
-- Consequence for D1=(b): it is now *more* clearly correct. No client that flips
-  availability can ship before the client can authenticate the broker.
+Measured in code:
+
+| Fact | Evidence |
+| --- | --- |
+| Both channels authenticate by UID comparison only | `approval_broker_daemon.py:229,268` → `:233,272` |
+| Command channel has **no per-message authentication** | `:384-387` |
+| Client **never** authenticates the broker | `approval_transport.py:4,177` |
+| Broker defaults to the caller's own uid | `:191` — makes the check vacuous |
+| Sockets bind at **0600** with `st_uid == os.getuid()` | `:134,140` |
+
+That last row is the design constraint most people miss: **a broker on a
+separate uid cannot be reached by the session user at 0600**, so separating the
+identity requires a deliberate channel redesign, not just `User=` in the unit.
+
+Target design: three identities (`session`, `celina-ui`, `celina-approval`); a
+`0750` `/run` directory with `cmd.sock` at `0660` for the assistant and `ui.sock`
+delivered to the UI by launcher-created **socketpair** (no filesystem name the
+assistant can reach); per-boot client token so SO_PEERCRED alone is not enough;
+broker→client **challenge–response** so a decoy broker cannot answer; and
+`lstat` + owner/mode checks before connecting.
+
+Stated limits: a `celina-ui` process can forge consent (it is the trusted party);
+a process that can ptrace the assistant can *request* but still cannot approve; a
+root attacker is outside every boundary; the broker's own confinement remains
+deployment work.
+
+**D6 (dedicated system uid) is now a prerequisite**, not a nice-to-have. Without
+it, checks (1)–(3) collapse back into the UID comparison this revision rejects.
+
+## Test coverage honesty (recounted, corrects an earlier error)
+
+I previously reported "29 marks / 521 tests" — **that was wrong**. Recounted with
+pytest collection:
+
+```
+$ cd macubuntu && pytest tests/ -q --collect-only                     → 5331 tests collected
+$ pytest tests/ -q --collect-only -m fail_closed_boundary             → 114/5331 (5217 deselected)
+$ pytest tests/ -q --collect-only -m "not fail_closed_boundary"       → 5217/5331 (114 deselected)
+```
+
+**5217 of 5331 (97.9%) run with `approval._trusted_issuer_available` stubbed to
+`True`** by the `autouse` fixture at `tests/conftest.py:62-84` (it also patches
+`_trusted_mcp_broker_available` and twelve `_BROKER_EXECUTOR_SEAMS`). Only the
+**114** tests marked `fail_closed_boundary` exercise the real seam. The two
+selections sum to 5331.
+
+## D2 delivered — PR #126 (separate branch, separate PR)
+
+A3-01, A3-03, A3-05 are **fixed** on branch
+`agent3/a3-01-03-05-env-and-timeouts` (from `main` @ `f8c724b`), PR **#126**,
+**not merged**. This design branch remains design-only.
+
+| ID | Fix | Evidence |
+| --- | --- | --- |
+| A3-01 | `run_capture` children get `landlock_policy.scrubbed_child_env(extra={WAYLAND_DISPLAY})` | before: `5 failed` incl. `AssertionError: AWS_SECRET_ACCESS_KEY leaked`; after: `10 passed` |
+| A3-03 | both streams returned; stdout-only output byte-identical | before/after compared on `uptime`, `free`, `ps`, `echo` |
+| A3-05 | `_capture_via_gnome_screenshot()` with a 10 s bound | expiry raises `RuntimeError`, not `TimeoutExpired` |
+
+Caller audit (done first, as required): ten `run_capture` sites. Only `wl-paste`
+needed anything beyond the shared helper — `WAYLAND_DISPLAY`, proven by a stub
+that exits 1 without it. `DBUS_SESSION_BUS_ADDRESS`, `DISPLAY`, `XAUTHORITY`
+are **not** granted: no caller uses them.
+
+`landlock_policy.py` (protected) was **not** edited; the extra var goes through
+the existing `scrubbed_child_env(extra=...)` parameter.
+
+Manifest: `landlock_policy` inbound `1 → 2` (tools now imports it), generator
+output, counts unchanged, boundary violations 0.
+
+Gates on #126: ruff check exit 0, ruff format exit 0, bandit exit 0, new tests
+10 passed, full suite `8 failed, 5321 passed` — the **same 8** pre-existing
+failures, diffed by test id, zero new. `verify_layer.sh` exit 0.
+
+Mutation-checked: removing `env=` → 2 fail; reverting to `stdout or stderr` → 2
+fail; removing the screenshot timeout → 1 fail.
 
 ## NOT VERIFIED (needs real host / binary)
 
