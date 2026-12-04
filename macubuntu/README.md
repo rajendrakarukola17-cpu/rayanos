@@ -1,11 +1,11 @@
 # macubuntu — Ubuntu Desktop Ecosystem & Built-In Celina AI
 
-> **Honest Status Notice (2026-12-01, Round 2 verified against `main` `f8c724b`):** Read **[`../docs/STATUS.md`](../docs/STATUS.md)** and **[`../docs/RELEASE_READINESS.md`](../docs/RELEASE_READINESS.md)** before installing.
-> - **Core suite (`f8c724b`):** `pip-audit` clean across all 6/6 `requirements*.txt` files (0 CVEs; `requests==2.34.2`, `filelock==4.3.2`), `#103`–`#107` and Agent 6 wiring seams (PR `#119`) merged & verified, and **37/37** adversarial acceptance tests pass on this branch.
-> - **Active Round 2 blockers:** `0.1.0-rc1` is on **HOLD** on 1 Bandit Medium finding (`B608` at `celina_pkg/telemetry.py:565`) and missing root `LICENSE` (`NEW-07`); keep `CELINA_ESCALATION=none` (default) until Round 2 P1 hardening PRs and G4 real-host verification complete.
+> **Honest Status Notice (2026-12-01, Round 2 Phases 1–4 verified against `792feb9` & `main` `f8c724b` — Verdict: `NOT RELEASE-VERIFIED`):** Read **[`../docs/STATUS.md`](../docs/STATUS.md)**, **[`../docs/RELEASE_READINESS.md`](../docs/RELEASE_READINESS.md)**, **[`../docs/BASELINE_792FEB9.md`](../docs/BASELINE_792FEB9.md)**, and **[`../docs/VM_HARDWARE_VERIFICATION_CHECKLIST.md`](../docs/VM_HARDWARE_VERIFICATION_CHECKLIST.md)** before installing.
+> - **Core suite (`792feb9` / `f8c724b`):** `pip-audit` clean across all 6/6 `requirements*.txt` files (0 CVEs; `requests==2.34.2`, `filelock==4.3.2`), `#103`–`#107` & Agent 6 wiring seams (PR `#119`) merged & verified, and all Agent 5 acceptance tests pass on PR `#122`.
+> - **Active Round 2 blockers:** `main` (`f8c724b`) is red on `celina_pkg/telemetry.py:565` Bandit `B608` (fixed in open PR `#124`) and missing root `LICENSE` (`NEW-07`); Phase 2/3 audits also surfaced open P1s `A3-01` (`run_capture()` secret leak), `D-01`/`D-02` (`apps/macubuntu-center/installer.py`), `D-04` (`approvalCard.js`), and `D-06` (`uninstall.sh`).
 > - **Celina Tier-2 Actuation is fail-closed unless the out-of-process broker daemon (`celina-approval-broker.service`) is running.**
 > - **Python >= 3.12** is required by Stage 00 preflight and `ops/bin/check_imports.py`.
-> - **G4 (`NOT VERIFIED`):** Live bare-metal Ubuntu 26.04 LTS desktop/hardware tests (including live broker daemon E2E and 8 GB hardware soak) are not yet executed in CI and block `1.0.0` GA.
+> - **G4 (`NOT VERIFIED`):** Live clean Ubuntu 26.04 LTS VM & 8 GB hardware checklist (`G4-1`–`G4-8`, incl. `llama-server` lifecycle, RSS/swap switching logs, voice E2E, cross-UID D-Bus, rollback, uninstall) is **`NOT VERIFIED`** and blocks release verification.
 
 **One single-source-of-truth project** that customizes **Ubuntu 24.04 / 26.04 LTS (Wayland, 8GB+ RAM)** into a macOS-inspired desktop & cross-platform continuity environment — with **Celina (nickname: Celly)** architected inside `features/celina/` (106 capability-mapped tools; read-only/offline tools active, mutating Tier-2 tools fail-closed in production) and hardware adapters in `celina_hardware/`.
 

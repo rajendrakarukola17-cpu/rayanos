@@ -8,18 +8,18 @@ Versioning follows three explicit release tracks defined in [`../docs/RELEASE_RE
 
 ---
 
-## [Unreleased] — Round 2 Hardening Audit (`RY-05`, 2026-12-01)
+## [Unreleased] — Round 2 Independent Verification Phases 1–4 (`RY-05`, 2026-12-01 — Verdict: `NOT RELEASE-VERIFIED`)
 
-### Verified Hardening & Test Coverage (`main` `f8c724b`)
-- Verified merged & fixed on `main`: **`#103`** (`ruff format --check` clean across 283 files; stale issue ready to close), **`#104`** (all 6/6 `requirements*.txt` files clean under `pip-audit`, including `requests==2.34.2` and `filelock==4.3.2`), **`#105`** (PR `#110`), **`#106`** (PR `#111`), **`#107`** (PR `#115`), Agent 6's 3 pipeline wiring seams (PR `#119`), and control-centre registry/event-tail/trend features (PRs `#118`, `#120`).
-- Resolved 4 `[XPASS(strict)]` CI failures in `tests/acceptance/test_agent5_adversarial_verification.py` and added `test_ry05_status_and_release_readiness_docs_are_not_stale` (**37 passed, 0 failed, 0 xfailed**).
-- Verified governance & static gates on `f8c724b`: `ruff check`, `ruff format --check` (283 files), `pip-audit` (6/6 files, 0 CVEs), `update_protected_hashes.py --check` (6/6 OK), `validate_codeowners.py`, `validate_configs.py` (3/3 OK), `manifest_integrity.py --verify`, `check_tool_pins_sync.py`, `check_version_consistency.py` (`4.4.0`), `classify_modules.py --check` (273 modules), and `verify_layer.sh`.
+### Phase 1–4 Verification Artifacts & Hardening (`792feb9` & `f8c724b`)
+- **Phase 1 Baseline (`docs/BASELINE_792FEB9.md`):** Fresh-clone non-root 2x gate run on `792feb9` separating product defects (`telemetry.py:565` Bandit `B608`) from environment causes (`test_voice_backend_select.py` assuming absent `onnxruntime`; sandbox Python 3.11.2 vs CI Python 3.12), with exact GitHub Actions workflow run IDs (`47279420783`, `47279420907`, `47279420855`, `47283438365`, `47283438367`, `47283438395`).
+- **Phase 2 Independent PR Audits:** Reviewed PRs `#121` (`FAIL` — superseded by `#124`), `#123` (`NEW-06` `PASS` after rebase; `RY-03` `NOT VERIFIED` offline), `#124` (`PASS` offline with scope-overlap note on `test_agent5_adversarial_verification.py`), and `#125` (design `PASS`; Phase 2 / `A3-01` `NOT VERIFIED` awaiting D1).
+- **Phase 3 Desktop & Hardware Audit + VM Checklist (`docs/VM_HARDWARE_VERIFICATION_CHECKLIST.md`, `macubuntu/tools/vm-verification-checklist.sh`):** Audited `apps/macubuntu-center`, GNOME extension `celina-island@macubuntu.org`, D-Bus, systemd (34 units), backup/uninstall, accessibility, and `tools/hardware-release-gate.sh` (logged findings `D-01`–`D-06` and `H-01`–`H-03`); published 8-step Ubuntu 26.04 VM / 8 GB hardware checklist & dry-run-safe harness.
+- **Phase 4 Truth Docs & Acceptance Tests:** Synced `docs/STATUS.md`, `docs/RELEASE_READINESS.md`, `README.md`, `macubuntu/README.md`, `macubuntu/LIMITATIONS.md`, and `macubuntu/CHANGELOG.md` with exact commit SHAs, CI workflow run IDs, code review coverage table, and **`NOT RELEASE-VERIFIED`** verdict. Resolved 4 `[XPASS(strict)]` CI failures in `tests/acceptance/test_agent5_adversarial_verification.py` and added Phase 1–4 truth & VM-harness regression tests.
 
-### Remaining Round 2 Blockers & G4
-- **Bandit Medium `B608` (`celina_pkg/telemetry.py:565`):** Blocks `Celina CI / lint`, `lint-and-security-tests`, and `test_bandit_ll_is_clean` (out of Agent 5 scope; handoff filed in `HANDOFF_R2_AGENT5.md`).
-- **Missing root `LICENSE` (`NEW-07`):** Owner decision tracked in `docs/LICENSE_DECISION.md`.
-- **Parallel Round 2 P1 hardening findings (`RY-01`–`RY-04`, `RY-06`–`RY-07`, `NEW-01`–`NEW-06`):** Open across Round 2 agent PRs.
-- **G4 (`NOT VERIFIED`):** Live Ubuntu 24.04/26.04 LTS install → `--doctor` → `uninstall.sh`, live `celina-approval-broker.service` E2E, live `bwrap`, and 8 GB `tools/hardware-release-gate.sh` soak on real hardware/desktop VM remain mandatory before `1.0.0` GA.
+### Remaining Blockers & G4 (`NOT VERIFIED`)
+- **Merge & Re-verify:** Merge `#124`, `#122`, `#123` (rebased), close `#121`, and re-run all gates on the final merged SHA.
+- **Open P1 Product Defects:** `A3-01` (`tools/__init__.py:294` `run_capture()` leaks `CELINA_APPROVAL_ISSUER_KEY` + ambient secrets), `D-01`/`D-02` (`apps/macubuntu-center/installer.py`), `D-04` (`approvalCard.js`), `D-06` (`uninstall.sh` `rm -f /etc/macubuntu/` & unit typos), `RY-03` (networked HuggingFace pinning), and `NEW-07` (missing root `LICENSE`).
+- **G4 (`NOT VERIFIED`):** All 8 live Ubuntu 26.04 VM / 8 GB hardware checks (`G4-1`–`G4-8`) remain mandatory before any release is marked release-verified.
 
 ---
 

@@ -631,6 +631,8 @@ def test_pass5_105_download_all_leaves_no_partial_file_on_failure(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     """#105 (VERIFIED FIXED): failed or mismatched downloads never leave partial files behind."""
+    import io
+
     from celina_pkg import download_models
 
     pinned_name = "test-pinned-model.gguf"
@@ -641,12 +643,31 @@ def test_pass5_105_download_all_leaves_no_partial_file_on_failure(
         ("org/repo", "model.gguf", expected_sha, 1024),
     )
 
+    called = {"count": 0}
+
     def write_corrupt_part(_url, target):
+        called["count"] += 1
         Path(target).write_bytes(b"truncated-corrupt-payload")
 
+    class _FakeResponse(io.BytesIO):
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return False
+
+    def fake_urlopen(_req, *_a, **_kw):
+        called["count"] += 1
+        return _FakeResponse(b"GGUF" + b"truncated-corrupt-payload")
+
+    # Patch both urlretrieve (main) and urlopen (PR #123) so the test stays strict across merges.
     monkeypatch.setattr(download_models.urllib.request, "urlretrieve", write_corrupt_part)
+    monkeypatch.setattr(download_models.urllib.request, "urlopen", fake_urlopen)
 
     rc = download_models.download_all(tmp_path, verify_sha=True, only=[pinned_name])
+    assert called["count"] == 1, "download spy was bypassed instead of exercising .part cleanup"
     assert rc == 1
     assert not (tmp_path / pinned_name).exists(), "corrupt file must not be promoted to dest"
     assert not (tmp_path / f"{pinned_name}.part").exists(), ".part file must be cleaned up"
@@ -895,3 +916,63 @@ def test_ry05_status_and_release_readiness_docs_are_not_stale():
         assert "f8c724b" in text, f"{doc_name} must record verified Round 2 baseline f8c724b"
         assert "NO-GO" in readiness_text, "docs/RELEASE_READINESS.md must keep 1.0.0 GA NO-GO"
         assert "NOT VERIFIED" in text, f"{doc_name} must keep G4 marked NOT VERIFIED"
+
+
+def test_phase1_to_4_release_truth_invariants():
+    """Phases 1-4: truth docs must carry exact SHAs, CI run IDs, coverage table, and NOT RELEASE-VERIFIED."""
+    repo_root = Path(__file__).resolve().parents[3]
+    status_text = (repo_root / "docs" / "STATUS.md").read_text(encoding="utf-8")
+    readiness_text = (repo_root / "docs" / "RELEASE_READINESS.md").read_text(encoding="utf-8")
+    baseline_path = repo_root / "docs" / "BASELINE_792FEB9.md"
+    checklist_path = repo_root / "docs" / "VM_HARDWARE_VERIFICATION_CHECKLIST.md"
+
+    assert baseline_path.is_file(), "Phase 1 baseline doc docs/BASELINE_792FEB9.md must exist"
+    assert checklist_path.is_file(), (
+        "Phase 3 checklist docs/VM_HARDWARE_VERIFICATION_CHECKLIST.md must exist"
+    )
+
+    for doc_name, text in (
+        ("docs/STATUS.md", status_text),
+        ("docs/RELEASE_READINESS.md", readiness_text),
+    ):
+        assert "NOT RELEASE-VERIFIED" in text, (
+            f"{doc_name} must state NOT RELEASE-VERIFIED while G4 is NOT VERIFIED"
+        )
+        for run_id in ("47279420783", "47279420907", "47279420855", "47283438365"):
+            assert run_id in text, (
+                f"{doc_name} must cite exact GitHub Actions workflow run ID {run_id}"
+            )
+
+    assert "Code & Directory Review Coverage Table" in status_text
+    assert "Line-by-line" in status_text and "Sampled" in status_text
+
+
+def test_phase3_vm_verification_checklist_script_syntax_and_dry_run(tmp_path: Path):
+    """Phase 3: vm-verification-checklist.sh must pass bash -n and --dry-run with 0 mutations."""
+    import os
+    import subprocess
+
+    repo_root = Path(__file__).resolve().parents[3]
+    script = repo_root / "macubuntu" / "tools" / "vm-verification-checklist.sh"
+    assert script.is_file(), "macubuntu/tools/vm-verification-checklist.sh must exist"
+
+    syntax = subprocess.run(
+        ["bash", "-n", str(script)], capture_output=True, text=True, check=False
+    )
+    assert syntax.returncode == 0, f"bash -n failed: {syntax.stderr}"
+
+    fake_home = tmp_path / "clean-home"
+    fake_home.mkdir()
+    env = dict(os.environ, HOME=str(fake_home))
+    proc = subprocess.run(
+        ["bash", str(script), "--step", "all", "--dry-run"],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert proc.returncode == 0, f"--dry-run failed: {proc.stderr}"
+    for step_id in ("G4-1", "G4-2", "G4-3", "G4-4", "G4-5", "G4-6", "G4-7", "G4-8"):
+        assert step_id in proc.stdout, f"missing step {step_id} in vm-verification-checklist.sh"
+    assert "NOT VERIFIED" in proc.stdout
+    assert list(fake_home.iterdir()) == [], "--dry-run must create zero files in HOME"
