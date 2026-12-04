@@ -1,0 +1,52 @@
+# HANDOFF R2 — Agent 2 (Model Supply Chain & Scripts)
+
+Baseline: `792feb9fec32a4a153a4ec0779e62827f536a0ea` (audit baseline; branch
+started at de4cb16 and was moved to origin/main 792feb9 before editing —
+PR #120's changes do not touch download_models).
+Branch: `arena/873f7c55-rayanos`
+
+## Checklist
+
+| ID | Pri | Status | Evidence |
+|----|-----|--------|----------|
+| RY-03 | P1 | **BLOCKED** (mitigation already on main) | `MANIFEST` count on 792feb9: 32 entries, 32 unpinned, `UNVERIFIED_FILENAMES` lists 32. Pinning requires fetching real files from Hugging Face to compute true SHA-256s; HF is unreachable from this sandbox (probed 000 previously) and inventing hashes is prohibited (R6). Fail-closed mitigation from PR #110 is on main: `--verify-sha` refuses unpinned entries unless `--allow-unpinned`, downloads are atomic via `.part`. Owner action: run `./populate_models.sh --all --verify-sha --allow-unpinned` on a networked host, review computed hashes, then pin them in MANIFEST (download_models.py) in a follow-up PR. |
+| NEW-06a | P1 | **FIXED** | Existing unpinned file whose digest differs from its `SHA256SUMS.gear0` record was accepted and the record silently overwritten. Now fail-closed (exit 1, record preserved, delete-file-and-entry is the documented acceptance path). Test `test_existing_file_changed_since_recorded_fails_closed`: FAILED before, passes after. Same compare guards freshly downloaded files before `os.replace`. |
+| NEW-06b | P1 | **FIXED** | `urlretrieve` (no timeout) replaced with streaming `urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT_SECONDS=120)` into the `.part` file. Test `test_download_uses_explicit_timeout`: FAILED before, passes after. |
+| NEW-06c | P1 | **FIXED** | Manifest approx-size field was unused; a download smaller than half the expected approx size now fails as truncated (`.part` deleted, no dest). Test `test_truncated_download_below_size_floor_fails`: FAILED before, passes after. |
+| NEW-06d | P1 | **PARTIALLY MITIGATED / NOT VERIFIED** | URLs still use mutable `resolve/main` — pinning an upstream revision requires knowing a real commit SHA (R6: cannot invent, cannot fetch). Mitigations now in code: pinned entries fail closed on mismatch, unpinned entries are caught by the recorded-hash compare on any later change, and a code comment at the fetch site states this. Full fix lands with RY-03 pinning. |
+
+## Gates (final commit)
+
+- `pytest -q macubuntu/tests/test_download_models.py` — 13 passed (3 new NEW-06 tests RED before, GREEN after).
+- Full suite `PYTHONPATH=features/celina pytest -q -W ignore tests/`: **5329 tests, 1 failure, 11 skipped** — the single failure (`test_bandit_ll_is_clean`, B608 at `celina_pkg/telemetry.py:565`) fails identically on the unmodified baseline (verified via `git stash`), so zero new failures.
+- `ruff check --select F,E9,B celina_pkg/ tools/ ../../tools/` — All checks passed.
+- `ruff format --check celina_pkg/ tools/` — 283 files already formatted.
+- `bandit -r macubuntu/features/celina/celina_pkg/download_models.py -ll -q` — exit 0.
+- `bash macubuntu/ops/bin/verify_layer.sh` — all gates passed (2 host gates skipped, not a target host).
+
+Environment note: sandbox Python is 3.11 (CI uses 3.12) and tests ran as the
+sandbox user with a venv at /tmp/venv (ruff==0.17.6, bandit==1.8.0 pinned).
+
+## Requests to other agents
+
+- **Agent 1/5 (telemetry owner):** `celina_pkg/telemetry.py:565` triggers
+  bandit B608 (hardcoded SQL expression) at -ll, failing
+  `test_bandit_ll_is_clean` on the baseline. Please parameterize or justify;
+  it is the only full-suite failure on 792feb9.
+
+## Found, not fixed
+
+- `docs/STATUS.md` still cites #105 as open/failing-open; #105 is closed and
+  fixed by PR #110 (Agent 5's file — doc update requested, not edited here).
+
+## NOT VERIFIED
+
+- Real Hugging Face downloads, real SHA-256 pinning, Git LFS behaviour, and
+  `populate_models.sh` end-to-end — all need a networked host.
+- Hardware/desktop paths — not a target host.
+
+## Owner decisions needed
+
+- RY-03 unblocking: provision one networked-host run of populate_models.sh
+  and approve pinning the resulting 32 hashes (and ideally upstream revision
+  pins for NEW-06d) in MANIFEST.
