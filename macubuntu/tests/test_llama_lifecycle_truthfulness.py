@@ -711,3 +711,193 @@ class TestRamArithmeticUsesOnlyFreedMemory:
             f"3.0 GB + 5.1 GB freed = 8.1 GB should fit a 6 GB specialist; "
             f"actions={result.actions}"
         )
+
+
+# -- NEW-05 -------------------------------------------------------------------
+
+
+class TestIdleSleepIsDetectedOnTheRequestPath:
+    """NEW-05: `--sleep-idle-seconds 60` evicts the model without asking us.
+
+    `chat()` wakes only when `self._sleeping` is set, and only our own
+    `sleep()` sets it. A server that idles out on its own therefore looks awake
+    to this process, and the next request arrives at a sleeping server -- the
+    failure upstream #29689 reports. `is_asleep()` is the observable signal and
+    is already how `sleep()`/`wake()` decide (RY-07); `chat()` was the one
+    lifecycle method not consulting it.
+    """
+
+    def _server_that_answers_chat(self, fake_server, *, sleeping):
+        import http.server
+        import json as _json
+        import threading
+
+        outer = self
+        state = {"sleeping": sleeping, "woke": False}
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def _send(self, code, body=b"{}"):
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                if self.path == "/props":
+                    self._send(200, _json.dumps({"is_sleeping": state["sleeping"]}).encode())
+                elif self.path == "/health":
+                    self._send(200)
+                else:
+                    self._send(404)
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length") or 0)
+                if length:
+                    self.rfile.read(length)
+                if self.path == "/wake":
+                    state["woke"] = True
+                    state["sleeping"] = False
+                    self._send(200)
+                elif self.path == "/v1/chat/completions":
+                    if state["sleeping"]:
+                        # The behaviour being fixed: a slept server cannot answer.
+                        self._send(503, b'{"error":"model is sleeping"}')
+                        return
+                    self._send(
+                        200,
+                        _json.dumps(
+                            {"choices": [{"message": {"role": "assistant", "content": "hi"}}]}
+                        ).encode(),
+                    )
+                else:
+                    self._send(404)
+
+            def log_message(self, *a):
+                pass
+
+        httpd = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        port = httpd.server_address[1]
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        outer._httpds.append(httpd)
+        return port, state
+
+    def setup_method(self):
+        self._httpds = []
+
+    def teardown_method(self):
+        for httpd in self._httpds:
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_chat_wakes_a_server_that_idled_out_on_its_own(self):
+        port, state = self._server_that_answers_chat(None, sleeping=True)
+        server = LlamaServer(model_path="m.gguf", port=port, timeout=2.0)
+        assert server._sleeping is False, "we did not sleep it; the server idled out"
+
+        reply = server.chat([{"role": "user", "content": "hi"}])
+
+        assert state["woke"] is True, (
+            "chat() sent a completion to a server that /props says is asleep; "
+            "it never called wake() because its local flag was not set"
+        )
+        assert reply["choices"][0]["message"]["content"] == "hi"
+
+    def test_chat_does_not_wake_an_awake_server(self):
+        port, state = self._server_that_answers_chat(None, sleeping=False)
+        server = LlamaServer(model_path="m.gguf", port=port, timeout=2.0)
+
+        server.chat([{"role": "user", "content": "hi"}])
+
+        assert state["woke"] is False, (
+            "chat() woke a server that was already awake; every request would "
+            "pay an extra round trip and a spurious /wake POST"
+        )
+
+
+class TestMultiTurnGuardIsReachable:
+    """The `multi_turn` guard exists to stop a context-losing eviction.
+
+    `dispatch()` documents it as "what makes the insufficient-RAM branch safe",
+    and it works when set. But no caller passes True -- `router.py` passes
+    False at both call sites -- so the protective branch was unreachable and
+    the 8 GB rule could evict a Main Brain that was mid-conversation.
+    """
+
+    def test_guard_refuses_to_evict_when_context_is_at_stake(self, tmp_path):
+        from celina_pkg import dispatch
+
+        class Brain:
+            tier = "8GB"
+
+            def __init__(self):
+                self.loaded = True
+
+            def is_loaded(self):
+                return self.loaded
+
+            def sleep(self):
+                self.loaded = False
+                return True
+
+            def wake(self):
+                self.loaded = True
+                return True
+
+            @property
+            def ram_footprint_gb(self):
+                return 5.1
+
+        root = tmp_path / "repo"
+        (root / "models").mkdir(parents=True)
+        with open(root / "models" / "x.gguf", "wb") as fh:
+            fh.truncate(60 * 1024 * 1024)
+
+        brain = Brain()
+        result = dispatch.dispatch(
+            {"intent": "fix", "task_shape": "coding"},
+            brain,
+            available_ram_gb=3.0,
+            models_root=root,
+            multi_turn=True,
+            candidates=[
+                {
+                    "name": "coder",
+                    "status": "execution",
+                    "model_path": "models/x.gguf",
+                    "quant": "Q4",
+                    "n_ctx": 8192,
+                    "min_ram_gb": 6.0,
+                    "conflicts_with": [],
+                    "task_shapes": ["coding"],
+                    "trigger_rules": [],
+                }
+            ],
+        )
+
+        assert "insufficient_ram:multiturn_guard" in result.actions
+        assert brain.is_loaded() is True, (
+            "the Main Brain was slept despite context being at stake"
+        )
+
+    def test_no_router_call_site_passes_multi_turn_true(self):
+        """Documents the gap that makes the guard dead code.
+
+        This test is intentionally an assertion about the *current* state of
+        `router.py`, which Agent 1 does not own. When the router learns to
+        detect multi-turn conversations this test fails, and that failure is
+        the signal that the guard is finally live -- flip it then, and pass
+        `multi_turn=True` from the conversation path.
+        """
+        import re
+        from pathlib import Path as _Path
+
+        router = _Path(__file__).resolve().parents[1] / "features" / "celina" / "celina_pkg" / "router.py"
+        source = router.read_text(encoding="utf-8")
+        values = re.findall(r"multi_turn\s*=\s*(\w+)", source)
+        call_site_values = [v for v in values if v in {"True", "False"}]
+        assert call_site_values, "no multi_turn call sites found; the regex is stale"
+        assert all(v == "False" for v in call_site_values), (
+            "a router call site now passes multi_turn=True -- the guard is live, "
+            f"so this documentation test should be replaced (found: {call_site_values})"
+        )

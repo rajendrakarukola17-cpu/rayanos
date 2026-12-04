@@ -367,7 +367,12 @@ class LlamaServer:
 
     def chat(self, messages: list[dict[str, Any]], **kwargs: Any) -> dict[str, Any]:
         """Call OpenAI-compatible /v1/chat/completions endpoint."""
-        if self._sleeping:
+        # `_sleeping` only records sleeps *we* asked for. `--sleep-idle-seconds`
+        # lets the server evict itself with nobody telling us, and a request to
+        # an idle-slept server is the failure upstream #29689 reports. Ask the
+        # server what state it is in rather than trusting the local flag; a
+        # None answer (older build, no /props) falls back to that flag.
+        if self._sleeping or self.is_asleep():
             self.wake()
         payload: dict[str, Any] = {
             "model": kwargs.pop("model", os.path.basename(self.model_path) or "local"),
