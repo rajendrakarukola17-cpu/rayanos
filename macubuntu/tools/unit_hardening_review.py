@@ -102,8 +102,7 @@ BASELINE_REQUIRED = {
 # is either silently lowering the baseline or editing a file I do not own.
 CROSS_AGENT_PENDING = {
     "celina-approval-broker.service": (
-        "Agent 2 (approval broker): lacks SystemCallArchitectures=native; "
-        "reported, not edited"
+        "Agent 2 (approval broker): lacks SystemCallArchitectures=native; reported, not edited"
     ),
 }
 
@@ -185,7 +184,14 @@ def run_verify(unit: Unit) -> list[str]:
     return lines
 
 
-_DBUS_ACTIVATION_KEYS = {"Name", "Exec", "SystemdService", "User", "ServiceDir", "AssumedAppArmorLabel"}
+_DBUS_ACTIVATION_KEYS = {
+    "Name",
+    "Exec",
+    "SystemdService",
+    "User",
+    "ServiceDir",
+    "AssumedAppArmorLabel",
+}
 
 
 def _is_dbus_only(unit: Unit) -> bool:
@@ -247,9 +253,7 @@ def baseline_gaps(unit: Unit) -> None:
     if "%h" in unit.text or unit.scope == "user":
         for forbidden in _USER_UNIT_FORBIDDEN:
             if forbidden in unit.text:
-                unit.gaps.append(
-                    f"HARDENING: {forbidden.rstrip('=')} is invalid in a --user unit"
-                )
+                unit.gaps.append(f"HARDENING: {forbidden.rstrip('=')} is invalid in a --user unit")
 
 
 def _apply_cross_agent_exemptions(units: list[Unit]) -> None:
