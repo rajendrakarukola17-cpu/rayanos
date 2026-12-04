@@ -19,7 +19,9 @@ Covers offline with fakes/disposable fixtures (zero host mutations, zero network
 Open defects discovered during red-team testing are marked
 `@pytest.mark.xfail(strict=True, ...)` with their filed GitHub issue numbers
 (#34-#40) so every defect stays actively executed and turns into a permanent
-regression test the moment the owning agent fixes it.
+regression test the moment the owning agent fixes it. The #106/#107 markers
+were removed once those issues closed and the tests passed unmarked; the
+dispatch LFS case additionally needed the `_model_ready` bool API.
 """
 
 from __future__ import annotations
@@ -652,10 +654,6 @@ def test_pass5_105_download_all_leaves_no_partial_file_on_failure(
     assert not (tmp_path / f"{pinned_name}.part").exists(), ".part file must be cleaned up"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Tracked by open #106 (PR #111 not yet merged to main): voice_backends leaks ambient env & passes ---json",
-)
 def test_pass5_106_voice_backends_strip_ambient_secrets_from_subprocess(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
@@ -698,10 +696,6 @@ def test_pass5_106_voice_backends_strip_ambient_secrets_from_subprocess(
         assert secret_key not in child_env, f"ambient secret {secret_key} leaked to voice child"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Tracked by open #106 (PR #111 not yet merged to main): gear05._llama_generate drops keep_alive=0",
-)
 def test_pass5_106_gear05_retry_reasoning_forwards_keep_alive_zero(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
@@ -742,10 +736,6 @@ def test_pass5_106_gear05_retry_reasoning_forwards_keep_alive_zero(
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Tracked by open #107 (PR #115 not yet merged to main): main_brain/dispatch do not reject Git LFS pointer files",
-)
 def test_pass5_107_main_brain_and_dispatch_reject_git_lfs_pointer_files(tmp_path: Path):
     """#107: Git LFS pointer files (even padded past size checks) must be rejected as real models."""
     from celina_pkg import dispatch, main_brain
@@ -766,10 +756,6 @@ def test_pass5_107_main_brain_and_dispatch_reject_git_lfs_pointer_files(tmp_path
     assert dispatch._model_ready("models/qwen3-4b-q4_k_m.gguf", root=tmp_path) is False
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Tracked by open #107 (PR #115 not yet merged to main): dispatch._run_specialist never calls server.unload() before wake()",
-)
 def test_pass5_107_dispatch_calls_server_unload_before_main_brain_wake(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
@@ -828,10 +814,6 @@ def test_pass5_107_dispatch_calls_server_unload_before_main_brain_wake(
     assert events.index("server.unload") < events.index("main_brain.wake")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Tracked by open #107 (PR #115 not yet merged to main): prompts.assemble lacks prompt-injection neutralization/boundary",
-)
 def test_pass5_107_prompts_assemble_neutralizes_prompt_injection_in_tool_results_and_evidence():
     """#107: Untrusted evidence & prefetched_tool_results must be framed/neutralized in prompts.assemble()."""
     from celina_pkg import prompts
