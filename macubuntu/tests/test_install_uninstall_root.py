@@ -128,8 +128,9 @@ class TestUninstallRootHardening:
 
     def test_no_static_system_commands_without_dry_run_guard(self):
         txt = (REPO_ROOT / "uninstall.sh").read_text(encoding="utf-8")
-        # ydotoold.service should be ydotool.service
-        assert "ydotool.service" in txt, "missing ydotool.service"
+        # Shipped unit is ydotoold.service (system/systemd/ydotoold.service);
+        # Agent 5 audit D-06: the old ydotool.service name never matched it.
+        assert "ydotoold.service" in txt, "missing ydotoold.service"
         assert "80-uinput.rules" in txt, "missing 80-uinput.rules"
         # No 80-celina-uinput.rules (obsolete)
         assert "80-celina-uinput.rules" not in txt, "obsolete 80-celina-uinput.rules still present"

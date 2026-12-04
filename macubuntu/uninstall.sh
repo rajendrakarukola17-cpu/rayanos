@@ -49,7 +49,7 @@ section "macubuntu Rollback & Uninstall (DRY_RUN=$DRY_RUN | PURGE_DATA=$PURGE_DA
 step "Stopping & disabling macubuntu user services..."
 # Stop/disable ALL macubuntu/Celina user units, timers, slices & drop-ins
 for svc in \
-    shairport-sync-user.service uxplay-user.service celina-eventd.service ydotool.service \
+    shairport-sync-user.service uxplay-user.service celina-eventd.service ydotoold.service \
     celina.service celina-daemon.service celina-router.service celina-voice.service \
     celina-memory.service celina-npu-inference.service celina-autonomy.service \
     celina-proactive.service celina-self-improve.service celina-self-improve.timer \
@@ -57,6 +57,7 @@ for svc in \
     celina-borg-backup.service celina-borg-backup.timer \
     celina-vmtouch.service celina-vmtouch.timer \
     celina-mcp-n8n.service deskflow-user.service \
+    celina-approval-broker.service celina-web-watch@.service celina-web-watch@.timer \
     celina-ai.slice celina-sandbox.slice local-inference.slice; do
     if [[ "$DRY_RUN" == "1" ]]; then
         echo "      [dry-run] systemctl --user disable --now $svc"
@@ -161,11 +162,23 @@ for rf in \
     /etc/apt/preferences.d/99-macubuntu-block-snapd \
     /etc/apt/preferences.d/99-macubuntu-mozilla-firefox \
     /etc/apt/preferences.d/99-macubuntu-snapper \
-    /etc/macubuntu/ \
     /etc/systemd/system/macubuntu-hw-probe.service \
     /etc/systemd/system/celina-ebpf-sense.service; do
     run sudo rm -f "$rf"
 done
+# Directory removal (rm -f above cannot remove directories)
+run sudo rm -rf "/etc/macubuntu"
+# D-Bus session policy/activation + polkit action/rule installed by the .deb
+# (build-deb.sh) and stages — remove so no stale policy outlives the uninstall.
+for rf in \
+    /etc/dbus-1/session.d/org.macubuntu.Celina.conf \
+    /etc/dbus-1/session.d/org.macubuntu.Celina.TierB.conf \
+    /usr/share/dbus-1/services/org.macubuntu.Celina.service \
+    /usr/share/polkit-1/actions/org.macubuntu.center.policy \
+    /usr/share/polkit-1/rules.d/99-scx-loader.rules; do
+    run sudo rm -f "$rf"
+done
+run rm -f "$HOME/.local/share/dbus-1/services/org.macubuntu.Celina.service"
 # Remove macubuntu sysext if active
 if [[ "$DRY_RUN" != "1" ]] && command -v systemd-sysext >/dev/null 2>&1; then
     if systemd-sysext status 2>/dev/null | grep -q "macubuntu"; then
