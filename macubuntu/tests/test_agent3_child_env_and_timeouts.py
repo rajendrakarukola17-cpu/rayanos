@@ -192,13 +192,23 @@ class TestChildEnvScrubbing:
 class TestOutputStreams:
     """A3-03: both streams must survive without breaking stdout parsers."""
 
-    def test_stderr_is_kept_when_stdout_is_non_empty(self) -> None:
+    def test_failing_command_keeps_stderr_when_stdout_is_non_empty(self) -> None:
+        """A3-03, narrowed by W-2: stderr survives when the command FAILED.
+
+        The original A3-03 defect was that stderr was discarded *always*,
+        including failures. W-2 keeps the failure half and drops the success
+        half (see TestStderrContract), so this asserts the half that matters.
+        """
         out = tools.run_capture(
-            [sys.executable, "-c", "import sys;print('OUT');print('ERR', file=sys.stderr)"]
+            [
+                sys.executable,
+                "-c",
+                "import sys;print('OUT');print('ERR', file=sys.stderr);sys.exit(1)",
+            ]
         )
 
         assert "OUT" in out, "stdout was lost"
-        assert "ERR" in out, "stderr was dropped when stdout was non-empty"
+        assert "ERR" in out, "stderr was dropped on a failing command"
 
     def test_stdout_only_output_is_unchanged(self) -> None:
         """Callers parse stdout (e.g. `ps`, `uptime`); no stderr must mean no noise."""
@@ -250,3 +260,62 @@ class TestScreenshotTimeout:
         assert "timed out" in str(excinfo.value).lower() or "timeout" in str(excinfo.value).lower(), (
             f"expiry was not surfaced clearly: {excinfo.value}"
         )
+
+class TestStderrContract:
+    """W-2: stderr is appended only when the command FAILED.
+
+    Rationale: two callers treat `run_capture` output as a line-oriented list of
+    file paths (`find_files` via fd, and `grep_in_files` via rg). Appending a
+    successful command's warnings puts a non-path line into that list. Only a
+    failing command's stderr explains a failure, so only that is appended.
+    """
+
+    def test_successful_command_with_warnings_appends_no_stderr(self) -> None:
+        """exit 0 + warnings on stderr -> stdout only (the rg-on-success case)."""
+        out = tools.run_capture(
+            [
+                sys.executable,
+                "-c",
+                "import sys;print('RESULT');print('WARNING: noisy', file=sys.stderr)",
+            ]
+        )
+        assert out == "RESULT", f"stderr polluted a successful command's output: {out!r}"
+
+    def test_failing_command_appends_its_stderr(self) -> None:
+        """exit 2 + partial stdout -> both, so the reason is visible."""
+        out = tools.run_capture(
+            [
+                sys.executable,
+                "-c",
+                "import sys;print('PARTIAL');print('boom: a real error', file=sys.stderr);sys.exit(2)",
+            ]
+        )
+        assert "PARTIAL" in out, f"partial stdout was lost: {out!r}"
+        assert "boom: a real error" in out, f"failure reason was lost: {out!r}"
+
+    def test_successful_command_output_is_byte_identical(self) -> None:
+        """No stderr at all: output must be exactly stdout, stripped (unchanged)."""
+        out = tools.run_capture([sys.executable, "-c", "print('value')"])
+        assert out == "value"
+
+    def test_rg_style_exit_2_with_partial_stdout_is_reported(self) -> None:
+        """rg exits 2 on an unreadable path but still printed matches to stdout.
+
+        Modelled exactly: matches on stdout, the error on stderr, exit code 2.
+        Both must survive, because dropping either loses information the user
+        needs to tell "no matches" from "could not search everywhere".
+        """
+        out = tools.run_capture(
+            [
+                sys.executable,
+                "-c",
+                (
+                    "import sys;"
+                    "print('file.py:12:match');"
+                    "print('permission denied: /root/x', file=sys.stderr);"
+                    "sys.exit(2)"
+                ),
+            ]
+        )
+        assert "file.py:12:match" in out
+        assert "permission denied" in out

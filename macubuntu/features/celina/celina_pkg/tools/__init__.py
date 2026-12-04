@@ -345,12 +345,23 @@ def run_capture(
     that specific call site needs (the clipboard sites request
     WAYLAND_DISPLAY). See `_run_capture_env`.
 
-    Both streams are returned. Callers parse stdout (``ps``, ``uptime``,
-    ``free``), so a command with nothing on stderr must return byte-identical
-    output to before; stderr is appended only when the child actually wrote
-    some. Previously this was ``stdout or error or stderr``, which discarded
-    stderr entirely whenever stdout was non-empty and hid the reason a command
-    failed.
+    Output contract (W-2): **stdout is the result; stderr is appended only when
+    the command failed** (``returncode != 0`` or the run raised).
+
+    Why not always append: two callers treat the returned text as a
+    line-oriented list of file paths — ``find_files`` (fd) and
+    ``grep_in_files`` (rg) both do ``for line in out.splitlines()``. A
+    successful command that warns on stderr (rg on an unreadable subdirectory
+    is the classic case) would inject a sentence where a path is expected, and
+    that line would be reported to the user as a matching file. Suppressing it
+    costs nothing, because a successful command's stderr is by definition not
+    a failure reason.
+
+    Why still append on failure: that stderr IS the reason, and dropping it was
+    the original A3-03 defect — a failed command reported only its partial
+    stdout. ``rg`` exiting 2 with matches on stdout and a permission error on
+    stderr must surface both, so the user can tell "no matches" from "could not
+    search everything".
     """
     if not cmd or not shutil.which(cmd[0]):
         return f"Error: Required utility '{cmd[0]}' not found."
@@ -372,8 +383,14 @@ def run_capture(
     error = getattr(res, "error", None)
     error = str(error).strip() if error else ""
 
-    # Preserve the old stdout-only shape exactly, so existing parsers see no
-    # change; append the other stream(s) only when they carry text.
+    failed = getattr(res, "returncode", 0) != 0
+    if not failed:
+        # Success: stdout is the answer. See the output contract above for why
+        # a successful command's stderr is deliberately not appended.
+        return stdout
+
+    # Failure: stdout may hold partial results worth keeping, and stderr holds
+    # the reason. Both are returned, stdout first to preserve the old ordering.
     parts = [p for p in (stdout, error, stderr) if p]
     return "\n".join(parts)
 
