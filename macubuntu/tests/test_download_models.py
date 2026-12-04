@@ -18,7 +18,7 @@ from celina_pkg import download_models  # noqa: E402
 def one_entry(tmp_path, monkeypatch):
     """A one-entry manifest whose file is already present (no network)."""
     name = "bekko-embedding-a8m.onnx"
-    (tmp_path / name).write_bytes(b"fake model bytes")
+    (tmp_path / name).write_bytes(b"\x08\x01fake model bytes")
     monkeypatch.setattr(download_models, "MANIFEST", {name: ("example/repo", name, None, 16)})
     return tmp_path, name
 
@@ -45,7 +45,7 @@ def test_allow_unpinned_opts_in(one_entry):
 
 def test_verify_sha_pinned_match_and_mismatch(tmp_path, monkeypatch):
     name = "bekko-embedding-a8m.onnx"
-    data = b"pinned bytes"
+    data = b"\x08\x01pinned bytes"
     (tmp_path / name).write_bytes(data)
     import hashlib
 
@@ -93,11 +93,11 @@ def test_successful_download_is_atomic(tmp_path, monkeypatch):
             return data
 
     def fake_fetch(url, *a, **k):
-        return _Resp(b"complete model")
+        return _Resp(b"\x08\x01complete model")
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_fetch)
     assert download_models.download_all(tmp_path) == 0
-    assert (tmp_path / name).read_bytes() == b"complete model"
+    assert (tmp_path / name).read_bytes() == b"\x08\x01complete model"
     assert not (tmp_path / (name + ".part")).exists()
 
 
@@ -120,7 +120,7 @@ def test_groups_partition_manifest():
 def test_only_preserves_prior_sums(tmp_path, monkeypatch):
     name_a, name_b = "bekko-embedding-a8m.onnx", "tinybert-l2-msmarco.int8.onnx"
     (tmp_path / name_a).write_bytes(b"model a")
-    (tmp_path / name_b).write_bytes(b"model b")
+    (tmp_path / name_b).write_bytes(b"\x08model b")
     (tmp_path / "SHA256SUMS.gear0").write_text(f"{'a' * 64}  {name_a}\n", encoding="utf-8")
     monkeypatch.setattr(
         download_models,
@@ -157,7 +157,7 @@ def test_cli_group_selector(monkeypatch):
 
 def test_existing_file_changed_since_recorded_fails_closed(tmp_path, monkeypatch):
     name = "bekko-embedding-a8m.onnx"
-    (tmp_path / name).write_bytes(b"tampered or truncated bytes")
+    (tmp_path / name).write_bytes(b"\x08\x01tampered or truncated")
     (tmp_path / "SHA256SUMS.gear0").write_text(f"{'a' * 64}  {name}\n", encoding="utf-8")
     monkeypatch.setattr(
         download_models, "MANIFEST", {name: ("example/repo", name, None, 16)}
@@ -202,7 +202,7 @@ def test_truncated_download_below_size_floor_fails(tmp_path, monkeypatch):
 
     class _Resp:
         def __init__(self):
-            self._chunks = [b"tiny", b""]
+            self._chunks = [b"\x08tiny", b""]
 
         def __enter__(self):
             return self
@@ -217,3 +217,56 @@ def test_truncated_download_below_size_floor_fails(tmp_path, monkeypatch):
     rc = download_models.download_all(tmp_path)
     assert rc == 1
     assert not (tmp_path / name).exists()
+
+
+def test_lfs_pointer_is_rejected(tmp_path, monkeypatch):
+    name = "bekko-embedding-a8m.onnx"
+    (tmp_path / name).write_bytes(
+        b"version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 123\n"
+    )
+    monkeypatch.setattr(
+        download_models, "MANIFEST", {name: ("example/repo", name, None, 16)}
+    )
+    assert download_models.download_all(tmp_path) == 1
+    assert not (tmp_path / "SHA256SUMS.gear0").exists()
+
+
+def test_gguf_magic_enforced(tmp_path, monkeypatch):
+    name = "arch-router-1.5b-q3_k_m.gguf"
+    (tmp_path / name).write_bytes(b"NOTGGUF at all........")
+    monkeypatch.setattr(
+        download_models, "MANIFEST", {name: ("example/repo", name, None, 16)}
+    )
+    assert download_models.download_all(tmp_path) == 1
+
+
+def test_resume_appends_with_range_header(tmp_path, monkeypatch):
+    name = "arch-router-1.5b-q3_k_m.gguf"
+    monkeypatch.setattr(
+        download_models, "MANIFEST", {name: ("example/repo", name, None, 16)}
+    )
+    part = tmp_path / (name + ".part")
+    part.write_bytes(b"GGUF-part")
+    seen = {}
+
+    class _Resp:
+        status = 206
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self, _n=-1):
+            return b""
+
+    def fake_urlopen(request, timeout=None, **k):
+        seen["range"] = request.headers.get("Range")
+        seen["timeout"] = timeout
+        return _Resp()
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    assert download_models.download_all(tmp_path) == 0
+    assert seen["range"] == "bytes=9-"
+    assert (tmp_path / name).read_bytes().startswith(b"GGUF-part")

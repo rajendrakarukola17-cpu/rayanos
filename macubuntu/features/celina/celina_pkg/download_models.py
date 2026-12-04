@@ -304,6 +304,30 @@ GROUPS: dict[str, tuple[str, ...]] = {
 # Network fetches must never hang forever (urlretrieve offered no timeout).
 DOWNLOAD_TIMEOUT_SECONDS = 120
 
+_LFS_POINTER_PREFIX = b"version https://git-lfs.github.com/spec/v1"
+
+
+def _check_format(filename: str, path: Path) -> str | None:
+    """Return an error string if the file is not what its name claims.
+
+    Detects Git LFS pointer files (a text stub, not the model), GGUF files
+    without the GGUF magic, and ONNX files that do not start with the
+    protobuf ir_version field. Never raises.
+    """
+    try:
+        with path.open("rb") as fh:
+            head = fh.read(256)
+    except OSError as exc:
+        return f"unreadable: {exc}"
+    if head.startswith(_LFS_POINTER_PREFIX):
+        return "file is a Git LFS pointer, not the model (run git lfs pull)"
+    lower = filename.lower()
+    if lower.endswith(".gguf") and not head.startswith(b"GGUF"):
+        return "not a GGUF file (missing GGUF magic)"
+    if lower.endswith(".onnx") and not head.startswith(b"\x08"):
+        return "not an ONNX file (missing protobuf ir_version field)"
+    return None
+
 
 def _sha256(path: Path) -> str:
     h = hashlib.sha256()
@@ -371,6 +395,13 @@ def download_all(
             )
             return 1
 
+    if allow_unpinned:
+        print(
+            "[gear0] WARNING: unverified development mode (--allow-unpinned). "
+            "Downloaded hashes are recorded but NOT checked against any trusted "
+            "value. Production/release installs must refuse unpinned models.",
+            file=sys.stderr,
+        )
     failures = 0
     recorded = _read_sums(sums_path)
     for filename, (repo, hf_path, pinned_sha, _approx) in entries.items():
@@ -385,9 +416,17 @@ def download_all(
                 # mutable upstream ref; the recorded-hash compare below and
                 # pinned SHA-256s are the guards until a networked host pins
                 # real hashes/revisions (RY-03).
-                resp_cm = urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT_SECONDS)  # nosec B310 — url is the fixed https://huggingface.co/... template above, never caller-supplied
-                with resp_cm as resp, part.open("wb") as fh:
-                    shutil.copyfileobj(resp, fh, length=1 << 20)
+                resume_from = part.stat().st_size if part.exists() else 0
+                request = urllib.request.Request(
+                    url,
+                    headers={"Range": f"bytes={resume_from}-"} if resume_from else {},
+                )
+                resp_cm = urllib.request.urlopen(request, timeout=DOWNLOAD_TIMEOUT_SECONDS)  # nosec B310 — url is the fixed https://huggingface.co/... template above, never caller-supplied
+                with resp_cm as resp:
+                    status = getattr(resp, "status", 200)
+                    append = bool(resume_from and status == 206)
+                    with part.open("ab" if append else "wb") as fh:
+                        shutil.copyfileobj(resp, fh, length=1 << 20)
                 if not part.exists() or part.stat().st_size <= 0:
                     raise OSError("empty download")
                 if _approx and part.stat().st_size < _approx // 2:
@@ -395,6 +434,9 @@ def download_all(
                         f"downloaded size {part.stat().st_size} far below expected "
                         f"~{_approx} bytes (truncated download?)"
                     )
+                fmt_err = _check_format(filename, part)
+                if fmt_err:
+                    raise ValueError(fmt_err)
                 part_digest = _sha256(part)
                 if pinned_sha and part_digest != pinned_sha:
                     raise ValueError(f"sha256 mismatch {part_digest} != {pinned_sha}")
@@ -425,6 +467,19 @@ def download_all(
         size = dest.stat().st_size
         if size <= 0:
             print(f"[gear0] FAILED {filename}: empty file", file=sys.stderr)
+            failures += 1
+            continue
+        fmt_err = _check_format(filename, dest)
+        if fmt_err:
+            print(f"[gear0] FAILED {filename}: {fmt_err}", file=sys.stderr)
+            failures += 1
+            continue
+        if _approx and size < _approx // 2:
+            print(
+                f"[gear0] FAILED {filename}: size {size} far below expected "
+                f"~{_approx} bytes (truncated file?)",
+                file=sys.stderr,
+            )
             failures += 1
             continue
         prev_recorded = recorded.get(filename)
