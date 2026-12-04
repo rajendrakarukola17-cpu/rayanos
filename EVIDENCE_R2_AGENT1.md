@@ -322,3 +322,192 @@ Two things I stated previously were wrong and are corrected here.
 I have no evidence these two would not reappear on another machine or under a
 different file order; the honest statement is "did not reproduce in 6 runs
 here", not "fixed".
+
+---
+
+# Addendum: round-2 fix commits, and the suite OOM
+
+This section covers `86f83b2` (review items 1--5), `52d0656` (merge of main
+`351d419`), `e63013a` (acceptance-test repair) and `d0b7c04` (the drain fix
+below). Every claim is a command I ran from the directory named beside it.
+
+## 8. The five review items
+
+Each item has a test class that fails on `3656531` (the evidence commit that
+preceded the fix) and passes on `86f83b2`. I verified this by checking out the
+old `llama_server.py` / `memory.py` / `router.py` with the new test files in
+place and running only the new classes.
+
+| Item | Class | Fails on `3656531` | Passes on fix |
+|---|---|---|---|
+| 1 stderr flood | `TestStderrIsDrained` | 2 | 2 |
+| 2 `load()` never blocks | `TestLoadTimeoutNeverBlocks` | 3 | 3 |
+| 3 unknown != confirmed | `TestUnknownIsNotConfirmed` | 2 (+1 dispatch) | 3 |
+| 4 readiness confirms model | `TestReadinessConfirmsTheServedModel` | 3 | 3 |
+| 5 history is session-scoped | `TestHistoryIsSessionScoped` | 6 | 6 |
+
+Total: 16 failed before, 16 pass after.
+
+What changed, in one line each:
+
+1. `stderr=PIPE` is now drained into an 8 KB tail by a daemon thread started
+   immediately after `Popen`, so a child writing 1 MB cannot block in `write(2)`.
+2. `_startup_failure_detail()` reads the in-memory tail; it never touches the
+   live pipe, so `ready_timeout=2` raises in ~2 s instead of hanging.
+3. `sleep()`/`wake()` return `False` when `GET /props` cannot confirm the state.
+   `None` (cannot tell) is not success.
+4. `ready_for()` compares the model named by `/props` against the requested
+   path; a healthy port serving the wrong weights is not ready.
+5. `conversations.conversation_id` (default `'default'`, `ALTER TABLE` for
+   existing DBs) plus a `conversation_id` property on the router, passed at both
+   history read sites. A new conversation no longer inherits old turns.
+
+## 9. The suite OOM, found
+
+After `52d0656` the full local suite began dying with exit `-9` (SIGKILL) at
+72%, immediately after `tests/test_meta_orchestrator.py`, at a peak RSS of
+3751 MB on a 3.9 GB box. Pristine main (`/tmp/m5`, `351d419`) ran the same suite
+in **150.92 s** at **218 MB**, so the growth was branch-local.
+
+It was not that file. Every one of the 346 test files passed alone. The growth
+was a survivor: a leak in one file that kept running while later files ran,
+so the file where the process died named nothing.
+
+Bisecting by file set (each run in a fresh process, `resource.RUSAGE_CHILDREN`):
+
+| Set | Peak RSS |
+|---|---|
+| all 346 files, pristine main | 218 MB |
+| all 346 files, branch | **3751 MB, exit -9** |
+| `tests/test_*.py` top-level only | **3752 MB, exit -9** |
+| first 8 of the 15-file window | 77 MB |
+| the 15-file window (files 9--15) | 1993 MB |
+| `test_llama_server.py` + `test_main_brain.py` | 1053 MB |
+| `test_llama_lifecycle_truthfulness.py` + `test_main_brain.py` | 68 MB |
+| `test_llama_l0_telemetry.py` + `test_main_brain.py` | 68 MB |
+| the single acceptance test + `test_main_brain.py` | 812 MB |
+
+Neither file was large on its own: `test_llama_server.py` 166 MB,
+`test_main_brain.py` 67 MB. Pristine main ran the same pair at **68 MB**.
+
+The cause is the item-1 fix itself:
+
+```python
+while True:
+    chunk = stream.read(4096)
+    if not chunk:
+        break
+    sink.extend(chunk)
+```
+
+Correct for a real pipe, where `read(4096)` returns `b""` at EOF. But
+`if not chunk` is only the *end* of the stream when the stream can end. A
+`MagicMock` standing in for a stream returns a fresh truthy object forever, so
+the loop never reached the break. Because the thread is a daemon and nothing
+ever joins it, it outlived its test -- and every iteration was retained in the
+mock's own call log.
+
+Measured directly, in one process, from that shape:
+
+```
+t+1s rss=152 MB  call_count=17313
+t+2s rss=284 MB  call_count=35053
+t+3s rss=437 MB  call_count=55506
+t+4s rss=582 MB  call_count=74995
+t+5s rss=707 MB  call_count=91893
+```
+
+91,893 reads and 707 MB in five seconds, on a thread that never exits. In the
+suite, `test_llama_server.py`'s acceptance test starts it; it then reads
+throughout `test_main_brain.py` and every file after it. That is the 3.75 GB.
+
+This is my own regression from item 1 and I am reporting it as such. It did not
+show up when I ran the item-1 tests in isolation, because the failing shape
+needs a doubled stream *and* a later file for the survivor to grow through.
+
+### The fix (`d0b7c04`)
+
+Three changes to `llama_server.py`:
+
+* a non-`bytes` chunk ends the drain -- it cannot be drained meaningfully, and
+  for a mock appending it retains the object;
+* the loop is bounded by `_STDERR_MAX_READS = 16384` (16x the 64 KB pipe
+  capacity), so a stream that never reports EOF cannot spin forever;
+* `unload()` sets the drain's done event and joins the thread (1 s), so a dead
+  server's stream is not held open by its own reader.
+
+After the fix: the pair is **68 MB**, matching main, and the full suite is
+
+```
+5387 passed, 11 skipped, 1 xfailed, 2 subtests passed in 155.85s
+```
+
+at **218 MB** peak, exit **0** -- against 3751 MB/OOM before, and main's
+218 MB / 150.92 s.
+
+### Regression tests
+
+`TestStderrDrainTerminates`, four tests in
+`tests/test_llama_lifecycle_truthfulness.py`. Run against `e63013a`'s
+`llama_server.py` with the new tests in place:
+
+```
+FAILED ...::TestStderrDrainTerminates::test_a_stream_that_never_reports_eof_stops_the_drain
+FAILED ...::TestStderrDrainTerminates::test_a_mock_stream_does_not_pile_up_call_records
+FAILED ...::TestStderrDrainTerminates::test_unload_stops_the_drain_of_a_live_stream
+```
+
+Three fail, all four pass after. The fourth (`test_a_real_bytes_stream_is_still_drained`)
+passes both ways by design: it guards that the bound did not silently disable
+the drain, which is the failure mode a careless fix would introduce.
+
+## 10. Gate status at `d0b7c04`
+
+Every command below was run from `macubuntu/features/celina/` unless the path
+says otherwise, with `/tmp/a4` (Python 3.11.2) on `PATH`.
+
+| Gate | Exit | Note |
+|---|---|---|
+| `mypy --strict --follow-imports=skip celina_pkg/llama_server.py` | **0** | the file I changed |
+| `mypy celina_pkg/llama_server.py` | **0** | |
+| `python -m bandit -ll -q -r celina_pkg/llama_server.py` | **0** | |
+| `python -m bandit -ll -q -r ../../tests/test_llama_lifecycle_truthfulness.py` | **0** | |
+| `ruff format --check celina_pkg/llama_server.py` | **0** | |
+| `ruff format --check ../../tests/test_llama_lifecycle_truthfulness.py` | **0** | |
+| `python ../../ops/bin/check_tool_pins_sync.py` | **0** | `tool_pins_sync: OK` |
+| `python ../../tools/manifest_integrity.py` | **0** | `Manifest integrity: OK` |
+| full suite, cwd `macubuntu/` | **0** | `5387 passed, 11 skipped, 1 xfailed in 155.85s` |
+
+Two gates are **not** green, and both are pre-existing on main:
+
+* `ruff check` with the repo's `select = ["ALL"]` reports 7994 findings on this
+  branch and **7980 on pristine main** -- it is not clean anywhere. The
+  difference is my file: 38 findings against main's 28, all in rule classes
+  already present in main's copy of the same file (S310, PLR2004, PTH119, EM101,
+  EM102). The two new S310 are the `/props` reads added for item 4; each already
+  carries a `# nosec B310` comment and bandit passes. This gate has never been
+  a pass/fail gate in this repo -- `scripts/verify_all.sh` Gate 5 runs
+  `--select S,B,ASYNC` against `CRITICAL_MODULES` with a baseline ratchet.
+* `mypy --strict` on `celina_pkg/tools/__init__.py` fails with **33 errors**
+  (`Returning Any from function declared to return "str | None"`). That file is
+  in CI's critical-module list; `llama_server.py` is not. Main's own CI run on
+  `351d419` fails this same step.
+
+**Consequence for CI:** `macubuntu test suite` is gated behind
+`lint-and-security-tests` in the workflow, so on `d0b7c04` it was **skipped**,
+not run and not failed. The separate `Baseline Test Suite (Python 3.12 Non-Root)`
+job passed on `d0b7c04`. I cannot claim the macubuntu suite job is green; I can
+only say it did not run because of the pre-existing mypy breakage.
+
+The earlier `macubuntu test suite` failure at `e63013a` (48m1s) was
+`The hosted runner lost communication with the server` -- the same memory
+exhaustion, on CI's smaller runner. That commit still had the unbounded drain.
+
+## 11. Still not verified
+
+* llama `/sleep` and `/wake` against a real binary -- no llama-server here.
+* KV-cache retention across an idle sleep.
+* Anything requiring Python 3.12.
+* The four order-dependent tests noted in section 7.
+* Whether CI's `macubuntu test suite` passes once the pre-existing mypy failure
+  is fixed -- it has not been allowed to run.
