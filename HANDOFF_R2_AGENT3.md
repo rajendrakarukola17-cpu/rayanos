@@ -1,10 +1,11 @@
 # HANDOFF — Agent 3 (Security Core & Approval Broker)
 
-**Branch:** `arena/aec2c88e-rayanos`
-**Baseline:** `main` @ `f8c724b` (see "Baseline moved" below)
+**Branch:** `arena/aec2c88e-rayanos` (design docs)
+**Fix branches:** `agent3/a3-01-03-05-env-and-timeouts` (merged), `agent3/w1-w2-wayland-and-stderr` (PR #127, open)
+**Baseline:** `main` @ `f8c724b` for the original audit; **current `main` is `351d419`**
 **Phase:** 1 (design) + revision — **complete, STOPPED for review.**
 D1–D5 answered by the owner; D6 open and blocking.
-**Status:** No behaviour change shipped. Design + audit + reproduced findings only.
+**Status:** A3-01/A3-03/A3-05 and follow-ups W-1..W-3 shipped as PRs. Design + audit only on this branch.
 
 ---
 
@@ -244,16 +245,22 @@ $ pytest tests/ -q --collect-only -m "not fail_closed_boundary"       → 5217/5
 **114** tests marked `fail_closed_boundary` exercise the real seam. The two
 selections sum to 5331.
 
-## D2 delivered — PR #126 (separate branch, separate PR)
+## D2 delivered and MERGED — PR #126
 
-A3-01, A3-03, A3-05 are **fixed** on branch
-`agent3/a3-01-03-05-env-and-timeouts` (from `main` @ `f8c724b`), PR **#126**,
-**not merged**. This design branch remains design-only.
+A3-01, A3-03, A3-05 were fixed on branch `agent3/a3-01-03-05-env-and-timeouts`
+(from `main` @ `f8c724b`), PR **#126**. **It was merged before review** as
+`351d419`; I am recording that rather than disputing it. The review that followed
+returned four follow-ups (W-1..W-4), handled in the next section.
+
+A previous revision of this section said "not merged". That is now stale.
 
 | ID | Fix | Evidence |
 | --- | --- | --- |
-| A3-01 | `run_capture` children get `landlock_policy.scrubbed_child_env(extra={WAYLAND_DISPLAY})` | before: `5 failed` incl. `AssertionError: AWS_SECRET_ACCESS_KEY leaked`; after: `10 passed` |
+| A3-01 | `run_capture` children get `landlock_policy.scrubbed_child_env(extra=...)` | before: `5 failed` incl. `AssertionError: AWS_SECRET_ACCESS_KEY leaked`; after: `10 passed` |
 | A3-03 | both streams returned; stdout-only output byte-identical | before/after compared on `uptime`, `free`, `ps`, `echo` |
+
+**Both of those were partly superseded by review** — A3-01 granted the variable
+module-wide and A3-03 returned stderr even on success. See W-1 and W-2 below.
 | A3-05 | `_capture_via_gnome_screenshot()` with a 10 s bound | expiry raises `RuntimeError`, not `TimeoutExpired` |
 
 Caller audit (done first, as required): ten `run_capture` sites. Only `wl-paste`
@@ -274,6 +281,118 @@ failures, diffed by test id, zero new. `verify_layer.sh` exit 0.
 Mutation-checked: removing `env=` → 2 fail; reverting to `stdout or stderr` → 2
 fail; removing the screenshot timeout → 1 fail.
 
+## Follow-ups W-1..W-4 (review of #126)
+
+New branch `agent3/w1-w2-wayland-and-stderr` from `main` @ `351d419`, **PR #127,
+opened as a draft and deliberately left open** until Agent 5 signs off. One
+finding per commit.
+
+### W-1 — scope `WAYLAND_DISPLAY` to the two `wl-paste` sites
+
+The module-wide `_RUN_CAPTURE_ENV_EXTRA` is **deleted**. `run_capture` takes
+`extra_env=`, passed through to the protected `landlock_policy.scrubbed_child_env(extra=...)`;
+`_clipboard_child_env()` is the only thing that builds it, and only
+`get_clipboard` / `get_highlighted_text` call it.
+
+Proof of the original problem, before the change — every child, including `ps`,
+`rg`, `fd`:
+
+```
+keys=['HOME','LC_CTYPE','LOGNAME','PATH','USER','WAYLAND_DISPLAY']
+```
+
+The old test `test_wayland_display_is_preserved_for_clipboard` was split into
+three: present for clipboard children (positive control), **absent** for
+non-display children, and an AST check that *both* call sites pass `extra_env`.
+Failing-before: **3 failed, 9 passed** on `351d419`. After: **12 passed**.
+
+### W-2 — stderr appended only when `returncode != 0`
+
+I checked the callers before choosing, and the hazard is concrete: `find_files`
+(fd) and `grep_in_files` (rg) both do `for line in out.splitlines()` and treat
+each line as a **file path**. Appending a successful command's stderr therefore
+reports a sentence to the user as a matched file. `rg` exiting 0 while warning
+about an unreadable subdirectory is the everyday case.
+
+Contract: success ⇒ stdout only; failure ⇒ both, stdout first, so `rg` exit 2
+with matches on stdout *and* a permission error on stderr keeps both.
+
+| case | output |
+| --- | --- |
+| exit 0, stdout `RESULT`, stderr `WARNING: noisy` | `RESULT` |
+| exit 2, stdout `PARTIAL`, stderr `boom` | `PARTIAL` + `boom` |
+
+The A3-03 test was **renamed** to `test_failing_command_keeps_stderr_when_stdout_is_non_empty`
+and now exits 1. It is the one place a reader should look harder, so it is called
+out here and in the PR body: the assertion was narrowed to the failure path
+because that is the half W-2 keeps. Four new tests cover the contract
+(`TestStderrContract`). Failing-before on the W-1 commit: **1 failed, 15 passed**.
+
+**All 10 callers re-verified on success.** My first comparison against live
+`ps`/`rg` reported differences; that was volatile process data, not behaviour.
+Re-run on deterministic children plus line-count and prefix comparison: identical,
+no injected stderr line.
+
+### W-3 — clipboard data-control residual, read **and** write
+
+`LIMITATIONS.md` gains one section: the read path (copied secrets reaching a
+prompt), the write path as an **egress-capable** action needing the same approval
+tier as a network send, an explicit statement of what W-1 does *not* cover, and
+`NOT VERIFIED` against a real compositor — the sandbox has no display, so the
+clipboard tests model the socket lookup with a stub, not real content flow.
+
+### W-4 — design §1A amended (docs only)
+
+Socket activation is now the **primary** anti-decoy control with client-side
+`lstat` demoted to defence-in-depth; a **system** unit (not `--user`) with
+`SocketUser`/`SocketGroup`/`SocketMode`, `DirectoryMode=0750`, `RuntimeDirectory`
+under `/run`, `RemoveOnStop`; daemon receives fds and must not `bind()`, deleting
+`_bind_private_socket` from the trusted path. The **UI fd** is a launcher
+socketpair at fd 4 with no filesystem name, and the doc states plainly that
+`--ui-fd` **does not exist yet** — `--ui-socket` is required at `:485` and must be
+*replaced*, since a fallback keeps the reachable path. Per-boot **client token**
+channel specified (`$XDG_RUNTIME_DIR/celina/approval-client.token`, 0600, HMAC
+only in the broker) and kept distinct from the UI secret. `expected_uid` becomes
+**mandatory** — no default is correct, because `:488` defaults to `None` and
+`:191` substitutes `os.getuid()`, making the check vacuous. `sysusers.d`
+provisioning + ordered uninstall incl. `usermod -rG`, and the group blast radius
+stated as **request forgery, not approval forgery**.
+
+**No client code.** `_trusted_issuer_available()` and `approval_broker_available()`
+stay **False**; D1=(b) holds.
+
+### Gates on PR #127
+
+| gate | result |
+| --- | --- |
+| `pytest -q -W ignore tests/` | **8 failed, 5327 passed, 11 skipped, 1 xfailed** |
+| ruff check `--select F,E9,B` | All checks passed |
+| ruff format `--check` | 283 files already formatted |
+| bandit `-ll -q` | 1 finding, `telemetry.py:565` B608 — pre-existing, identical on base |
+| `verify_layer.sh` | all gates passed (2 host gates skipped) |
+
+Zero new failures was **proved** by running the 3 affected files on a pristine
+worktree at `351d419` and diffing the failure id lists — `IDENTICAL`. The 8
+pre-existing failures are the four `agent5_adversarial_verification` tests, the
+three `phase3b_remediation` lifecycle tests, and `test_bandit_ll_is_clean`.
+
+Test count, collected not estimated: base **5341** → branch **5347** ids, i.e.
+**+8 added, −2 renamed, net +6.**
+
+Mutation checks, each restored byte-identical: module-wide grant → 1 fail;
+drop `extra_env` from one site → 1 fail; always append stderr → 1 fail.
+
+Note: 21 shell files appeared modified during gate runs. They were `100644 →
+100755` **mode changes caused by the gate scripts**, not by me. Reverted; the
+commits and the PR contain no mode changes.
+
+## Merge policy (owner instruction)
+
+**PR #127 stays open until Agent 5 signs off.** It is a draft; I will not mark it
+ready, will not self-merge, and will not force-push. PR #126 was merged before
+review, so this one waits deliberately. **D6 remains open and blocking** — the
+dedicated `celina-approval` uid is a prerequisite for the §1A design.
+
 ## NOT VERIFIED (needs real host / binary)
 
 - llama-server sleep behaviour on the pinned build — **no binary in sandbox**
@@ -290,5 +409,5 @@ fail; removing the screenshot timeout → 1 fail.
 
 - `telemetry.py:565` — bandit B608 (medium). Pre-existing; makes
   `test_bandit_ll_is_clean` red at baseline. Not my file.
-- `run_capture()` also drops stderr when stdout is non-empty (A3-03, mine —
-  deliberately not fixed in a design-only commit).
+- ~~`run_capture()` drops stderr when stdout is non-empty~~ — fixed in #126, then
+  narrowed by W-2 (#127) so stderr is appended only on failure.
