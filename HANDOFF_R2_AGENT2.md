@@ -50,3 +50,26 @@ sandbox user with a venv at /tmp/venv (ruff==0.17.6, bandit==1.8.0 pinned).
 - RY-03 unblocking: provision one networked-host run of populate_models.sh
   and approve pinning the resulting 32 hashes (and ideally upstream revision
   pins for NEW-06d) in MANIFEST.
+
+## Addendum (expanded Agent 2 scope: supply chain, CI, installer)
+
+| Item | Status | Evidence |
+|---|---|---|
+| 1. Release refuses unpinned by default | DONE | `--verify-sha` fails closed on unpinned (PR #110/#123); `--allow-unpinned` now prints a visible "unverified development mode" warning (stderr). populate_models.sh states this honestly. |
+| 2. Pin revision + SHA-256 from a real source | TOOLING DONE, VALUES BLOCKED | `macubuntu/tools/pin_models.py` fetches repo commit sha + LFS oid + licence from the HF API. Sandbox run: **0 resolved, 32 BLOCKED** (real URLErrors in `models/pins.proposed.json`). Nothing guessed. |
+| 3. Size + format + LFS checks | DONE | Size floor (existing + downloaded), GGUF magic, ONNX protobuf head, LFS-pointer detection; tests added. |
+| 4. Re-verify existing; timeouts; resume/cleanup | DONE | Recorded-hash compare (#123) + explicit 120s timeout + Range resume (206 append / 200 restart) + .part cleanup. |
+| 5. Licence/provenance manifest | DONE (values NOT VERIFIED offline) | `models/PROVENANCE.md` table for all 32 entries: repo/path, revision BLOCKED, sha BLOCKED, licence NOT VERIFIED — to be filled by the networked pin run. |
+| 6. CI | AUDITED | pip-audit clean on all 6 requirements files; `check_tool_pins_sync.py` OK; remaining `|| true` steps are labelled informational (ops-layer preflight/check_deps on non-target runners, baseline.yml failure recorder, ci.yml doctor probe) — the real pytest gate is unmasked since #88. Ruff check/format over celina_pkg+tools: PASS (294 files). |
+| 7. Installer prerequisites | DONE | Matrix in stage 00 (sched_ext/btrfs/snapper/grub-btrfs/bwrap-userns/Landlock -> SUPPORTED/DEGRADED/UNSUPPORTED), read-only, never gates, states it is a report not enforcement. `tests/test_prereq_matrix.py`. |
+| 8. Dry-run / rollback / data safety | VERIFIED EXISTING | `test_installer_dryrun_rollback.py`, `test_install_uninstall_root.py`, `test_preflight_gates.py` pass on this branch. No new code. |
+
+## Owner decision needed (product)
+
+Default install behaviour while models are unpinned: currently an install
+that needs models will find Gear 0 on deterministic fallbacks (honest
+`backend_status`), and `populate_models.sh --verify-sha` refuses to fetch.
+Options: (a) keep fail-closed + fallbacks (current), (b) installer offers
+the explicit `--allow-unpinned` download during setup with the warning
+shown to the user, (c) block install until models are pinned. Recommendation:
+(a) until the networked pinning run lands, then re-evaluate.
