@@ -461,11 +461,15 @@ def _run_specialist(specialist: dict, briefing: dict, *, runner: Any | None = No
 
     server = None
     try:
-        from .llama_server import LlamaServer
+        from .llama_server import LlamaServer, free_port
 
+        # Explicit port: the Main Brain keeps 8080 for the life of the
+        # process, so a specialist on the default port either fails to bind or
+        # answers from the wrong model (NEW-03).
         server = LlamaServer(
             model_path=model_path,
             ctx=int(specialist.get("n_ctx", 8192)),
+            port=free_port(),
         )
         # load() starts the subprocess. Without it chat() only ever worked when
         # a server happened to be running already, which is why the sandbox

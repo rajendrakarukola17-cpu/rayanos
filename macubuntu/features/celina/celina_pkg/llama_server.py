@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import shutil
+import socket
 import subprocess
 import time
 import urllib.error
@@ -14,6 +15,30 @@ from pathlib import Path
 from typing import Any
 
 _LOG = logging.getLogger(__name__)
+
+
+def free_port(host: str = "127.0.0.1") -> int:
+    """Return a port that nothing is listening on right now.
+
+    The Main Brain owns 8080 for the life of the process, so a specialist
+    started on the default port cannot bind: the second `llama-server` fails,
+    and if the bind were to succeed the specialist's `chat()` (which builds its
+    URL from `self.base_url`) would talk to whichever model owned the port. The
+    two lifecycles are independent by design -- the Main Brain stays resident
+    and sleeps between requests while specialists load and unload per task --
+    so they cannot share one port.
+
+    Asks the kernel for an unused port by binding port 0 and reading back the
+    assignment. There is a race between closing that socket and llama-server
+    binding it (the classic bind-then-close limitation); it is narrow, and the
+    alternative -- a process-global counter -- is worse because it can hand out
+    a port the OS or another process already owns. A collision surfaces as
+    llama-server failing to start, which `load()` now reports with the exit
+    code and stderr rather than silently returning.
+    """
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind((host, 0))
+        return int(sock.getsockname()[1])
 
 
 def detect_ram_tier() -> str:

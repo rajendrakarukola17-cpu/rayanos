@@ -232,3 +232,88 @@ class TestLoadWaitsForReadiness:
         assert "unknown model format" in message or "exited" in message.lower(), (
             f"the failure carried no diagnostic: {message!r}"
         )
+
+
+# -- NEW-03 -------------------------------------------------------------------
+
+
+class TestPortAllocation:
+    """Main Brain and specialist both defaulted to 8080.
+
+    `build_command()` passes `--port`, and `LlamaServer` defaults to 8080. The
+    Main Brain is constructed once per process and stays resident, so a
+    specialist constructed with the default port collides with it: the second
+    `llama-server` cannot bind, and if it could, `chat()` would reach whichever
+    model happened to own the port.
+    """
+
+    def test_default_port_is_still_8080_for_backwards_compatibility(self):
+        server = LlamaServer(model_path="m.gguf")
+        assert server.port == 8080, "the documented default must not move"
+
+    def test_ephemeral_port_is_actually_free(self):
+        from celina_pkg.llama_server import free_port
+
+        port = free_port()
+        assert 1024 <= port <= 65535
+        # Nothing should be listening on a port we just said was free.
+        with socket.socket() as probe:
+            probe.settimeout(0.3)
+            assert probe.connect_ex(("127.0.0.1", port)) != 0
+
+    def test_two_servers_asked_for_a_free_port_do_not_collide(self):
+        from celina_pkg.llama_server import free_port
+
+        first, second = free_port(), free_port()
+        assert first != second, (
+            "two servers were handed the same port; the second llama-server "
+            "cannot bind and its requests would reach the first model"
+        )
+
+    def test_specialist_dispatch_does_not_use_the_main_brain_port(self, tmp_path):
+        """The specialist must not be constructed on 8080 while a brain owns it."""
+        import celina_pkg.llama_server as llama_server
+
+        captured = {}
+
+        class PickyServer(llama_server.LlamaServer):
+            def __init__(self, *a, **kw):
+                captured["port"] = kw.get("port", 8080)
+                super().__init__(*a, **kw)
+
+            def load(self, path):
+                captured["loaded"] = True
+
+            def chat(self, messages, **kwargs):
+                return {"choices": [{"message": {"content": "ok"}}]}
+
+            def unload(self):
+                captured["unloaded"] = True
+
+        root = tmp_path / "repo"
+        (root / "models").mkdir(parents=True)
+        with open(root / "models" / "s.gguf", "wb") as fh:
+            fh.truncate(60 * 1024 * 1024)
+
+        original = llama_server.LlamaServer
+        llama_server.LlamaServer = PickyServer
+        try:
+            from celina_pkg import dispatch
+
+            dispatch._run_specialist(
+                {
+                    "name": "math",
+                    "model_path": str(root / "models" / "s.gguf"),
+                    "quant": "Q4",
+                    "n_ctx": 8192,
+                },
+                {"intent": "2+2", "task_shape": "math"},
+            )
+        finally:
+            llama_server.LlamaServer = original
+
+        assert captured.get("loaded") is True, captured
+        assert captured["port"] != 8080, (
+            f"specialist was started on the Main Brain's default port "
+            f"({captured['port']}); both processes cannot bind 8080"
+        )

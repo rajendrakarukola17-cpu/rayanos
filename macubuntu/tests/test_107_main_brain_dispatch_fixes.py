@@ -134,8 +134,11 @@ class _RecordingServer:
     instances: list[_RecordingServer] = []
     raise_on_chat = False
 
-    def __init__(self, model_path=None, ctx=None):
+    def __init__(self, model_path=None, ctx=None, port=None):
         self.model_path = model_path
+        # Recorded because _run_specialist must pass one: the Main Brain owns
+        # 8080, so a specialist on the default port cannot bind (NEW-03).
+        self.port = port
         self.calls: list[str] = []
         _RecordingServer.instances.append(self)
 
