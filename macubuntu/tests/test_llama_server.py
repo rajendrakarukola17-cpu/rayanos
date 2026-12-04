@@ -38,8 +38,6 @@ class TestLlamaServerAcceptance(unittest.TestCase):
 
             mock_proc = MagicMock()
             mock_proc.poll.return_value = None
-            with patch("subprocess.Popen", return_value=mock_proc):
-                srv.load(dummy_gguf)
 
             mock_resp = MagicMock()
             mock_resp.status = 200
@@ -49,7 +47,13 @@ class TestLlamaServerAcceptance(unittest.TestCase):
             mock_resp.__enter__ = lambda s: s
             mock_resp.__exit__ = MagicMock(return_value=False)
 
-            with patch("urllib.request.urlopen", return_value=mock_resp):
+            with (
+                patch("subprocess.Popen", return_value=mock_proc),
+                patch.object(srv, "health", return_value=True),
+                patch.object(srv, "_verify_served_model", return_value=True),
+                patch("urllib.request.urlopen", return_value=mock_resp),
+            ):
+                self.assertTrue(srv.load(dummy_gguf))
                 out = srv.chat([{"role": "user", "content": "ping"}])
                 self.assertEqual(out["choices"][0]["message"]["content"], "ok")
 
