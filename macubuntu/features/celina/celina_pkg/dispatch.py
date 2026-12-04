@@ -124,6 +124,15 @@ class DispatchResult:
     actions: list[str] = field(default_factory=list)
 
 
+def _model_ready(model_path: str, *, root: Path | None = None) -> bool:
+    """Bool form of _model_exists: True only for a real, loadable model file.
+
+    Rejects Git LFS pointers and below-floor files (see _model_exists).
+    """
+    present, _why = _model_exists(model_path, root=root)
+    return present
+
+
 def _model_exists(model_path: str, *, root: Path | None = None) -> tuple[bool, str]:
     """Whether the model file is loadable, and if not, why not.
 

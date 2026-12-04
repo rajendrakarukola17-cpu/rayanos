@@ -20,7 +20,6 @@ import json
 import os
 import shutil
 import subprocess
-import tarfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,7 +28,6 @@ from typing import Any, Callable, Optional
 import gi
 
 gi.require_version("Gio", "2.0")
-from gi.repository import Gio  # noqa: E402
 
 # Backend P5 atomic write helpers (no circular import: backend does not
 # import from installer).
@@ -239,7 +237,7 @@ class InstallWizard:
         ("install_stages", "Run macubuntu Stages",
          "Executing 18 installation stages (preflight -> ZRAM -> Celina AI -> verify)"),
         ("configure_hardware", "Configure Hardware Profile",
-         f"Applying {{tier}} profile: ZRAM, celina-ai.slice, NPU detection, App Nap"),
+         "Applying {tier} profile: ZRAM, celina-ai.slice, NPU detection, App Nap"),
         ("start_services", "Start Celina Services",
          "Starting llama-server, NPU worker, web watcher, and voice service"),
         ("reboot", "Restart Required",
