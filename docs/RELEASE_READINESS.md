@@ -38,11 +38,14 @@
 ## 3. Required Fixes, Merge Order & Owner Decisions (`351d419`)
 
 1. **Fix `#126` `mypy --strict` regression on `main` (`351d419`):** Type-narrow the return of `_run_capture_env()` at `macubuntu/features/celina/celina_pkg/tools/__init__.py:314` so `mypy --strict --follow-imports=skip` passes again.
-2. **Fix 2 blockers in PR `#124` (`e63013a`) before merge:**
+2. **Fix remaining blocker in PR `#124` (`bc7e473` — `_drain_stderr` OOM already fixed in `d0b7c04`):**
    - Move `@property def conversation_id(self) -> str:` out of `_agent4_available_ram_gb()` (`router.py:4748-4751`) onto `CelinaRouter`, pass `conversation_id=self.conversation_id` at every `self.db.add_message(...)` call (`router.py:2619, 2620, 2637, 2638`), and test a real `CelinaRouter`.
-   - Guard `_drain_stderr` (`llama_server.py:66-76`) with `if not isinstance(chunk, (bytes, bytearray, memoryview)): break` so mocked `Popen` streams cannot spin forever and hang `ops-layer` CI.
-3. **Close superseded PR `#121`** (superseded by `#124`).
-4. **Merge PR `#123` (`99a2164`, rebased)** *(optional polish: tighten `download_models.py:450` to reject HTTP `206` with missing/empty `Content-Range`)*, **fixed PR `#124`**, **PR `#125` (`9883b3f`, docs-only)**, and **PR `#122`** (keeping `#122`'s `test_agent5_adversarial_verification.py`, which already guards `urlopen` + `urlretrieve` and includes the new real-fake-subprocess + `#124` regression tests).
+   - Revert overlapping edit to `macubuntu/tests/acceptance/test_agent5_adversarial_verification.py`.
+3. **Clean up scope overlap & finish `D-06` in PR `#123` (`851461c`):**
+   - Revert scope-overlapping edits to `telemetry.py`, `dispatch.py`, and `test_agent5_adversarial_verification.py` (which conflict with `#124` and `#122`).
+   - Fix remaining typo `celina-ebpf-sense.service` → `celina-ebpf-sensor.service` (`macubuntu/uninstall.sh:166`) and add `celina-npu@.service` + `macubuntu-ram-change.service`.
+   - Optional resilience polish: reject missing/empty `Content-Range` on HTTP `206` at `download_models.py:450` and handle clean-FIN premature EOF before deleting `.part`.
+4. **Close superseded PR `#121`**, merge fixed `#126`-followup, `#124`, `#123`, `#125` (`9883b3f`), and `#122` (keeping `#122`'s `test_agent5_adversarial_verification.py`).
 5. **Deliver Agent 4 `RY-06`** (still not delivered anywhere on `main` or open PRs).
 6. **Owner Decisions Required:**
    - **Decision D6 (`PR #125` `9883b3f` / `macubuntu/GATE47_AGENT3_DESIGN.md`):** Authorize separate-identity broker client Phase 2.

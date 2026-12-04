@@ -1192,6 +1192,103 @@ def test_r2_124_drain_stderr_terminates_on_non_bytes_mock_stream():
     )
 
 
+# ===========================================================================
+# Round 2 Independent Real-HTTP Acceptance Tests (PR #123 download_models)
+# ===========================================================================
+
+
+def _download_models_supports_pr123() -> bool:
+    import inspect
+
+    from celina_pkg import download_models
+
+    return "allow_unpinned" in inspect.signature(download_models.download_all).parameters
+
+
+def test_r2_123_no_flag_main_fails_closed(tmp_path: Path):
+    """Once PR #123 merges, download_models.main() without --allow-unpinned must fail closed."""
+    from celina_pkg import download_models
+
+    if not _download_models_supports_pr123():
+        pytest.xfail("Awaiting PR #123 fail-closed default download_models.main()")
+
+    mdir = tmp_path / "models"
+    rc = download_models.main(["--models-dir", str(mdir)])
+    assert rc != 0, "download_models.main() must fail closed when models are unpinned"
+    assert not mdir.exists() or list(mdir.iterdir()) == []
+
+
+@pytest.mark.parametrize("mode", ["bad_content_range", "http_416"])
+def test_r2_123_real_http_resume_recovery(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str
+):
+    """Real local HTTP server: Content-Range mismatch and HTTP 416 must drop .part and restart."""
+    import http.server
+    import threading
+    import urllib.request
+
+    from celina_pkg import download_models
+
+    if not _download_models_supports_pr123():
+        pytest.xfail("Awaiting PR #123 urlopen Range/416/Content-Range recovery")
+
+    payload = b"GGUF" + (b"AGENT5-PR123-RECOVERY-PAYLOAD-01" * 64)
+    sha = hashlib.sha256(payload).hexdigest()
+    size = len(payload)
+    reqs: list[str | None] = []
+
+    class _Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            rng = self.headers.get("Range")
+            reqs.append(rng)
+            if len(reqs) == 1 and rng:
+                if mode == "bad_content_range":
+                    self.send_response(206)
+                    self.send_header("Content-Range", f"bytes 0-99/{size}")
+                    self.send_header("Content-Length", "100")
+                    self.end_headers()
+                    self.wfile.write(b"X" * 100)
+                    return
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Length", str(size))
+            self.end_headers()
+            self.wfile.write(payload)
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    orig_urlopen = urllib.request.urlopen
+
+    try:
+        fname = f"{mode}.gguf"
+        part = tmp_path / f"{fname}.part"
+        part.write_bytes(payload[:500] if mode == "bad_content_range" else b"Z" * (size + 500))
+        monkeypatch.setattr(
+            download_models, "MANIFEST", {fname: ("test-org/test-repo", fname, sha, size)}
+        )
+
+        def _local_urlopen(req, *args, **kwargs):
+            headers = dict(req.header_items()) if isinstance(req, urllib.request.Request) else {}
+            local_req = urllib.request.Request(f"http://127.0.0.1:{port}/{fname}", headers=headers)
+            return orig_urlopen(local_req, *args, **kwargs)
+
+        monkeypatch.setattr(download_models.urllib.request, "urlopen", _local_urlopen)
+        rc = download_models.download_all(tmp_path, verify_sha=True, allow_unpinned=False)
+        assert rc == 0
+        assert (tmp_path / fname).read_bytes() == payload
+        assert not part.exists()
+        assert len(reqs) == 2 and reqs[0] is not None and reqs[1] is None
+    finally:
+        srv.shutdown()
+
+
 def test_phase3_vm_verification_checklist_script_syntax_and_dry_run(tmp_path: Path):
     """Phase 3: vm-verification-checklist.sh must pass bash -n and --dry-run with 0 mutations."""
     import os
