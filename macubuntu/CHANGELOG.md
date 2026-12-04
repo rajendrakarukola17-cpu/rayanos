@@ -8,18 +8,17 @@ Versioning follows three explicit release tracks defined in [`../docs/RELEASE_RE
 
 ---
 
-## [Unreleased] — Post-v4.4.0 Hardening & Independent Verification (2026-12-02)
+## [Unreleased] — Post-v4.4.0 Hardening & Independent Verification Pass 5 (2026-12-03)
 
-### Verified Hardening & Test Coverage (`main` `43309d1`)
-- Expanded automated test suite to **4,963 tests** (4,953 passed, 0 failed, 10 skipped, 0 flakiness across consecutive fresh-clone runs); PR `#88` (`#66`) removed `|| true` from `.github/workflows/ops-layer.yml:161` so full pytest is now a real blocking CI gate.
-- All Pass 1–3 issues (`#34`–`#41`, `#45`, `#49`–`#53`, `#66`, `#67`) and superseded PR `#16` verified fixed and closed; **29/29** WP2 adversarial acceptance tests pass with 0 xfails; `bandit -ll` = 0 High / 0 Medium; protected hashes = 6/6 OK.
-- Landed opt-in Gear 0.5 fast worker + voice backends (PR `#97`) and Main Brain + specialist registry + `CELINA_ESCALATION` wiring (PRs `#99`, `#100`, inert by default).
+### Verified Hardening & Test Coverage (`main` `0d63349`)
+- Expanded automated test suite to **5,182 tests** (5,171 passed, 0 failed, 11 skipped, 0 flakiness across 2x fresh-clone runs; 5,189 with 7 new Pass 5 red-team acceptance tests).
+- Verified closed/fixed on `main`: **`#103`** (`Celina CI` `lint`/`security`/`test` all `SUCCESS`; 280 files formatted; ready to close), **`#104`** (`requests==2.34.2`, PR `#114`), **`#105`** (fail-closed `download_models.py --verify-sha` + atomic `.part`, PR `#110`, permanently locked by 2 passing red-team tests), PR `#101` (`escalate()` fallback), PR `#102`/`#113` (`celina_pkg.control` + 180s timeout), and PR `#116` (Agent 5 cognition bench + meta-orchestrator + `main_brain_preempt` + Gear 0.5 live `Response` synthesis).
+- All static/governance gates pass on fresh clone (`ruff check`, `ruff format --check`, `bandit -ll/-lll`, `update_protected_hashes.py --check`, `validate_codeowners.py`, `validate_configs.py`, `manifest_integrity.py --verify`, `check_tool_pins_sync.py`, `check_version_consistency.py`, `classify_modules.py --check`, `verify_layer.sh`).
 
-### Active Pass 4 Deep-Audit Findings (`#103`–`#107`) & G4
-- **`#103` (Blocker / CI):** `Celina CI / lint` (`ruff format --check`) fails on 4 files from PR `#99` (`briefing.py`, `dispatch.py`, `download_models.py`, `prompts.py`), causing `Celina CI / test` to skip.
-- **`#104` (High / Supply Chain):** `tools/requirements-ci.txt` & `ci.yml:32` pin vulnerable `requests==2.32.3` (`PYSEC-2026-1872`, `PYSEC-2026-2275`) + 7-package CI pin drift.
-- **`#105`–`#107` (High / Opt-In Escalation, Model Download & Voice Backends):** `download_models.py --verify-sha` fail-open/non-atomic downloads (`#105`), `voice_backends.py` subprocess env leak & `"---json"` typo + `gear05.py` `keep_alive=0` drop (`#106`), `main_brain.py`/`dispatch.py` `parents[3]` wrong repo root, missing specialist `load()`/`unload()`, ONNX 100 MB guard, and `prompts.py` prompt-injection boundary (`#107`).
-- **G4 (`NOT VERIFIED`):** Live Ubuntu 24.04/26.04 LTS install → `--doctor` → `uninstall.sh`, live `celina-approval-broker.service` E2E, live `bwrap`, and 8 GB `tools/hardware-release-gate.sh` soak on real hardware/desktop VM.
+### Remaining Pass 5 Blockers & G4
+- **New G0 Supply-Chain Blocker (`filelock==3.16.1`):** `macubuntu/tools/requirements-ci.txt` triggers 6 `pip-audit` advisories (`PYSEC-2026-1374`, `PYSEC-2026-1375`, `CVE-2026-112909`, `CVE-2026-112910`; fix `4.2.1`), causing `macubuntu Security, Reliability & Hardware CI` (`lint-and-security-tests`) to fail on `main` (`0d63349`) and holding `0.1.0-rc1`. (5 of 6 `requirements*.txt` files return 0 CVEs.)
+- **`#106` (PR `#111` `[OPEN]`) & `#107` (PR `#115` `[OPEN]`):** Fixes are not yet merged to `main`; 5 new `xfail(strict=True)` red-team acceptance tests in `tests/acceptance/test_agent5_adversarial_verification.py` lock each defect so CI automatically enforces flipping them to standard passes upon merge.
+- **G4 (`NOT VERIFIED`):** Live Ubuntu 24.04/26.04 LTS install → `--doctor` → `uninstall.sh`, live `celina-approval-broker.service` E2E, live `bwrap`, and 8 GB `tools/hardware-release-gate.sh` soak on real hardware/desktop VM remain mandatory before `1.0.0` GA.
 
 ---
 
