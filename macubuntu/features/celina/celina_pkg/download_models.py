@@ -17,6 +17,7 @@ import hashlib
 import os
 import shutil
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -304,6 +305,11 @@ GROUPS: dict[str, tuple[str, ...]] = {
 # Network fetches must never hang forever (urlretrieve offered no timeout).
 DOWNLOAD_TIMEOUT_SECONDS = 120
 
+
+class _RestartDownload(Exception):
+    """Internal: the partial download is invalid; restart from zero."""
+
+
 _LFS_POINTER_PREFIX = b"version https://git-lfs.github.com/spec/v1"
 
 
@@ -368,8 +374,10 @@ def download_all(
     """Download selected manifest entries. Returns 0 on success, 1 on failure.
 
     Fail-closed rules:
-      * verify_sha=True refuses any selected entry without a pinned SHA-256
-        (named in the error) unless allow_unpinned=True is explicit.
+      * By default (CLI with no flags included) any selected entry without a
+        pinned SHA-256 is refused (named in the error). Unverified mode is an
+        explicit development opt-in via allow_unpinned=True /
+        --allow-unpinned and prints a visible warning.
       * Downloads land in a sibling ``.part`` file and are only moved into
         place (os.replace) after size > 0 and, when pinned, SHA-256 match.
         A truncated download can never masquerade as a valid model.
@@ -384,13 +392,14 @@ def download_all(
         print(f"[gear0] FAILED: unknown manifest entries: {', '.join(unknown)}", file=sys.stderr)
         return 1
 
-    if verify_sha and not allow_unpinned:
+    if not allow_unpinned:
         unpinned = [name for name, spec in entries.items() if spec[2] is None]
         if unpinned:
             print(
-                "[gear0] FAILED --verify-sha: refusing to treat unpinned model(s) "
-                f"as verified: {', '.join(unpinned)}. Pin a SHA-256 in MANIFEST, "
-                "or pass --allow-unpinned to accept unverified hashes explicitly.",
+                "[gear0] FAILED: refusing unpinned model(s) by default: "
+                f"{', '.join(unpinned)}. Pin a SHA-256 in MANIFEST (see "
+                "tools/pin_models.py), or pass --allow-unpinned for explicit "
+                "unverified development mode.",
                 file=sys.stderr,
             )
             return 1
@@ -410,49 +419,111 @@ def download_all(
             url = f"https://huggingface.co/{repo}/resolve/main/{hf_path}"
             part = dest.with_suffix(dest.suffix + ".part")
             print(f"[gear0] downloading {filename} <- {url}")
-            try:
-                # Explicit timeout (urlretrieve has none and can hang forever)
-                # and streaming to the .part file. NOTE: resolve/main is a
-                # mutable upstream ref; the recorded-hash compare below and
-                # pinned SHA-256s are the guards until a networked host pins
-                # real hashes/revisions (RY-03).
-                resume_from = part.stat().st_size if part.exists() else 0
-                request = urllib.request.Request(
-                    url,
-                    headers={"Range": f"bytes={resume_from}-"} if resume_from else {},
-                )
-                resp_cm = urllib.request.urlopen(request, timeout=DOWNLOAD_TIMEOUT_SECONDS)  # nosec B310 — url is the fixed https://huggingface.co/... template above, never caller-supplied
-                with resp_cm as resp:
-                    status = getattr(resp, "status", 200)
-                    append = bool(resume_from and status == 206)
-                    with part.open("ab" if append else "wb") as fh:
-                        shutil.copyfileobj(resp, fh, length=1 << 20)
-                if not part.exists() or part.stat().st_size <= 0:
-                    raise OSError("empty download")
-                if _approx and part.stat().st_size < _approx // 2:
-                    raise ValueError(
-                        f"downloaded size {part.stat().st_size} far below expected "
-                        f"~{_approx} bytes (truncated download?)"
-                    )
-                fmt_err = _check_format(filename, part)
-                if fmt_err:
-                    raise ValueError(fmt_err)
-                part_digest = _sha256(part)
-                if pinned_sha and part_digest != pinned_sha:
-                    raise ValueError(f"sha256 mismatch {part_digest} != {pinned_sha}")
-                prev_recorded = recorded.get(filename)
-                if prev_recorded is not None and prev_recorded != part_digest:
-                    raise ValueError(
-                        "downloaded file differs from the hash previously recorded "
-                        "in SHA256SUMS.gear0; refusing to silently replace trust. "
-                        "Delete the file and its SHA256SUMS entry to accept a new model."
-                    )
-                os.replace(part, dest)
-            except Exception as exc:  # network/HF unavailable or bad file: fail closed
+            if not pinned_sha:
+                # Resume is only trustworthy when a pinned SHA-256 (and, once
+                # RY-03 lands, a pinned revision) verifies the result.
+                # Unpinned entries always restart from zero.
                 part.unlink(missing_ok=True)
+            downloaded = False
+            last_exc: Exception | None = None
+            for _attempt in range(2):
+                resume_from = part.stat().st_size if (pinned_sha and part.exists()) else 0
+                try:
+                    # Explicit timeout (urlretrieve has none and can hang
+                    # forever) and streaming to the .part file. NOTE:
+                    # resolve/main is a mutable upstream ref; the recorded-
+                    # hash compare below and pinned SHA-256s are the guards
+                    # until a networked host pins real hashes/revisions (RY-03).
+                    request = urllib.request.Request(
+                        url,
+                        headers={"Range": f"bytes={resume_from}-"} if resume_from else {},
+                    )
+                    resp_cm = urllib.request.urlopen(request, timeout=DOWNLOAD_TIMEOUT_SECONDS)  # nosec B310 — url is the fixed https://huggingface.co/... template above, never caller-supplied
+                    with resp_cm as resp:
+                        status = getattr(resp, "status", 200)
+                        append = False
+                        if resume_from and status == 206:
+                            headers = getattr(resp, "headers", None) or {}
+                            content_range = (
+                                headers.get("Content-Range", "") if hasattr(headers, "get") else ""
+                            )
+                            if content_range and not content_range.startswith(
+                                f"bytes {resume_from}-"
+                            ):
+                                raise _RestartDownload(
+                                    f"Content-Range {content_range!r} does not "
+                                    f"continue from {resume_from}"
+                                )
+                            append = True
+                        with part.open("ab" if append else "wb") as fh:
+                            shutil.copyfileobj(resp, fh, length=1 << 20)
+                    if not part.exists() or part.stat().st_size <= 0:
+                        raise OSError("empty download")
+                    if pinned_sha:
+                        # Pinned entries carry the exact expected size
+                        # (recorded by tools/pin_models.py from the HF tree).
+                        if _approx and part.stat().st_size != _approx:
+                            raise ValueError(
+                                f"size {part.stat().st_size} != pinned expected "
+                                f"size {_approx} for {filename}"
+                            )
+                    elif _approx and part.stat().st_size < _approx // 2:
+                        # Unpinned floor: detects gross truncation only. It
+                        # cannot detect a same-size substitution, a wrong
+                        # but complete file, or upstream drift — only a
+                        # pinned SHA-256 (or the recorded-hash compare) can.
+                        raise ValueError(
+                            f"downloaded size {part.stat().st_size} far below "
+                            f"expected ~{_approx} bytes (truncated download?)"
+                        )
+                    fmt_err = _check_format(filename, part)
+                    if fmt_err:
+                        raise ValueError(fmt_err)
+                    part_digest = _sha256(part)
+                    if pinned_sha and part_digest != pinned_sha:
+                        raise ValueError(f"sha256 mismatch {part_digest} != {pinned_sha}")
+                    prev_recorded = recorded.get(filename)
+                    if prev_recorded is not None and prev_recorded != part_digest:
+                        raise ValueError(
+                            "downloaded file differs from the hash previously "
+                            "recorded in SHA256SUMS.gear0; refusing to silently "
+                            "replace trust. Delete the file and its SHA256SUMS "
+                            "entry to accept a new model."
+                        )
+                    os.replace(part, dest)
+                    downloaded = True
+                    break
+                except _RestartDownload as exc:
+                    # Range invalid (bad Content-Range): drop the partial and
+                    # restart from zero on the next attempt.
+                    last_exc = exc
+                    part.unlink(missing_ok=True)
+                    continue
+                except urllib.error.HTTPError as exc:
+                    last_exc = exc
+                    if exc.code == 416 and resume_from:
+                        # Partial is beyond EOF: drop it and restart from zero.
+                        part.unlink(missing_ok=True)
+                        continue
+                    if not (pinned_sha and exc.code >= 500):
+                        part.unlink(missing_ok=True)
+                    break
+                except (urllib.error.URLError, ConnectionError, TimeoutError, OSError) as exc:
+                    # Transient network error: keep .part for resume only when
+                    # a pinned SHA-256 will verify the resumed result.
+                    last_exc = exc
+                    if not pinned_sha:
+                        part.unlink(missing_ok=True)
+                    break
+                except ValueError as exc:
+                    # Hash / format / size failure: the .part is never kept.
+                    last_exc = exc
+                    part.unlink(missing_ok=True)
+                    break
+            if not downloaded:
                 print(
-                    f"[gear0] FAILED {filename}: {exc} — substitute a variant in "
-                    "MANIFEST and log it in HANDOFF_AGENT2.md",
+                    f"[gear0] FAILED {filename}: {last_exc} — substitute a variant "
+                    "in MANIFEST and log it in HANDOFF_AGENT2.md",
                     file=sys.stderr,
                 )
                 failures += 1
@@ -474,7 +545,15 @@ def download_all(
             print(f"[gear0] FAILED {filename}: {fmt_err}", file=sys.stderr)
             failures += 1
             continue
-        if _approx and size < _approx // 2:
+        if pinned_sha and _approx and size != _approx:
+            print(
+                f"[gear0] FAILED {filename}: size {size} != pinned expected size {_approx}",
+                file=sys.stderr,
+            )
+            failures += 1
+            continue
+        if not pinned_sha and _approx and size < _approx // 2:
+            # Unpinned floor: detects gross truncation only (see download path).
             print(
                 f"[gear0] FAILED {filename}: size {size} far below expected "
                 f"~{_approx} bytes (truncated file?)",
@@ -585,17 +664,12 @@ def main(argv: list[str] | None = None) -> int:
         selected = (
             list(args.only) if selected is None else [n for n in selected if n in set(args.only)]
         )
-    try:
-        return download_all(
-            Path(args.models_dir),
-            verify_sha=bool(args.verify_sha),
-            allow_unpinned=bool(args.allow_unpinned),
-            only=selected,
-        )
-    except TypeError:
-        # Backwards-compatible call shape for embedders that wrapped the
-        # pre-#105 download_all(models_dir, verify_sha=, only=) signature.
-        return download_all(Path(args.models_dir), verify_sha=bool(args.verify_sha), only=selected)
+    return download_all(
+        Path(args.models_dir),
+        verify_sha=bool(args.verify_sha),
+        allow_unpinned=bool(args.allow_unpinned),
+        only=selected,
+    )
 
 
 if __name__ == "__main__":
