@@ -172,6 +172,10 @@ def test_uninstall_script_service_names_and_cleanup():
     assert "ydotool.service" not in txt.replace("ydotoold.service", "")
     assert "celina-approval-broker.service" in txt
     assert "celina-web-watch@" in txt
+    assert "celina-ebpf-sensor.service" in txt, "shipped unit is celina-ebpf-sensor.service"
+    assert "celina-ebpf-sense.service" not in txt.replace("celina-ebpf-sensor.service", "")
+    assert "celina-npu@.service" in txt
+    assert "macubuntu-ram-change.service" in txt
     # /etc/macubuntu is a directory: must not be in the rm -f list.
     rm_f_block = txt.split("for rf in")[1].split("done")[0]
     assert "/etc/macubuntu" not in rm_f_block

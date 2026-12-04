@@ -58,6 +58,7 @@ for svc in \
     celina-vmtouch.service celina-vmtouch.timer \
     celina-mcp-n8n.service deskflow-user.service \
     celina-approval-broker.service celina-web-watch@.service celina-web-watch@.timer \
+    celina-npu@.service \
     celina-ai.slice celina-sandbox.slice local-inference.slice; do
     if [[ "$DRY_RUN" == "1" ]]; then
         echo "      [dry-run] systemctl --user disable --now $svc"
@@ -163,7 +164,8 @@ for rf in \
     /etc/apt/preferences.d/99-macubuntu-mozilla-firefox \
     /etc/apt/preferences.d/99-macubuntu-snapper \
     /etc/systemd/system/macubuntu-hw-probe.service \
-    /etc/systemd/system/celina-ebpf-sense.service; do
+    /etc/systemd/system/macubuntu-ram-change.service \
+    /etc/systemd/system/celina-ebpf-sensor.service; do
     run sudo rm -f "$rf"
 done
 # Directory removal (rm -f above cannot remove directories)
