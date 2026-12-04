@@ -23,6 +23,60 @@ _LOG = logging.getLogger(__name__)
 _ISSUED_PORTS: set[int] = set()
 _ISSUED_PORTS_LOCK = threading.Lock()
 
+# How much of a child's stderr is kept for diagnostics. A pipe holds ~64 KB;
+# anything beyond that used to block the child inside write(2). The tail is
+# what matters for an error message, so the buffer is bounded and old bytes are
+# dropped rather than allowed to grow without limit.
+_STDERR_TAIL_LIMIT = 8 * 1024
+
+
+def _same_model(a: str, b: str) -> bool:
+    """Do two model identifiers name the same file?
+
+    Compares basenames case-insensitively and also accepts a full-path suffix
+    match, because llama-server reports whatever path it was started with while
+    callers may hold either an absolute or a relative form.
+    """
+    na = os.path.basename(a.replace("\\", "/")).lower()
+    nb = os.path.basename(b.replace("\\", "/")).lower()
+    if na and na == nb:
+        return True
+    pa = a.replace("\\", "/").lower()
+    pb = b.replace("\\", "/").lower()
+    return pa.endswith("/" + pb) or pb.endswith("/" + pa)
+
+
+def _drain_stderr(proc: subprocess.Popen[bytes], sink: bytearray, done: threading.Event) -> None:
+    """Read a child's stderr continuously into a bounded tail buffer.
+
+    Exists because `stderr=PIPE` without a reader is a deadlock: once the child
+    writes past the pipe capacity it blocks in `write(2)` forever, stops making
+    progress, and never becomes healthy -- which surfaces as a misleading
+    startup timeout naming nothing.
+
+    Reads in fixed chunks until EOF, keeping only the last `_STDERR_TAIL_LIMIT`
+    bytes. Runs on a daemon thread so a child that never closes its stderr
+    cannot keep the process alive. Never raises into the caller: a diagnostic
+    helper must not be the reason a load fails.
+    """
+    stream = proc.stderr
+    if stream is None:
+        done.set()
+        return
+    try:
+        while True:
+            chunk = stream.read(4096)
+            if not chunk:
+                break
+            sink.extend(chunk)
+            if len(sink) > _STDERR_TAIL_LIMIT:
+                # Drop from the front; keep the most recent bytes.
+                del sink[: len(sink) - _STDERR_TAIL_LIMIT]
+    except (OSError, ValueError):
+        pass
+    finally:
+        done.set()
+
 
 def free_port(host: str = "127.0.0.1") -> int:
     """Return a port that nothing is listening on right now.
@@ -112,6 +166,10 @@ class LlamaServer:
         self.base_url = f"http://127.0.0.1:{self.port}"  # nosec B310 — loopback literal
         self._proc: subprocess.Popen[bytes] | None = None
         self._sleeping = False
+        # Bounded tail of the current child's stderr, filled by a drain thread.
+        self._stderr_tail = bytearray()
+        self._stderr_drained = threading.Event()
+        self._stderr_thread: threading.Thread | None = None
 
     def build_command(self, model_path: str | None = None) -> list[str]:
         m = model_path or self.model_path
@@ -162,6 +220,17 @@ class LlamaServer:
             stderr=subprocess.PIPE,
         )
         self._sleeping = False
+        # Drain immediately, before any waiting. Nothing else reads this pipe,
+        # and the child blocks the moment it fills.
+        self._stderr_tail = bytearray()
+        self._stderr_drained = threading.Event()
+        self._stderr_thread = threading.Thread(
+            target=_drain_stderr,
+            args=(self._proc, self._stderr_tail, self._stderr_drained),
+            name=f"llama-stderr-{self.port}",
+            daemon=True,
+        )
+        self._stderr_thread.start()
 
         timeout = float(ready_timeout if ready_timeout is not None else self.timeout)
         deadline = time.monotonic() + timeout
@@ -172,7 +241,7 @@ class LlamaServer:
         while time.monotonic() < deadline:
             if self._proc.poll() is not None:
                 raise RuntimeError(self._startup_failure_detail())
-            if self.health():
+            if self.ready_for(self.model_path):
                 return
             time.sleep(interval)
             interval = min(interval * 2, 0.5)
@@ -195,16 +264,15 @@ class LlamaServer:
             parts.append(f"llama-server exited with code {proc.returncode}")
         else:
             parts.append("llama-server is running but not answering")
-        if proc is not None and proc.stderr is not None:
-            try:
-                tail = proc.stderr.read() or b""
-                text = tail.decode("utf-8", "replace").strip()
-            except (OSError, ValueError):
-                text = ""
-            if text:
-                # Last few lines only: this ends up in an exception message.
-                lines = [ln for ln in text.splitlines() if ln.strip()][-5:]
-                parts.append("stderr: " + " | ".join(lines))
+        # Read the buffer the drain thread fills. This must never touch
+        # `proc.stderr` directly: `read()` blocks until EOF, and on a process
+        # that is alive but never healthy that is forever -- it made the
+        # `ready_timeout` contract unenforceable (item 2).
+        text = bytes(self._stderr_tail).decode("utf-8", "replace").strip()
+        if text:
+            # Last few lines only: this ends up in an exception message.
+            lines = [ln for ln in text.splitlines() if ln.strip()][-5:]
+            parts.append("stderr: " + " | ".join(lines))
         parts.append(f"command: {' '.join(self.build_command())}")
         return "; ".join(parts)
 
@@ -257,6 +325,50 @@ class LlamaServer:
             return None
         return bool(payload["is_sleeping"])
 
+    def served_model(self) -> str | None:
+        """The model the server says it is serving, from `GET /props`.
+
+        None when it does not say -- server down, no such field, or a build
+        that omits it. Kept separate from `health()`, which only proves that
+        *something* answers on the port.
+        """
+        try:
+            with urllib.request.urlopen(  # nosec B310 — base_url is the loopback literal in __init__
+                f"{self.base_url}/props", timeout=2.5
+            ) as resp:
+                if int(getattr(resp, "status", 0)) != 200:
+                    return None
+                payload = json.loads(resp.read() or b"{}")
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+            _LOG.debug("could not read served model from %s: %s", self.base_url, exc)
+            return None
+        if not isinstance(payload, dict):
+            return None
+        for key in ("model_path", "model", "model_alias"):
+            value = payload.get(key)
+            if isinstance(value, str) and value:
+                return value
+        return None
+
+    def ready_for(self, model_path: str | Path) -> bool:
+        """Is this server awake AND serving the model we asked for?
+
+        `health()` alone is not enough. The port may be held by the Main Brain,
+        a stale server, or anything else that answers `/health`; `load()` would
+        then report the requested model ready while `chat()` talked to a
+        different set of weights -- a wrong answer instead of an error.
+
+        Falls back to `health()` when the server cannot name its model: an
+        older build that omits the field must not become permanently unready.
+        """
+        if not self.health():
+            return False
+        served = self.served_model()
+        if served is None:
+            # No name to compare. Health is the only evidence available.
+            return True
+        return _same_model(served, str(model_path))
+
     def sleep(self) -> bool:
         """Ask llama-server to evict its weights. True only if it confirmed.
 
@@ -305,13 +417,20 @@ class LlamaServer:
             return False
 
         # A 2xx means the request was accepted, not that the weights left RAM.
-        # Ask the server what state it is actually in (RY-07). If it cannot say,
-        # fall back to the accepted response rather than inventing a failure --
-        # older builds may not expose is_sleeping in /props at all.
+        # Ask the server what state it is actually in (RY-07). If it cannot
+        # say, that is NOT confirmation: dispatch counts `ram_footprint_gb` on
+        # the strength of this bool, so "unknown" must not be spent as "freed".
+        # Falling back to the accepted POST here would repeat RY-01's mistake in
+        # a quieter form.
         observed = self.is_asleep()
         if observed is None:
-            self._sleeping = True
-            return True
+            _LOG.warning(
+                "POST %s/sleep was accepted but /props could not confirm the "
+                "sleep state; treating the sleep as unconfirmed",
+                self.base_url,
+            )
+            self._sleeping = False
+            return False
         self._sleeping = observed
         if not observed:
             _LOG.warning(
@@ -342,12 +461,17 @@ class LlamaServer:
             with urllib.request.urlopen(req, timeout=2.5) as resp:  # nosec B310 — base_url is the loopback literal above
                 if int(getattr(resp, "status", 0)) in (200, 204):
                     # Confirm rather than assume (RY-07). `None` means the
-                    # server cannot say, so the accepted POST is the best
-                    # evidence available; `False` means it is still asleep.
+                    # server cannot say, which is not a confirmation: report
+                    # it as such rather than guessing that the model is awake.
                     observed = self.is_asleep()
                     if observed is None:
+                        _LOG.warning(
+                            "POST %s/wake was accepted but /props could not "
+                            "confirm the wake state; treating it as unconfirmed",
+                            self.base_url,
+                        )
                         self._sleeping = False
-                        return True
+                        return False
                     if observed is False:
                         self._sleeping = False
                         return True

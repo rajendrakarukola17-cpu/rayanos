@@ -310,13 +310,23 @@ class FakeLlamaServer:
     `urlopen` would let a wrong URL pass.
     """
 
-    def __init__(self, *, sleep_endpoint=True, props_sleeping=None, sleep_status=200):
+    def __init__(
+        self,
+        *,
+        sleep_endpoint=True,
+        props_sleeping=None,
+        sleep_status=200,
+        served_model=None,
+    ):
         import http.server
         import threading
 
         self.sleep_endpoint = sleep_endpoint
         self.props_sleeping = props_sleeping
         self.sleep_status = sleep_status
+        # What `is_sleeping`-style `/props` reports as the served model. None
+        # means the payload omits it, which is what older builds do.
+        self.served_model = served_model
         self.requests: list[tuple[str, str]] = []
         outer = self
 
@@ -336,6 +346,8 @@ class FakeLlamaServer:
                     payload = {}
                     if outer.props_sleeping is not None:
                         payload["is_sleeping"] = outer.props_sleeping
+                    if outer.served_model is not None:
+                        payload["model_path"] = outer.served_model
                     self._send(200, _json.dumps(payload).encode())
                 elif self.path == "/health":
                     self._send(200)
@@ -906,4 +918,293 @@ class TestMultiTurnGuardIsReachable:
         assert "_has_conversation_history" in source, (
             "the call sites no longer hardcode a literal, but nothing computes "
             "the value either"
+        )
+
+
+# -- Review round 2: items 1-4 ------------------------------------------------
+
+
+class TestStderrIsDrained:
+    """Item 1: `stderr=PIPE` with no reader is a deadlock waiting for a full pipe.
+
+    A pipe holds ~64 KB. Once llama-server writes more than that to stderr and
+    nobody reads it, the writer blocks in `write(2)` forever -- the server
+    stops making progress, never becomes healthy, and `load()` reports a
+    timeout that names none of this.
+    """
+
+    def test_a_server_that_floods_stderr_still_starts(self, tmp_path):
+        """1 MB to stderr, then serve. Must not block."""
+        port = _free_port()
+        # A separate helper file rather than inline `-c` code: the quoting is
+        # the only awkward part of this test and it is not what is under test.
+        helper = tmp_path / "serve.py"
+        helper.write_text(
+            "import http.server\n"
+            "class H(http.server.BaseHTTPRequestHandler):\n"
+            "    def do_GET(self):\n"
+            "        self.send_response(200)\n"
+            "        self.end_headers()\n"
+            "        self.wfile.write(b'{}')\n"
+            "    def log_message(self, *a):\n"
+            "        pass\n"
+            f"http.server.HTTPServer(('127.0.0.1', {port}), H).serve_forever()\n",
+            encoding="utf-8",
+        )
+        script = tmp_path / "noisy_then_serve"
+        # 11000 lines x 100 bytes ~= 1.1 MB, well past the ~64 KB pipe capacity.
+        script.write_text(
+            "#!/bin/sh\n"
+            "i=0\n"
+            'while [ $i -lt 11000 ]; do\n'
+            '  echo "0123456789012345678901234567890123456789012345678901234567890'
+            '12345678901234567890123456789" >&2\n'
+            "  i=$((i+1))\n"
+            "done\n"
+            f'exec "{sys.executable}" "{helper}"\n',
+            encoding="utf-8",
+        )
+        script.chmod(0o755)
+
+        server = LlamaServer(model_path="m.gguf", port=port, binary=str(script), timeout=20.0)
+        try:
+            started = time.monotonic()
+            server.load("m.gguf", ready_timeout=20.0)
+            elapsed = time.monotonic() - started
+            assert server.health() is True
+            assert elapsed < 20.0, f"load() took {elapsed:.1f}s"
+        finally:
+            server.unload()
+
+    def test_stderr_tail_is_bounded(self, tmp_path):
+        """The buffer must be a fixed-size tail, not unbounded growth."""
+        from celina_pkg.llama_server import _STDERR_TAIL_LIMIT
+
+        assert 1024 <= _STDERR_TAIL_LIMIT <= 1024 * 1024, (
+            f"tail limit {_STDERR_TAIL_LIMIT} is not a sane bound"
+        )
+
+
+class TestLoadTimeoutNeverBlocks:
+    """Item 2: `_startup_failure_detail()` read stderr on a LIVE process.
+
+    `stderr.read()` blocks until EOF. On a process that is alive but never
+    healthy, that is forever: `load()` hung instead of raising, so the
+    `ready_timeout` contract was unenforceable.
+    """
+
+    def _alive_never_healthy(self, tmp_path) -> str:
+        script = tmp_path / "alive"
+        script.write_text(
+            "#!/bin/sh\necho 'loading model...' >&2\nexec sleep 300\n", encoding="utf-8"
+        )
+        script.chmod(0o755)
+        return str(script)
+
+    def test_timeout_is_raised_promptly(self, tmp_path):
+        port = _free_port()
+        server = LlamaServer(
+            model_path="m.gguf", port=port, binary=self._alive_never_healthy(tmp_path)
+        )
+        started = time.monotonic()
+        with pytest.raises(TimeoutError):
+            server.load("m.gguf", ready_timeout=2.0)
+        elapsed = time.monotonic() - started
+        assert elapsed < 8.0, (
+            f"load() took {elapsed:.1f}s to honour a 2s ready_timeout -- "
+            "it is blocking on stderr instead of timing out"
+        )
+
+    def test_no_process_survives_the_timeout(self, tmp_path):
+        port = _free_port()
+        server = LlamaServer(
+            model_path="m.gguf", port=port, binary=self._alive_never_healthy(tmp_path)
+        )
+        with pytest.raises(TimeoutError):
+            server.load("m.gguf", ready_timeout=1.0)
+
+        assert server._proc is None, "load() left the process handle set"
+        with socket.socket() as probe:
+            probe.settimeout(0.3)
+            assert probe.connect_ex(("127.0.0.1", port)) != 0, (
+                "the abandoned process is still holding the port"
+            )
+
+    def test_timeout_message_includes_what_the_server_said(self, tmp_path):
+        """A timeout that names nothing is barely better than a hang."""
+        port = _free_port()
+        server = LlamaServer(
+            model_path="m.gguf", port=port, binary=self._alive_never_healthy(tmp_path)
+        )
+        with pytest.raises(TimeoutError) as caught:
+            server.load("m.gguf", ready_timeout=1.5)
+        message = str(caught.value)
+        assert "loading model" in message or "did not become ready" in message, (
+            f"the timeout carried no diagnostic: {message!r}"
+        )
+
+
+class TestUnknownIsNotConfirmed:
+    """Item 3: `None` from `/props` was reported as success.
+
+    `/props` without `is_sleeping` means the server cannot tell us. Treating
+    that as "confirmed asleep" (or "confirmed awake") is the same class of bug
+    as RY-01: a success reported without evidence. Unknown is not confirmed.
+    """
+
+    def test_sleep_is_not_confirmed_when_props_cannot_say(self, fake_server):
+        srv = fake_server(props_sleeping=None)
+        server = LlamaServer(model_path="m.gguf", port=srv.port, timeout=2.0)
+
+        result = server.sleep()
+
+        assert result is False, (
+            "sleep() reported success while /props could not confirm the state; "
+            "dispatch counts ram_footprint_gb on the strength of this bool"
+        )
+        assert server._sleeping is False
+
+    def test_wake_is_not_confirmed_when_props_cannot_say(self, fake_server):
+        srv = fake_server(props_sleeping=None)
+        server = LlamaServer(model_path="m.gguf", port=srv.port, timeout=2.0)
+        server._sleeping = True
+
+        result = server.wake()
+
+        assert result is False, "wake() reported success on an unconfirmable state"
+        assert server._sleeping is False, (
+            "an unconfirmed wake must still leave the local flag clear so the "
+            "next chat() retries rather than assuming the model is awake"
+        )
+
+    def test_sleep_still_succeeds_when_props_confirms(self, fake_server):
+        """Guard: the fix must not become 'always False'."""
+        srv = fake_server(props_sleeping=False)
+        server = LlamaServer(model_path="m.gguf", port=srv.port, timeout=2.0)
+        assert server.sleep() is True
+        assert server._sleeping is True
+
+    def test_dispatch_does_not_count_ram_when_sleep_is_unconfirmed(self, tmp_path):
+        """The downstream consequence: unconfirmed sleep must free 0 GB."""
+        from celina_pkg import dispatch
+
+        class UnconfirmedBrain:
+            tier = "8GB"
+
+            def is_loaded(self):
+                return True
+
+            def sleep(self):
+                return False  # None/unknown must surface as False
+
+            def wake(self):
+                return True
+
+            @property
+            def ram_footprint_gb(self):
+                return 5.1
+
+        root = tmp_path / "repo"
+        (root / "models").mkdir(parents=True)
+        with open(root / "models" / "x.gguf", "wb") as fh:
+            fh.truncate(60 * 1024 * 1024)
+
+        result = dispatch.dispatch(
+            {"intent": "fix", "task_shape": "coding"},
+            UnconfirmedBrain(),
+            available_ram_gb=3.0,
+            models_root=root,
+            candidates=[
+                {
+                    "name": "coder",
+                    "status": "execution",
+                    "model_path": "models/x.gguf",
+                    "quant": "Q4",
+                    "n_ctx": 8192,
+                    "min_ram_gb": 6.0,
+                    "conflicts_with": [],
+                    "task_shapes": ["coding"],
+                    "trigger_rules": [],
+                }
+            ],
+        )
+        assert "load(specialist)" not in result.actions, result.actions
+
+
+class TestReadinessConfirmsTheServedModel:
+    """Item 4: `health()` only proves *something* answers on the port.
+
+    The port could be held by the Main Brain, a stale server, or another
+    process. Then `load()` reports the requested model ready while `chat()`
+    talks to a different model -- a wrong answer rather than an error.
+    """
+
+    def _server_serving(self, model_name: str):
+        import http.server
+        import json as _json
+        import threading
+
+        holder = {}
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def _send(self, code, body=b"{}"):
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                if self.path in ("/health", "/v1/models"):
+                    self._send(200)
+                elif self.path == "/props":
+                    self._send(200, _json.dumps({"is_sleeping": False}).encode())
+                elif self.path == "/v1/models":
+                    self._send(200)
+                else:
+                    self._send(404)
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length") or 0)
+                if length:
+                    self.rfile.read(length)
+                if self.path == "/v1/chat/completions":
+                    self._send(200, _json.dumps({"choices": [{"message": {"content": "x"}}]}).encode())
+                else:
+                    self._send(200)
+
+            def log_message(self, *a):
+                pass
+
+        httpd = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        holder["httpd"] = httpd
+        holder["port"] = httpd.server_address[1]
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        return holder
+
+    def test_readiness_rejects_a_different_model(self, fake_server):
+        """`/props` naming another model must not count as this model ready."""
+        srv = fake_server(props_sleeping=False, served_model="some-other-model")
+        server = LlamaServer(model_path="/models/wanted.gguf", port=srv.port, timeout=2.0)
+
+        assert server.served_model() == "some-other-model"
+        assert server.ready_for("/models/wanted.gguf") is False, (
+            "readiness accepted a server that reports a different model; "
+            "chat() would then answer from the wrong weights"
+        )
+
+    def test_readiness_accepts_the_requested_model(self, fake_server):
+        srv = fake_server(props_sleeping=False, served_model="wanted.gguf")
+        server = LlamaServer(model_path="/models/wanted.gguf", port=srv.port, timeout=2.0)
+
+        assert server.ready_for("/models/wanted.gguf") is True
+
+    def test_ready_for_falls_back_to_health_when_props_has_no_model(self, fake_server):
+        """Older builds may not report a model; do not fail closed into uselessness."""
+        srv = fake_server(props_sleeping=False, served_model=None)
+        server = LlamaServer(model_path="/models/wanted.gguf", port=srv.port, timeout=2.0)
+
+        assert server.served_model() is None
+        assert server.ready_for("/models/wanted.gguf") is True, (
+            "with no model name to compare, health is the only available evidence"
         )
