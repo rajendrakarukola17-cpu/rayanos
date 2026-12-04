@@ -1,8 +1,8 @@
 # macubuntu — Ubuntu Desktop Ecosystem & Built-In Celina AI
 
-> **Honest Status Notice (2026-12-02, verified against `main` `43309d1`):** Read **[`../docs/STATUS.md`](../docs/STATUS.md)** and **[`../docs/RELEASE_READINESS.md`](../docs/RELEASE_READINESS.md)** before installing.
-> - **Core suite (`43309d1`):** 4,963 tests (0 failed, 0 flakiness), 29/29 adversarial acceptance tests passing, `ops-layer` blocking full pytest enabled.
-> - **Active Pass 4 regressions (`#103`–`#107`):** `0.1.0-rc1` is on brief **HOLD** until `#103` (`Celina CI / lint` formatting) and `#104` (`requests==2.32.3` CVEs in `tools/requirements-ci.txt`) land; keep `CELINA_ESCALATION=none` (default) and real voice binaries disabled until `#105`–`#107` are fixed.
+> **Honest Status Notice (2026-12-03, Pass 5 verified against `main` `0d63349`):** Read **[`../docs/STATUS.md`](../docs/STATUS.md)** and **[`../docs/RELEASE_READINESS.md`](../docs/RELEASE_READINESS.md)** before installing.
+> - **Core suite (`0d63349`):** 5,182 tests (5,171 passed, 0 failed, 11 skipped, 0 flakiness across 2x fresh-clone runs), `Celina CI` (`lint`, `security`, `test`) + `ops-layer` green (`#103`, `#104` `requests`, `#105` verified fixed), and 31 passing + 5 strict-xfail adversarial acceptance tests.
+> - **Active Pass 5 blockers:** `0.1.0-rc1` is on brief **HOLD** solely on `filelock==3.16.1` (`pip-audit` CVEs in `tools/requirements-ci.txt`, fix `4.2.1`); keep `CELINA_ESCALATION=none` (default) and real voice binaries disabled until open PRs `#111` (`#106`) and `#115` (`#107`) merge.
 > - **Celina Tier-2 Actuation is fail-closed unless the out-of-process broker daemon (`celina-approval-broker.service`) is running.**
 > - **Python >= 3.12** is required by Stage 00 preflight and `ops/bin/check_imports.py`.
 > - **G4 (`NOT VERIFIED`):** Live bare-metal Ubuntu 26.04 LTS desktop/hardware tests (including live broker daemon E2E and 8 GB hardware soak) are not yet executed in CI and block `1.0.0` GA.
