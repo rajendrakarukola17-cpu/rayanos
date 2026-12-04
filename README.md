@@ -2,14 +2,14 @@
 
 An Ubuntu desktop customization, continuity, and local-first AI assistant (**Celina**) repository rooted in [`macubuntu/`](macubuntu/).
 
-> **Current Release Verdict (2026-12-01, Round 2 Phases 1–4 verified against `792feb9` & `main` `f8c724b`):** **`NOT RELEASE-VERIFIED`** — **NO-GO for `0.1.0-rc1` and `1.0.0` GA** pending merging Round 2 PRs (`#122`, `#123`, `#124`), fixing newly audited P1s (`A3-01` `run_capture()` secret leak, `D-01`/`D-02` `macubuntu-center/installer.py`, `D-04` `approvalCard.js`, `D-06` `uninstall.sh`), committing root `LICENSE` (`NEW-07`), and executing the 8-step **G4** Ubuntu 26.04 VM / 8 GB hardware checklist (**`NOT VERIFIED`**).
-> **Verified evidence (`792feb9` / `f8c724b`):** `pip-audit` clean across all 6/6 `requirements*.txt` files (0 CVEs), 6/6 protected hashes OK, `#103`–`#107` & Agent 6 wiring seams merged, and Phase 1 baseline + Phase 2 PR verdicts + Phase 3 VM/hardware checklist published in **[`docs/STATUS.md`](docs/STATUS.md)**, **[`docs/RELEASE_READINESS.md`](docs/RELEASE_READINESS.md)**, **[`docs/BASELINE_792FEB9.md`](docs/BASELINE_792FEB9.md)**, and **[`docs/VM_HARDWARE_VERIFICATION_CHECKLIST.md`](docs/VM_HARDWARE_VERIFICATION_CHECKLIST.md)**.
+> **Current Release Verdict (2026-12-01, Round 2 re-verified against `main` `351d419`):** **`NOT RELEASE-VERIFIED`** — **NO-GO for `0.1.0-rc1` and `1.0.0` GA** pending fixing `#126`'s `mypy --strict` regression on `main` (`tools/__init__.py:314`), fixing 2 blockers in PR `#124` (`e63013a`: dead-code `router.py` `conversation_id` + `_drain_stderr` `MagicMock` infinite loop), delivering Agent 4 `RY-06`, fixing Phase 3 P1s (`D-01`/`D-02`, `D-04`, `D-06`), committing root `LICENSE` (`NEW-07`), and executing the 8-step **G4** Ubuntu 26.04 VM / 8 GB hardware checklist (**`NOT VERIFIED`**).
+> **Verified evidence (`792feb9` / `f8c724b` / `351d419`):** `pip-audit` clean across all 6/6 `requirements*.txt` files (0 CVEs), 6/6 protected hashes OK, `#103`–`#107`, Agent 6 wiring seams (`#119`), and `A3-01`/`A3-03`/`A3-05` (`#126`) merged on `main`, and full PR verdicts + temporary-merge audit + coverage table published in **[`docs/STATUS.md`](docs/STATUS.md)**, **[`docs/RELEASE_READINESS.md`](docs/RELEASE_READINESS.md)**, **[`docs/BASELINE_792FEB9.md`](docs/BASELINE_792FEB9.md)**, and **[`docs/VM_HARDWARE_VERIFICATION_CHECKLIST.md`](docs/VM_HARDWARE_VERIFICATION_CHECKLIST.md)**.
 
 ---
 
 ## Honest Feature Matrix
 
-Every capability below is classified strictly as **`Stable`**, **`Experimental (off by default)`**, or **`Not available`**, backed by real verification evidence at `main` commit `f8c724b`.
+Every capability below is classified strictly as **`Stable`**, **`Experimental (off by default)`**, or **`Not available`**, backed by real verification evidence at `main` commit `351d419`.
 
 | Capability | Status | Evidence / Notes |
 | --- | --- | --- |

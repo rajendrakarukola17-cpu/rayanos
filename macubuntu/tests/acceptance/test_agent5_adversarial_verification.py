@@ -614,11 +614,12 @@ def test_pass5_105_download_all_verify_sha_fails_closed_on_unpinned_model(
 
     called: list[str] = []
 
-    def must_not_download(url, filename):
-        called.append(url)
-        raise AssertionError(f"urlretrieve must not be called for unpinned model: {url}")
+    def must_not_download(*args, **kwargs):
+        called.append(str(args[0]) if args else "unknown")
+        raise AssertionError(f"network download must not be called for unpinned model: {args!r}")
 
     monkeypatch.setattr(download_models.urllib.request, "urlretrieve", must_not_download)
+    monkeypatch.setattr(download_models.urllib.request, "urlopen", must_not_download)
 
     rc = download_models.download_all(tmp_path, verify_sha=True, only=[unpinned_entry])
     assert rc == 1
@@ -938,13 +939,257 @@ def test_phase1_to_4_release_truth_invariants():
         assert "NOT RELEASE-VERIFIED" in text, (
             f"{doc_name} must state NOT RELEASE-VERIFIED while G4 is NOT VERIFIED"
         )
-        for run_id in ("47279420783", "47279420907", "47279420855", "47283438365"):
+        assert "351d419" in text, (
+            f"{doc_name} must record updated main head 351d419 (PR #126 merged)"
+        )
+        for run_id in ("47319361850", "47319361846", "47319361798"):
             assert run_id in text, (
                 f"{doc_name} must cite exact GitHub Actions workflow run ID {run_id}"
             )
 
     assert "Code & Directory Review Coverage Table" in status_text
     assert "Line-by-line" in status_text and "Sampled" in status_text
+
+
+# ===========================================================================
+# Round 2 Follow-Up Independent Fake-Subprocess Acceptance Tests (PR #124)
+# ===========================================================================
+
+_FAKE_LLAMA_SERVER_SCRIPT = """
+import http.server, json, sys, time
+
+mode = sys.argv[1]
+port = int(sys.argv[2])
+model_name = sys.argv[3]
+
+if mode == "stderr_flood":
+    # Flood 256 KiB (4x Linux 64 KiB pipe buffer) to stderr before binding HTTP.
+    sys.stderr.write("E" * (256 * 1024) + "\\n")
+    sys.stderr.flush()
+elif mode == "hang_never_ready":
+    # Keep stderr open and never bind HTTP so load() must time out cleanly.
+    sys.stderr.write("booting forever...\\n")
+    sys.stderr.flush()
+    time.sleep(30)
+    sys.exit(0)
+
+class _Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        if self.path == "/health":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"status":"ok"}')
+        elif self.path == "/props":
+            if mode == "sleep_props_empty":
+                body = {"model_path": model_name}
+            elif mode == "wrong_model":
+                body = {"model_path": "/models/wrong-model.gguf", "is_sleeping": False}
+            else:
+                body = {"model_path": model_name, "is_sleeping": False}
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(body).encode("utf-8"))
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        if length:
+            self.rfile.read(length)
+        if self.path == "/sleep":
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"{}")
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+http.server.ThreadingHTTPServer(("127.0.0.1", port), _Handler).serve_forever()
+""".lstrip()
+
+
+def _make_fake_llama_binary(tmp_path: Path, mode: str) -> tuple[str, str, int]:
+    """Create a real executable child wrapper around Python's ThreadingHTTPServer."""
+    import socket
+
+    helper_py = tmp_path / "fake_llama_child.py"
+    if not helper_py.exists():
+        helper_py.write_text(_FAKE_LLAMA_SERVER_SCRIPT, encoding="utf-8")
+
+    model_file = tmp_path / "expected-model.gguf"
+    if not model_file.exists():
+        model_file.write_bytes(b"GGUF" + b"\x00" * 64)
+
+    wrapper = tmp_path / f"fake-llama-{mode}.sh"
+    wrapper.write_text(
+        "#!/usr/bin/env bash\n"
+        'PORT=8080; MODEL=""\n'
+        'while [ "$#" -gt 0 ]; do\n'
+        '  case "$1" in\n'
+        '    --port) PORT="$2"; shift 2 ;;\n'
+        '    -m|--model) MODEL="$2"; shift 2 ;;\n'
+        "    *) shift ;;\n"
+        "  esac\n"
+        "done\n"
+        f'exec "{sys.executable}" "{helper_py}" "{mode}" "$PORT" "$MODEL"\n',
+        encoding="utf-8",
+    )
+    wrapper.chmod(0o755)
+
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = int(sock.getsockname()[1])
+    sock.close()
+    return str(wrapper), str(model_file), port
+
+
+def _llama_load_supports_ready_timeout() -> bool:
+    import inspect
+
+    from celina_pkg.llama_server import LlamaServer
+
+    return "ready_timeout" in inspect.signature(LlamaServer.load).parameters
+
+
+def _call_llama_load(srv, model_file: str, ready_timeout: float) -> None:
+    import inspect
+
+    if "ready_timeout" in inspect.signature(srv.load).parameters:
+        srv.load(model_file, ready_timeout=ready_timeout)
+    else:
+        srv.load(model_file)
+
+
+def test_r2_124_fake_subprocess_stderr_flood_does_not_deadlock(tmp_path: Path):
+    """Real child floods 256 KiB to stderr before HTTP bind; parent must not pipe-deadlock."""
+    import concurrent.futures
+
+    from celina_pkg.llama_server import LlamaServer
+
+    binary, model_file, port = _make_fake_llama_binary(tmp_path, "stderr_flood")
+    srv = LlamaServer(binary=binary, port=port)
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            fut = pool.submit(_call_llama_load, srv, model_file, 3.0)
+            fut.result(timeout=4.0)
+    finally:
+        srv.unload()
+
+
+def test_r2_124_fake_subprocess_load_timeout_does_not_hang(tmp_path: Path):
+    """Real child holds stderr open and never binds HTTP; load() must time out and kill child."""
+    import concurrent.futures
+    import time
+
+    from celina_pkg.llama_server import LlamaServer
+
+    if not _llama_load_supports_ready_timeout():
+        pytest.xfail("Awaiting PR #124 LlamaServer.load(ready_timeout=...) truthfulness fix")
+
+    binary, model_file, port = _make_fake_llama_binary(tmp_path, "hang_never_ready")
+    srv = LlamaServer(binary=binary, port=port)
+    t0 = time.monotonic()
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            fut = pool.submit(_call_llama_load, srv, model_file, 0.5)
+            with pytest.raises((TimeoutError, RuntimeError)):
+                fut.result(timeout=4.0)
+        elapsed = time.monotonic() - t0
+        assert elapsed < 4.0, f"load() hung for {elapsed:.2f}s instead of timing out promptly"
+        assert srv._proc is None or srv._proc.poll() is not None, (
+            "timed-out child process was left alive after load() failure"
+        )
+    finally:
+        srv.unload()
+
+
+def test_r2_124_fake_subprocess_sleep_unconfirmed_returns_false(tmp_path: Path):
+    """Real child accepts POST /sleep but omits is_sleeping in /props; sleep() must return False."""
+    from celina_pkg.llama_server import LlamaServer
+
+    if not _llama_load_supports_ready_timeout():
+        pytest.xfail("Awaiting PR #124 fail-closed LlamaServer.sleep() confirmation fix")
+
+    binary, model_file, port = _make_fake_llama_binary(tmp_path, "sleep_props_empty")
+    srv = LlamaServer(binary=binary, port=port)
+    try:
+        _call_llama_load(srv, model_file, 3.0)
+        assert srv.sleep() is False, (
+            "sleep() returned True even though GET /props could not confirm sleep state"
+        )
+    finally:
+        srv.unload()
+
+
+def test_r2_124_fake_subprocess_served_model_mismatch_rejected(tmp_path: Path):
+    """Real child serves wrong model_path in /props; load() and ready_for() must reject it."""
+    from celina_pkg.llama_server import LlamaServer
+
+    if not hasattr(LlamaServer, "ready_for"):
+        pytest.xfail("Awaiting PR #124 served-model verification (LlamaServer.ready_for)")
+
+    wrong_bin, model_file, wrong_port = _make_fake_llama_binary(tmp_path, "wrong_model")
+    srv_wrong = LlamaServer(binary=wrong_bin, port=wrong_port)
+    try:
+        with pytest.raises((TimeoutError, RuntimeError)):
+            _call_llama_load(srv_wrong, model_file, 0.8)
+    finally:
+        srv_wrong.unload()
+
+    ok_bin, model_file, ok_port = _make_fake_llama_binary(tmp_path, "ok")
+    srv_ok = LlamaServer(binary=ok_bin, port=ok_port)
+    try:
+        _call_llama_load(srv_ok, model_file, 3.0)
+        assert srv_ok.ready_for(model_file) is True
+        assert srv_ok.ready_for("/models/different.gguf") is False
+    finally:
+        srv_ok.unload()
+
+
+def test_r2_124_router_exposes_real_conversation_id_and_scopes_writes():
+    """Once PR #124 adds _has_conversation_history, CelinaRouter must actually scope sessions."""
+    import inspect
+
+    from celina_pkg import router
+
+    if not hasattr(router, "_has_conversation_history"):
+        pytest.xfail("Awaiting PR #124 multi-turn conversation_id session scoping")
+
+    assert hasattr(router.CelinaRouter, "conversation_id"), (
+        "CelinaRouter lacks conversation_id property (check dead-code indentation in router.py)"
+    )
+    src = inspect.getsource(router.CelinaRouter)
+    assert "add_message(" in src and "conversation_id=" in src, (
+        "CelinaRouter writes to self.db.add_message(...) without passing conversation_id="
+    )
+
+
+def test_r2_124_drain_stderr_terminates_on_non_bytes_mock_stream():
+    """Once PR #124 adds _drain_stderr, a MagicMock stderr stream must exit instead of spinning."""
+    import threading
+    from unittest.mock import MagicMock
+
+    from celina_pkg import llama_server
+
+    drain_fn = getattr(llama_server, "_drain_stderr", None)
+    if drain_fn is None:
+        pytest.xfail("Awaiting PR #124 _drain_stderr helper")
+
+    proc = MagicMock()
+    sink = bytearray()
+    done = threading.Event()
+    t = threading.Thread(target=drain_fn, args=(proc, sink, done), daemon=True)
+    t.start()
+    finished = done.wait(timeout=0.5)
+    assert finished, (
+        "_drain_stderr spun infinitely on MagicMock proc.stderr (causes OOM / 47m CI hang)"
+    )
 
 
 def test_phase3_vm_verification_checklist_script_syntax_and_dry_run(tmp_path: Path):

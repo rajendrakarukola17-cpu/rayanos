@@ -3,53 +3,58 @@
 - **Agent:** Agent 5 (`A5`, Independent Verifier & Release)
 - **Branch / PR:** `arena/8702795e-rayanos` · PR [`#122`](https://github.com/rajendrakarukola17-cpu/rayanos/pull/122)
 - **Phase 1 Audit Baseline:** `792feb9fec32a4a153a4ec0779e62827f536a0ea` ([`docs/BASELINE_792FEB9.md`](docs/BASELINE_792FEB9.md))
-- **Current `origin/main`:** `f8c724bd8ba4e95b35bdd34e0e4510a340938ed1` (`f8c724b`)
+- **Prior `main` Checkpoint:** `f8c724bd8ba4e95b35bdd34e0e4510a340938ed1` (`f8c724b`)
+- **Current `origin/main` Re-Verified:** `351d41949b3656a4669685e1acf0df8adb093ef4` (`351d419`, PR `#126` merged)
 - **Overall Release Verdict:** **`NOT RELEASE-VERIFIED`**
 - **Date:** 2026-12-01
 
 ---
 
-## 1. Deliverables Produced (Agent 5 Owned Files Only — Zero Product Code Edited)
+## 1. Deliverables & Follow-Up Re-Verification Summary (Agent 5 Owned Files Only — Zero Product Code Edited)
 
-1. **Phase 1 Baseline (`docs/BASELINE_792FEB9.md`):** Fresh-clone non-root 2x gate run on `792feb9` (0 flakiness), exact CI workflow run IDs (`47279420783`, `47279420907`, `47279420855`, `47283438365`, `47283438367`, `47283438395`), and explicit separation of product defects (`telemetry.py:565` B608) from environment causes (`test_voice_backend_select.py` when `onnxruntime` is installed; Python 3.11.2 sandbox vs CI Python 3.12).
-2. **Phase 2 Independent PR Audits (in `docs/STATUS.md` & `docs/RELEASE_READINESS.md`):**
-   - **PR `#121` (A1 early `RY-01`):** **`FAIL (Superseded)`** — close in favor of `#124`.
-   - **PR `#124` (A1 8 findings + `telemetry.py` B608):** **`PASS` (offline unit/CI)** — independently reproduced 8 fails before → 107 passes after; 6/6 protected hashes OK; all 4 CI workflows green. Scope-overlap note: edits `test_agent5_adversarial_verification.py` (keep `#122`'s version when merging) and `telemetry.py` (clean static-SQL fix, no `# nosec`). Real `llama-server` binary remains `NOT VERIFIED`.
-   - **PR `#123` (A2 `NEW-06` + prereq matrix; `RY-03` blocked):** **`NEW-06` & prereq matrix `PASS` (after rebase); `RY-03` `NOT VERIFIED` (blocked offline)** — independently reproduced 8 fails before → 20 passes after; 0 invented SHA-256 values (`pins.proposed.json` honestly marks `sha256: null`). Caught merge-interaction issue where switching `urlretrieve` → `urlopen` bypassed Agent 5's `#105` partial-file test; hardened `#105` test on PR `#122` to patch both.
-   - **PR `#125` (A3 Gate 4.7 design + security audit):** **Design & `RY-04` disposition `PASS`; Phase 2 broker client & `A3-01` fix `NOT VERIFIED` (unimplemented / awaiting D1)** — zero code/protected-file edits.
-   - *Post-merge final SHA re-run:* **PENDING MERGE (`NOT VERIFIED` until `#122`, `#123`, `#124`, `#125` merge).**
-3. **Phase 3 Desktop/Hardware Audit & VM Checklist (`docs/VM_HARDWARE_VERIFICATION_CHECKLIST.md` + `macubuntu/tools/vm-verification-checklist.sh`):** Audited `apps/macubuntu-center`, `celina-island@macubuntu.org`, D-Bus, systemd (34 units), uninstall/rollback, accessibility, and `tools/hardware-release-gate.sh`; authored 8-step Ubuntu 26.04 VM / 8 GB hardware checklist & dry-run-safe harness.
-4. **Phase 4 Truth Docs & Acceptance Tests:** Synced `docs/STATUS.md`, `docs/RELEASE_READINESS.md`, `README.md`, `macubuntu/README.md`, `macubuntu/LIMITATIONS.md`, `macubuntu/CHANGELOG.md` with exact commit SHAs, CI workflow run IDs, code review coverage table, and **`NOT RELEASE-VERIFIED`** verdict. Updated `macubuntu/tests/acceptance/test_agent5_adversarial_verification.py` (all tests strictly `PASS`, 0 xfails).
+1. **Merged PR `#126` (`351d419`, Agent 3 `A3-01`/`A3-03`/`A3-05`):**
+   - Functional fails-before/passes-after: **5 failed** on `f8c724b` → **10 passed** on `351d419`; `6/6` protected hashes OK; `273` modules OK.
+   - **CI REGRESSION CAUGHT ON `main` (`351d419`):** `mypy --strict --follow-imports=skip` fails at `macubuntu/features/celina/celina_pkg/tools/__init__.py:314: error: Returning Any from function declared to return "dict[str, str]" [no-any-return]`, breaking `macubuntu Security` CI (`47319361798` on `main` and `47340044584` on `#124`).
+2. **PR `#124` (`e63013a`, Agent 1) — Verdict: `FAIL` (2 new real blockers caught):**
+   - **Real fake-subprocess tests (`sys.executable` HTTP child):** All 4 lifecycle fixes **PASS** on `e63013a` (256 KiB stderr flood: `0.05s` vs deadlock on `6ea0622`; `load()` timeout with open stderr: `TimeoutError` in `0.76s` + child killed vs deadlock on `6ea0622`; `sleep()` when `/props` omits `is_sleeping`: `False` vs `True` bug on `6ea0622`; served-model mismatch in `/props`: rejected + `ready_for()` accurate).
+   - **BLOCKER 1 (`router.py` broken session scoping):** `router.py:4748-4751` pasted `@property def conversation_id(self) -> str:` inside module-level `_agent4_available_ram_gb()` after `return 0.0` (dead code; `hasattr(CelinaRouter, "conversation_id") == False`), and `router.py:2619, 2620, 2637, 2638` call `self.db.add_message(...)` without `conversation_id=`. `test_router_multiturn_guard.py` missed both by using a dummy object instead of `CelinaRouter`.
+   - **BLOCKER 2 (`llama_server.py:66-76` `_drain_stderr` infinite-spin / OOM on `MagicMock`):** Does not check `isinstance(chunk, (bytes, bytearray, memoryview))`; mocked `Popen` tests (e.g., `test_llama_server.py`) spin at 100% CPU leaking `mock_calls`, directly causing `ops-layer / macubuntu test suite` (`47340044439`, job `145065227824`) to hang **47 minutes** (`13:04:38Z→13:51:37Z`) and fail!
+   - **Scope note:** **Agent 4's `RY-06` is still NOT delivered.**
+3. **PR `#123` (`99a2164`, Agent 2) — Verdict: `NEW-06` / fail-closed / resume / 416 / prereq matrix `PASS`; `RY-03` `NOT VERIFIED` (offline):**
+   - Fails-before/passes-after: **15 failed** on `351d419` → **34 passed** on `99a2164`.
+   - Real local HTTP server tests: 2-run TCP RST resume (`>1 MiB` chunk) **PASS**, `Content-Range` mismatch restart **PASS**, HTTP `416` restart **PASS**, no-flag `main([])` fail-closed **PASS**, `populate_models.sh` (no args) exit `1` fail-closed **PASS**, `install.sh`/stages do not invoke `download_models`.
+   - Two non-blocking resilience edge cases documented honestly (fail-closed, 0 silent corruption): (a) `download_models.py:450` (`if content_range and not content_range.startswith(...)`) still sets `append=True` on HTTP `206` with missing/empty `Content-Range` before failing the size check; (b) clean-FIN premature EOF hits size `ValueError` and deletes `.part` rather than preserving it for resume.
+4. **PR `#125` (`9883b3f`, Agent 3 docs) — Verdict: Design docs `PASS`; Phase 2 `NOT VERIFIED` (awaiting D6):**
+   - Corrected the false "orphan commit / GC'd `792feb9`" baseline claim, narrowed `A3-05`, fixed test count, and revised Gate 4.7 design for separate broker identity (D6 open & blocking).
+5. **Temporary Combined Merge (`main 351d419 + #123 99a2164 + #124 e63013a + #122`):**
+   - Merged cleanly with **0 conflicts** in `/tmp/agent5-verify` (deleted before commit).
+   - Sandbox Python `3.11.2` (`numpy==2.4.6` substituted for `numpy==2.5.5`, `onnxruntime` omitted; CI runs Python `3.12`): `ruff check`/`format`, `ruff S,B,ASYNC`, `bandit -ll` (0 Medium/High), `pip-audit` (0 CVEs), `verify_layer.sh`, all governance scripts, and `137` targeted/acceptance pytest tests **PASSED** (confirming `#105` partial-file cleanup test genuinely exercises `urlopen`, NOT `urlretrieve`).
+   - **Failed gates on temporary merge:** (1) `mypy --strict` at `tools/__init__.py:314` (`#126` regression on `main`), (2) full `pytest tests/` hang/OOM (`#124` `_drain_stderr` on `MagicMock`), and (3) Agent 5's 2 new `#124` defect-catching acceptance tests.
+6. **New Acceptance Tests (`macubuntu/tests/acceptance/test_agent5_adversarial_verification.py`):**
+   - Hardened `#105` unpinned test to patch both `urlretrieve` and `urlopen`.
+   - Added 6 independent tests: 4 real-fake-subprocess (`sys.executable` HTTP child) tests for stderr pipe flood, `load()` timeout hang, unconfirmed `sleep()`, and served-model mismatch; plus 2 regression tests that hard-fail on `e63013a`'s dead-code `conversation_id` and `_drain_stderr` `MagicMock` infinite loop.
 
 ---
 
 ## 2. Requests to Other Agents (Outside Agent 5 Write Scope — Per Rule R1)
 
-1. **Telemetry / Agent 6–7 (already fixed in open PR `#124`):** `macubuntu/features/celina/celina_pkg/telemetry.py:565` Bandit Medium `B608` (`f"SELECT ts, resolved_at, router_confidence, latency_ms, user_accepted, {reason_expr} FROM request_log WHERE ts >= ? AND ts < ?"`). Merge PR `#124` (or equivalent static-SQL `if/else` fix, zero `# nosec`).
-2. **Agent 3 / Security Core (P1 surfaced in PR `#125`):** **`A3-01`** — `macubuntu/features/celina/celina_pkg/tools/__init__.py:294` (`run_capture()`) passes no scrubbed `env=`, leaking `CELINA_APPROVAL_ISSUER_KEY`, `GITHUB_TOKEN`, `AWS_SECRET_ACCESS_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` to child processes.
-3. **Agent 2 / Installer & Ops (P1 — Phase 3 Finding `D-06`):** `macubuntu/uninstall.sh`:
-   - Line `165`: `run sudo rm -f /etc/macubuntu/` fails on a directory (needs `rm -rf`).
-   - Line `167`: typo `/etc/systemd/system/celina-ebpf-sense.service` (actual file: `celina-ebpf-sensor.service`).
-   - Line `52`: typo `ydotool.service` (actual file: `ydotoold.service`).
-   - Missing cleanup for `celina-approval-broker.service`, `celina-npu@.service`, `celina-web-watch@.{service,timer}`, `macubuntu-ram-change.service`, `/etc/dbus-1/session.d/org.macubuntu.Celina*.conf`, `/usr/share/dbus-1/services/org.macubuntu.Celina.service`, and `/usr/share/polkit-1/actions/org.macubuntu.center.policy`.
-4. **Desktop / Center Owner (P1 — Phase 3 Findings `D-01`, `D-02`, `D-03`):**
-   - `macubuntu/apps/macubuntu-center/installer.py:100-130`: `download_file()` lacks SHA-256 verification and `net_policy` checks, and calls `os.fsync()` per 8 KiB chunk.
-   - `macubuntu/apps/macubuntu-center/installer.py:765-780, 824-833`: invokes `pkexec rm -rf <path>` directly instead of a scoped Polkit helper matching `org.macubuntu.center.policy`, and only checks leaf symlink (`not p.is_symlink()`).
-   - `macubuntu/apps/macubuntu-center/backend.py:228`: hardcodes placeholder `base_url="http://llama.local"`.
-5. **GNOME Shell Extension Owner (P1 — Phase 3 Findings `D-04`, `D-05`):**
-   - `macubuntu/system/gnome/extensions/celina-island@macubuntu.org/approvalCard.js:34-43, 91`: exports `/org/macubuntu/CelinaIsland` without D-Bus policy in `org.macubuntu.Celina.conf` or peer-UID check, and calls GNOME 50-only `card.easeAsync(...)` while `metadata.json` declares `shell-version` `"46"`–`"51"`.
-   - `metadata.json:15`: stale repo URL `https://github.com/raj32/macubuntu`.
-6. **Hardware Release Gate Owner (P1/P2 — Phase 3 Findings `H-01`, `H-02`, `H-03`):**
-   - `macubuntu/tools/hardware-release-gate.sh`: add `llama-server` / `main_brain` / `dispatch` switching gate (`H-01`), invoke `zramctl` & RSS/swap logging in live `run_model_load_gate()` (`H-02`), and update `v4.4.0` branding (`H-03`).
-7. **Voice Test Owner (P2 — Phase 1 Env Isolation):** `macubuntu/tests/test_voice_backend_select.py:62, 94` assumes `onnxruntime` is uninstalled in the host venv; mock `onnxruntime` absence explicitly so tests are deterministic with `requirements.txt` installed.
-8. **Approval Broker Systemd Owner (P2):** `macubuntu/system/systemd/celina-approval-broker.service` lacks `SystemCallArchitectures=native` (reported by `tools/unit_hardening_review.py`).
+1. **Agent 3 (`#126` follow-up on `main` `351d419` — P1 CI regression):** Fix `mypy --strict --follow-imports=skip` failure at `macubuntu/features/celina/celina_pkg/tools/__init__.py:314` (`Returning Any from function declared to return "dict[str, str]" [no-any-return]`).
+2. **Agent 1 (`#124` `e63013a` — 2 P1 blockers):**
+   - Move `@property def conversation_id(self) -> str:` out of `_agent4_available_ram_gb()` (`router.py:4748-4751`) onto `CelinaRouter`, pass `conversation_id=self.conversation_id` in all `self.db.add_message(...)` calls (`router.py:2619-2638`), and test a real `CelinaRouter`.
+   - Guard `_drain_stderr` (`llama_server.py:66-76`) with `if not isinstance(chunk, (bytes, bytearray, memoryview)): break` to eliminate the `MagicMock` infinite spin / 47-minute `ops-layer` CI hang.
+3. **Agent 4 (`RY-06` — still NOT delivered):** Deliver `RY-06` (`main_brain.py` / RAM guardrail work) as a separate PR; it is NOT in `#124` or `main`.
+4. **Agent 2 (`#123` `99a2164` polish + Phase 3 `D-06`):**
+   - Optional resilience polish: reject missing/empty `Content-Range` on HTTP `206` at `download_models.py:450` (`if not content_range.startswith(...)`), and consider detecting premature EOF (`received < Content-Length`) before deleting `.part`.
+   - Fix Phase 3 `D-06` in `macubuntu/uninstall.sh` (`rm -f /etc/macubuntu/` missing `-r`, `celina-ebpf-sense.service` & `ydotool.service` typos, missing service/D-Bus/polkit cleanup).
+5. **Desktop / GNOME / Hardware Owners (Phase 3 Findings `D-01`–`D-05`, `H-01`–`H-03`):**
+   - `D-01`/`D-02`/`D-03` (`apps/macubuntu-center/{installer.py,backend.py}`), `D-04`/`D-05` (`celina-island@macubuntu.org/{approvalCard.js,metadata.json}`), `H-01`–`H-03` (`tools/hardware-release-gate.sh`), `test_voice_backend_select.py` (`onnxruntime` isolation), and `celina-approval-broker.service` (`SystemCallArchitectures=native`).
 
 ---
 
 ## 3. Owner Decisions Needed
 
 1. **`NEW-07`:** Choose and commit a canonical root `LICENSE` file (`docs/LICENSE_DECISION.md`).
-2. **Decision D1 (PR `#125`):** Approve Agent 3 Phase 2 (`approval_broker_client.py` + `approval.py` hash update) and prioritize `A3-01`.
-3. **PR Merge Sequence:** Close superseded `#121`; merge `#124` + `#122` (keeping `#122`'s `test_agent5_adversarial_verification.py`); rebase & merge `#123`; re-run all gates on final merged SHA.
-4. **Close stale GitHub Issue `#103`** (`ruff format --check` clean across 284 files).
+2. **Decision D6 (`PR #125` `9883b3f`):** Approve separate broker identity design before Agent 3 Phase 2.
+3. **PR Sequence:** Fix `#126` `mypy --strict` on `main`; fix `#124`'s 2 blockers; close superseded `#121`; merge `#123`, `#124`, `#125`, `#122`; deliver Agent 4 `RY-06`; re-run all gates on final Python 3.12 merged SHA.
+4. **Close stale GitHub Issue `#103`** (`ruff format --check` clean across 283 files).
 5. **Execute G4 (`G4-1`–`G4-8`)** on a clean 8 GB Ubuntu 26.04 LTS VM / hardware host (`NOT VERIFIED`).
