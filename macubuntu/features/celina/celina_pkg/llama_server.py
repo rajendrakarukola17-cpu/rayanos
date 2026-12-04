@@ -29,6 +29,13 @@ _ISSUED_PORTS_LOCK = threading.Lock()
 # dropped rather than allowed to grow without limit.
 _STDERR_TAIL_LIMIT = 8 * 1024
 
+# Hard ceiling on drain iterations. A real child closes stderr at exit, so EOF
+# is the normal way out; this bound exists so a stream that never reports EOF
+# cannot spin forever on a daemon thread after its server is gone, consuming CPU
+# for the rest of the process's life. 64 KB of 4 KB reads is 16x the pipe
+# capacity, far more than a real server writes before being reaped.
+_STDERR_MAX_READS = 16384
+
 
 def _same_model(a: str, b: str) -> bool:
     """Do two model identifiers name the same file?
@@ -64,9 +71,22 @@ def _drain_stderr(proc: subprocess.Popen[bytes], sink: bytearray, done: threadin
         done.set()
         return
     try:
-        while True:
+        for _ in range(_STDERR_MAX_READS):
+            if done.is_set():
+                # The owner asked us to stop (server reaped or recycled).
+                # Without this a stream that never returns EOF -- a genuinely
+                # stuck child, or a test double whose `read()` hands back a
+                # fresh truthy object forever -- keeps this thread consuming
+                # CPU and piling up whatever the object retains.
+                break
             chunk = stream.read(4096)
             if not chunk:
+                break
+            if not isinstance(chunk, (bytes, bytearray)):
+                # A read() that yields something other than bytes cannot be
+                # drained meaningfully. Appending it would either raise or
+                # -- for a Mock, which is what a test double is -- retain an
+                # unbounded log of every call. Treat it as end of stream.
                 break
             sink.extend(chunk)
             if len(sink) > _STDERR_TAIL_LIMIT:
@@ -288,6 +308,15 @@ class LlamaServer:
                     self._proc.wait(timeout=2.0)
             self._proc = None
         self._sleeping = False
+        # Tell the drain thread its stream is about to become meaningless.
+        # A real child's stderr hits EOF when the process dies, but a stream
+        # that never reports EOF would otherwise keep that daemon thread
+        # looping for the rest of the process's life.
+        self._stderr_drained.set()
+        thread = self._stderr_thread
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=1.0)
+        self._stderr_thread = None
 
     def health(self) -> bool:
         req = urllib.request.Request(f"{self.base_url}/health", method="GET")

@@ -187,9 +187,7 @@ class TestLoadWaitsForReadiness:
         dying.write_text("#!/bin/sh\necho 'error: failed to load model' >&2\nexit 1\n", "utf-8")
         dying.chmod(0o755)
 
-        server = LlamaServer(
-            model_path="bad.gguf", port=port, binary=str(dying), timeout=5.0
-        )
+        server = LlamaServer(model_path="bad.gguf", port=port, binary=str(dying), timeout=5.0)
         started = time.monotonic()
         with pytest.raises((RuntimeError, OSError)):
             server.load("bad.gguf")
@@ -202,9 +200,7 @@ class TestLoadWaitsForReadiness:
         dying = tmp_path / "dies2"
         dying.write_text("#!/bin/sh\necho 'error: unknown model format' >&2\nexit 3\n", "utf-8")
         dying.chmod(0o755)
-        server = LlamaServer(
-            model_path="bad.gguf", port=port, binary=str(dying), timeout=5.0
-        )
+        server = LlamaServer(model_path="bad.gguf", port=port, binary=str(dying), timeout=5.0)
         with pytest.raises(Exception) as caught:
             server.load("bad.gguf")
         message = str(caught.value)
@@ -720,8 +716,7 @@ class TestRamArithmeticUsesOnlyFreedMemory:
         )
 
         assert "load(specialist)" in result.actions, (
-            f"3.0 GB + 5.1 GB freed = 8.1 GB should fit a 6 GB specialist; "
-            f"actions={result.actions}"
+            f"3.0 GB + 5.1 GB freed = 8.1 GB should fit a 6 GB specialist; actions={result.actions}"
         )
 
 
@@ -888,9 +883,7 @@ class TestMultiTurnGuardIsReachable:
         )
 
         assert "insufficient_ram:multiturn_guard" in result.actions
-        assert brain.is_loaded() is True, (
-            "the Main Brain was slept despite context being at stake"
-        )
+        assert brain.is_loaded() is True, "the Main Brain was slept despite context being at stake"
 
     def test_router_call_sites_no_longer_hardcode_the_guard_off(self):
         """Flipped once the gap was closed.
@@ -912,12 +905,9 @@ class TestMultiTurnGuardIsReachable:
         )
         source = router.read_text(encoding="utf-8")
         literals = re.findall(r"multi_turn\s*=\s*(True|False)", source)
-        assert literals == [], (
-            f"router.py hardcodes multi_turn at a call site again: {literals}"
-        )
+        assert literals == [], f"router.py hardcodes multi_turn at a call site again: {literals}"
         assert "_has_conversation_history" in source, (
-            "the call sites no longer hardcode a literal, but nothing computes "
-            "the value either"
+            "the call sites no longer hardcode a literal, but nothing computes the value either"
         )
 
 
@@ -956,7 +946,7 @@ class TestStderrIsDrained:
         script.write_text(
             "#!/bin/sh\n"
             "i=0\n"
-            'while [ $i -lt 11000 ]; do\n'
+            "while [ $i -lt 11000 ]; do\n"
             '  echo "0123456789012345678901234567890123456789012345678901234567890'
             '12345678901234567890123456789" >&2\n'
             "  i=$((i+1))\n"
@@ -1169,7 +1159,9 @@ class TestReadinessConfirmsTheServedModel:
                 if length:
                     self.rfile.read(length)
                 if self.path == "/v1/chat/completions":
-                    self._send(200, _json.dumps({"choices": [{"message": {"content": "x"}}]}).encode())
+                    self._send(
+                        200, _json.dumps({"choices": [{"message": {"content": "x"}}]}).encode()
+                    )
                 else:
                     self._send(200)
 
@@ -1208,3 +1200,130 @@ class TestReadinessConfirmsTheServedModel:
         assert server.ready_for("/models/wanted.gguf") is True, (
             "with no model name to compare, health is the only available evidence"
         )
+
+
+# -- R2 follow-up: the drain itself must terminate ----------------------------
+
+
+class TestStderrDrainTerminates:
+    """The stderr fix must not create a new unbounded consumer.
+
+    Item 1 replaced an unread `stderr=PIPE` with a drain thread. The thread
+    exited only on a falsy read, which is correct for a real pipe: a real
+    `read(4096)` returns `b""` at EOF. A stream that instead hands back a
+    truthy object forever -- a `MagicMock` standing in for a stream is the
+    realistic case, and any wrapper that returns a non-`bytes` sentinel is
+    another -- turns "read until EOF" into "read until the process dies".
+    Each iteration also retained the object, so the leak was unbounded, not
+    merely a busy loop.
+
+    Measured on the unfixed code: 91,893 `read()` calls and 707 MB of RSS in
+    five seconds from this exact shape, on a daemon thread that outlived the
+    test. The full suite reached 3.75 GB of a 3.9 GB box and was OOM-killed.
+    """
+
+    def test_a_stream_that_never_reports_eof_stops_the_drain(self):
+        import threading
+        from unittest.mock import MagicMock
+
+        from celina_pkg.llama_server import _drain_stderr
+
+        stream = MagicMock()
+        proc = MagicMock()
+        proc.stderr = stream
+        sink = bytearray()
+        done = threading.Event()
+
+        worker = threading.Thread(target=_drain_stderr, args=(proc, sink, done), daemon=True)
+        worker.start()
+        worker.join(timeout=5.0)
+
+        assert not worker.is_alive(), (
+            "the stderr drain thread never stopped; a daemon thread that spins "
+            "forever keeps consuming CPU and memory for the life of the process"
+        )
+        assert done.is_set(), "a finished drain must signal completion"
+        assert stream.read.call_count == 1, (
+            f"read() was called {stream.read.call_count} times on a stream that "
+            "cannot yield bytes; a non-bytes chunk is the end of the stream"
+        )
+
+    def test_a_mock_stream_does_not_pile_up_call_records(self):
+        """The leak is the call log: a spinning reader retains every call.
+
+        `bytearray.extend(MagicMock())` happens not to raise, so the old code
+        appended nothing and the buffer stayed empty -- the test above cannot
+        see the leak that way. What actually grows is the mock's own record of
+        the calls it received, one per iteration, forever.
+        """
+        import threading
+        from unittest.mock import MagicMock
+
+        from celina_pkg.llama_server import _drain_stderr
+
+        stream = MagicMock()
+        proc = MagicMock()
+        proc.stderr = stream
+
+        worker = threading.Thread(
+            target=_drain_stderr, args=(proc, bytearray(), threading.Event()), daemon=True
+        )
+        worker.start()
+        worker.join(timeout=5.0)
+
+        assert not worker.is_alive(), (
+            "the drain thread was still spinning five seconds after the stream "
+            "proved it would never yield bytes"
+        )
+        assert stream.read.call_count <= 1, (
+            f"the drain read {stream.read.call_count} times from a stream that "
+            "yields no bytes; each one is retained, so this is the unbounded "
+            "growth that took the suite to 3.75 GB"
+        )
+
+    def test_a_real_bytes_stream_is_still_drained(self):
+        """The bound must not stop the tail from being collected."""
+        import io
+        import threading
+        from unittest.mock import MagicMock
+
+        from celina_pkg.llama_server import _drain_stderr
+
+        proc = MagicMock()
+        proc.stderr = io.BytesIO(b"CUDA error: out of memory\n")
+        sink = bytearray()
+        done = threading.Event()
+
+        _drain_stderr(proc, sink, done)
+
+        assert b"out of memory" in bytes(sink), (
+            "the diagnostic tail is the whole point of draining stderr"
+        )
+        assert done.is_set()
+
+    def test_unload_stops_the_drain_of_a_live_stream(self):
+        """unload() must not leave a thread reading a stream it cannot own."""
+        import threading
+        from unittest.mock import MagicMock, patch
+
+        srv = LlamaServer(model_path="/models/x.gguf", port=_free_port(), timeout=1.0)
+        stream = MagicMock()
+        proc = MagicMock()
+        proc.stderr = stream
+        proc.poll.return_value = None
+
+        with (
+            patch("subprocess.Popen", return_value=proc),
+            patch.object(type(srv), "health", return_value=True),
+            patch.object(type(srv), "ready_for", return_value=True),
+        ):
+            srv.load("/models/x.gguf")
+
+        thread = srv._stderr_thread
+        assert thread is not None
+        srv.unload()
+
+        assert thread is not None and not thread.is_alive(), (
+            "unload() left the stderr drain thread running against a dead server's stream"
+        )
+        assert thread is not threading.current_thread()
