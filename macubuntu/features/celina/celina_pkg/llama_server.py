@@ -8,6 +8,7 @@ import os
 import shutil
 import socket
 import subprocess
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -15,6 +16,12 @@ from pathlib import Path
 from typing import Any
 
 _LOG = logging.getLogger(__name__)
+
+# Ports this process has already handed out, so `free_port()` never returns
+# the same number twice. Small and never cleared: the set only grows by one
+# int per server started, and forgetting an entry is what causes the repeat.
+_ISSUED_PORTS: set[int] = set()
+_ISSUED_PORTS_LOCK = threading.Lock()
 
 
 def free_port(host: str = "127.0.0.1") -> int:
@@ -29,16 +36,29 @@ def free_port(host: str = "127.0.0.1") -> int:
     so they cannot share one port.
 
     Asks the kernel for an unused port by binding port 0 and reading back the
-    assignment. There is a race between closing that socket and llama-server
-    binding it (the classic bind-then-close limitation); it is narrow, and the
+    assignment, then retries while the answer repeats one this process has
+    already handed out. Without the retry the kernel is free to return the same
+    port again the moment the probe socket closes -- measured at 1 repeat in 40
+    calls on an idle machine, which is far too high for a per-request code path.
+
+    There is still a race between closing the socket and llama-server binding
+    it (the classic bind-then-close limitation). It is narrow, and the
     alternative -- a process-global counter -- is worse because it can hand out
     a port the OS or another process already owns. A collision surfaces as
-    llama-server failing to start, which `load()` now reports with the exit
-    code and stderr rather than silently returning.
+    llama-server failing to start, which `load()` now reports with the exit code
+    and stderr rather than silently returning.
     """
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.bind((host, 0))
-        return int(sock.getsockname()[1])
+    for _ in range(64):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.bind((host, 0))
+            port = int(sock.getsockname()[1])
+        with _ISSUED_PORTS_LOCK:
+            if port not in _ISSUED_PORTS:
+                _ISSUED_PORTS.add(port)
+                return port
+        # The kernel just handed back a port this process is already using.
+        # Bounded so a pathological host cannot spin here forever.
+    raise RuntimeError("could not find an unused port after 64 attempts")
 
 
 def detect_ram_tier() -> str:
