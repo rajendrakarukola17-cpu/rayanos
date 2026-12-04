@@ -92,18 +92,49 @@ class DownloadManager:
         """cb(downloaded, total, speed_bps, eta_seconds)"""
         self._callback = cb
 
+    #: Network policy: downloads are only ever fetched from these hosts.
+    ALLOWED_DOWNLOAD_HOSTS = frozenset(
+        {
+            "huggingface.co",
+            "cdn-lfs.huggingface.co",
+            "github.com",
+            "objects.githubusercontent.com",
+            "pypi.org",
+            "files.pythonhosted.org",
+        }
+    )
+
     def download_file(
-        self, url: str, dest: Path, total_size: Optional[int] = None
+        self,
+        url: str,
+        dest: Path,
+        total_size: Optional[int] = None,
+        expected_sha256: Optional[str] = None,
     ) -> bool:
         """Download a file with progress callbacks.
 
-        Only https:// URLs are allowed. Writes atomically via a .part temp
-        file + os.replace(). Enforces a 30s timeout.
+        Fail-closed network + integrity policy (audit D-01):
+          * scheme must be https and the host must be on
+            ALLOWED_DOWNLOAD_HOSTS (redirects re-validated, never downgraded);
+          * expected_sha256 is REQUIRED — an unpinned download is refused;
+          * the SHA-256 of the completed .part file must match, else the
+            partial is deleted and False returned.
+        Writes atomically via a .part temp file + os.replace(), fsyncing
+        exactly once at the end (never per chunk). Enforces a 30s timeout.
         """
         try:
+            import hashlib
+            import urllib.parse
             import urllib.request
 
-            if not url.startswith("https://"):
+            parsed = urllib.parse.urlparse(url)
+            if parsed.scheme != "https" or parsed.hostname not in self.ALLOWED_DOWNLOAD_HOSTS:
+                return False
+            if not expected_sha256 or len(expected_sha256) != 64:
+                return False
+            try:
+                int(expected_sha256, 16)
+            except ValueError:
                 return False
 
             self._start_time = time.monotonic()
@@ -113,17 +144,25 @@ class DownloadManager:
             dest.parent.mkdir(parents=True, exist_ok=True)
             part_path = dest.with_suffix(dest.suffix + ".part")
 
+            class _PolicyRedirect(urllib.request.HTTPRedirectHandler):
+                def redirect_request(self, req, fp, code, msg, headers, newurl):
+                    np = urllib.parse.urlparse(newurl)
+                    if np.scheme != "https" or np.hostname not in DownloadManager.ALLOWED_DOWNLOAD_HOSTS:
+                        return None
+                    return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+            opener = urllib.request.build_opener(_PolicyRedirect())
             req = urllib.request.Request(url)
-            with urllib.request.urlopen(req, timeout=30) as response, \
+            digest = hashlib.sha256()
+            with opener.open(req, timeout=30) as response, \
                     open(part_path, "wb") as f:
                 while True:
                     chunk = response.read(8192)
                     if not chunk:
                         break
                     f.write(chunk)
+                    digest.update(chunk)
                     self._downloaded += len(chunk)
-                    f.flush()
-                    os.fsync(f.fileno())
                     now = time.monotonic()
                     elapsed = now - self._start_time
                     speed = self._downloaded / elapsed if elapsed > 0 else 0.0
@@ -134,6 +173,11 @@ class DownloadManager:
                     )
                     if self._callback:
                         self._callback(self._downloaded, self._total, speed, eta)
+                f.flush()
+                os.fsync(f.fileno())
+            if digest.hexdigest() != expected_sha256.lower():
+                part_path.unlink(missing_ok=True)
+                return False
             os.replace(part_path, dest)
             return True
         except Exception:
@@ -206,6 +250,7 @@ class InstallWizard:
         self,
         target_tier: str = "16gb",
         download_url: Optional[str] = None,
+        download_sha256: Optional[str] = None,
         callback: Optional[Callable[[InstallStep], None]] = None,
         offline_mode: bool = False,
         staged_bundles: Optional[list[StagedBundle]] = None,
@@ -215,6 +260,7 @@ class InstallWizard:
     ) -> None:
         self.target_tier = target_tier
         self.download_url = download_url
+        self.download_sha256 = download_sha256
         self.offline_mode = offline_mode
         self.staged_bundles = staged_bundles or []
         self.selected_stages = selected_stages or []
@@ -338,6 +384,7 @@ class InstallWizard:
                 ok = self.downloader.download_file(
                     self.download_url,
                     Path("/tmp/macubuntu/base.tar.zst"),
+                    expected_sha256=self.download_sha256,
                 )
                 if ok:
                     self._mark_step("download", "done", 1.0,
@@ -761,6 +808,47 @@ class SystemWiper:
         p = Path(expanded)
         return p.is_absolute() and not p.is_symlink() and str(p).startswith("/")
 
+    #: System removals are scoped to exactly these roots (audit D-02).
+    #: Anything outside them — /, /etc, /usr, other apps' files — is refused
+    #: before pkexec is ever invoked.
+    SYSTEM_REMOVAL_ROOTS = (
+        "/etc/macubuntu",
+        "/usr/share/themes/Macubuntu",
+        "/usr/share/icons/Macubuntu",
+        "/usr/share/backgrounds/macubuntu",
+        "/etc/systemd/zram-generator.conf",
+        "/etc/default/zramswap",
+    )
+
+    def _validate_system_removal(self, p: Path) -> bool:
+        """True only if p is (or is under) an allowed scoped root, resolved,
+        absolute, and not a symlink."""
+        try:
+            if p.is_symlink():
+                return False
+            resolved = Path(os.path.realpath(str(p)))
+            if not resolved.is_absolute():
+                return False
+            for root in self.SYSTEM_REMOVAL_ROOTS:
+                r = Path(root)
+                if resolved == r or r in resolved.parents:
+                    return True
+            return False
+        except Exception:
+            return False
+
+    def _remove_system_path(self, p: Path) -> bool:
+        """Scoped replacement for direct `pkexec rm -rf` (audit D-02).
+
+        Validates p against SYSTEM_REMOVAL_ROOTS, then removes it via the
+        root helper. Refused paths never reach pkexec.
+        """
+        if not self._validate_system_removal(p):
+            return False
+        if p.is_dir() and not p.is_symlink():
+            return self._run_as_root(["rm", "-rf", str(p)])
+        return self._run_as_root(["rm", "-f", str(p)])
+
     def _run_as_root(self, cmd: list[str]) -> bool:
         """Run a command as root via pkexec, falling back to direct execution."""
         try:
@@ -821,16 +909,9 @@ class SystemWiper:
                         else:
                             p.unlink()
                     else:
-                        # System path — remove via pkexec
-                        if p.is_dir():
-                            ok = self._run_as_root(
-                                ["rm", "-rf", str(p)]
-                            )
-                        else:
-                            ok = self._run_as_root(
-                                ["rm", "-f", str(p)]
-                            )
-                        if not ok:
+                        # System path — scoped, validated helper (D-02);
+                        # never a direct pkexec rm -rf on a raw path.
+                        if not self._remove_system_path(p):
                             all_ok = False
             except Exception:
                 all_ok = False
