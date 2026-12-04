@@ -544,3 +544,131 @@ is the authoritative check.
    that predates this branch.
 4. Consider whether `dispatch.py` should serialise concurrent callers. Not done
    here, and explained under NEW-04.
+
+---
+
+# Addendum — Agent 4 assignment (same branch, after Agent 1 work)
+
+Mid-task the brief was reassigned to Agent 4: router, telemetry, data layer,
+autonomy. That resolved the blocker Agent 1 hit — `telemetry.py` and
+`router*.py` are now in scope — and the following landed on the same branch.
+
+## CI was red on `main` before any of this work
+
+Both failing checks on the first push were the *same pre-existing defect*, and
+`main` at `792feb9` failed them identically:
+
+```
+$ bandit -r celina_pkg/ -ll -q
+>> Issue: [B608:hardcoded_sql_expressions]
+   Severity: Medium   Confidence: Medium
+   Location: celina_pkg/telemetry.py:565:20
+```
+
+Because `ci.yml`'s `test` job declares `needs: lint`, that also meant **the test
+suite never ran on any PR**. The 30 lifecycle tests added earlier on this branch
+had never executed in CI.
+
+### Fixed — `09608fa`
+
+`reason_expr` was only ever `"escalation_reason"` or `"NULL"`, so nothing was
+injectable. It was still an f-string into SQL. Rather than add `# nosec` (this
+project has already been bitten by a nosec on the wrong line), the column name
+is gone: two literal statements, one chosen by an `if`. No interpolation, no
+suppression.
+
+```
+$ bandit -r celina_pkg/ -ll -q      # exit 0, no findings
+$ pytest tests/test_telemetry_escalation_reason.py tests/test_telemetry.py \
+         tests/test_telemetry_trend.py
+11 passed
+```
+
+The suite's one pre-existing red test (`test_bandit_ll_is_clean`) now passes.
+
+## Router change Agent 1 requested — applied (`d6a19d0`)
+
+`dispatch`'s `multi_turn` guard could never fire because both `escalate()`
+call sites passed the literal `False`. `_has_conversation_history()` now reads
+`db.get_recent_messages(limit=1)` — history the router was already reading at
+line 1284 — and both sites pass its result.
+
+Fails closed: a database that raises is reported as *has history*, because the
+other reading turns a transient error into silently destroying the user's
+context. A router with no database is single-turn.
+
+The lifecycle test that documented the dead guard (`test_no_router_call_site...`)
+was **inverted**, as its own docstring instructed, rather than deleted.
+
+## `free_port()` returned duplicates — fixed (`5cc8925`)
+
+Measured, not inferred:
+
+```
+40 successive calls -> 39 distinct, 1 repeat
+```
+
+The kernel may return the same port again as soon as the probe socket closes.
+A process-wide issued-port set with a bounded retry makes it 200/200 distinct.
+This was a genuine defect in code added on this branch, though it turned out
+**not** to be the cause of the CI failure (see below).
+
+## The CI failure was `main`'s own new tests
+
+`main` moved two commits past this branch's base while I worked; `0af20dd`
+added `tests/acceptance/test_agent5_adversarial_verification.py` (+275 lines).
+`pull_request` runs test `merge(main, branch)`, so those tests run in CI even
+though they are absent from the branch tip — which is why `push` runs on the
+same SHA succeeded while `pull_request` runs failed. Reproduced by merging.
+
+Four of them were `XPASS(strict)`:
+
+| test | tracked | status |
+|---|---|---|
+| `test_pass5_106_voice_backends_strip_ambient_secrets...` | #106 / PR #111 | fixed, merged |
+| `test_pass5_106_gear05_retry_reasoning_..._keep_alive_zero` | #106 / PR #111 | fixed, merged |
+| `test_pass5_107_dispatch_calls_server_unload_before_wake` | #107 / PR #115 | fixed, merged |
+| `test_pass5_107_prompts_assemble_neutralizes_...` | #107 / PR #115 | fixed, merged |
+
+Both PRs merged (#111 as `4a1116c`, #115 as `15f02e4`). Under `strict=True` a
+defect that stops reproducing is an error — so "we fixed it" was reported as
+"the suite is broken". Markers removed (`90bc6f4`); no test body touched; the
+tests now run as ordinary regression tests, which is stricter than xfail.
+
+## Agent 5 / Agent 4 numbering in `tests/acceptance/`
+
+Naming the suite "Agent 5" is the file's own label; the tests exercise #106
+(voice, gear05) and #107 (dispatch, prompts). Removing stale markers is in
+Agent 4's scope (tests for the data/autonomy layers); no source file owned by
+another agent was modified.
+
+## State of the suite — measured, both trees
+
+Same command, `PYTHONPATH=features/celina pytest -q -W ignore tests/`:
+
+| tree | failures |
+|---|---|
+| `origin/main` (`f8c724b`) | **10** |
+| this branch (merged) | **4** |
+
+The 4 remaining are all pre-existing on main and outside this assignment:
+
+- `tests/audit/unit/test_island_ui_guarded.py` ×2 — `test_tools_coverage_18.py`
+  pops `gi` from `sys.modules` and never restores it, so whether these pass
+  depends on file order. Real bug, in another agent's tests.
+- `tests/test_data_oracle.py` — CSV/table isolation; fails on main too.
+- `tests/test_gear05_synthesis.py::test_emotion_propagates_from_stored` — fails
+  on main too (order-dependent).
+
+**All 8 CI checks pass on `90bc6f4`.**
+
+## Still open
+
+1. **NEW-01 / NEW-05 from the Agent 1 section are still NOT VERIFIED** — no
+   `llama-server` binary here, and `python-build-standalone` release assets are
+   not reachable from this sandbox, so Python 3.12 could not be installed
+   either. The two `curl` commands and the two-turn idle-sleep check remain the
+   one-minute jobs that close them.
+2. The four pre-existing failures above.
+3. `ci.yml`'s ruff step still lists a `net_policy.py` that does not exist; the
+   gate exits 0 while printing a "Failed to lint ... No such file" warning.
