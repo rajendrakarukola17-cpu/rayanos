@@ -287,39 +287,63 @@ def _filter_rg_output(out: str) -> str:
 
 
 # Environment a `run_capture` child is allowed to see: exactly what the
-# commands below need, nothing else. `landlock_policy.scrubbed_child_env()` is
-# the single definition of "safe child env" (#34) and must not be duplicated
-# here. Two additions are required by callers and are added explicitly rather
-# than by widening the shared allowlist, which is protected:
+# commands need, nothing else. `landlock_policy.scrubbed_child_env()` is the
+# single definition of "safe child env" (#34) and must not be duplicated here;
+# it is protected, so additions travel through its `extra=` parameter.
 #
-#   WAYLAND_DISPLAY  `wl-paste` (get_clipboard, get_highlighted_text) locates the
-#                    compositor socket via $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY;
-#                    without it the child exits 1 and clipboard reads fail.
-#   LC_ALL           the shared helper already forwards the whole LC_* family;
-#                    nothing extra needed, kept in the comment to record that
-#                    locale is covered.
+# Nothing is granted module-wide. A variable reaches a child only if the call
+# site asks for it explicitly, which keeps the blast radius of each grant
+# visible at the point of use:
 #
-# Deliberately NOT added: DBUS_SESSION_BUS_ADDRESS, DISPLAY, XAUTHORITY. No
-# `run_capture` caller in this module needs D-Bus or X11 (verified by grep),
-# so granting them would be ambient authority with no use. Add them only with
-# a caller that needs them and a test that proves it.
-_RUN_CAPTURE_ENV_EXTRA = ("WAYLAND_DISPLAY",)
+#   WAYLAND_DISPLAY  granted ONLY by the two `wl-paste` call sites
+#                    (get_clipboard, get_highlighted_text). `wl-paste` finds the
+#                    compositor socket via $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY and
+#                    exits 1 without it. `ps`, `rg`, `fd`, `uptime` and `free`
+#                    have no use for a display handle, and giving it to them was
+#                    ambient authority with no consumer.
+#
+# Deliberately NOT granted anywhere: DBUS_SESSION_BUS_ADDRESS, DISPLAY,
+# XAUTHORITY. No `run_capture` caller in this module needs D-Bus or X11
+# (verified by grep). Add one only with a caller that needs it and a test that
+# proves it.
+#
+# Call sites pass `extra_env=`; there is no module-level allowlist to widen.
 
 
-def _run_capture_env() -> dict[str, str]:
-    """Minimal allowlisted environment for a `run_capture` child."""
+def _run_capture_env(extra_env: dict[str, str] | None = None) -> dict[str, str]:
+    """Minimal allowlisted environment for a `run_capture` child.
+
+    `extra_env` is the caller's reviewed addition — for example the clipboard
+    call sites pass `{"WAYLAND_DISPLAY": ...}`. Keys are restricted to the
+    caller's own explicit request; there is no global widening.
+    """
     from celina_pkg.landlock_policy import scrubbed_child_env
 
-    extra = {k: os.environ[k] for k in _RUN_CAPTURE_ENV_EXTRA if k in os.environ}
-    return scrubbed_child_env(extra=extra)
+    return scrubbed_child_env(extra=dict(extra_env) if extra_env else None)
 
 
-def run_capture(cmd: list[str], timeout: int = 5) -> str:
+def _clipboard_child_env() -> dict[str, str]:
+    """Extra environment a `wl-paste` child needs, and nothing more.
+
+    `wl-paste` resolves the compositor socket as
+    $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY. XDG_RUNTIME_DIR already survives the
+    shared scrubber; WAYLAND_DISPLAY does not, so the clipboard call sites —
+    and only they — request it.
+    """
+    display = os.environ.get("WAYLAND_DISPLAY")
+    return {"WAYLAND_DISPLAY": display} if display else {}
+
+
+def run_capture(
+    cmd: list[str], timeout: int = 5, *, extra_env: dict[str, str] | None = None
+) -> str:
     """Safely executes an allowlisted command without shell=True.
 
     The child receives a scrubbed environment: ambient API keys, tokens and
     loader-injection variables (LD_PRELOAD, PYTHONPATH, ...) never reach it.
-    See `_run_capture_env`.
+    `extra_env` is the only way to add anything, and only for the variables
+    that specific call site needs (the clipboard sites request
+    WAYLAND_DISPLAY). See `_run_capture_env`.
 
     Both streams are returned. Callers parse stdout (``ps``, ``uptime``,
     ``free``), so a command with nothing on stderr must return byte-identical
@@ -336,7 +360,7 @@ def run_capture(cmd: list[str], timeout: int = 5) -> str:
             capture_output=True,
             text=True,
             timeout=timeout,
-            env=_run_capture_env(),
+            env=_run_capture_env(extra_env),
         )
     except subprocess.TimeoutExpired:
         return "Error: Command timed out."
@@ -1937,7 +1961,7 @@ def get_clipboard() -> str:
         return _system_executor_denied()
     if not shutil.which("wl-paste"):
         return "Error: wl-clipboard (wl-paste) is not installed."
-    content = run_capture(["wl-paste", "--no-newline"], timeout=3)
+    content = run_capture(["wl-paste", "--no-newline"], timeout=3, extra_env=_clipboard_child_env())
     if not content:
         return "Clipboard is empty."
     return content[:1500] + ("...[truncated]" if len(content) > 1500 else "")
@@ -1949,7 +1973,11 @@ def get_highlighted_text() -> str:
         return _system_executor_denied()
     if not shutil.which("wl-paste"):
         return "Error: wl-clipboard (wl-paste) is not installed."
-    content = run_capture(["wl-paste", "--primary", "--no-newline"], timeout=3)
+    content = run_capture(
+        ["wl-paste", "--primary", "--no-newline"],
+        timeout=3,
+        extra_env=_clipboard_child_env(),
+    )
     if not content:
         # Graceful fallback: inform model if nothing is highlighted
         return "No text is currently highlighted (primary selection is empty)."

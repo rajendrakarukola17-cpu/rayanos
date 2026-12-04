@@ -126,13 +126,67 @@ class TestChildEnvScrubbing:
         out = _run_dump(dump_script, "one", "LANG")
         assert "en_GB.UTF-8" in out, "LANG was stripped; locale-dependent output would break"
 
-    def test_wayland_display_is_preserved_for_clipboard(
+    # ----- W-1: WAYLAND_DISPLAY is scoped to the clipboard call sites only -----
+    #
+    # `wl-paste` needs it to find the compositor socket. Nothing else does, so
+    # granting it module-wide gave every child (ps, rg, fd, uptime, free) a
+    # display handle it has no use for. These two tests pin the scope in both
+    # directions: present where required, absent everywhere else.
+
+    def test_wayland_display_is_present_for_clipboard_children(
         self, canary_env: dict[str, str], dump_script: Path
     ) -> None:
-        """`wl-paste` cannot reach the compositor without this (A3-01 regression guard)."""
-        out = _run_dump(dump_script, "one", "WAYLAND_DISPLAY")
-        assert "MISSING" not in out, "WAYLAND_DISPLAY was stripped; clipboard capture would break"
+        """The clipboard call sites must still work: no var, no compositor."""
+        out = tools.run_capture(
+            [sys.executable, str(dump_script), "one", "WAYLAND_DISPLAY"],
+            extra_env={"WAYLAND_DISPLAY": "wayland-0"},
+        )
+        assert "MISSING" not in out, "WAYLAND_DISPLAY was stripped from a clipboard child"
         assert "wayland-0" in out
+
+    def test_wayland_display_is_absent_for_non_display_children(
+        self, canary_env: dict[str, str], dump_script: Path
+    ) -> None:
+        """ps / rg / fd have no business seeing a display handle (W-1)."""
+        out = _run_dump(dump_script, "one", "WAYLAND_DISPLAY")
+        assert "MISSING" in out, (
+            "WAYLAND_DISPLAY reached a non-display child; it must be scoped to the "
+            "clipboard call sites via extra_env"
+        )
+
+    def test_wayland_display_scope_covers_both_clipboard_call_sites(self) -> None:
+        """Both `wl-paste` call sites (get_clipboard, get_highlighted_text) opt in.
+
+        Asserted against the module source so a future edit cannot silently drop
+        one of them: the clipboard simply stops working if it does.
+        """
+        import ast
+        import inspect
+        import textwrap
+
+        tree = ast.parse(textwrap.dedent(inspect.getsource(tools)))
+        wanted = {"get_clipboard", "get_highlighted_text"}
+        found: dict[str, bool] = {}
+
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FunctionDef) and node.name in wanted:
+                body = ast.get_source_segment(
+                    textwrap.dedent(inspect.getsource(tools)), node
+                ) or ""
+                calls = [
+                    c
+                    for c in ast.walk(node)
+                    if isinstance(c, ast.Call)
+                    and isinstance(c.func, ast.Name)
+                    and c.func.id == "run_capture"
+                ]
+                found[node.name] = any(
+                    kw.arg == "extra_env" for c in calls for kw in c.keywords
+                )
+
+        assert set(found) == wanted, f"clipboard functions not found: {sorted(found)}"
+        for name, ok in found.items():
+            assert ok, f"{name} does not pass extra_env to its wl-paste child"
 
 
 class TestOutputStreams:
