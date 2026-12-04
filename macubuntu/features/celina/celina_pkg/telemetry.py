@@ -560,20 +560,12 @@ def get_trend(days: int = 30, *, db_path: Path | None = None) -> dict[str, Any]:
         try:
             try:
                 cols = {row[1] for row in conn.execute("PRAGMA table_info(request_log)").fetchall()}
-                # Two fully-literal queries (no string interpolation into SQL):
-                # the optional column is selected by branching, not formatting.
-                if "escalation_reason" in cols:
-                    rows = conn.execute(
-                        "SELECT ts, resolved_at, router_confidence, latency_ms, user_accepted, "
-                        "escalation_reason FROM request_log WHERE ts >= ? AND ts < ?",
-                        (start, end),
-                    ).fetchall()
-                else:
-                    rows = conn.execute(
-                        "SELECT ts, resolved_at, router_confidence, latency_ms, user_accepted, "
-                        "NULL FROM request_log WHERE ts >= ? AND ts < ?",
-                        (start, end),
-                    ).fetchall()
+                reason_expr = "escalation_reason" if "escalation_reason" in cols else "NULL"
+                rows = conn.execute(
+                    f"SELECT ts, resolved_at, router_confidence, latency_ms, user_accepted, {reason_expr} "
+                    "FROM request_log WHERE ts >= ? AND ts < ?",
+                    (start, end),
+                ).fetchall()
             except sqlite3.OperationalError as exc:
                 if "no such table: request_log" not in str(exc):
                     raise
