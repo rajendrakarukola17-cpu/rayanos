@@ -286,17 +286,72 @@ def _filter_rg_output(out: str) -> str:
     return "\n".join(kept)
 
 
+# Environment a `run_capture` child is allowed to see: exactly what the
+# commands below need, nothing else. `landlock_policy.scrubbed_child_env()` is
+# the single definition of "safe child env" (#34) and must not be duplicated
+# here. Two additions are required by callers and are added explicitly rather
+# than by widening the shared allowlist, which is protected:
+#
+#   WAYLAND_DISPLAY  `wl-paste` (get_clipboard, get_highlighted_text) locates the
+#                    compositor socket via $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY;
+#                    without it the child exits 1 and clipboard reads fail.
+#   LC_ALL           the shared helper already forwards the whole LC_* family;
+#                    nothing extra needed, kept in the comment to record that
+#                    locale is covered.
+#
+# Deliberately NOT added: DBUS_SESSION_BUS_ADDRESS, DISPLAY, XAUTHORITY. No
+# `run_capture` caller in this module needs D-Bus or X11 (verified by grep),
+# so granting them would be ambient authority with no use. Add them only with
+# a caller that needs them and a test that proves it.
+_RUN_CAPTURE_ENV_EXTRA = ("WAYLAND_DISPLAY",)
+
+
+def _run_capture_env() -> dict[str, str]:
+    """Minimal allowlisted environment for a `run_capture` child."""
+    from celina_pkg.landlock_policy import scrubbed_child_env
+
+    extra = {k: os.environ[k] for k in _RUN_CAPTURE_ENV_EXTRA if k in os.environ}
+    return scrubbed_child_env(extra=extra)
+
+
 def run_capture(cmd: list[str], timeout: int = 5) -> str:
-    """Safely executes an allowlisted command without shell=True."""
+    """Safely executes an allowlisted command without shell=True.
+
+    The child receives a scrubbed environment: ambient API keys, tokens and
+    loader-injection variables (LD_PRELOAD, PYTHONPATH, ...) never reach it.
+    See `_run_capture_env`.
+
+    Both streams are returned. Callers parse stdout (``ps``, ``uptime``,
+    ``free``), so a command with nothing on stderr must return byte-identical
+    output to before; stderr is appended only when the child actually wrote
+    some. Previously this was ``stdout or error or stderr``, which discarded
+    stderr entirely whenever stdout was non-empty and hid the reason a command
+    failed.
+    """
     if not cmd or not shutil.which(cmd[0]):
         return f"Error: Required utility '{cmd[0]}' not found."
     try:
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)  # noqa: S603  # shell=False; cmd[0] validated via shutil.which before execution
-        return (res.stdout or getattr(res, "error", None) or res.stderr).strip()
+        res = subprocess.run(  # noqa: S603  # shell=False; cmd[0] validated via shutil.which before execution
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=_run_capture_env(),
+        )
     except subprocess.TimeoutExpired:
         return "Error: Command timed out."
     except Exception as exc:
         return f"Error: {exc}"
+
+    stdout = (res.stdout or "").strip()
+    stderr = (res.stderr or "").strip()
+    error = getattr(res, "error", None)
+    error = str(error).strip() if error else ""
+
+    # Preserve the old stdout-only shape exactly, so existing parsers see no
+    # change; append the other stream(s) only when they carry text.
+    parts = [p for p in (stdout, error, stderr) if p]
+    return "\n".join(parts)
 
 
 def _broker_owned_system_executor_available() -> bool:
