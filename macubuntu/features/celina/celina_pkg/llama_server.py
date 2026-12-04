@@ -119,7 +119,7 @@ class LlamaServer:
             return False
 
     def sleep(self) -> bool:
-        """Put llama-server into sleep mode (or mark sleeping if endpoint unavailable)."""
+        """Put llama-server into sleep mode. Returns True only if the server acknowledged."""
         req = urllib.request.Request(
             f"{self.base_url}/sleep",
             data=b"{}",
@@ -131,8 +131,8 @@ class LlamaServer:
                 self._sleeping = int(getattr(resp, "status", 0)) in (200, 204)
                 return self._sleeping
         except (urllib.error.URLError, TimeoutError, OSError):
-            self._sleeping = True
-            return True
+            self._sleeping = False
+            return False
 
     def wake(self) -> bool:
         """Wake llama-server from sleep mode, starting it if it is not running.

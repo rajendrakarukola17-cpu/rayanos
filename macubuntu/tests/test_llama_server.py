@@ -111,3 +111,21 @@ class TestWakeReportsFailureHonestly(unittest.TestCase):
         joined = "\n".join(captured.output)
         self.assertIn("could not start llama-server", joined)
         self.assertIn("definitely-not-a-real-binary-xyz", joined)
+
+
+class TestSleepReportsFailureHonestly(unittest.TestCase):
+    def test_sleep_returns_false_when_nothing_listening(self) -> None:
+        from celina_pkg.llama_server import LlamaServer
+
+        srv = LlamaServer(port=59999)
+        self.assertFalse(srv.sleep())
+        self.assertFalse(srv._sleeping)
+
+    def test_main_brain_sleep_returns_bool(self) -> None:
+        from celina_pkg.main_brain import MainBrain
+
+        brain = MainBrain()
+        mock_transport = MagicMock()
+        mock_transport.sleep.return_value = False
+        brain._cached_transport = mock_transport
+        self.assertFalse(brain.sleep())
