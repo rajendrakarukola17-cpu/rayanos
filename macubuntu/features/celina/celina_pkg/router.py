@@ -1686,6 +1686,20 @@ class CelinaRouter:
                 resp.raise_for_status()
                 if not want_stream:
                     data = resp.json()
+                    choices = data.get("choices") if isinstance(data, dict) else None
+                    first = choices[0] if isinstance(choices, list) and choices else None
+                    message = first.get("message") if isinstance(first, dict) else None
+                    if not isinstance(message, dict):
+                        raise ValueError("Invalid completion message")
+                    content = message.get("content")
+                    tool_calls = message.get("tool_calls")
+                    if (
+                        (content is not None and not isinstance(content, str))
+                        or (tool_calls is not None and not isinstance(tool_calls, list))
+                        or (not (content or "").strip() and not tool_calls)
+                    ):
+                        raise ValueError("Unusable completion message")
+                    resp.close()
                     provider_router.mark_success(provider.name)
                     data["_celina_provider"] = provider.name
                     data["_celina_model"] = attempt_payload["model"]
@@ -1735,8 +1749,11 @@ class CelinaRouter:
                                 entry["function"]["name"] += str(fn_delta["name"])
                             if fn_delta.get("arguments"):
                                 entry["function"]["arguments"] += str(fn_delta["arguments"])
+                text = "".join(acc_text)
+                if not text.strip() and not tc_by_idx:
+                    raise ValueError("Empty completion stream")
                 provider_router.mark_success(provider.name)
-                msg: dict[str, Any] = {"role": "assistant", "content": "".join(acc_text)}
+                msg: dict[str, Any] = {"role": "assistant", "content": text}
                 if tc_by_idx:
                     msg["tool_calls"] = [tc_by_idx[i] for i in sorted(tc_by_idx)]
                 return {
