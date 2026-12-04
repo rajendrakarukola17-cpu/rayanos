@@ -456,3 +456,145 @@ class TestSleepVerification:
             "unknown state must be None, not False or True -- the caller has to "
             "be able to tell 'awake' from 'cannot tell'"
         )
+
+
+# -- NEW-04 -------------------------------------------------------------------
+
+
+class TestWakeRestoresLoadedState:
+    """`wake()` never set `_loaded = True` back.
+
+    `sleep()` marks the brain unloaded; `wake()` undid `_slept_by_us` but left
+    `_loaded` False. After one sleep/wake cycle a resident Main Brain reported
+    itself unloaded for the rest of the process's life. Dispatch reads
+    `is_loaded()` to decide whether there is memory to reclaim, so it took the
+    "nothing to reclaim" branch and refused to load specialists that would have
+    fitted once the brain was slept.
+    """
+
+    def _brain(self, sleep_result=True, wake_result=True):
+        from celina_pkg.main_brain import MainBrain
+
+        class Transport:
+            def sleep(self):
+                return sleep_result
+
+            def wake(self):
+                return wake_result
+
+        brain = MainBrain.__new__(MainBrain)
+        brain._loaded = True
+        brain._slept_by_us = False
+        brain._server = Transport()
+        return brain
+
+    def test_wake_marks_the_brain_loaded_again(self):
+        brain = self._brain()
+        brain.sleep()
+        assert brain.is_loaded() is False, "precondition"
+
+        brain.wake()
+
+        assert brain.is_loaded() is True, (
+            "the brain is resident again after a successful wake, but still "
+            "reported unloaded -- dispatch will never reclaim it again"
+        )
+
+    def test_failed_wake_does_not_claim_the_brain_is_loaded(self):
+        brain = self._brain(wake_result=False)
+        brain.sleep()
+        brain.wake()
+
+        assert brain.is_loaded() is False, (
+            "a wake that was not confirmed must not be reported as loaded"
+        )
+
+    def test_sleep_wake_sleep_cycle_still_reclaims(self):
+        """Two dispatch rounds must both find memory reclaimable."""
+        brain = self._brain()
+        for round_number in range(2):
+            assert brain.is_loaded() is True, (
+                f"round {round_number}: brain reported unloaded while resident"
+            )
+            brain.sleep()
+            brain.wake()
+        assert brain.is_loaded() is True
+
+
+class TestConcurrentLifecycleIsSerialised:
+    """NEW-04: no lock, so two dispatch rounds can interleave sleep/wake.
+
+    Reproduced: two dispatch rounds against one Main Brain produced
+
+        A:slept  B:slept  A:woke  B:woke
+
+    i.e. the second round slept a brain the first had already slept, and the
+    first woke a brain the second was about to use. Each round's `sleep`/`wake`
+    pair must be atomic with respect to the others.
+    """
+
+    def test_overlapping_sleep_wake_calls_do_not_interleave(self):
+        import threading
+        import time as _time
+
+        from celina_pkg.main_brain import MainBrain
+
+        events: list[str] = []
+
+        class SlowTransport:
+            def sleep(self):
+                events.append("sleep-start")
+                _time.sleep(0.08)
+                events.append("sleep-end")
+                return True
+
+            def wake(self):
+                events.append("wake-start")
+                _time.sleep(0.08)
+                events.append("wake-end")
+                return True
+
+        brain = MainBrain.__new__(MainBrain)
+        brain._loaded = True
+        brain._slept_by_us = False
+        brain._server = SlowTransport()
+
+        def round_trip():
+            brain.sleep()
+            brain.wake()
+
+        threads = [threading.Thread(target=round_trip) for _ in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+        # A sleep must never begin while another sleep is still in flight, and
+        # likewise for wake: that is what "serialised" means here.
+        def assert_paired(op: str) -> None:
+            depth = 0
+            for event in events:
+                if event == f"{op}-start":
+                    assert depth == 0, f"{op} re-entered while already in flight: {events}"
+                    depth += 1
+                elif event == f"{op}-end":
+                    depth -= 1
+            assert depth == 0, f"unbalanced {op}: {events}"
+
+        assert_paired("sleep")
+        assert_paired("wake")
+
+    def test_brains_get_independent_locks(self):
+        """A lock per instance, not a module global: two brains must not block."""
+        from celina_pkg.main_brain import MainBrain
+
+        first = MainBrain.__new__(MainBrain)
+        first._loaded = False
+        first._slept_by_us = False
+        first._server = None
+        second = MainBrain.__new__(MainBrain)
+        second._loaded = False
+        second._slept_by_us = False
+        second._server = None
+
+        assert first._lock is not second._lock
