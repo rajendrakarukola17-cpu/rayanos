@@ -209,6 +209,34 @@ class LlamaServer:
         except (urllib.error.URLError, TimeoutError, OSError):
             return False
 
+    def is_asleep(self) -> bool | None:
+        """Ask the server whether it is sleeping, via `GET /props`.
+
+        Returns None when the question cannot be answered -- server not running,
+        timeout, or a `/props` payload with no `is_sleeping` field. The three
+        answers are deliberately distinct: "awake" and "cannot tell" lead to
+        different decisions, and collapsing them is how a lifecycle starts
+        reporting state it invented.
+
+        This is the same signal `llm/lifecycle_router.py:unload_model()` uses in
+        its single-model fallback, which is why it is preferred over inventing a
+        local flag: `is_sleeping` is the server's own account of itself.
+        """
+        try:
+            with urllib.request.urlopen(  # nosec B310 — base_url is the loopback literal in __init__
+                f"{self.base_url}/props", timeout=2.5
+            ) as resp:
+                if int(getattr(resp, "status", 0)) != 200:
+                    return None
+                payload = json.loads(resp.read() or b"{}")
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+            _LOG.debug("could not read /props from %s: %s", self.base_url, exc)
+            return None
+        if not isinstance(payload, dict) or "is_sleeping" not in payload:
+            # Supported by newer builds only. Absent is not "awake".
+            return None
+        return bool(payload["is_sleeping"])
+
     def sleep(self) -> bool:
         """Ask llama-server to evict its weights. True only if it confirmed.
 
@@ -231,7 +259,19 @@ class LlamaServer:
         )
         try:
             with urllib.request.urlopen(req, timeout=2.5) as resp:  # nosec B310 — base_url is the loopback literal above
-                confirmed = int(getattr(resp, "status", 0)) in (200, 204)
+                accepted = int(getattr(resp, "status", 0)) in (200, 204)
+        except urllib.error.HTTPError as exc:
+            # 404/405 means the endpoint is not implemented on this build, which
+            # is a different fact from "the model is asleep" (NEW-01). A 5xx is
+            # the server declining. Neither is success.
+            _LOG.info(
+                "sleep endpoint %s/sleep returned HTTP %s; the running llama-server "
+                "build may not implement POST /sleep",
+                self.base_url,
+                exc.code,
+            )
+            self._sleeping = False
+            return False
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             _LOG.debug("sleep request to %s failed: %s", self.base_url, exc)
             # Not asleep: the request never landed. Leaving `_sleeping` False
@@ -239,8 +279,26 @@ class LlamaServer:
             # when we do not know the server's state.
             self._sleeping = False
             return False
-        self._sleeping = confirmed
-        return confirmed
+
+        if not accepted:
+            self._sleeping = False
+            return False
+
+        # A 2xx means the request was accepted, not that the weights left RAM.
+        # Ask the server what state it is actually in (RY-07). If it cannot say,
+        # fall back to the accepted response rather than inventing a failure --
+        # older builds may not expose is_sleeping in /props at all.
+        observed = self.is_asleep()
+        if observed is None:
+            self._sleeping = True
+            return True
+        self._sleeping = observed
+        if not observed:
+            _LOG.warning(
+                "POST %s/sleep was accepted but /props still reports is_sleeping=false",
+                self.base_url,
+            )
+        return observed
 
     def wake(self) -> bool:
         """Wake llama-server from sleep mode, starting it if it is not running.
@@ -263,8 +321,21 @@ class LlamaServer:
         try:
             with urllib.request.urlopen(req, timeout=2.5) as resp:  # nosec B310 — base_url is the loopback literal above
                 if int(getattr(resp, "status", 0)) in (200, 204):
-                    self._sleeping = False
-                    return True
+                    # Confirm rather than assume (RY-07). `None` means the
+                    # server cannot say, so the accepted POST is the best
+                    # evidence available; `False` means it is still asleep.
+                    observed = self.is_asleep()
+                    if observed is None:
+                        self._sleeping = False
+                        return True
+                    if observed is False:
+                        self._sleeping = False
+                        return True
+                    _LOG.warning(
+                        "POST %s/wake was accepted but /props still reports is_sleeping=true",
+                        self.base_url,
+                    )
+                    return False
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             # Expected when the server is asleep or absent; the fallback below
             # decides the real outcome. Logged so "wake did nothing" is visible.

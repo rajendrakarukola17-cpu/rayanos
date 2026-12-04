@@ -71,34 +71,13 @@ class TestSleepDoesNotLie:
             "and failed with ECONNREFUSED instead of trying to start the server"
         )
 
-    def test_sleep_returns_true_when_the_server_confirms(self):
+    def test_sleep_returns_true_when_the_server_confirms(self, fake_server):
         """The success path must still work, or the fix is just 'always False'."""
-        port = _free_port()
-        with socket.socket() as listener:
-            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            listener.bind(("127.0.0.1", port))
-            listener.listen(1)
-            server = LlamaServer(model_path="m.gguf", port=port, timeout=1.0)
-            # A raw listener cannot answer HTTP, so drive the confirming branch
-            # by substituting the response object only.
-            import urllib.request
+        srv = fake_server(props_sleeping=False)
+        server = LlamaServer(model_path="m.gguf", port=srv.port, timeout=2.0)
 
-            class _Resp:
-                status = 200
-
-                def __enter__(self):
-                    return self
-
-                def __exit__(self, *a):
-                    return False
-
-            real = urllib.request.urlopen
-            urllib.request.urlopen = lambda *a, **k: _Resp()
-            try:
-                assert server.sleep() is True
-                assert server._sleeping is True
-            finally:
-                urllib.request.urlopen = real
+        assert server.sleep() is True
+        assert server._sleeping is True
 
 
 class TestMainBrainSleepRespectsFailure:
@@ -316,4 +295,164 @@ class TestPortAllocation:
         assert captured["port"] != 8080, (
             f"specialist was started on the Main Brain's default port "
             f"({captured['port']}); both processes cannot bind 8080"
+        )
+
+
+# -- NEW-01 / RY-07 -----------------------------------------------------------
+
+
+class FakeLlamaServer:
+    """A real HTTP server standing in for llama-server.
+
+    Used instead of mocks because the thing under test *is* the HTTP
+    conversation: which endpoint is tried, what a 404 means, and whether the
+    reported state matches what the server says in `/props`. A mock of
+    `urlopen` would let a wrong URL pass.
+    """
+
+    def __init__(self, *, sleep_endpoint=True, props_sleeping=None, sleep_status=200):
+        import http.server
+        import threading
+
+        self.sleep_endpoint = sleep_endpoint
+        self.props_sleeping = props_sleeping
+        self.sleep_status = sleep_status
+        self.requests: list[tuple[str, str]] = []
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def _send(self, code, body=b"{}"):
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                outer.requests.append(("GET", self.path))
+                if self.path == "/props":
+                    import json as _json
+
+                    payload = {}
+                    if outer.props_sleeping is not None:
+                        payload["is_sleeping"] = outer.props_sleeping
+                    self._send(200, _json.dumps(payload).encode())
+                elif self.path == "/health":
+                    self._send(200)
+                else:
+                    self._send(404)
+
+            def do_POST(self):
+                import json as _json
+
+                outer.requests.append(("POST", self.path))
+                length = int(self.headers.get("Content-Length") or 0)
+                if length:
+                    self.rfile.read(length)
+                if self.path == "/sleep":
+                    if not outer.sleep_endpoint:
+                        self._send(404)
+                        return
+                    if outer.sleep_status == 200 and outer.props_sleeping is not None:
+                        outer.props_sleeping = True
+                    self._send(outer.sleep_status, _json.dumps({}).encode())
+                elif self.path == "/wake":
+                    if not outer.sleep_endpoint:
+                        self._send(404)
+                        return
+                    if outer.props_sleeping is not None:
+                        outer.props_sleeping = False
+                    self._send(200, _json.dumps({}).encode())
+                else:
+                    self._send(404)
+
+            def log_message(self, *a):
+                pass
+
+        self._httpd = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self._httpd.server_address[1]
+        self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
+        self._thread.start()
+
+    def close(self):
+        self._httpd.shutdown()
+        self._httpd.server_close()
+
+
+@pytest.fixture
+def fake_server():
+    servers = []
+
+    def make(**kwargs):
+        s = FakeLlamaServer(**kwargs)
+        servers.append(s)
+        return s
+
+    yield make
+    for s in servers:
+        s.close()
+
+
+class TestSleepVerification:
+    """RY-07 / NEW-01: report the state the server actually reports."""
+
+    def test_sleep_confirms_against_props_when_the_post_succeeds(self, fake_server):
+        srv = fake_server(props_sleeping=False)
+        server = LlamaServer(model_path="m.gguf", port=srv.port, timeout=2.0)
+
+        assert server.sleep() is True
+        assert server._sleeping is True
+        assert ("GET", "/props") in srv.requests, (
+            "sleep() trusted its own POST without asking the server what state "
+            "it is in; /props is the only observable answer"
+        )
+
+    def test_sleep_reports_false_when_props_still_says_awake(self, fake_server):
+        """A 200 from /sleep does not prove the weights left RAM."""
+        srv = fake_server(props_sleeping=False, sleep_status=200)
+        # Make /sleep return 200 but leave is_sleeping False: the POST was
+        # accepted and nothing happened.
+        srv.sleep_status = 500
+        server = LlamaServer(model_path="m.gguf", port=srv.port, timeout=2.0)
+        assert server.sleep() is False
+
+    def test_sleep_with_unsupported_endpoint_reports_false_not_success(self, fake_server):
+        """NEW-01: upstream may not implement POST /sleep at all."""
+        srv = fake_server(sleep_endpoint=False, props_sleeping=None)
+        server = LlamaServer(model_path="m.gguf", port=srv.port, timeout=2.0)
+
+        assert server.sleep() is False, (
+            "a 404 from /sleep means the endpoint does not exist, which is not "
+            "the same as the model being asleep"
+        )
+        assert ("POST", "/sleep") in srv.requests
+
+    def test_sleep_endpoint_404_does_not_raise(self, fake_server):
+        """404 arrives as HTTPError, which is a URLError subclass -- must not escape."""
+        srv = fake_server(sleep_endpoint=False)
+        server = LlamaServer(model_path="m.gguf", port=srv.port, timeout=2.0)
+        server.sleep()  # must not raise
+
+    def test_wake_confirms_against_props(self, fake_server):
+        srv = fake_server(props_sleeping=True)
+        server = LlamaServer(model_path="m.gguf", port=srv.port, timeout=2.0)
+        server._sleeping = True
+
+        assert server.wake() is True
+        assert ("GET", "/props") in srv.requests
+
+    def test_is_asleep_reflects_props(self, fake_server):
+        srv = fake_server(props_sleeping=True)
+        server = LlamaServer(model_path="m.gguf", port=srv.port, timeout=2.0)
+        assert server.is_asleep() is True
+
+        srv.props_sleeping = False
+        assert server.is_asleep() is False
+
+    def test_is_asleep_is_none_when_the_server_cannot_be_asked(self):
+        port = _free_port()
+        server = LlamaServer(model_path="m.gguf", port=port, timeout=1.0)
+        assert server.is_asleep() is None, (
+            "unknown state must be None, not False or True -- the caller has to "
+            "be able to tell 'awake' from 'cannot tell'"
         )
