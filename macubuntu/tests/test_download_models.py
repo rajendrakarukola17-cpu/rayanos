@@ -64,11 +64,10 @@ def test_failed_download_leaves_no_part_or_dest(tmp_path, monkeypatch):
     name = "bekko-embedding-a8m.onnx"
     monkeypatch.setattr(download_models, "MANIFEST", {name: ("example/repo", name, None, 16)})
 
-    def boom(url, filename, *a, **k):
-        Path(filename).write_bytes(b"truncated")
+    def boom(url, *a, **k):
         raise OSError("network died")
 
-    monkeypatch.setattr(urllib.request, "urlretrieve", boom)
+    monkeypatch.setattr(urllib.request, "urlopen", boom)
     rc = download_models.download_all(tmp_path)
     assert rc == 1
     assert not (tmp_path / name).exists(), "truncated download masquerading as model"
@@ -79,11 +78,24 @@ def test_successful_download_is_atomic(tmp_path, monkeypatch):
     name = "bekko-embedding-a8m.onnx"
     monkeypatch.setattr(download_models, "MANIFEST", {name: ("example/repo", name, None, 16)})
 
-    def fake_fetch(url, filename, *a, **k):
-        Path(filename).write_bytes(b"complete model")
-        return filename, None
+    class _Resp:
+        def __init__(self, data: bytes):
+            self._data = data
 
-    monkeypatch.setattr(urllib.request, "urlretrieve", fake_fetch)
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self, _n=-1):
+            data, self._data = self._data, b""
+            return data
+
+    def fake_fetch(url, *a, **k):
+        return _Resp(b"complete model")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_fetch)
     assert download_models.download_all(tmp_path) == 0
     assert (tmp_path / name).read_bytes() == b"complete model"
     assert not (tmp_path / (name + ".part")).exists()
@@ -138,3 +150,70 @@ def test_cli_group_selector(monkeypatch):
     assert rc == 0
     assert set(seen["only"]) == set(download_models.GROUPS["gear0"])
     assert seen["verify_sha"] is True and seen["allow_unpinned"] is True
+
+
+# --- NEW-06: recorded-hash compare, explicit timeout, size sanity -------------
+
+
+def test_existing_file_changed_since_recorded_fails_closed(tmp_path, monkeypatch):
+    name = "bekko-embedding-a8m.onnx"
+    (tmp_path / name).write_bytes(b"tampered or truncated bytes")
+    (tmp_path / "SHA256SUMS.gear0").write_text(f"{'a' * 64}  {name}\n", encoding="utf-8")
+    monkeypatch.setattr(
+        download_models, "MANIFEST", {name: ("example/repo", name, None, 16)}
+    )
+    rc = download_models.download_all(tmp_path)
+    assert rc == 1, "existing file differing from its recorded hash must fail closed"
+    sums = (tmp_path / "SHA256SUMS.gear0").read_text(encoding="utf-8")
+    assert "a" * 64 in sums, "recorded hash must not be silently overwritten"
+
+
+def test_download_uses_explicit_timeout(tmp_path, monkeypatch):
+    name = "bekko-embedding-a8m.onnx"
+    monkeypatch.setattr(
+        download_models, "MANIFEST", {name: ("example/repo", name, None, 100)}
+    )
+    seen = {}
+
+    class _Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self, _n=-1):
+            return b""
+
+    def fake_urlopen(url, timeout=None, **k):
+        seen["timeout"] = timeout
+        raise OSError("no network in test")
+
+    monkeypatch.setattr(download_models.urllib.request, "urlopen", fake_urlopen)
+    download_models.download_all(tmp_path)
+    assert seen.get("timeout"), "download must pass an explicit timeout, not hang forever"
+
+
+def test_truncated_download_below_size_floor_fails(tmp_path, monkeypatch):
+    name = "bekko-embedding-a8m.onnx"
+    monkeypatch.setattr(
+        download_models, "MANIFEST", {name: ("example/repo", name, None, 10_000_000)}
+    )
+
+    class _Resp:
+        def __init__(self):
+            self._chunks = [b"tiny", b""]
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self, _n=-1):
+            return self._chunks.pop(0) if self._chunks else b""
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda url, **k: _Resp())
+    rc = download_models.download_all(tmp_path)
+    assert rc == 1
+    assert not (tmp_path / name).exists()

@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import os
+import shutil
 import sys
 import urllib.request
 from pathlib import Path
@@ -300,6 +301,10 @@ GROUPS: dict[str, tuple[str, ...]] = {
 }
 
 
+# Network fetches must never hang forever (urlretrieve offered no timeout).
+DOWNLOAD_TIMEOUT_SECONDS = 120
+
+
 def _sha256(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as fh:
@@ -375,12 +380,31 @@ def download_all(
             part = dest.with_suffix(dest.suffix + ".part")
             print(f"[gear0] downloading {filename} <- {url}")
             try:
-                urllib.request.urlretrieve(url, part)  # nosec B310 — url is the fixed https://huggingface.co/... template two lines above, never caller-supplied
+                # Explicit timeout (urlretrieve has none and can hang forever)
+                # and streaming to the .part file. NOTE: resolve/main is a
+                # mutable upstream ref; the recorded-hash compare below and
+                # pinned SHA-256s are the guards until a networked host pins
+                # real hashes/revisions (RY-03).
+                resp_cm = urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT_SECONDS)  # nosec B310 — url is the fixed https://huggingface.co/... template above, never caller-supplied
+                with resp_cm as resp, part.open("wb") as fh:
+                    shutil.copyfileobj(resp, fh, length=1 << 20)
                 if not part.exists() or part.stat().st_size <= 0:
                     raise OSError("empty download")
+                if _approx and part.stat().st_size < _approx // 2:
+                    raise ValueError(
+                        f"downloaded size {part.stat().st_size} far below expected "
+                        f"~{_approx} bytes (truncated download?)"
+                    )
                 part_digest = _sha256(part)
                 if pinned_sha and part_digest != pinned_sha:
                     raise ValueError(f"sha256 mismatch {part_digest} != {pinned_sha}")
+                prev_recorded = recorded.get(filename)
+                if prev_recorded is not None and prev_recorded != part_digest:
+                    raise ValueError(
+                        "downloaded file differs from the hash previously recorded "
+                        "in SHA256SUMS.gear0; refusing to silently replace trust. "
+                        "Delete the file and its SHA256SUMS entry to accept a new model."
+                    )
                 os.replace(part, dest)
             except Exception as exc:  # network/HF unavailable or bad file: fail closed
                 part.unlink(missing_ok=True)
@@ -401,6 +425,16 @@ def download_all(
         size = dest.stat().st_size
         if size <= 0:
             print(f"[gear0] FAILED {filename}: empty file", file=sys.stderr)
+            failures += 1
+            continue
+        prev_recorded = recorded.get(filename)
+        if prev_recorded is not None and prev_recorded != digest:
+            print(
+                f"[gear0] FAILED {filename}: file changed since its hash was recorded "
+                "in SHA256SUMS.gear0 (recorded hash not overwritten). Delete the "
+                "file and its SHA256SUMS entry to accept a new model.",
+                file=sys.stderr,
+            )
             failures += 1
             continue
         if pinned_sha and digest != pinned_sha:
