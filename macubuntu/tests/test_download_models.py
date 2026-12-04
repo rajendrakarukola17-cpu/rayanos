@@ -429,3 +429,45 @@ def test_pinned_exact_size_enforced(tmp_path, monkeypatch):
     assert download_models.download_all(tmp_path) == 1, (
         "pinned entry: size must match the pinned expected size exactly"
     )
+
+
+def test_206_missing_content_range_restarts_from_zero(tmp_path, monkeypatch):
+    name = "arch-router-1.5b-q3_k_m.gguf"
+    full = b"GGUF" + b"y" * 60
+    (tmp_path / (name + ".part")).write_bytes(b"GGUF-part")  # 9 bytes
+    monkeypatch.setattr(
+        download_models, "MANIFEST", {name: ("example/repo", name, _sha(full), len(full))}
+    )
+    calls = []
+
+    def fake_urlopen(request, timeout=None, **k):
+        calls.append(request.headers.get("Range"))
+        if len(calls) == 1:
+            return _full_resp(b"", status=206, headers={})  # no Content-Range
+        return _full_resp(full, status=200)
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    assert download_models.download_all(tmp_path, allow_unpinned=True) == 0
+    assert len(calls) == 2
+    assert (tmp_path / name).read_bytes() == full
+
+
+def test_clean_fin_premature_eof_keeps_part_when_pinned(tmp_path, monkeypatch):
+    name = "arch-router-1.5b-q3_k_m.gguf"
+    full = b"GGUF" + b"z" * 60
+    partial = full[:20]
+    monkeypatch.setattr(
+        download_models, "MANIFEST", {name: ("example/repo", name, _sha(full), len(full))}
+    )
+
+    def fake_urlopen(request, timeout=None, **k):
+        # Clean TCP close after 20 of 64 bytes: Content-Length promises more.
+        return _full_resp(partial, status=200, headers={"Content-Length": str(len(full))})
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    assert download_models.download_all(tmp_path, allow_unpinned=True) == 1
+    part = tmp_path / (name + ".part")
+    assert part.exists() and part.read_bytes() == partial, (
+        "premature EOF on a pinned download must preserve .part for resume"
+    )
+    assert not (tmp_path / name).exists()

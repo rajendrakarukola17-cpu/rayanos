@@ -447,9 +447,7 @@ def download_all(
                             content_range = (
                                 headers.get("Content-Range", "") if hasattr(headers, "get") else ""
                             )
-                            if content_range and not content_range.startswith(
-                                f"bytes {resume_from}-"
-                            ):
+                            if not content_range.startswith(f"bytes {resume_from}-"):
                                 raise _RestartDownload(
                                     f"Content-Range {content_range!r} does not "
                                     f"continue from {resume_from}"
@@ -459,6 +457,29 @@ def download_all(
                             shutil.copyfileobj(resp, fh, length=1 << 20)
                     if not part.exists() or part.stat().st_size <= 0:
                         raise OSError("empty download")
+                    # Clean-FIN premature EOF: a mid-stream clean TCP close
+                    # delivers fewer bytes than Content-Length promised but
+                    # raises nothing. Detect it here, before the size check,
+                    # so it is treated as transient (the handler below keeps
+                    # .part for resume when the entry is pinned) instead of
+                    # a size ValueError, which would delete the partial.
+                    _headers = getattr(resp, "headers", None) or {}
+                    _clen = _headers.get("Content-Length") if hasattr(_headers, "get") else None
+                    if _clen is not None:
+                        try:
+                            _expected = int(_clen)
+                        except (TypeError, ValueError):
+                            _expected = None
+                        _written_before = resume_from if append else 0
+                        if (
+                            _expected is not None
+                            and part.stat().st_size - _written_before < _expected
+                        ):
+                            raise ConnectionError(
+                                f"premature EOF: received "
+                                f"{part.stat().st_size - _written_before} of "
+                                f"{_expected} bytes (clean close mid-stream)"
+                            )
                     if pinned_sha:
                         # Pinned entries carry the exact expected size
                         # (recorded by tools/pin_models.py from the HF tree).
