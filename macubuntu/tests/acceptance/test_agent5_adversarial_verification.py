@@ -1197,20 +1197,15 @@ def test_r2_124_drain_stderr_terminates_on_non_bytes_mock_stream():
 # ===========================================================================
 
 
-def _download_models_supports_pr123() -> bool:
-    import inspect
-
+def _download_models_supports_pr123_resume() -> bool:
     from celina_pkg import download_models
 
-    return "allow_unpinned" in inspect.signature(download_models.download_all).parameters
+    return hasattr(download_models, "_RestartDownload")
 
 
 def test_r2_123_no_flag_main_fails_closed(tmp_path: Path):
-    """Once PR #123 merges, download_models.main() without --allow-unpinned must fail closed."""
+    """download_models.main() without --allow-unpinned must fail closed on unpinned models."""
     from celina_pkg import download_models
-
-    if not _download_models_supports_pr123():
-        pytest.xfail("Awaiting PR #123 fail-closed default download_models.main()")
 
     mdir = tmp_path / "models"
     rc = download_models.main(["--models-dir", str(mdir)])
@@ -1229,7 +1224,7 @@ def test_r2_123_real_http_resume_recovery(
 
     from celina_pkg import download_models
 
-    if not _download_models_supports_pr123():
+    if not _download_models_supports_pr123_resume():
         pytest.xfail("Awaiting PR #123 urlopen Range/416/Content-Range recovery")
 
     payload = b"GGUF" + (b"AGENT5-PR123-RECOVERY-PAYLOAD-01" * 64)
