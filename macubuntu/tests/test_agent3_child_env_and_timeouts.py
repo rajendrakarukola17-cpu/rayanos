@@ -19,6 +19,8 @@ under test.
 
 from __future__ import annotations
 
+import os
+import shutil
 import subprocess
 import sys
 import textwrap
@@ -196,3 +198,68 @@ class TestScreenshotTimeout:
         assert "timed out" in str(excinfo.value).lower() or "timeout" in str(excinfo.value).lower(), (
             f"expiry was not surfaced clearly: {excinfo.value}"
         )
+
+
+class TestMypyStrictGate:
+    """The `mypy --strict` gate that `ci.yml` runs over this module.
+
+    `_run_capture_env()` imports `scrubbed_child_env` inside the function body,
+    and the gate uses `--follow-imports=skip`. mypy therefore never reads
+    `landlock_policy`, types the call's result as `Any`, and rejects returning
+    it as `dict[str, str]`. That broke `main` at 351d419 and every open PR.
+
+    The gate is a separate CI step, so nothing under `pytest` noticed. This test
+    runs the CI command itself, so a regression fails here instead of in the lint
+    job on `main`.
+    """
+
+    # Copied verbatim from .github/workflows/ci.yml ("Security: mypy --strict on
+    # critical modules"). If that list changes, this test should be updated with
+    # it — that divergence is the point of pinning it here.
+    CI_TARGETS = (
+        "features/celina/celina_pkg/approval.py",
+        "features/celina/celina_pkg/evidence.py",
+        "features/celina/celina_pkg/config.py",
+        "features/celina/celina_pkg/connectors/base.py",
+        "features/celina/celina_pkg/net_policy.py",
+        "features/celina/celina_pkg/tools/__init__.py",
+        "features/celina/celina_pkg/cli_bridge.py",
+    )
+
+    def test_mypy_strict_reports_no_no_any_return(self) -> None:
+        mypy = shutil.which("mypy")
+        if mypy is None:
+            pytest.skip("mypy is not installed in this environment")
+
+        # tests/ -> macubuntu/, which is the working-directory of the CI job.
+        root = Path(__file__).resolve().parents[1]
+        missing = [t for t in self.CI_TARGETS if not (root / t).exists()]
+        assert not missing, f"CI target list is stale, missing: {missing}"
+
+        proc = subprocess.run(
+            [
+                mypy,
+                "--strict",
+                "--follow-imports=skip",
+                "--cache-dir=/dev/null",
+                *self.CI_TARGETS,
+            ],
+            cwd=root,
+            env={**os.environ, "PYTHONPATH": "features/celina"},
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
+        output = proc.stdout + proc.stderr
+
+        # Positive control: a gate that cannot run must not read as passing.
+        assert "error:" in output or "Success:" in output, (
+            f"mypy produced no recognisable result; the gate did not run:\n{output}"
+        )
+
+        assert "no-any-return" not in output, (
+            "mypy --strict reports a no-any-return violation, which is the "
+            "failure that broke main at 351d419:\n"
+            + "\n".join(ln for ln in output.splitlines() if "no-any-return" in ln)
+        )
+        assert proc.returncode == 0, f"mypy --strict failed:\n{output}"
