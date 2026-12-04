@@ -414,6 +414,79 @@ Note: 21 shell files appeared modified during gate runs. They were `100644 →
 100755` **mode changes caused by the gate scripts**, not by me. Reverted; the
 commits and the PR contain no mode changes.
 
+## P1 — mypy --strict regression on `main` (fixed in PR #128)
+
+`main` @ `351d419` was red on `lint-and-security-tests` →
+*Security: mypy --strict on critical modules*:
+
+```
+features/celina/celina_pkg/tools/__init__.py:314: error: Returning Any from
+function declared to return "dict[str, str]"  [no-any-return]
+```
+
+Introduced by #126 (my own change), and it was failing on **every** open PR.
+I had reported `main` as red on three jobs in the previous revision but had
+**not** traced this one — the earlier note attributed the mypy job to something
+else. It is mine, and it is fixed in **#128**.
+
+**Cause.** `_run_capture_env` imports `scrubbed_child_env` inside the function
+body and the gate uses `--follow-imports=skip`, so mypy never reads
+`landlock_policy`, types the call `Any`, and rejects returning it as
+`dict[str, str]`. The helper's real signature *is* `-> dict[str, str]`
+(`landlock_policy.py:585`) — a gate-visibility problem, not a wrong annotation.
+
+**Fix.** `return dict(scrubbed_child_env(extra=extra))`. Measured all four
+candidates with the exact CI command: `dict(...)` and an annotated local both
+give `Success: no issues found in 7 source files`; a module-scope import adds a
+`name-defined` error; `# type: ignore` was not used. `dict(...)` was chosen
+because the annotated local asserts a type the object was not checked to have,
+whereas building the dict makes the declared type true — and it keeps the lazy
+import.
+
+**The gate had no test.** mypy is a separate CI step, so nothing under `pytest`
+noticed. Added `TestMypyStrictGate`, which runs the CI command itself:
+**before `1 failed`, after `11 passed`**, with a positive control so a gate that
+cannot run does not read as passing.
+
+**Confirmed in real CI, not just locally:**
+
+| check | on `351d419` / #124 / #125 / #127 | on #128 |
+| --- | --- | --- |
+| mypy --strict step | `failure` | **`success`** |
+| bandit step | `failure` | `failure` (pre-existing B608) |
+
+### Also fixed: `SystemCallArchitectures=native`
+
+Added to `system/systemd/celina-approval-broker.service` (flagged by
+`tools/unit_hardening_review.py`, and requested in my own earlier report). It is
+a per-process syscall-ABI restriction, accepted by user managers — several other
+celina user units already carry it.
+
+I also **removed the `CROSS_AGENT_PENDING` entry** that excused the finding as
+"reported, not edited". That matters for the record: **`--gate` passed on
+`351d419` only because of that entry.** With the directive in place and the entry
+gone, the tool verifies the unit for real. Mutation check: deleting the directive
+makes `--gate` exit 1. Note the tool is **not run by any workflow**, so this is a
+manual-gate fix, not CI-green.
+
+### Applied to #127 as well
+
+#127 carried the same `no-any-return` at `:322`. Fixed there too, so it does not
+depend on #128 landing first; CI confirms the mypy step is `success` on #127.
+
+### What is still red on `main`, and it is not this
+
+- **`lint`** — `bandit -r celina_pkg/ -ll -q`: `telemetry.py:565` B608.
+  Pre-existing, untouched file, `1 issue` on base too. This is also why **#125
+  fails `lint` while changing only Markdown**.
+- **`macubuntu test suite`** — failing step is `Pytest` on `351d419` **and** here.
+  Locally: 5 failed / 5325 passed against 5 failed / 5324 on base, failure ids
+  identical. CI's own log could not be read (`EOF` from the artifact store), so
+  the identity of CI's 5 remains **NOT VERIFIED**; the step-level comparison is
+  verified.
+- Do **not** read "P1 fixed" as "CI green". Three jobs were red on `main`; one is
+  fixed here, two are pre-existing and in files I do not own.
+
 ## Merge policy (owner instruction)
 
 **PR #127 stays open until Agent 5 signs off.** It is a draft; I will not mark it
@@ -437,10 +510,9 @@ dedicated `celina-approval` uid is a prerequisite for the §1A design.
 
 - `telemetry.py:565` — bandit B608 (medium). Pre-existing; makes
   `test_bandit_ll_is_clean` red at baseline and keeps `main`'s `lint` job red.
-  Not my file.
-- `_run_capture_env` — mypy `no-any-return` on `scrubbed_child_env(...)`;
-  pre-existing and unchanged by W-1 (it was line 314, now 322). Silencing it with
-  a `cast` would be a separate finding, and a `cast` would also hide whether the
-  protected helper's return type is right. Not fixed.
+  Not my file. **Still open.**
+- ~~`_run_capture_env` mypy `no-any-return`~~ — **fixed in #128** with
+  `dict(...)` rather than a `cast`, so the declared type is true rather than
+  asserted.
 - ~~`run_capture()` drops stderr when stdout is non-empty~~ — fixed in #126, then
   narrowed by W-2 (#127) so stderr is appended only on failure.
