@@ -4038,7 +4038,7 @@ class CelinaRouter:
                 clean,
                 self.route_result,
                 getattr(self, "_last_gear05_response", None),
-                multi_turn=False,
+                multi_turn=_has_conversation_history(self),
             )
         except Exception as exc:  # noqa: BLE001 - preempt must never crash a turn
             logger.warning("preempt: escalate raised %s; falling through to Tier 1", exc)
@@ -4190,7 +4190,7 @@ class CelinaRouter:
                 clean,
                 self.route_result,
                 getattr(self, "_last_gear05_response", None),
-                multi_turn=False,
+                multi_turn=_has_conversation_history(self),
             )
         except Exception as exc:  # noqa: BLE001 - escalation must not break a reply
             logger.warning("escalate() raised: %s; falling back to no_match", exc)
@@ -4736,6 +4736,34 @@ def _agent4_available_ram_gb() -> float:
     except OSError:
         pass
     return 0.0
+
+
+def _has_conversation_history(router_obj: Any) -> bool:
+    """Does this conversation already carry history the Main Brain is holding?
+
+    Feeds `escalate(multi_turn=...)`, which feeds `dispatch(multi_turn=...)`,
+    which is what stops the 8 GB rule from sleeping a Main Brain mid-
+    conversation. Both call sites used to pass a hardcoded `False`, so that
+    guard could never fire.
+
+    Fail closed: a database that raises is treated as "there is history",
+    because the alternative reading turns a transient error into silently
+    destroying the user's context. A router with no database at all is
+    single-turn -- nothing can be held without somewhere to hold it.
+    """
+    db = getattr(router_obj, "db", None)
+    if db is None:
+        return False
+    try:
+        history = db.get_recent_messages(limit=1)
+    except Exception as exc:  # noqa: BLE001 - a guard must not raise
+        logger.warning(
+            "could not read conversation history (%s); assuming multi-turn so "
+            "the Main Brain is not slept under an active conversation",
+            exc,
+        )
+        return True
+    return bool(history)
 
 
 def escalate(

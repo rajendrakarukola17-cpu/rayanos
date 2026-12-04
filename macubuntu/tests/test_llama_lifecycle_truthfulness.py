@@ -880,24 +880,30 @@ class TestMultiTurnGuardIsReachable:
             "the Main Brain was slept despite context being at stake"
         )
 
-    def test_no_router_call_site_passes_multi_turn_true(self):
-        """Documents the gap that makes the guard dead code.
+    def test_router_call_sites_no_longer_hardcode_the_guard_off(self):
+        """Flipped once the gap was closed.
 
-        This test is intentionally an assertion about the *current* state of
-        `router.py`, which Agent 1 does not own. When the router learns to
-        detect multi-turn conversations this test fails, and that failure is
-        the signal that the guard is finally live -- flip it then, and pass
-        `multi_turn=True` from the conversation path.
+        This started life as an assertion that every call site passed the
+        literal `False`, documenting that the guard could never fire. The
+        router now computes the value from conversation history, so the
+        assertion is inverted: what must hold is that no call site pins it.
         """
         import re
         from pathlib import Path as _Path
 
-        router = _Path(__file__).resolve().parents[1] / "features" / "celina" / "celina_pkg" / "router.py"
+        router = (
+            _Path(__file__).resolve().parents[1]
+            / "features"
+            / "celina"
+            / "celina_pkg"
+            / "router.py"
+        )
         source = router.read_text(encoding="utf-8")
-        values = re.findall(r"multi_turn\s*=\s*(\w+)", source)
-        call_site_values = [v for v in values if v in {"True", "False"}]
-        assert call_site_values, "no multi_turn call sites found; the regex is stale"
-        assert all(v == "False" for v in call_site_values), (
-            "a router call site now passes multi_turn=True -- the guard is live, "
-            f"so this documentation test should be replaced (found: {call_site_values})"
+        literals = re.findall(r"multi_turn\s*=\s*(True|False)", source)
+        assert literals == [], (
+            f"router.py hardcodes multi_turn at a call site again: {literals}"
+        )
+        assert "_has_conversation_history" in source, (
+            "the call sites no longer hardcode a literal, but nothing computes "
+            "the value either"
         )
