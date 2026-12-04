@@ -119,7 +119,19 @@ class LlamaServer:
             return False
 
     def sleep(self) -> bool:
-        """Put llama-server into sleep mode (or mark sleeping if endpoint unavailable)."""
+        """Ask llama-server to evict its weights. True only if it confirmed.
+
+        Previously this returned True on every failure path and set
+        `_sleeping = True` regardless, so a sleep against a server that was not
+        running reported success while freeing nothing. `MainBrain.sleep()`
+        discarded the bool and marked itself unloaded on the strength of it,
+        which is how dispatch came to believe memory had been reclaimed
+        (`dispatch.py` frees the Main Brain specifically to make room).
+
+        Failing closed here matters more than it looks: the caller's next step
+        is either "load a specialist that now fits" or "load one that does
+        not", and only the server can tell us which.
+        """
         req = urllib.request.Request(
             f"{self.base_url}/sleep",
             data=b"{}",
@@ -128,11 +140,16 @@ class LlamaServer:
         )
         try:
             with urllib.request.urlopen(req, timeout=2.5) as resp:  # nosec B310 — base_url is the loopback literal above
-                self._sleeping = int(getattr(resp, "status", 0)) in (200, 204)
-                return self._sleeping
-        except (urllib.error.URLError, TimeoutError, OSError):
-            self._sleeping = True
-            return True
+                confirmed = int(getattr(resp, "status", 0)) in (200, 204)
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            _LOG.debug("sleep request to %s failed: %s", self.base_url, exc)
+            # Not asleep: the request never landed. Leaving `_sleeping` False
+            # means the next chat() will try wake(), which is the correct move
+            # when we do not know the server's state.
+            self._sleeping = False
+            return False
+        self._sleeping = confirmed
+        return confirmed
 
     def wake(self) -> bool:
         """Wake llama-server from sleep mode, starting it if it is not running.

@@ -155,14 +155,38 @@ class MainBrain:
 
     # -- lifecycle -----------------------------------------------------------
 
-    def sleep(self) -> None:
-        """Evict the model from RAM, keeping the process and its context."""
+    def sleep(self) -> bool:
+        """Evict the model from RAM. Returns whether it actually happened.
+
+        The return value is load-bearing. `dispatch.py` sleeps the Main Brain
+        for one reason -- to make room for a specialist -- and then adds
+        `ram_footprint_gb` back to the free-RAM estimate on the assumption that
+        the eviction succeeded. This used to call `sleep()`, throw the answer
+        away, and set `_loaded = False` unconditionally, so a transport that
+        could not reach the server still produced "unloaded, memory free".
+
+        Now `_loaded` follows the transport's answer, and a failed sleep leaves
+        the brain marked loaded -- the honest state, and the one that makes
+        dispatch refuse to load a specialist that would not fit.
+
+        Exceptions are still swallowed: this is called from inside dispatch's
+        RAM arithmetic, and a lifecycle call must not turn a routing decision
+        into a crash. An exception is treated as "did not sleep".
+        """
         try:
-            self._transport().sleep()
+            slept = bool(self._transport().sleep())
         except Exception as exc:  # noqa: BLE001 - lifecycle must not raise
             log.warning("main brain sleep failed: %s", exc)
-        self._loaded = False
-        self._slept_by_us = True
+            slept = False
+        if slept:
+            self._loaded = False
+            self._slept_by_us = True
+        else:
+            log.warning(
+                "main brain sleep was not confirmed; still treating it as resident "
+                "so dispatch does not count memory that was never freed"
+            )
+        return slept
 
     def wake(self) -> None:
         """Bring back a model *we* slept. No-op otherwise.
