@@ -598,3 +598,116 @@ class TestConcurrentLifecycleIsSerialised:
         second._server = None
 
         assert first._lock is not second._lock
+
+
+# -- NEW-02 -------------------------------------------------------------------
+
+
+class TestRamArithmeticUsesOnlyFreedMemory:
+    """NEW-02: dispatch counted RAM the Main Brain never released.
+
+    The finding's stated route (`already_asleep`) is not reachable: step 3
+    returns unless `available_ram_gb >= min_ram`, so `available +
+    ram_footprint_gb` can never fall below `min_ram` on that branch. The same
+    arithmetic is reachable on the *failed sleep* route, which is where it
+    matters: the Main Brain is resident, `sleep()` does not take (RY-01 now
+    reports that honestly), and dispatch adds `ram_footprint_gb` back anyway.
+    A 6 GB specialist was then loaded into 3 GB of free RAM.
+    """
+
+    def _models(self, tmp_path) -> Path:
+        root = tmp_path / "repo"
+        (root / "models").mkdir(parents=True)
+        with open(root / "models" / "x.gguf", "wb") as fh:
+            fh.truncate(60 * 1024 * 1024)
+        return root
+
+    def _candidate(self):
+        return {
+            "name": "coder",
+            "status": "execution",
+            "model_path": "models/x.gguf",
+            "quant": "Q4",
+            "n_ctx": 8192,
+            "min_ram_gb": 6.0,
+            "conflicts_with": [],
+            "task_shapes": ["coding"],
+            "trigger_rules": [],
+        }
+
+    def test_failed_sleep_does_not_count_the_brain_as_freed(self, tmp_path):
+        from celina_pkg import dispatch
+
+        class FailedSleepBrain:
+            tier = "8GB"
+
+            def __init__(self):
+                self.woke = False
+
+            def is_loaded(self):
+                return True
+
+            def sleep(self):
+                return False  # honest failure
+
+            def wake(self):
+                self.woke = True
+                return True
+
+            @property
+            def ram_footprint_gb(self):
+                return 5.1
+
+        brain = FailedSleepBrain()
+        result = dispatch.dispatch(
+            {"intent": "fix traceback", "task_shape": "coding"},
+            brain,
+            available_ram_gb=3.0,
+            models_root=self._models(tmp_path),
+            candidates=[self._candidate()],
+        )
+
+        assert "load(specialist)" not in result.actions, (
+            f"dispatch loaded a 6 GB specialist assuming 5.1 GB had been freed "
+            f"by a sleep that failed; actions={result.actions}"
+        )
+        assert result.reason == dispatch.REASON_INSUFFICIENT_RAM, result.reason
+
+    def test_successful_sleep_does_count_the_brain_as_freed(self, tmp_path):
+        """The fix must not disable the reclaim it is protecting."""
+        from celina_pkg import dispatch
+
+        class GoodSleepBrain:
+            tier = "8GB"
+
+            def __init__(self):
+                self.loaded = True
+
+            def is_loaded(self):
+                return self.loaded
+
+            def sleep(self):
+                self.loaded = False
+                return True
+
+            def wake(self):
+                self.loaded = True
+                return True
+
+            @property
+            def ram_footprint_gb(self):
+                return 5.1
+
+        result = dispatch.dispatch(
+            {"intent": "fix traceback", "task_shape": "coding"},
+            GoodSleepBrain(),
+            available_ram_gb=3.0,
+            models_root=self._models(tmp_path),
+            candidates=[self._candidate()],
+            runner=lambda spec, briefing: "done",
+        )
+
+        assert "load(specialist)" in result.actions, (
+            f"3.0 GB + 5.1 GB freed = 8.1 GB should fit a 6 GB specialist; "
+            f"actions={result.actions}"
+        )

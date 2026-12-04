@@ -346,9 +346,28 @@ def dispatch(
         # free, so the sleep below makes room. Fall through.
 
     # 4. Free the Main Brain's memory before the specialist needs it.
+    #    Only memory the sleep actually released may be counted below. A sleep
+    #    that fails (endpoint unreachable, server not implementing /sleep,
+    #    request declined) used to be added to the free-RAM estimate anyway, so
+    #    a 6 GB specialist was loaded into 3 GB of free RAM on the strength of
+    #    a 5.1 GB eviction that never happened (NEW-02).
+    freed_by_sleep = 0.0
     if main_brain.is_loaded():
-        main_brain.sleep()
-        actions.append("sleep(main_brain)")
+        slept = main_brain.sleep()
+        # A brain that does not report a sleep result is treated as not freed:
+        # the safe direction, and every caller that returns None is one whose
+        # state we cannot vouch for.
+        sleep_confirmed = slept is not False
+        if sleep_confirmed:
+            freed_by_sleep = main_brain.ram_footprint_gb
+            actions.append("sleep(main_brain)")
+        else:
+            actions.append("sleep(main_brain):unconfirmed")
+            log.warning(
+                "dispatch: Main Brain sleep was not confirmed -> counting 0 GB "
+                "reclaimed, not %.1f GB",
+                main_brain.ram_footprint_gb,
+            )
     else:
         actions.append("sleep(main_brain):already_asleep")
 
@@ -357,7 +376,7 @@ def dispatch(
     #     not -- so the pre-sleep comparison in step 3 is not the last word.
     #     Then verify the sleep was actually enough: a 32B Main Brain and a 20
     #     GB specialist can each fit alone while neither can follow the other.
-    post_sleep_ram = available_ram_gb + main_brain.ram_footprint_gb
+    post_sleep_ram = available_ram_gb + freed_by_sleep
     if post_sleep_ram < min_ram:
         actions.append(f"insufficient_ram:after_sleep({post_sleep_ram:.1f}<{min_ram:.1f})")
         log.warning(
