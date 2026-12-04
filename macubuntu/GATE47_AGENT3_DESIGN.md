@@ -141,36 +141,163 @@ broker that authorizes nothing (fail-closed, but useless).
 | `celina-approval` | the broker | the issuer key, grant store, audit log |
 | assistant process | session user | **neither** secret |
 
-**Sockets.** A `celina-approval`-owned directory, mode `0750`, group
-`celina-approval-clients`. Each socket `0660` with that group. Directory and
-sockets must be under `/run` (a tmpfs), **never** `/tmp`.
+**Sockets — systemd socket activation is the primary anti-decoy control.**
+
+A client-side `lstat`/owner/mode check is *detection*: it notices a decoy after
+someone has already raced us for the path. The primary control must be
+**prevention** — the listening sockets are created by the OS service manager, not
+by a process that races for a name in a writable directory.
+
+Provisioning is a **system** unit (systemd **system** manager), not a `--user`
+unit. A user manager runs as the session user, so a same-UID process can stop,
+replace, or reconfigure it; a system unit runs as root and its unit files are
+root-owned.
+
+```
+# /etc/systemd/system/celina-approval-broker.socket
+[Socket]
+ListenStream=/run/celina-approval/cmd.sock
+SocketMode=0660
+SocketUser=celina-approval
+SocketGroup=celina-approval-clients
+DirectoryMode=0750
+RemoveOnStop=yes
+```
+
+```
+# /etc/systemd/system/celina-approval-broker.service
+[Service]
+User=celina-approval
+Group=celina-approval
+RuntimeDirectory=celina-approval
+RuntimeDirectoryMode=0750
+# Socket activation: the fds are inherited, the daemon never calls bind().
+StandardInput=null
+ExecStart=/usr/libexec/celina-approval-broker \
+    --listen-fd 3 --ui-fd 4 \
+    --expected-uid ${CELINA_EXPECTED_UID:?expected_uid must be set}
+```
+
+Properties that matter, and why:
+
+- `SocketUser` / `SocketGroup` / `SocketMode` make the kernel create the inode
+  with the right ownership and mode **before any unprivileged process runs**. The
+  session user cannot create, replace, or pre-bind `cmd.sock`; the name is owned
+  by root and handed over, so the decoy race has no window.
+- `RuntimeDirectory=celina-approval` + `RuntimeDirectoryMode=0750` puts the
+  directory under `/run` with root creating it. **Never `/tmp`.**
+- The daemon receives listening fds and must not call `bind()`. This deletes the
+  whole `_bind_private_socket` path (`approval_broker_daemon.py:126-146`) from the
+  trusted path, including its `st_uid == os.getuid()` and `chmod 0600` steps that
+  assumed a single-uid deployment.
+- `RemoveOnStop=yes` avoids a stale socket inode being inherited by a restarted
+  daemon — the "only remove the exact inode we created" requirement from the
+  design document's §4.
 
 | Channel | Mode | Members | Purpose |
 |---|---|---|---|
 | `cmd.sock` | `0660` group `celina-approval-clients` | assistant | `request` / `execute` / `health` |
-| `ui.sock` | `0600`, **no group, broker-owned** | broker + `celina-ui` only | approval decisions |
+| UI fd | inherited fd 4, **never a filesystem path** | broker + `celina-ui` only | approval decisions |
 
-The UI socket must not be group-accessible by the assistant, or the assistant can
-answer its own requests — the exact forgery this design exists to prevent.
-`celina-ui` therefore needs a different mechanism for `ui.sock`: a socketpair
-created by the trusted launcher and inherited as an fd by both broker and UI
-(the design document's §4 already prefers this), rather than a filesystem socket
-the assistant could reach.
+**The UI fd path.** The UI channel must never be reachable by the assistant. It is
+delivered as an **inherited file descriptor**, not a socket in the filesystem:
+
+1. The trusted launcher (a system unit, root-owned) creates a `socketpair(AF_UNIX,
+   SOCK_STREAM | SOCK_CLOEXEC)`.
+2. One end is passed to the broker as fd 4 via `ExecStart=... --ui-fd 4`.
+3. The other end is passed to the UI process the same way, in the UI's own unit.
+4. The assistant is not a party to that socketpair and holds no path to it, so
+   there is no filename to guess, pre-bind, or `lstat`.
+
+That is what removes the assistant's ability to answer its own approval requests.
+`--ui-fd` **does not exist yet** — the daemon currently requires `--ui-socket`
+(`:485`), a filesystem path. It must be *replaced* by `--ui-fd`, mandatory, with
+the daemon refusing to start if the fd is absent or is not a connected `AF_UNIX`
+socket. Keeping a `--ui-socket` fallback would preserve exactly the path the
+assistant can reach, so there must be no fallback.
+
+**`expected_uid` is mandatory.** Today `--expected-uid` defaults to `None`
+(`:488`) and the constructor substitutes `os.getuid()` (`:191`), so the peer check
+compares the caller's identity with itself — vacuous by construction, and it
+silently "passes" on any single-uid host. The daemon must **refuse to start** when
+`--expected-uid` is unset. There is no correct default: only the deployment knows
+which uid the session user is. This is a one-line behaviour change with a
+fail-closed direction (absent ⇒ refuse), but it is still a behaviour change and
+therefore belongs to whichever owner authorizes the Phase 2 edit — it is not
+something to slip in under a docs change.
+
+**Provisioning — `sysusers.d`.**
+
+```
+# /usr/lib/sysusers.d/celina-approval.conf
+u celina-approval - "Celina approval broker" /var/lib/celina-approval /usr/sbin/nologin
+u celina-ui       - "Celina approval UI"     /var/lib/celina-ui       /usr/sbin/nologin
+g celina-approval-clients - -
+m celina-ui:celina-approval-clients
+```
+
+Both accounts are **system** accounts with `nologin` shells and no password. The
+session user is added to `celina-approval-clients` by the installer
+(`usermod -aG`), which is the only membership the assistant needs.
+
+**Uninstall.** Remove in this order, and make each step idempotent:
+
+1. `systemctl disable --now celina-approval-broker.socket celina-approval-broker.service`
+2. remove `/etc/systemd/system/celina-approval-broker.{socket,service}` and
+   `systemctl daemon-reload`
+3. `usermod -rG celina-approval-clients <session-user>` — **drop the group
+   membership**, do not leave a dormant grant of `cmd.sock` access behind
+4. remove `/run/celina-approval` (should already be gone via `RemoveOnStop`)
+5. `sysusers.d` removal + `systemd-sysusers` — note that deleting a **system**
+   account is not automatic; it must be explicit, and any files it owns under
+   `/var/lib/celina-approval` (audit log, grant store) must be purged or
+   archived deliberately, because they are the security record.
+
+**Group blast radius — state it plainly.** Membership in
+`celina-approval-clients` grants the ability to **submit approval requests** on
+`cmd.sock`. It does **not** grant the ability to approve them: approval requires
+the UI fd, which group membership does not provide. That is the whole point of
+splitting `cmd.sock` (group, assistant) from the UI fd (no path, UI only).
+
+The residual risk is therefore **request forgery, not approval forgery** — a group
+member can ask for confirmation of actions it was not asked to perform. The
+practical consequence is prompt fatigue and social engineering ("approve this one
+thing"), plus a denial-of-service surface if it floods the UI. Mitigations belong
+to the UI: rate limiting, a bound on queued prompts, and showing the requesting
+principal (the `uid:<peer uid>` the broker already derives) so a user can see that
+a request did not come from their own action. The design must not claim that
+group membership is harmless; it is bounded, not free.
 
 **Authentication, all four directions.**
 
-1. **broker ⇐ client.** SO_PEERCRED must report the session uid **and** the
-   client must present a per-boot client token: 32 random bytes written by the
-   launcher to a `0600` file readable by the assistant, hashed by the broker at
-   startup and compared with `hmac.compare_digest`. SO_PEERCRED alone is
-   insufficient (same-UID peers); the token distinguishes *this* assistant
-   instance. Bound per connection, not per message, and re-verified on reconnect
-   so a crash cannot leave a stale grant reachable.
-2. **broker ⇐ UI.** UI socketpair is unguessable by construction (no
-   filesystem name). Plus the existing `ui_hello` shared secret via
+1. **broker ⇐ client.** Socket activation already proves the *name* is the
+   kernel's. On top of that, `SO_PEERCRED` must report the session uid **and** the
+   client must present a per-boot client token. SO_PEERCRED alone is insufficient
+   (same-UID peers); the token distinguishes *this* assistant instance. Bound per
+   connection and re-verified on reconnect so a crash cannot leave a stale grant
+   reachable.
+
+   **Token distribution channel.** 32 random bytes, generated by the launcher at
+   broker start:
+
+   - the launcher writes them to a `0600` file owned by the **session** user at a
+     path fixed by configuration (not by the client), e.g.
+     `$XDG_RUNTIME_DIR/celina/approval-client.token`;
+   - `$XDG_RUNTIME_DIR` is a per-session tmpfs the assistant can read and no other
+     user can, so a group member on another session cannot read this token;
+   - the broker reads the same bytes at startup, keeps only an HMAC of them, and
+     compares with `hmac.compare_digest`;
+   - the file is removed on broker stop, and a new token is minted per boot, so a
+     token captured from a previous boot is inert.
+
+   The token is **not** the UI secret and must not be conflated with it: the
+   client token proves "this is the assistant instance", the UI secret proves
+   "this is the trusted UI". The assistant holds the former and never the latter.
+2. **broker ⇐ UI.** The UI fd (above) is unguessable by construction — no
+   filesystem name. Plus the existing `ui_hello` shared secret via
    `hmac.compare_digest` (`:299-303`), read from a `0600` file owned by
    `celina-ui`. The assistant must not be able to read it — this is D6.
-3. **client ⇒ broker.** SO_PEERCRED on the connected socket must report
+3. **client ⇒ broker.** `SO_PEERCRED` on the connected socket must report
    `celina-approval`'s uid (not `os.getuid()`). Then a **challenge–response**:
    client sends a 32-byte nonce, broker replies `HMAC(k_broker, nonce)` where
    `k_broker` is broker-only and the client holds the verify half. A decoy broker
@@ -178,10 +305,14 @@ the assistant could reach.
    nothing about the server's identity, so it is not used here.
 4. **client ⇒ UI.** The client never talks to the UI. Only the broker does.
 
-**Path checks before connecting (client side).** `lstat` the socket (never
-`stat`), reject symlinks, require parent dir owner == `celina-approval` and mode
-`0750`, reject group/other-writable, require the socket's group to be
-`celina-approval-clients`. This is what stops a decoy broker that binds first.
+**Client-side checks become defence in depth, not the primary control.** With
+socket activation, a decoy on `cmd.sock` cannot exist while the real one is up.
+The client should still `lstat` (never `stat`) the path, reject symlinks, require
+parent dir owner == `celina-approval` with mode `0750`, and require the socket's
+group to be `celina-approval-clients` — because defence in depth catches a
+misconfigured or partially-uninstalled deployment, where the systemd socket is
+absent and something else has taken the name. These checks are no longer asked to
+carry the security argument on their own, and the design should not claim they do.
 
 ### How a same-user process is stopped from forging approval
 
