@@ -38,15 +38,16 @@ class TestLlamaServerAcceptance(unittest.TestCase):
 
             mock_proc = MagicMock()
             mock_proc.poll.return_value = None
-            # `load()` now waits for the server to answer before returning
-            # (RY-02). This is a contract change, not a test relaxation: a
-            # mocked process that never becomes reachable is exactly the case
-            # that used to slip through and fail later in chat() with
-            # ECONNREFUSED. Readiness is stubbed so the rest of the flow can
-            # still be exercised without a real binary.
+            # `load()` waits for the server to be ready before returning
+            # (RY-02), and "ready" now means "answering AND serving the model
+            # we asked for" (review item 4). Both are stubbed so the rest of
+            # the flow can be exercised without a real binary. Stubbing only
+            # `health` stopped being enough when readiness started checking
+            # identity as well -- this test caught that.
             with (
                 patch("subprocess.Popen", return_value=mock_proc),
                 patch.object(type(srv), "health", return_value=True),
+                patch.object(type(srv), "ready_for", return_value=True),
             ):
                 srv.load(dummy_gguf)
 
@@ -58,7 +59,30 @@ class TestLlamaServerAcceptance(unittest.TestCase):
             mock_resp.__enter__ = lambda s: s
             mock_resp.__exit__ = MagicMock(return_value=False)
 
-            with patch("urllib.request.urlopen", return_value=mock_resp):
+            # `sleep()`/`wake()` confirm against `GET /props` rather than
+            # trusting their own POST (RY-07), and an unconfirmable state is
+            # not success (review item 3). So the fake has to answer /props
+            # too; one canned completion body is no longer enough.
+            sleep_state = {"asleep": False}
+
+            def _fake_urlopen(req, *a, **kw):
+                url = getattr(req, "full_url", str(req))
+                if url.endswith("/props"):
+                    body = MagicMock()
+                    body.status = 200
+                    body.read.return_value = json.dumps(
+                        {"is_sleeping": sleep_state["asleep"], "model_path": "dummy"}
+                    ).encode("utf-8")
+                    body.__enter__ = lambda s: s
+                    body.__exit__ = MagicMock(return_value=False)
+                    return body
+                if url.endswith("/sleep"):
+                    sleep_state["asleep"] = True
+                elif url.endswith("/wake"):
+                    sleep_state["asleep"] = False
+                return mock_resp
+
+            with patch("urllib.request.urlopen", side_effect=_fake_urlopen):
                 out = srv.chat([{"role": "user", "content": "ping"}])
                 self.assertEqual(out["choices"][0]["message"]["content"], "ok")
 
