@@ -73,3 +73,38 @@ Options: (a) keep fail-closed + fallbacks (current), (b) installer offers
 the explicit `--allow-unpinned` download during setup with the warning
 shown to the user, (c) block install until models are pinned. Recommendation:
 (a) until the networked pinning run lands, then re-evaluate.
+
+## Review round 2 (PR #123) — disposition
+
+1. Default fail-closed — FIXED. `download_all()` and the CLI with no flags now
+   refuse any selected unpinned entry by name; unverified mode requires the
+   explicit `--allow-unpinned` opt-in (with its warning). `populate_models.sh`
+   already passed `--all --verify-sha` with no opt-in, so it fails closed
+   unchanged. Tests: `test_main_no_flags_refuses_unpinned`,
+   `test_download_all_default_refuses_unpinned` (6 of the 7 new tests failed
+   on bd9a4f0 before this change; the hash-deletion one already passed).
+2. Resume — FIXED. `.part` is kept after a transient network error only when
+   the entry has a pinned SHA-256 (which also pins the expected size; pinned
+   revision is recorded by tools/pin_models.py once RY-03 lands — MANIFEST
+   has no revision field yet, NOT VERIFIED). Unpinned entries restart from
+   zero. Content-Range is validated against the resume offset; a mismatch or
+   HTTP 416 deletes the partial and restarts from zero. Hash/format/size
+   failures always delete `.part`. Tests:
+   `test_transient_error_keeps_part_only_when_pinned`,
+   `test_hash_failure_deletes_part`, `test_content_range_mismatch_restarts_from_zero`,
+   `test_416_restarts_from_zero`.
+3. `except TypeError` fallback in `main()` — REMOVED. No in-repo caller uses
+   the old signature (callers are the CLI itself and populate_models.sh;
+   model_health.py imports MANIFEST only), so nothing was named to justify it.
+4. Size — FIXED. Pinned entries enforce the exact expected size; unpinned
+   entries keep the approx-size floor, which detects gross truncation only —
+   it cannot detect a same-size substitution, a wrong-but-complete file, or
+   upstream drift (documented in code). Test: `test_pinned_exact_size_enforced`.
+5. `tools/unit_hardening_review.py` — EXPLAINED, kept. The change in 096b2e4
+   is ruff-format only: one implicitly-concatenated string joined onto one
+   line and one set literal reflowed; no logic, strings, or data changed. It
+   was the last unformatted file in the `tools/` scope of the format gate.
+   Its own suite (tests/test_unit_hardening_review.py) passes.
+6. Rebase/Python — branch rebased onto main f8c724b (PR #117). Python 3.12
+   is NOT available in this sandbox (3.11.2 only): 3.12 gate run is
+   NOT VERIFIED; CI must confirm.
