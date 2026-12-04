@@ -100,12 +100,12 @@ BASELINE_REQUIRED = {
 # still REPORTED (it is a real finding and must be fixed), but it is recorded as
 # a cross-agent request rather than failing this agent's gate -- the alternative
 # is either silently lowering the baseline or editing a file I do not own.
-CROSS_AGENT_PENDING = {
-    "celina-approval-broker.service": (
-        "Agent 2 (approval broker): lacks SystemCallArchitectures=native; "
-        "reported, not edited"
-    ),
-}
+#
+# Empty on purpose: the one entry here (celina-approval-broker.service missing
+# SystemCallArchitectures=native) is now fixed in the unit itself. Leaving the
+# entry in place would keep excusing a real finding forever, which is an excuse
+# silently becoming a baseline. Add an entry only with a live, named owner.
+CROSS_AGENT_PENDING: dict[str, str] = {}
 
 # Directives that only apply to system units. A --user unit runs inside a user
 # manager, which already places it in a session keyring: KeyringMode=private
