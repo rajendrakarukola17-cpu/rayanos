@@ -316,10 +316,17 @@ def _run_capture_env(extra_env: dict[str, str] | None = None) -> dict[str, str]:
     `extra_env` is the caller's reviewed addition — for example the clipboard
     call sites pass `{"WAYLAND_DISPLAY": ...}`. Keys are restricted to the
     caller's own explicit request; there is no global widening.
+
+    The `dict(...)` wrapper is not redundant. The `mypy --strict` gate in
+    `.github/workflows/ci.yml` runs with `--follow-imports=skip`, so it never
+    reads `landlock_policy` and types this call's result as `Any`; returning that
+    directly is a `no-any-return` violation (the breakage on `main` at 351d419,
+    fixed in #128). Building the dict makes the declared return type hold under
+    that flag without a `# type: ignore`, and keeps the import lazy.
     """
     from celina_pkg.landlock_policy import scrubbed_child_env
 
-    return scrubbed_child_env(extra=dict(extra_env) if extra_env else None)
+    return dict(scrubbed_child_env(extra=dict(extra_env) if extra_env else None))
 
 
 def _clipboard_child_env() -> dict[str, str]:
