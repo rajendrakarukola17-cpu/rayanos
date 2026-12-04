@@ -5,11 +5,28 @@ document or the commit that adds it.**
 
 Baseline: `main` @ `f8c724b`. Branch `arena/aec2c88e-rayanos`.
 
-The brief named `792feb9` as the audit baseline. That commit **no longer exists**
-in the object database: `main` was rebuilt as an orphan commit while this work
-was in progress, and `git cat-file -t 792feb9` reports it gone. Every finding in
-this document was therefore re-reproduced against `f8c724b` rather than carried
-over. Nothing here is asserted from the earlier SHA.
+The brief named `792feb9` as the audit baseline; `main` has since advanced to
+`f8c724b` (the merge of PR #117, whose first parent is `792feb9`). Both are on
+one intact history:
+
+```
+$ git log -3 --format='%h %p %s' origin/main
+f8c724b 792feb9 0af20dd Merge pull request #117 from .../arena/024b1175-rayanos
+792feb9 15f02e4 5309bf3 Merge pull request #120 from .../arena/f1b18ffe-rayanos
+```
+
+**Correction of an earlier claim in this document.** An earlier revision of this
+file said `main` had been "rebuilt as an orphan commit" and that `792feb9` was
+garbage collected because `git cat-file -t 792feb9` failed. **That was wrong.**
+The sandbox checkout is a **shallow clone** (`git rev-parse
+--is-shallow-repository` → `true`, `.git/shallow` present), so the older commits
+were simply never downloaded. `git fetch --depth=50 origin main` makes
+`792feb9` reachable again and `git rev-list --count origin/main` goes from 1 to
+354. The "orphan" history and the failed `cat-file` were both artifacts of
+shallowness, not facts about the repository. Every finding was still
+re-reproduced against `f8c724b` (a superset of the baseline), so the findings
+stand; only the explanation was wrong, and it is corrected here rather than
+quietly deleted.
 Predecessor document: [`GATE47_APPROVAL_SECURITY_DESIGN.md`](GATE47_APPROVAL_SECURITY_DESIGN.md) —
 that document stands; this one is the Agent 3 implementation plan against *current*
 code, with the gaps measured rather than asserted.
@@ -19,14 +36,21 @@ code, with the gaps measured rather than asserted.
 ## 0. What this document decides
 
 `GATE47_APPROVAL_SECURITY_DESIGN.md` §6 lists three outstanding decisions. This
-document narrows them to **four owner decisions** (§7) and specifies the
-mechanics so those decisions are answerable.
+document records the owner's answers to five of them (§7) and adds **D6**, which
+is open and now blocking.
 
-The headline finding: **most of the gate 4.7 mechanism already exists and is
-tested.** The blocker is not missing code in the broker — it is that (a) no
-client ever connects to the broker, so the availability functions have nothing
-to probe, and (b) one design assumption in the predecessor document does not
-match the pinned vendor binary.
+Three findings shape the plan:
+
+1. **The gate 4.7 mechanism largely exists and is tested** (83 tests). The gap is
+   not "build a broker".
+2. **A same-UID peer check is not process isolation** (§1A). The broker
+   authenticates both channels with a UID comparison, the command channel has no
+   per-message authentication at all, and the client never authenticates the
+   broker. This withdraws an earlier claim in this document that `SO_PEERCRED`
+   established the boundary. Fixing it needs a **separate broker identity** (D6)
+   before any isolation claim can be made.
+3. One assumption in the predecessor document does not match the pinned vendor
+   binary: llama-server has no `POST /sleep` (see §3).
 
 ---
 
@@ -40,7 +64,8 @@ match the pinned vendor binary.
 | Hash-chained append-only audit, `O_NOFOLLOW`, 0600, fail-closed | `approval_audit.py` | present |
 | Frame codec, strict decode, bounded reads | `approval_transport.py` | present |
 | Full-payload display validation (no truncation) | `approval_transport.py:64` `validate_card_for_display()` | present |
-| Separate process, `SO_PEERCRED`, 0600 sockets, UI secret handshake | `approval_broker_daemon.py` | present |
+| Separate process, 0600 sockets, UI secret handshake | `approval_broker_daemon.py` | present |
+| `SO_PEERCRED` UID check on both channels | `approval_broker_daemon.py:229,268` | present — **supplementary only, not isolation (see §1A)** |
 | Command channel ops `health` / `request` / `execute` | `approval_broker_daemon.py:369` | present |
 | Default-off systemd unit, no `[Install]`, zero registered actions | `system/systemd/celina-approval-broker.service` | present |
 | Tests | 83 passing across 10 `test_gate47_*` files | verified |
@@ -70,45 +95,187 @@ MATCH  features/celina/celina_pkg/net_policy.py
 
 ---
 
-## 2. The gap that actually blocks Phase 2
+## 1A. REVISION — peer UID is not process isolation (owner correction)
+
+An earlier revision of this document treated the broker's `SO_PEERCRED` UID check
+as the isolation boundary. **That was wrong, and the owner is right to reject
+it.** This section replaces that reasoning.
+
+### The defect, stated exactly
+
+`approval_broker_daemon.py` authenticates *both* channels with a UID comparison
+only — `_peer_uid(conn)` at the accept loop (`:229`, `:268`), compared against
+`expected_uid` (`:233`, `:272`). The UI channel adds a shared `ui_hello` secret
+(`:299-303`, `hmac.compare_digest` against `CELINA_BROKER_UI_SECRET`). The
+**command channel has no per-message authentication at all**: it dispatches
+`op == "request"` and `op == "execute"` on the strength of the UID check alone
+(`:384-387`).
+
+A UID check answers "is this the same user?". It does **not** answer "is this the
+process I intended?". Any process running as the same user — a tool subprocess, a
+compromised dependency, a second app, the very model-driven code the broker is
+supposed to contain — satisfies it. So today:
+
+- a same-UID process can open the command socket and submit `request`/`execute`;
+- a same-UID process that learns the UI secret can impersonate the trusted UI and
+  **forgive** a pending request;
+- a same-UID process can bind a look-alike socket path first and be waited on by
+  a client that never verifies the server (see below).
+
+`SO_PEERCRED` is a useful *supplementary* signal. It cannot be the boundary.
+
+### Three separate authentication directions, all currently incomplete
+
+| Direction | Today | Required |
+| --- | --- | --- |
+| broker ← client (assistant) | UID only, no per-message auth | broker must authenticate the client |
+| broker ← UI | UID + shared secret (the strongest link present) | keep secret, add a channel the assistant cannot read, and bind the session |
+| client → broker | **nothing** — `approval_transport.py:4,177` state outright that these helpers "do not authenticate a peer" | client must verify it is talking to the real broker |
+| client → UI | n/a | UI is the only party allowed to produce a decision |
+
+The client→broker gap is the dangerous one for D1=(b): if the client cannot
+verify the broker, a **decoy broker** on the same path can answer `health` and
+later mint grants the real broker never issued. Adding a client without fixing
+this would make things worse, not better.
+
+### Design: separate identity (the part that actually isolates)
+
+1. **Dedicated system user**, e.g. `celina-approval`, that no desktop session,
+   tool process, or model-driven code runs as. Sockets live in a directory owned
+   by that user, mode `0750`, with the *session* user admitted via group
+   membership — not world-accessible, and not in a shared `/tmp`.
+2. **Two UIDs, so the check becomes meaningful.** With the broker on its own
+   UID, `SO_PEERCRED` starts to separate "broker" from "everything in the
+   session". Under the current single-UID design the same check separates
+   nothing.
+3. **The decisive property:** approval is produced only by the UI, which runs as
+   the *session* user and holds the secret. The assistant — the process that
+   executes untrusted model output — runs as the session user too, so it must
+   **not** be able to read the secret or reach the UI channel. Concretely: the
+   secret reaches the UI over an inherited fd or an owner-only file the
+   assistant cannot read; the UI channel is a separate socket the assistant has
+   no permission to connect to.
+4. **Honest limit, stated up front:** a same-session-UID process that can read
+   the secret, or that can ptrace/inject the UI, can still forge consent. That is
+   *not* closed by the above and must not be claimed as closed. Closing it needs
+   the UI to be a separately confined process (its own UID or a sandbox) so the
+   assistant cannot touch it, which is a deployment decision (D6 below).
+
+### Client authenticates the broker (mandatory before any client ships)
+
+Because D1=(b) is "build the client, availability stays `False`", the client must
+be safe even while it only performs liveness probes:
+
+1. **Verify the server's identity via peer credentials of the *server* side** —
+   `SO_PEERCRED` reports the peer's UID/PID; require it to be the dedicated
+   broker UID, **not** merely "some uid". Combined with (2) above this is the
+   first check that means anything.
+2. **Verify the socket path is not attacker-chosen**: `lstat` (not `stat`), reject
+   symlinks, require directory owner == broker UID with mode `0750`, reject a
+   group/other-writable parent. This is what stops the decoy-broker path.
+3. **Challenge–response, not a bearer string.** Broker proves it holds a key the
+   client can verify (`hmac` over a fresh nonce from a 0600 key file readable by
+   the client, or a signature from a broker-only key). A shared secret the
+   *client* also holds would prove nothing about the server.
+4. Treat every failure (wrong UID, wrong mode, symlink, bad MAC, timeout,
+   malformed frame) as `False` — never as "probably fine".
+
+### Broker authenticates the client
+
+The client is the untrusted side. Today's command channel takes `request`/`execute`
+on a UID check alone. Required: a per-connection handshake proving the caller is
+the *expected assistant instance* (a broker-issued, per-boot random token handed
+to the daemon's child at exec time, or a `SO_PEERCRED` PID that the broker
+validates against the launcher-recorded PID **and** whose executable it checks),
+plus per-message binding of `request_id` to that session. A same-UID process that
+did not receive the token cannot submit. This is the piece that must exist before
+`approval_broker_available()` could ever be revisited — and per D1 it is not
+being revisited now.
+
+### How a same-user process is stopped from forging approval (summary)
+
+| Attempt | Stopped by |
+| --- | --- |
+| open command socket, send `request`/`execute` | broker-issued per-boot client token + per-message session binding |
+| learn the UI secret and answer instead of the UI | UI on a separate UID/channel the assistant cannot read or connect to (D6) |
+| bind a decoy socket before the broker | client `lstat` + owner/mode checks + keyed challenge–response |
+| replay an old approval | one-use grants, monotonic expiry, no reuse across sessions (already implemented) |
+| mutate the approved arguments | canonical bytes + SHA-256 frozen at request time (already implemented) |
+| have the model mint its own grant | grant is constructed only inside the broker; a Python object with matching fields is not a grant (already implemented) |
+
+### What this revision changes in the plan
+
+- The claim "`SO_PEERCRED` establishes the boundary" is **withdrawn** everywhere.
+- D1=(b) stands, and it is now *more* clearly correct: **no client may be wired
+  to flip availability** until the client can authenticate the broker (step 4
+  above). The client is therefore built with the verification checks in place,
+  default-off, and `approval_broker_available()` remains `False`.
+- A separate system UID and a separately confined UI become **prerequisites** for
+  any future claim of isolation — not deployment nice-to-haves.
+- New decision **D6** below.
+
+## 2. The client, under D1=(b)
 
 `_trusted_issuer_available()` (`approval.py:32`) and
 `approval_broker_available()` (`approval.py:50`) both `return False`
-unconditionally. This is **correct and intended** (RY-04).
+unconditionally. That is **correct and intended** (RY-04), and **D1=(b) keeps it
+that way**: no edit to `approval.py`, no edit to `selfimprove/protected_hashes.json`.
 
-They cannot simply be flipped, because **no code in the repository ever connects
-to the broker's command socket.** The daemon serves `health`/`request`/`execute`
-on `--command-socket`, but the only thing that ever opens that socket is the
-daemon's own tests. So a naive `approval_broker_available()` that probed the
-socket would have no client to probe with.
+No code in the repository ever connects to the broker's command socket. The
+daemon serves `health`/`request`/`execute` on `--command-socket`, but the only
+thing that ever opens that socket is the daemon's own tests. So today there is
+nothing to probe and nothing that could be probed *safely* — see §1A on why a
+bare liveness probe against a UID-only endpoint is not worth wiring.
 
-Missing piece — **`CELINA-BROKER-CLIENT`, new file `approval_broker_client.py`**
-(owned by A3; net-new, touches no protected file):
+What D1=(b) buys is the piece that is safe to build now and independently
+testable: **`approval_broker_client.py`**, a new module, default-off, wired to
+nothing, that encodes the verification rules from §1A:
 
 ```
-connect(timeout) -> socket
-  · AF_UNIX SOCK_STREAM, SOCK_CLOEXEC
-  · path from XDG_RUNTIME_DIR or an owner-only configured path
-  · reject if the socket path is a symlink, or its owner != euid, or parent
-    directory mode is group/world writable
-  · verify SO_PEERCRED of the *server* side reports our own uid
-    (Linux reports the peer; we require server uid == euid)
+connect(timeout) -> socket | None
+  · AF_UNIX SOCK_STREAM | SOCK_CLOEXEC
+  · lstat (never stat) the socket path:
+        reject symlinks
+        require directory owner == broker uid, dir mode 0750
+        reject group- or world-writable parent
+  · SO_PEERCRED on the connected socket must report the *broker* uid
+        (a specific configured uid -- NOT `os.getuid()`; see §1A)
   · bounded read deadline; strict framed decode via approval_transport
+
+authenticate_broker(sock) -> bool        # challenge–response, not a bearer token
+  · client sends a fresh 32-byte nonce
+  · broker returns HMAC(key, nonce) where the key is broker-only
+  · verify with the public half / a client-readable key file
+  · a decoy broker on the same path cannot produce the MAC
+
 available() -> bool
-  · send {"op": "health"}; accept only ok:true + integer `actions`
-  · any timeout / malformed frame / wrong uid / missing socket -> False
-  · result cached for a short TTL (see D3) — NOT cached permanently
+  · liveness probe only: connect + authenticate_broker + {"op":"health"}
+  · accept only ok:true and an integer `actions`
+  · NO caching (D3). Every call re-probes.
+  · any failure ⇒ False
+
+# NOT implemented under D1=(b):
+#   - no caller of available()
+#   - approval_broker_available() is not modified and keeps returning False
 ```
 
-`approval_broker_available()` would then delegate to `client.available()`, and
-still return `False` unless (D1) the default-off setting is explicitly enabled
-**and** the handshake succeeds. The function remains `False` on every failure
-path, so the change cannot escalate a deny into an allow (R3).
+Three points that follow directly from the owner's correction:
 
-**`health` is unauthenticated on the broker side.** It is reachable by any
-same-UID process and returns `actions` count and `audit_head`. The peer-UID check
-is enforced at connect time by the daemon, so a different UID is rejected. This
-is deliberately *not* treated as authentication: see D4.
+- **The UID required is the broker's uid, not our own.** The earlier draft
+  compared against `os.getuid()`, which under today's single-UID deployment
+  compares an identity to itself and proves nothing.
+- **`health` is liveness only and never enables approval (D4).** This module
+  cannot authorize anything; there is no code path here that returns a grant.
+  A `True` from `available()` must never be read as permission, and there is no
+  consumer that does.
+- **No caching (D3).** A cached `True` is how a broker-down window becomes an
+  allow. Every call re-probes, and every failure is `False`.
+
+**`health` on the broker side remains unauthenticated**, and the command channel
+still dispatches `request`/`execute` on a UID check alone (§1A). Building this
+client does not fix that, and this client cannot make it worse because nothing
+consumes its result. The command-channel gap is **D6**-blocked, not
+client-blocked.
 
 ---
 
@@ -224,26 +391,46 @@ otherwise be a silent behaviour change.
 Covered in §2. No code connects to the command socket; the availability
 functions cannot probe anything today.
 
-### A3-05 (P2, reproduced) — two subprocess calls in owned files have no timeout
-
-AST scan of every `subprocess.*` call in my files:
+### A3-05 (P2, reproduced) — `visual_intelligence.py:53` runs a subprocess with no timeout
 
 ```
-total subprocess calls in owned files: 8
-without timeout=: 2
-    tools/__init__.py:318 subprocess.Popen — NO timeout
-    tools/visual_intelligence.py:53 subprocess.run — NO timeout
+$ tools/visual_intelligence.py:52
+  subprocess.run(
+      ["gnome-screenshot", "--file", str(dst)],
+      check=False,
+      capture_output=True,
+  )
 ```
 
-`tools/visual_intelligence.py:53` runs `gnome-screenshot` with `check=False`
-and no `timeout=`, then raises if no file appeared. On a desktop where the
-screenshot call never returns (busy compositor, blocking permission prompt) the
-caller is wedged with no recovery path. `tools/__init__.py:318` is
-`launch_detached`'s `Popen`, which returns immediately and is additionally
-gated on the broker executor, so it is the lower risk of the two.
+No `timeout=`. On a desktop where `gnome-screenshot` never returns — a busy
+compositor, or a blocking permission prompt — the calling task is wedged with no
+recovery path, and the subsequent `raise RuntimeError("Screenshot capture
+failed")` is never even reached.
 
-Note I initially recorded "no finding" here from a hand grep. The AST scan
-disproved that. Recorded because the correction matters more than the tidiness.
+**This is the only missing-timeout finding I am reporting as a defect.** An AST
+scan over the eight `subprocess.*` calls in my owned files flagged two; the
+second is excluded below because it is a different question.
+
+### Not a missing-timeout defect: `tools/__init__.py:318` (`Popen`)
+
+An AST scan is mechanical and flagged `launch_detached`'s `subprocess.Popen`
+alongside the `gnome-screenshot` call. **I am not reporting it as a missing
+timeout**, because a bare `Popen` is not awaited — there is no bound to exceed,
+and `subprocess.run(..., timeout=)` has no `Popen` equivalent that would make
+this call safer. Adding one would be cargo-culting a fix.
+
+The open question there is genuinely different and belongs to process lifetime,
+not to this audit: the detached child is started with `start_new_session=True`
+and `stdout/stderr` to `DEVNULL`, so nothing ever reaps it, and nothing bounds
+how long it lives. That is a process-lifetime/orphan-reaping question, recorded
+as an open question and **not** claimed as a finding with a reproduction. It is
+also currently unreachable in practice — `launch_detached` returns `False` before
+reaching the `Popen` unless a broker-owned executor is available, and
+`_broker_owned_system_executor_available()` returns `False`.
+
+My first pass recorded "no finding at all" here from a hand grep; the AST scan
+then over-corrected by treating both calls as one class of defect. The right
+answer was in between, and this is it recorded plainly.
 
 ### Audited, **no finding** (explicitly stated so silence is not mistaken for a pass)
 
@@ -335,10 +522,12 @@ existing framing that this is a heuristic layer.
 
 ---
 
-## 6. Phase 2 mechanics (only after D1 is decided)
+## 6. Phase 2 mechanics (gated on D6; not implemented under D1=(b))
 
-Default-off setting: `CELINA_APPROVAL_BROKER_ENABLED` (absent ⇒ off). With it
-off, `approval_broker_available()` is `False` exactly as today.
+Default-off setting: `CELINA_APPROVAL_BROKER_ENABLED` (absent ⇒ off). Per D1=(b),
+**`approval.py` is not modified at all** — `approval_broker_available()` stays as
+it is. This section describes what a future, D6-gated Phase 2 would require; it
+is not the current plan and nothing here is implemented.
 
 With it on, `approval_broker_available()` returns `True` **only** when all hold:
 
@@ -369,44 +558,24 @@ Test matrix required before Phase 2 can merge (each one fails first):
 
 ---
 
-## 7. Owner decisions required (STOP here for Phase 2)
+## 7. Owner decisions — ANSWERED, and D6 is new
 
-**D1 — Protected-file authorization.** Phase 2 needs a change to
-`approval.py` (the two availability functions), which is hash-pinned in
-`selfimprove/protected_hashes.json`. `GATE47_RELEASE_SCOPE.md` authorizes
-`approval.py` modifications "only for approval-card binding and token-forgery
-fixes, and only after the operator explicitly approves the Prompt 2 design".
-I am therefore asking rather than assuming. Options:
+| ID | Decision | Status |
+| --- | --- | --- |
+| **D1** | **(b)** — do not edit `approval.py` or any hash manifest. Build the client behind a default-off setting; `approval_broker_available()` stays `False`. | **ANSWERED** |
+| **D2** | **Yes** — fix A3-01 and A3-03 in a **separate PR from `main`**: minimal allowlisted env for children, tests that fail before and pass after, every caller re-checked. Screenshot timeout fixed there too. | **ANSWERED** |
+| **D3** | **No caching** of the handshake. | **ANSWERED** |
+| **D4** | `health` is **liveness only** and **never** enables approval. | **ANSWERED** |
+| **D5** | **Yes** — write the host verification checklist. | **ANSWERED** |
+| **D6** | **NEW — deployment identity.** Does the owner authorize a dedicated `celina-approval` system user (and, ideally, a separately confined UI process)? Without it, §1A's isolation claims cannot be made and same-UID forgery stays open. | **OPEN** |
 
-  a. **Approve the `approval.py` change scope** (availability functions only) and
-     authorize the single-entry manifest update for `approval.py` **in the same
-     commit**, leaving the other five entries untouched — what the predecessor
-     document §6.2 called the explicit sequencing authorization.
-  b. **Do not touch `approval.py`.** I implement the client and the verification
-     seam in a new, non-protected module and stop; availability stays `False`.
-     Phase 2 ships unflipped.
-  c. Defer Phase 2 entirely; Phase 1 + A3-01/A3-03 fixes only.
+D1=(b) makes the dependency explicit: the client is built with the
+broker-authentication checks from §1A, wired nowhere, default-off, and
+`approval_broker_available()` is **not** modified. Nothing in D1 requires a
+protected file.
 
-**D2 — Do I take A3-01 (`tools/__init__.py` env leak) in Phase 1?** It is
-reproduced, P1, and in a file I own. It is not in the prompt's Phase 1 list, so
-I am asking rather than expanding scope. Recommend **yes** — it is the most
-serious finding in my block and independent of the broker work.
-
-**D3 — Handshake caching.** Should `available()` cache a successful handshake?
-Recommend **no caching, or a ≤2 s TTL**: a cached `True` is exactly how a
-broker-down window becomes an allow. Costs one round trip per gated call.
-
-**D4 — Is unauthenticated `health` acceptable as the availability signal?**
-`health` proves reachability, not authorization. Recommend treating it as a
-*liveness* signal only, with authorization continuing to come from a
-broker-minted grant; availability must never be read as permission.
-
-**D5 — Deployment.** Phase 2 cannot be *verified* in this sandbox: no second
-UID, no systemd user manager, no spare uid range. Confirm whether you want the
-host-verification checklist written now (to be run by you on the target) or
-deferred.
-
----
+D2 is a separate delivery on a branch from `main`, so this design branch stays
+design-only.
 
 ## 8. Baseline health at `f8c724b` (measured, so "gates pass" is falsifiable)
 

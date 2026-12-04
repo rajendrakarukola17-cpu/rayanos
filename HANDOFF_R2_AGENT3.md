@@ -2,27 +2,21 @@
 
 **Branch:** `arena/aec2c88e-rayanos`
 **Baseline:** `main` @ `f8c724b` (see "Baseline moved" below)
-**Phase:** 1 (design) — **complete. STOPPED for owner approval before Phase 2.**
+**Phase:** 1 (design) + revision — **complete, STOPPED for review.**
+D1–D5 answered by the owner; D6 open and blocking.
 **Status:** No behaviour change shipped. Design + audit + reproduced findings only.
 
 ---
 
-## Baseline moved during the work
+## Baseline
 
-The brief named `main` @ `792feb9` as the audit baseline. While this pass was
-running, `main` was rebuilt as an orphan commit and **`792feb9` was garbage
-collected** — `git cat-file -t 792feb9` reports it gone. `main` is now
-`f8c724b` ("Merge pull request #117").
+Brief baseline `main` @ `792feb9`; `main` has since advanced to `f8c724b` (merge
+of PR #117, first parent `792feb9`). Every finding was reproduced against
+`f8c724b`, which is a superset of the baseline.
 
-Consequence, stated plainly: **no finding in this handoff was carried over from
-the earlier SHA.** Every one was re-reproduced against `f8c724b` after the move.
-The three P1/P2 code findings re-appeared identically, so this cost time but not
-accuracy.
-
-All six protected files still match their pins at `f8c724b` (verified by
-SHA-256 against `selfimprove/protected_hashes.json` — `0 mismatched`).
-
----
+An earlier revision of this handoff claimed `main` had been "rebuilt as an orphan
+commit" and `792feb9` "garbage collected". **Both were wrong** — see the
+correction section below.
 
 ## What was delivered
 
@@ -49,13 +43,13 @@ Read it before Phase 2. This handoff is the summary; that document is the plan.
 | A3-02 | Multilingual prompt injection bypasses sanitizer | **REPRODUCED (P2)** | 5 of 6 TE/HI payloads pass through |
 | A3-03 | `run_capture()` drops stderr when stdout non-empty | **CONFIRMED (P2)** | `tools/__init__.py:295` |
 | A3-04 | No broker client; availability cannot probe anything | **CONFIRMED (P3)** | no code connects to `--command-socket` |
-| A3-05 | 2 of 8 subprocess calls in owned files have no `timeout=` | **REPRODUCED (P2)** | `tools/__init__.py:318` (`Popen`, low risk — broker-gated, returns immediately), `tools/visual_intelligence.py:53` (`gnome-screenshot`, can hang the caller forever) |
+| A3-05 | `visual_intelligence.py:53` runs `gnome-screenshot` with no `timeout=` | **REPRODUCED (P2)** | caller wedges if the screenshot never returns |
 | AUDIT | SSRF/DNS rebinding | **NO FINDING** | `connectors/base.py:502` → `net_policy.safe_request` |
 | AUDIT | Sandbox fail-open | **NO FINDING** | both bwrap and unsandboxed paths gate on `verify_and_consume`; bwrap uses `--clearenv` |
 | AUDIT | Symlink / TOCTOU (approval path) | **NO FINDING** | `approval_audit.py:55,100` — `O_NOFOLLOW`, symlink reject |
 | AUDIT | Secrets in logs | **NO FINDING in owned files** | grep → 0 hits |
 | AUDIT | D-Bus / polkit scope | **NO FINDING** | one action, `auth_admin`, scoped to one helper path |
-| AUDIT | Subprocess missing timeouts | **REPRODUCED (P2)** | AST scan of 8 calls in owned files: 2 lack `timeout=` — A3-05 |
+| AUDIT | Subprocess missing timeouts | **REPRODUCED (P2)** | `visual_intelligence.py:53` only — A3-05. See below on `Popen`. |
 | AUDIT | Secrets in logs | **NO FINDING in owned files** | grep → 0 hits |
 
 ---
@@ -76,18 +70,26 @@ LEAKED VARS INTO CHILD: 5
 Reachable via `get_system_stats()`. The bwrap shell path is **not** affected
 (`--clearenv`), so this is confined to direct children.
 
-**A3-05 — missing subprocess timeouts** (AST scan over owned files):
+**A3-05 — missing subprocess timeout** (`tools/visual_intelligence.py:53`):
 
-```
-total subprocess calls in owned files: 8
-without timeout=: 2
-    tools/__init__.py:318 subprocess.Popen — NO timeout
-    tools/visual_intelligence.py:53 subprocess.run — NO timeout
+```python
+subprocess.run(["gnome-screenshot", "--file", str(dst)],
+               check=False, capture_output=True)      # no timeout=
 ```
 
-`visual_intelligence.py:53` runs `gnome-screenshot` with `check=False` and no
-timeout, then raises if no file appeared. A desktop that never returns from the
-screenshot (busy compositor, permission prompt) wedges the calling task.
+A desktop that never returns from the screenshot (busy compositor, blocking
+permission prompt) wedges the calling task, and the `RuntimeError` on the next
+line is never reached. **This is the only missing-timeout defect I report.**
+
+**Deliberately not reported as a missing timeout:** `tools/__init__.py:318`
+(`launch_detached`'s `subprocess.Popen`). A bare `Popen` is not awaited, so there
+is no bound to exceed and `subprocess.run(timeout=)` has no `Popen` equivalent.
+The real open question there is **process lifetime**, not timeout: with
+`start_new_session=True` and `DEVNULL` streams nothing reaps the child and
+nothing bounds its lifetime. Recorded as an open question, with no reproduction
+claimed — and it is currently unreachable anyway, since `launch_detached`
+returns `False` before the `Popen` unless a broker executor exists, and
+`_broker_owned_system_executor_available()` is `False`.
 
 **A3-02 — multilingual injection** (`router.py:379`):
 
@@ -136,31 +138,80 @@ of these**; my files are bandit-clean and ruff-clean.
 
 ---
 
-## Owner decisions needed (D1–D5, from design §7)
+## Owner decisions — ANSWERED (and D6 is new)
 
-**D1 (blocking Phase 2)** — `approval.py` is hash-pinned. `GATE47_RELEASE_SCOPE.md`
-authorizes editing it "only for approval-card binding and token-forgery fixes,
-and only after the operator explicitly approves the Prompt 2 design". Choose:
-  (a) approve the availability-function change **and** the single-entry manifest
-      update for `approval.py` in the same commit (other five entries untouched);
-  (b) do not touch `approval.py` — I implement the client and stop, availability
-      stays `False`; or
-  (c) defer Phase 2 entirely.
+| ID | Decision |
+| --- | --- |
+| **D1** | **(b)** — do not edit `approval.py` or any hash manifest. Client built behind a default-off setting; `approval_broker_available()` stays `False`. |
+| **D2** | **Yes** — A3-01 + A3-03 + the screenshot timeout, in a **separate PR from `main`**, with fail-before/pass-after tests and every caller re-checked. Not on this branch. |
+| **D3** | **No caching** of the handshake. |
+| **D4** | `health` is **liveness only**, never enables approval. |
+| **D5** | **Yes** — checklist written: `macubuntu/GATE47_AGENT3_HOST_VERIFICATION.md`. |
+| **D6** | **OPEN — blocking.** Authorize a dedicated `celina-approval` system user (and ideally a separately confined UI)? Without it the isolation claim cannot be made and same-UID forgery stays open. |
 
-**D2** — May I take **A3-01** (env leak, P1, reproduced, in a file I own) now,
-outside the Phase 1 list? Recommend yes: it is the most serious item in my block
-and independent of the broker.
+### D5 deliverable
 
-**D3** — Cache a successful handshake? Recommend no caching or ≤2 s: a cached
-`True` is how a broker-down window becomes an allow.
-
-**D4** — Is unauthenticated `health` acceptable as the availability signal?
-Recommend: liveness only; authorization must keep coming from a broker grant.
-
-**D5** — Phase 2 cannot be *verified* here (no second UID, no systemd user
-manager). Want the host-verification checklist written now, to run on the target?
+`macubuntu/GATE47_AGENT3_HOST_VERIFICATION.md` — 10 sections for the owner to run
+on a target host. Load-bearing items are §1.3 and §1.6 (the assistant must not be
+able to read the UI secret or connect to the UI channel) and §8 (two negative
+controls that must fail, to prove the harness can actually go red). Verdict is
+**INCOMPLETE** unless every step ran; absence of a completed checklist means
+sensitive actions stay disabled.
 
 ---
+
+## Correction — the "rebuilt main" claim was wrong
+
+An earlier revision of this handoff said `main` had been "rebuilt as an orphan
+commit" and that `792feb9` was "garbage collected" because
+`git cat-file -t 792feb9` failed. **Both false.**
+
+The sandbox checkout is a **shallow clone**
+(`git rev-parse --is-shallow-repository` → `true`), so older commits were never
+downloaded. `cat-file` failing and `git rev-list --count origin/main` returning
+`1` were shallowness artifacts, not evidence of a history rewrite. After
+`git fetch --depth=50 origin main`:
+
+```
+$ git log -3 --format='%h %p %s' origin/main
+f8c724b 792feb9 0af20dd Merge pull request #117 from .../arena/024b1175-rayanos
+792feb9 15f02e4 5309bf3 Merge pull request #120 from .../arena/f1b18ffe-rayanos
+
+$ git rev-list --count origin/main
+354
+```
+
+`f8c724b`'s first parent is `792feb9`, one intact history. The claim is removed
+from the design doc, this handoff, and PR #125's description. The findings are
+unaffected — they were reproduced against `f8c724b`, a superset of the baseline.
+
+## Correction — A3-05 narrowed
+
+Only **`visual_intelligence.py:53`** (`gnome-screenshot`, no `timeout=`) is
+reported as a missing-timeout defect. `tools/__init__.py:318` (`Popen`) is
+**not** a missing timeout — a bare `Popen` is never awaited, so there is no bound
+to exceed. It is recorded separately as a **process-lifetime** question (nothing
+reaps a `start_new_session=True` child), with no reproduction claimed, and it is
+unreachable today because `launch_detached` returns `False` before the `Popen`.
+
+## Revision — peer UID is not process isolation
+
+Owner's correction, and it was right. Design §1A replaces the earlier reasoning:
+
+- The daemon authenticates **both** channels with a UID check only
+  (`approval_broker_daemon.py:229,268`); the **command channel has no
+  per-message authentication** and dispatches `request`/`execute` on that UID
+  check alone (`:384-387`).
+- The **client never authenticates the broker** — `approval_transport.py:4,177`
+  say so outright. A decoy broker on the same path could answer `health`.
+- Therefore the earlier claim that `SO_PEERCRED` was the boundary is withdrawn.
+- Required: a **separate broker identity**, client-side challenge–response
+  (not a bearer string), `lstat` + owner/mode checks against a decoy, and a
+  broker-issued per-boot client token so a same-UID process cannot submit.
+- Honest limit: a same-user process that can read the UI secret or ptrace the UI
+  can still forge consent. Closing that needs the UI separately confined — **D6**.
+- Consequence for D1=(b): it is now *more* clearly correct. No client that flips
+  availability can ship before the client can authenticate the broker.
 
 ## NOT VERIFIED (needs real host / binary)
 
