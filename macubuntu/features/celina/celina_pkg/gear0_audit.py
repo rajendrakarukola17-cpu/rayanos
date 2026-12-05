@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import datetime
 import os
-import stat
 from collections import deque
 from pathlib import Path
 
@@ -18,6 +17,8 @@ _AUDIT_LOG = Path.home() / ".local" / "share" / "celina" / "gear0_audit.log"
 
 def _open_audit(path, flags):
     """Open the user's regular log file without following a final symlink."""
+    import stat
+
     fd = os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
     valid = False
     try:
