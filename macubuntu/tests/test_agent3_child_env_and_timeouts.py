@@ -319,3 +319,30 @@ class TestStderrContract:
         )
         assert "file.py:12:match" in out
         assert "permission denied" in out
+
+
+class TestRunCaptureEnvMypyRegression:
+    """Regression for PR #129: mypy --strict (CI set, --follow-imports=skip)
+    failed on _run_capture_env returning the Any-typed scrubbed_child_env()
+    result directly (no-any-return). The fix must keep the declared
+    dict[str, str] return honest: either an annotated binding or an explicit
+    dict(...) construction -- never the bare call."""
+
+    def test_run_capture_env_returns_str_dict_at_runtime(self):
+        env = tools._run_capture_env()
+        assert isinstance(env, dict)
+        assert all(isinstance(k, str) and isinstance(v, str) for k, v in env.items())
+
+    def test_run_capture_env_source_never_returns_bare_any_call(self):
+        import ast
+        import inspect
+
+        tree = ast.parse(inspect.getsource(tools._run_capture_env))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Return) and isinstance(node.value, ast.Call):
+                func = node.value.func
+                name = getattr(func, "id", None) or getattr(func, "attr", None)
+                assert name != "scrubbed_child_env", (
+                    "returning scrubbed_child_env(...) directly reintroduces "
+                    "the mypy --strict no-any-return failure fixed in PR #129"
+                )

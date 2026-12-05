@@ -59,6 +59,11 @@ jobs:
         # been placed on the `def` line rather than on the flagged argument line.
         # -ll is the level that class of defect actually needs.
         run: bandit -r celina_pkg/ -ll -q
+      - name: systemd unit hardening gate
+        # WP3 review gate: fails on any unexplained hardening/verify finding
+        # across macubuntu/system units (cross-agent exemptions, when any,
+        # are named in tools/unit_hardening_review.py and still printed).
+        run: python3 ../../tools/unit_hardening_review.py --gate
 
   test:
     runs-on: ubuntu-latest

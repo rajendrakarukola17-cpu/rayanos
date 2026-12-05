@@ -100,11 +100,16 @@ BASELINE_REQUIRED = {
 # still REPORTED (it is a real finding and must be fixed), but it is recorded as
 # a cross-agent request rather than failing this agent's gate -- the alternative
 # is either silently lowering the baseline or editing a file I do not own.
-CROSS_AGENT_PENDING = {
-    "celina-approval-broker.service": (
-        "Agent 2 (approval broker): lacks SystemCallArchitectures=native; reported, not edited"
-    ),
-}
+#
+# Each entry names ONE exact gap string, not a class of findings: adding a
+# future exemption must spell out the single gap it covers, so a new hardening
+# gap on the same unit still fails the gate instead of being waved through by
+# an older entry (the previous shape moved every "HARDENING:" gap on the unit).
+#
+# Empty: the celina-approval-broker SystemCallArchitectures gap (the former
+# sole entry, from PR #131) is fixed in this tree, so nothing is pending.
+# filename -> (exact gap string, owner note)
+CROSS_AGENT_PENDING: dict[str, tuple[str, str]] = {}
 
 # Directives that only apply to system units. A --user unit runs inside a user
 # manager, which already places it in a session keyring: KeyringMode=private
@@ -263,18 +268,13 @@ def _apply_cross_agent_exemptions(units: list[Unit]) -> None:
     survives into the report. Nothing is removed from the requirement itself.
     """
     for unit in units:
-        note = CROSS_AGENT_PENDING.get(unit.path.name)
-        if not note:
+        entry = CROSS_AGENT_PENDING.get(unit.path.name)
+        if not entry:
             continue
-        keep, moved = [], []
-        for gap in unit.gaps:
-            if gap.startswith("HARDENING:"):
-                moved.append(gap)
-            else:
-                keep.append(gap)
-        if moved:
-            unit.gaps = keep
-            unit.cross_agent = moved
+        exact_gap, note = entry
+        if exact_gap in unit.gaps:
+            unit.gaps = [g for g in unit.gaps if g != exact_gap]
+            unit.cross_agent = [exact_gap]
             unit.cross_agent_note = note
 
 
