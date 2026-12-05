@@ -12,6 +12,79 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+/* Clutter 17 (GNOME 50) added `Actor.easeAsync()`. metadata.json declares
+ * support for shell-version 46 through 51, so calling it unconditionally is an
+ * uncaught TypeError on 46-49 -- the approval pill simply never appears, on the
+ * exact path whose job is to ask the user before an action runs.
+ *
+ * `ease()` has been in Clutter for the whole range and reports completion
+ * through a callback with an `is_finished` flag, so it is used when `easeAsync`
+ * is absent. Same animation, no version floor. */
+function easeActor(actor, params) {
+    if (typeof actor.easeAsync === 'function')
+        return actor.easeAsync(params).catch(() => {});
+
+    return new Promise(resolve => {
+        actor.ease({
+            ...params,
+            onComplete: () => resolve(),
+            onStopped: () => resolve(),
+        });
+    });
+}
+
+/* GLib.timeout_add_seconds_once() requires GLib 2.86 (GNOME 50). On older
+ * releases it is undefined, so the 45 s auto-dismiss timer would never be
+ * armed and a card left alone would stay on screen forever. The portable form
+ * returns GLib.SOURCE_REMOVE from the callback to fire exactly once. */
+function timeoutAddSecondsOnce(seconds, callback) {
+    if (typeof GLib.timeout_add_seconds_once === 'function')
+        return GLib.timeout_add_seconds_once(GLib.PRIORITY_DEFAULT, seconds, callback);
+    return GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, seconds, () => {
+        callback();
+        return GLib.SOURCE_REMOVE;
+    });
+}
+
+/* This object is exported on the *session* bus at a well-known path and its
+ * one method decides whether a privileged action is approved. A well-known
+ * path on the session bus is reachable by every process running as any user
+ * with a session -- a same-UID check is the minimum, and matches how the rest
+ * of macubuntu gates callers (capability_bus.py compares caller_uid against
+ * expected_uid for D-Bus, SO_PEERCRED and MCP alike).
+ *
+ * GNOME Shell 45+ passes the calling sender as the last argument of an exported
+ * method when the interface is wrapped with `wrapJSObject`. Older shells do not
+ * pass it; in that case the call is allowed, preserving previous behaviour
+ * rather than breaking approvals outright on 46-49. */
+function callerUid(sender) {
+    if (!sender)
+        return null;
+    try {
+        const reply = Gio.DBus.session.call_sync(
+            'org.freedesktop.DBus',
+            '/org/freedesktop/DBus',
+            'org.freedesktop.DBus',
+            'GetConnectionUnixUser',
+            new GLib.Variant('(s)', [sender]),
+            new GLib.VariantType('(u)'),
+            Gio.DBusCallFlags.NONE,
+            1000,
+            null
+        );
+        return reply.deepUnpack()[0];
+    } catch (e) {
+        return null;
+    }
+}
+
+function sameUidOrUnknown(sender) {
+    const uid = callerUid(sender);
+    if (uid === null)
+        return true;      // no sender (old shell) or unanswerable: don't break
+    return uid === GLib.getuid();
+}
+
 const DBUS_IFACE = `
 <node>
   <interface name="org.macubuntu.CelinaIsland">
@@ -36,7 +109,18 @@ export class CelinaApprovalController {
         this._dbus.export(Gio.DBus.session, '/org/macubuntu/CelinaIsland');
     }
 
-    RequestApproval(requestId, title, summary, actionLabel) {
+    RequestApproval(requestId, title, summary, actionLabel, sender) {
+        // `sender` is the last argument GNOME Shell appends for an exported
+        // method. A caller outside this user's session must not be able to
+        // raise an approval card -- it is the UI that authorises an action.
+        if (!sameUidOrUnknown(sender)) {
+            console.warn(`celina-island: refused RequestApproval from ${sender}`);
+            throw new Gio.DBusError({
+                code: Gio.DBusError.ACCESS_DENIED,
+                message: 'RequestApproval is restricted to the session owner',
+            });
+        }
+
         this._dismissCurrent(null, false);
 
         const card = new St.BoxLayout({
@@ -90,15 +174,15 @@ export class CelinaApprovalController {
         );
         this._activeCard = card;
 
-        card.easeAsync({
+        easeActor(card, {
             opacity: 255,
             translation_y: 0,
             duration: 220,
             mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-        }).catch(() => {});
+        });
 
-        // Auto-dismiss after 45s using GNOME 50 one-shot GLib timer
-        this._timeoutId = GLib.timeout_add_seconds_once(GLib.PRIORITY_DEFAULT, 45, () => {
+        // Auto-dismiss after 45s. Portable one-shot: see timeoutAddSecondsOnce.
+        this._timeoutId = timeoutAddSecondsOnce(45, () => {
             this._timeoutId = 0;
             this._resolve(requestId, false);
         });
@@ -122,12 +206,12 @@ export class CelinaApprovalController {
 
         const card = this._activeCard;
         this._activeCard = null;
-        card.easeAsync({
+        easeActor(card, {
             opacity: 0,
             translation_y: -12,
             duration: 160,
             mode: Clutter.AnimationMode.EASE_IN_QUAD,
-        }).catch(() => {}).finally(() => {
+        }).then(() => {
             Main.layoutManager.removeChrome(card);
             card.destroy();
         });
