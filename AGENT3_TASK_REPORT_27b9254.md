@@ -148,7 +148,7 @@ Evidence:
 | `grep -rn "no-any-return\|_run_capture_env" macubuntu/tests/` | **no matches** |
 | `grep -rln "mypy" macubuntu/tests/` | 5 files, **none run mypy** |
 | of those, the 4 `tests/selfimprove/*` | reference `"mypy"` only as a **simulated** verifier name (`_simulated_verifier(["mypy"], ...)`), not a real invocation |
-| `tests/audit/requirements-tools.txt` | pins `mypy==2.4.1` (a pin that cannot exist upstream — see below), not a test |
+| `tests/audit/requirements-tools.txt` | pins `mypy==2.4.1` — **verified to exist on PyPI, see the correction below**; still only a pin, not a test |
 | real `mypy` invocations in tests | **none** |
 
 The gate lives **only** in CI: `.github/workflows/ci.yml:60-69`.
@@ -197,9 +197,31 @@ problem under `--follow-imports=skip`, not a wrong annotation
 (`landlock_policy.scrubbed_child_env` really is `-> dict[str, str]`), so the fix
 belongs in `tools/__init__.py`, never in mypy config.
 
-**Separate finding, not mine:** `tests/audit/requirements-tools.txt` pins
-`mypy==2.4.1`, which does not exist on PyPI (mypy is 1.x). Anything installing
-that file would break. Recorded, not touched.
+**CORRECTION — my earlier claim about `mypy==2.4.1` was wrong.**
+
+I previously wrote that `mypy==2.4.1` "does not exist on PyPI (mypy is 1.x)".
+That was false, and I asserted it without checking. Verified against PyPI on
+2026-12-05:
+
+```
+curl -s -o /dev/null -w "%{http_code}" https://pypi.org/pypi/mypy/2.4.1/json
+  200
+
+GET https://pypi.org/pypi/mypy/2.4.1/json
+  version       : 2.4.1
+  requires_python: >=3.10
+  files         : 52
+  uploaded      : 2026-10-28T19:22:56.488296Z
+
+GET https://pypi.org/pypi/mypy/json
+  info.version  : 2.4.1        <-- the pin is the current release
+  releases      2.1.0 2.2.0 2.3.0 2.3.1 2.4.0 2.4.1
+```
+
+So the pin is **valid and current**, there is no defect here, and **no pin is
+changed**. My reasoning error was assuming the 1.x series was still current; it
+is not. Recorded rather than quietly deleted, because the wrong claim was already
+in a committed heading that said "not mine".
 
 ---
 
