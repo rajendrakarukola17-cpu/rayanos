@@ -36,6 +36,7 @@ After=default.target
 
 [Service]
 Type=simple
+Environment=PYTHONPATH=%h/.local/share/celina/app
 # Never root. Same UID as the desktop session is required by SO_PEERCRED checks.
 EnvironmentFile=-%h/.config/celina/approval-broker.env
 UMask=0077
