@@ -21,6 +21,13 @@
 # Zero actions registered by default = the broker authorizes NOTHING.
 # This unit is not production verification. Verify on the target host first
 # (peer-UID checks, socket modes, audit chain, UI shows full payloads).
+#
+# --expected-uid is REQUIRED and has no fallback: the daemon refuses to start
+# without it rather than compare every caller against its own UID (which would
+# authorize any same-UID process unconditionally). It must name the desktop
+# session UID this broker serves. The value below is a placeholder: substitute
+# the real UID when you review and wire this unit. Leaving it wrong is
+# fail-closed - every command peer is rejected.
 
 [Unit]
 Description=Celina approval broker (separate-process trust boundary, default-off)
@@ -71,6 +78,7 @@ ExecStart=%h/.local/share/celina/venv/bin/python -m celina_pkg.approval_broker_d
     --command-socket %h/.local/state/celina/approval-broker-cmd.sock \
     --ui-socket %h/.local/state/celina/approval-broker-ui.sock \
     --audit-log %h/.local/state/celina/approval-audit.jsonl \
+    --expected-uid SUBSTITUTE_SESSION_UID \
     --decision-timeout 60
 Restart=on-failure
 RestartSec=5
