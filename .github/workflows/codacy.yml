@@ -54,6 +54,35 @@ jobs:
           # This will handover control about PR rejection to the GitHub side
           max-allowed-issues: 2147483647
 
+      # Fail fast with a clear cause if the analysis produced nothing
+      # uploadable. This step must never be masked: an empty SARIF is a
+      # real failure (no tools ran / analysis error), not a pass. It
+      # prints no secrets — only counts from the SARIF file itself.
+      - name: Verify SARIF output is usable
+        run: |
+          python3 - <<'PY'
+          import json
+          import sys
+
+          try:
+              with open("results.sarif", encoding="utf-8") as fh:
+                  data = json.load(fh)
+          except FileNotFoundError:
+              sys.exit("Codacy produced no results.sarif — the analysis step "
+                       "did not run any tool successfully; see its log above.")
+          except json.JSONDecodeError as exc:
+              sys.exit(f"Codacy produced an unreadable results.sarif: {exc}")
+          runs = data.get("runs") or []
+          if not runs:
+              sys.exit("Codacy produced an empty SARIF (0 runs) — no tool "
+                       "results to upload. Likely causes: the Codacy project "
+                       "token is not configured for this repository, or no "
+                       "analysis tools are enabled. This is a failure, not a "
+                       "clean scan.")
+          results = sum(len(run.get("results") or []) for run in runs)
+          print(f"SARIF usable: {len(runs)} run(s), {results} result(s).")
+          PY
+
       # Upload the SARIF file generated in the previous step
       - name: Upload SARIF results file
         uses: github/codeql-action/upload-sarif@v3
