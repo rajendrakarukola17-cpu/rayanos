@@ -543,6 +543,24 @@ class CelinaRouter:
         self._persona_style: str = "celina"
         self._persona_channel: str = "text"
         self.os_world_model = os_world_model or OSWorldModel()
+
+    @property
+    def conversation_id(self) -> str:
+        """The id of the conversation currently being served.
+
+        Every history read and write goes through this, so the value has to be
+        a real property on the class. It previously landed *inside* the
+        module-level `_agent4_available_ram_gb()` below `return 0.0` -- valid
+        Python, never executed -- so `hasattr(CelinaRouter, "conversation_id")`
+        was False and every call site's `getattr(self, ..., "default")` fell
+        through to `'default'`. Two conversations in one process then shared
+        one history: a new conversation inherited the previous one's turns and
+        `multi_turn` came back true for a request with no context.
+
+        `getattr` rather than a bare attribute read because `__init__` is not
+        the only way a router exists -- tests build one with `__new__`.
+        """
+        return getattr(self, "_conversation_id", "default")
         self._last_gear05_response: Any | None = None
 
     def _finalize_reply(
@@ -1288,7 +1306,7 @@ class CelinaRouter:
         raw_history = self.db.get_recent_messages(
             limit=hist_limit,
             cloud_only=for_cloud,
-            conversation_id=getattr(self, "conversation_id", "default"),
+            conversation_id=self.conversation_id,
         )
         try:
             from .model_selector import get_ram_tier as _get_ram_tier
@@ -2616,8 +2634,8 @@ class CelinaRouter:
         if ev_match is not None:
             ev_agent, ev_reply = ev_match
             if not effective_dry_run:
-                self.db.add_message("user", clean)
-                self.db.add_message("assistant", ev_reply)
+                self.db.add_message("user", clean, conversation_id=self.conversation_id)
+                self.db.add_message("assistant", ev_reply, conversation_id=self.conversation_id)
             self.last_trace = TurnTrace(
                 prompt_preview=clean[:80],
                 gear="reflex",
@@ -2634,8 +2652,8 @@ class CelinaRouter:
         # ---- Gear 0a-2: Instant local intent match (0 tokens) ----
         fast_reply = tools.handle_fast_intent(clean, approval_cb=approval_cb)
         if fast_reply:
-            self.db.add_message("user", clean)
-            self.db.add_message("assistant", fast_reply)
+            self.db.add_message("user", clean, conversation_id=self.conversation_id)
+            self.db.add_message("assistant", fast_reply, conversation_id=self.conversation_id)
             if tools._FRUSTRATION_RE.search(clean):
                 self.db.add_knowledge_triple("celina", "learned_correction", clean[:120])
             self.last_trace = TurnTrace(
@@ -4745,11 +4763,6 @@ def _agent4_available_ram_gb() -> float:
         pass
     return 0.0
 
-    @property
-    def conversation_id(self) -> str:
-        """The id of the conversation currently being served."""
-        return getattr(self, "_conversation_id", "default")
-
 
 def _has_conversation_history(router_obj: Any) -> bool:
     """Does this conversation already carry history the Main Brain is holding?
@@ -4769,9 +4782,7 @@ def _has_conversation_history(router_obj: Any) -> bool:
         return False
     try:
         try:
-            history = db.get_recent_messages(
-                limit=1, conversation_id=getattr(router_obj, "conversation_id", "default")
-            )
+            history = db.get_recent_messages(limit=1, conversation_id=router_obj.conversation_id)
         except TypeError:
             # A db double that predates the conversation_id parameter. Scoping
             # is unavailable, not optional: fall back to the unscoped read

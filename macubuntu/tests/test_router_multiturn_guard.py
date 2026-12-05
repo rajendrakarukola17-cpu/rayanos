@@ -45,9 +45,15 @@ class _Db:
 
 
 class _Router:
-    """Only the attribute `_has_conversation_history` is expected to touch."""
+    """Only the attributes `_has_conversation_history` is expected to touch."""
 
     db = _Db([])
+    # A real `CelinaRouter` exposes this as a property; the guard reads it
+    # directly now that the attribute genuinely exists on the class. Omitting
+    # it here would make the double unfaithful in exactly the way that hid the
+    # original defect: a `getattr(..., "default")` fallback made a missing
+    # property look like a working one.
+    conversation_id = "default"
 
 
 class TestConversationHistoryDetection:
@@ -61,7 +67,9 @@ class TestConversationHistoryDetection:
 
     def test_conversation_with_history_is_multi_turn(self):
         router = _Router()
-        router.db = _Db([{"role": "user", "content": "earlier"}, {"role": "assistant", "content": "reply"}])
+        router.db = _Db(
+            [{"role": "user", "content": "earlier"}, {"role": "assistant", "content": "reply"}]
+        )
         assert R._has_conversation_history(router) is True, (
             "the guard exists precisely for this case: sleeping the Main Brain "
             "here loses the history the user is relying on"
@@ -241,3 +249,99 @@ class TestHistoryIsSessionScoped:
             "these history reads are unscoped, so a new conversation inherits "
             f"the previous one's turns: {unscoped}"
         )
+
+
+class TestThePropertyExistsOnTheRealClass:
+    """The scoping is only real if `CelinaRouter` actually has the attribute.
+
+    Every site that reads the conversation id used to be written as
+    `getattr(self, "conversation_id", "default")`. That default made a
+    *missing* property indistinguishable from a working one: with the
+    definition sitting inside `_agent4_available_ram_gb()` after `return 0.0`
+    (valid Python, never executed) the class had no `conversation_id` at all,
+    and every read silently returned `'default'`.
+
+    A mock cannot catch that -- it is the real class that was broken. So this
+    class asserts against `CelinaRouter` itself, and against a real `MemoryDB`
+    round-trip rather than a dict stand-in.
+    """
+
+    def test_the_attribute_is_defined_on_the_class_not_only_an_instance(self):
+        from celina_pkg.router import CelinaRouter
+
+        assert hasattr(CelinaRouter, "conversation_id"), (
+            "CelinaRouter.conversation_id is missing. It was defined inside "
+            "module-level `_agent4_available_ram_gb()` below `return 0.0`, so "
+            "it was dead code and every history read fell back to 'default'."
+        )
+        assert "conversation_id" in CelinaRouter.__dict__, (
+            "the property must live on the class body, not be injected onto "
+            "instances; a per-instance attribute would not exist for a router "
+            "built with __new__"
+        )
+        assert isinstance(CelinaRouter.__dict__["conversation_id"], property)
+
+    def test_the_property_reads_the_instance_value(self):
+        from celina_pkg.router import CelinaRouter
+
+        router = CelinaRouter.__new__(CelinaRouter)
+        router._conversation_id = "conv-A"
+        assert router.conversation_id == "conv-A"
+
+    def test_a_router_without_init_defaults_honestly(self):
+        from celina_pkg.router import CelinaRouter
+
+        router = CelinaRouter.__new__(CelinaRouter)
+        assert router.conversation_id == "default", (
+            "a router built with __new__ has no _conversation_id; it must "
+            "still answer rather than raise from inside a history read"
+        )
+
+    def test_history_does_not_leak_across_conversations_in_a_real_db(self, tmp_path):
+        """The end-to-end property: a new conversation starts empty."""
+        from celina_pkg.memory import MemoryDB
+
+        db = MemoryDB(tmp_path / "scoped.db")
+        try:
+            db.add_message("user", "hello from A", conversation_id="conv-A")
+            db.add_message("assistant", "reply to A", conversation_id="conv-A")
+
+            in_a = db.get_recent_messages(limit=10, conversation_id="conv-A")
+            in_b = db.get_recent_messages(limit=10, conversation_id="conv-B")
+
+            assert [m["content"] for m in in_a] == ["hello from A", "reply to A"]
+            assert in_b == [], (
+                "a new conversation must not inherit the previous one's turns; "
+                "if it does, `multi_turn` is true for a request with no context "
+                "and the 8 GB rule refuses to sleep the Main Brain forever"
+            )
+        finally:
+            db.close()
+
+    def test_the_guard_agrees_with_a_real_router_and_a_real_db(self, tmp_path):
+        from celina_pkg.memory import MemoryDB
+        from celina_pkg.router import CelinaRouter
+
+        db = MemoryDB(tmp_path / "guard.db")
+        try:
+            router = CelinaRouter.__new__(CelinaRouter)
+            router.db = db
+            router._conversation_id = "conv-A"
+
+            assert R._has_conversation_history(router) is False, (
+                "a brand-new conversation must be single-turn"
+            )
+
+            db.add_message("user", "first turn", conversation_id="conv-A")
+            assert R._has_conversation_history(router) is True, (
+                "with a turn recorded for this conversation the guard must "
+                "report multi-turn so the Main Brain is not slept"
+            )
+
+            router._conversation_id = "conv-B"
+            assert R._has_conversation_history(router) is False, (
+                "conversation B must not see conversation A's history; this is "
+                "the leak the missing property caused"
+            )
+        finally:
+            db.close()
