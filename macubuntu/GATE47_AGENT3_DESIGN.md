@@ -305,6 +305,53 @@ group membership is harmless; it is bounded, not free.
    nothing about the server's identity, so it is not used here.
 4. **client ⇒ UI.** The client never talks to the UI. Only the broker does.
 
+### G1 — what a grant is bound to, exactly
+
+A grant is bound to the **frozen canonical bytes**, not to a set of fields that
+`execute` re-reads from the caller. `canonical_payload()` (`approval_broker.py:132`)
+serializes a bounded, sorted, ASCII JSON object; the SHA-256 of those bytes is
+stored in the `ApprovalCard` (`payload_hash`) and the bytes themselves are stored
+alongside the grant handle (`approval_broker.py:319`):
+
+```python
+self._grants[handle] = (card.canonical_bytes, deadline, principal, session)
+```
+
+The bytes **must** contain all five of the following. Any one missing makes the
+grant narrower than the approval the user was shown:
+
+| Field | Must contain | Why it must be in the bytes |
+| --- | --- | --- |
+| **tool** | the action name as registered in `ActionSpec` | the approval is for *this* action, not a category |
+| **target** | the host-derived target string, exactly as displayed | retargeting the same tool at a different object must not reuse an approval |
+| **argument hash** | the digest over the complete argument object | arguments are what the user actually reads (`validate_card_for_display`, no truncation); an unbound argument can be swapped after approval |
+| **principal** | the requesting identity the broker authenticated | an approval granted to one principal must not be spendable by another |
+| **expiry** | the absolute deadline the grant dies at | a grant with no deadline in its own bytes can outlive the session that justified it |
+
+**Current state, verified in code.** `canonical_payload()` today emits
+`{version, tool, arguments, target, risk, scope}` — so **tool**, **target** and
+the argument hash (the arguments themselves, from which the hash is taken) are
+present. **principal** and **expiry** are *not* in the bytes; they are carried
+beside them in the grant tuple and checked separately in `execute_checked`
+(`principal` by comparison, `deadline` by `self._clock() < deadline`).
+
+That works, but it is a weaker statement than "the grant binds five fields",
+and the design must not overclaim. Two consequences:
+
+- the **argument hash is not independent** of the argument bytes — it *is* those
+  bytes. Binding both is deliberate (the hash is the audit-facing identifier,
+  the bytes are what is re-checked), so they cannot diverge.
+- because `principal` and `expiry` live outside the frozen bytes, an
+  implementation that re-parsed `canonical_bytes` alone would lose them. Any
+  Phase 2 change must keep the tuple shape or move them **into** the payload;
+  dropping either is a downgrade.
+
+**Required for Phase 2 (not implemented, D6-gated):** add `principal` and
+`expiry` to the canonical object and bump `"version": 1` → `2`, so the binding is
+self-contained and a grant whose bytes are valid cannot be evaluated without
+both. Until then the design says plainly: **three of five fields are in the
+frozen bytes, two are adjacent to them.**
+
 **Client-side checks become defence in depth, not the primary control.** With
 socket activation, a decoy on `cmd.sock` cannot exist while the real one is up.
 The client should still `lstat` (never `stat`) the path, reject symlinks, require
@@ -326,6 +373,184 @@ carry the security argument on their own, and the design should not claim they d
 | have the model mint a grant | grants exist only inside the broker; a Python object is not a grant (already implemented) |
 | persist a grant across a broker restart | memory-only state, invalidated on restart (already implemented) |
 
+### G2 — revocation is a REQUIREMENT, and today it does not cover the client
+
+**Requirement.** A grant must be bound to the **command client's authenticated
+session** and must **die when that client disconnects**. A sessionless grant is
+**denied in production**. Revocation must also be effective *before any further
+execution*, not merely at the next TTL boundary.
+
+**What exists today.** `_ApprovalSession` (`approval_broker.py:53`) carries a
+`revoked` flag, `revoke_session()` (`:331`) drops every unspent grant for that
+session, and `_session_live_locked()` (`:209`) revokes on a dead peer **or on any
+exception** from the liveness probe — fail-closed on uncertainty.
+
+**The gap, with the code path.** The session that gets revoked on disconnect is
+the **UI's** session, not the requester's:
+
+| Step | Evidence |
+| --- | --- |
+| The only `_new_session(...)` call in the daemon is on the UI path | `approval_broker_daemon.py:284` |
+| The daemon revokes *that* session when the UI connection closes | `approval_broker_daemon.py:342`, after `self._ui_session = None` (`:335`) |
+| The command path calls `execute_checked(...)` with **no session** | `approval_broker_daemon.py:465` |
+| `execute_checked` therefore passes `session=None` into the liveness check | `approval_broker.py:351-353` |
+| And `session is None` returns **True** — treated as live | `approval_broker.py:211-213`: `# Unbound legacy prototype calls have no channel liveness guarantee.` |
+
+So: **an approved grant outlives the assistant's disconnect.** The session bound
+into the grant tuple at `:319` is the UI's session, which stays live while the UI
+is connected. If the assistant that requested the action exits, its grant remains
+inside the broker until `deadline`. Default TTL is 60 s, capped at 300 s
+(`:167`, `if not math.isfinite(ttl) or not 0 < ttl <= 300`).
+
+Severity, stated honestly: this is **not** an authorization bypass today. The
+assistant holds only an opaque handle and no channel to use it after it exits; a
+*new* process cannot read the old handle from anywhere. The residual is a grant
+that remains **valid inside the broker with no responsible session**, for up to
+300 s, which becomes reachable the moment any reuse or restart path is added. It
+is exactly the window the design says it closes, so it must not be claimed as
+closed.
+
+**Required for Phase 2.** Give the **command client** its own session, bound to
+its connection, and pass it on the execute path:
+
+1. on `cmd.sock` accept, `session_req = broker._new_session(lambda: _cmd_peer_alive(conn))`;
+2. bind **that** session into the grant instead of the UI session, so the grant's
+   liveness follows the requester;
+3. pass it at `_handle_execute` → `execute_checked(..., session=session_req)`;
+4. make `session=None` **deny** in production (a `strict_sessions` flag defaulting
+   to on), so the legacy prototype path cannot be reached in a deployed broker;
+5. keep the UI-session revocation as well — both must die.
+
+**The gap demonstrated, not just described.** Run against `main` @ `27b9254`
+with the real `ApprovalBroker` and the daemon's execute shape (no session):
+
+```
+create_request(principal="session-user")            # no session, as :403 does
+ui_session = broker._new_session(lambda: True)
+grant = accept_ui_response(..., session=ui_session)  # approval
+
+execute_checked(grant, bytes, principal=...)         # as :465 does, no session
+  -> dispatched=True   value='EXECUTED'              <-- the gap
+
+revoke_session(ui_session); execute second grant
+  -> dispatched=False                                <-- revocation does work
+```
+
+So the mechanism is real, and it covers the wrong party. A grant is spendable
+while **no requester connection exists**, and is correctly killed only when the
+**UI** goes away.
+
+**Test plan that proves the current gap (each must fail first).**
+
+| # | Test | Expected today | Expected after |
+| --- | --- | --- | --- |
+| 1 | request, approve, then **close the command socket**, then execute the grant | **succeeds** (the gap) | `dispatched: False` |
+| 2 | same, with TTL 300 s and a 1 s pause | **succeeds** — proves the window is TTL-bound, not immediate | denial |
+| 3 | call `execute_checked` with `session=None` under `strict_sessions` | succeeds by today's `:211` | `DispatchOutcome(False)`, audited `sessionless_denied` |
+| 4 | grant minted, then `revoke_session(cmd_session)`, then execute | grant already detached from the requester, so revoking the UI session does nothing | denial |
+| 5 | liveness probe raises | revoke (already correct) | unchanged — regression guard |
+| 6 | UI disconnect with an outstanding grant | revoked (already correct) | unchanged — regression guard |
+
+Tests 1–4 must be **seen to fail** before the fix, and the failure must be a
+*successful dispatch*, not an exception — otherwise the test proves nothing.
+
+### G3 — revoke-all, reachable from the trusted UI, audited, immediate
+
+**Requirement.** The owner needs a single action that invalidates **every**
+outstanding grant and pending request, reachable **only from the trusted UI**
+(never from `cmd.sock`), that is **audited**, and that takes effect **before any
+further execution**.
+
+Today there is no revoke-all path: `revoke_session()` is per-session, and the
+only whole-broker reset is a process restart. Because broker state is memory-only,
+a restart does drop every grant — but that also drops the audit context and the
+UI connection, so it is not a substitute for a deliberate action.
+
+**Design.**
+
+- UI channel gains one message, `revoke_all` (same authenticated UI connection
+  that carries `approval_decision`; no new channel, no new path).
+- Broker handler: under `self._lock`, clear `self._pending` and `self._grants`,
+  set `revoked` on **every** live session, then `_audit("revoke_all", ...)`.
+- **Audit precedes effect**: if the audit write fails, the handler must **not**
+  clear state and must reply `ok: false` — the same fail-closed discipline as
+  `request_created` (`_audit(...) is False → raise`), so a revoke that cannot be
+  recorded cannot be silently pretended.
+  *Ordering note:* clearing first then auditing would leave a window with no
+  record; auditing first then clearing would leave a window where an execution
+  slips through. Resolve it by taking the broker lock for both, which is what
+  makes "effective before any further execution" true — `execute_checked`
+  re-checks liveness **inside the same lock** (`:398-403`), so a revoke holding
+  the lock cannot interleave with an execute.
+- **Immediacy**: an execute already past the lock and inside an adapter cannot be
+  stopped. Say so — `execute_checked`'s own docstring (`:356-358`) states an
+  adapter exception may already have had effects. Revoke-all is effective for
+  everything not yet dispatched.
+- The assistant never sees `revoke_all`: it is UI-only, so a compromised
+  assistant cannot clear its own pending queue to escape review, and cannot
+  un-revoke anything.
+
+**Test plan (each must fail first).**
+
+| # | Test | Expected |
+| --- | --- | --- |
+| 1 | three pending requests, `revoke_all`, each answered after | every decision denies |
+| 2 | minted grant, `revoke_all`, then execute | `dispatched: False` |
+| 3 | `revoke_all` sent on `cmd.sock` | refused: unknown op / protocol error |
+| 4 | `revoke_all` with the audit sink failing | state **not** cleared, `ok: false`, nothing executed afterwards |
+| 5 | `revoke_all` concurrent with an execute already holding the lock | execute either completes or denies; never a partial state |
+| 6 | after `revoke_all`, audit chain still verifies (`approval_audit` hash chain) | verifies |
+
+### G4 — implementation status: all four directions NOT IMPLEMENTED
+
+Everything in the four numbered directions above is **design**. On `main` @ `27b9254` none of
+it exists. Each row names what is missing, the evidence, and the **failure
+behaviour the implementation must have** if it is absent or fails — because a
+missing control that fails *open* is worse than no design at all.
+
+| # | Direction | Status | Evidence on `27b9254` | Required failure behaviour |
+| --- | --- | --- | --- | --- |
+| 1 | broker ⇐ client (`SO_PEERCRED` + per-boot client token) | **NOT IMPLEMENTED** | no token code: no `approval-client.token` reader, no `hmac` use on the command path; `--expected-uid` defaults to `None` (`approval_broker_daemon.py:488`), and the constructor substitutes `os.getuid()` (`:191`), so the uid check compares the caller to itself | token absent / unreadable / mismatched ⇒ **close the connection before reading a frame**, audit `client_token_rejected`, never dispatch. `--expected-uid` unset ⇒ **refuse to start** (exit non-zero), not "default to mine" |
+| 2 | broker ⇐ UI (`socketpair` fd + `ui_hello` secret) | **PARTIALLY IMPLEMENTED** — the `ui_hello` secret check exists (`:299-303`, `hmac.compare_digest`); the **fd path does not**: `--ui-socket` is `required=True` (`:485`) and there is no `--ui-fd` | with a filesystem UI socket, any process that can read the UI secret can impersonate the UI, and the path is reachable by whoever can open it | fd absent / not a connected `AF_UNIX` socket ⇒ **refuse to start**. Secret mismatch ⇒ close the channel, audit, accept **only one** concurrent UI (already enforced). No `--ui-socket` fallback — a fallback re-opens exactly the path this closes |
+| 3 | client ⇒ broker (`SO_PEERCRED` = `celina-approval` uid + nonce/HMAC challenge–response) | **NOT IMPLEMENTED** | `approval_transport.py:4` states the helpers "do not authenticate a peer"; no nonce or challenge code exists; the client never verifies the server, so a **decoy broker on the same path is accepted** | peer uid ≠ configured `celina-approval` uid ⇒ abort without sending the request. MAC mismatch ⇒ abort, mark broker unavailable. **Any doubt ⇒ `approval_broker_available()` stays `False`** — never a cached `True` |
+| 4 | client ⇒ UI (none) | **BY DESIGN, holds** | the client has no UI path to misuse | if any code path lets the requester reach the UI channel, that is a **defect**, not a feature: it would let the assistant answer its own request |
+
+Additional items in the same status:
+
+| Item | Status | Failure behaviour |
+| --- | --- | --- |
+| socket activation (`ListenStream`, `SocketUser/Group/Mode`, `RuntimeDirectory`, `RemoveOnStop`) | **NOT IMPLEMENTED** — the shipped unit is a `--user` unit with `--command-socket`/`--ui-socket` paths and no `[Install]` | `--listen-fd` absent ⇒ refuse to start. The daemon must **not** fall back to `bind()` — that restores `_bind_private_socket` (`:126-146`), the `0600` + `st_uid == os.getuid()` model that a separate uid cannot cross |
+| separate `celina-approval` / `celina-ui` accounts, `celina-approval-clients` group | **NOT IMPLEMENTED** — no `sysusers.d` file ships; see the provisioning block above | group missing ⇒ `cmd.sock` unopenable ⇒ client reports unavailable ⇒ Tier-2 denies. That is the correct direction |
+| `approval_broker_available()` gating | **DELIBERATELY `False`** (`approval.py:50-58`) | stays `False` until directions 1–3 exist **and** are independently verified. This is D1=(b), not an oversight |
+
+**So the honest one-line status is:** the design is complete; the isolation is
+**zero** of four directions implemented, and the separate-identity prerequisite
+(D6) is unbuilt. Any claim that Gate 4.7 provides process isolation today is
+false, and this document must not be read as making one.
+
+### Protected-file edits required to implement G1–G4
+
+`approval.py` is protected. **I have not edited it, and do not propose to without
+the owner's explicit approval.** Authorization stays `False`. Each edit below
+needs the owner's sign-off, and the manifest must be regenerated **once**, by the
+owner, **after** the code lands — never to make a check pass.
+
+| # | File | Protected | Exact edit | Serves |
+| --- | --- | --- | --- | --- |
+| 1 | `celina_pkg/approval.py` | **YES** | `approval_broker_available()` stops returning a literal `False` and instead returns the result of the §6 five-condition handshake; the literal `False` remains the initial value and the fallback on any exception | G4-1/2/3 |
+| 2 | `celina_pkg/approval.py` | **YES** | `_trusted_issuer_available()` likewise gated on direction 3 (verified `celina-approval` peer + MAC), not on a callback returning True | G4-3 |
+| 3 | `celina_pkg/approval.py` | **YES** | add the client-token read (`$XDG_RUNTIME_DIR/celina/approval-client.token`, `0600`, `hmac.compare_digest`) and the broker-uid `SO_PEERCRED` check | G4-1, G4-3 |
+| 4 | `celina_pkg/approval.py` | **YES** | call the new `revoke_all` path from the UI client and treat a revoke-ack failure as broker-unavailable | G3 |
+| 5 | `celina_pkg/config.py` | **YES** | only if the token path or `CELINA_APPROVAL_BROKER_ENABLED` becomes configuration rather than a fixed path; not needed otherwise | G4 |
+| 6 | protected hash manifest | **YES (generated)** | regenerate once, after 1–5, owner-approved | — |
+| 7 | `celina_pkg/approval_broker.py` | no | move `principal` + `expiry` **into** `canonical_payload()` and bump `version` 1→2 | **G1** |
+| 8 | `celina_pkg/approval_broker.py` | no | give the command client a `_new_session(...)`, bind it into the grant, deny `session=None` under `strict_sessions` | **G2** |
+| 9 | `celina_pkg/approval_broker.py` | no | `revoke_all()`: lock, clear pending+grants, revoke all sessions, audit-then-return; audit failure ⇒ no clear | **G3** |
+| 10 | `celina_pkg/approval_broker_daemon.py` | no | `--listen-fd`, `--ui-fd` (replace `--ui-socket`, no fallback), mandatory `--expected-uid`; delete `_bind_private_socket` from the trusted path; `revoke_all` handler on the UI channel only | G2/G3/G4 |
+| 11 | `celina_pkg/approval_transport.py` | no | client-side challenge–response + uid check; refuse rather than proceed on mismatch | G4-3 |
+| 12 | `system/systemd/celina-approval-broker.{socket,service}` + `sysusers.d` + uninstall | no | the §1A system unit and socket unit | G4 |
+| 13 | `celina_pkg/landlock_policy.py` | **YES** | **no change required** — recorded explicitly so nobody edits it "for symmetry"; the child-env grant already uses `extra=` | — |
+
 ### What this still does NOT close (say it plainly)
 
 - A process running as **`celina-ui`** can forge consent. That is the trusted
@@ -339,6 +564,18 @@ carry the security argument on their own, and the design should not claim they d
 - The broker's own confinement (seccomp, namespaces, read-only FS) remains
   deployment work; the unit file sets what a *user* manager permits and the
   daemon is unconfined beyond that.
+- **A grant approved for the assistant survives the assistant's disconnect**
+  (G2). It cannot be used — the requester holds an opaque handle and no channel —
+  but it stays valid inside the broker for up to the TTL (cap 300 s) with no
+  responsible session to revoke. Closing this requires binding the grant to the
+  **command client's** session, which does not exist yet.
+- **There is no owner-visible revoke-all today** (G3). The only whole-broker reset
+  is a restart, which also discards the audit context.
+- **None of the four authentication directions is implemented** (G4). So the
+  statement "a same-user process cannot forge approval" describes the **target**,
+  not the current build: today a same-UID process can still submit `request`/
+  `execute` on `cmd.sock`, because the only check is a uid comparison against
+  itself.
 
 ### Consequences for the plan
 
