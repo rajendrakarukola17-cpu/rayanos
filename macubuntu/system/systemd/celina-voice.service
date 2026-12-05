@@ -11,6 +11,7 @@ StartLimitIntervalSec=60s
 Type=simple
 Environment=PYTHONUNBUFFERED=1
 Environment=CELINA_DAEMON_ROLE=voice
+Environment=PYTHONPATH=%h/.local/share/celina/app
 # PipeWire / PulseAudio sockets live inside XDG_RUNTIME_DIR (%t/pipewire-0 & %t/pulse/native)
 # Opt-in sched_ext guard (CELINA_ENABLE_SCX_LAVD=1): activates scx_lavd ONLY while voice runs,
 # and ALWAYS reverts to the kernel's native EEVDF scheduler (`scxctl stop`) on exit to eliminate

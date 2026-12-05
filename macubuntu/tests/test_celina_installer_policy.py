@@ -1,6 +1,8 @@
 import os
 import shutil
 import subprocess
+import shlex
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,6 +12,56 @@ INSTALL_SH = MACUBUNTU_DIR / "features/celina/install.sh"
 
 
 class TestCelinaInstallerPolicy(unittest.TestCase):
+    def test_installed_wrappers_run_copied_package_from_untrusted_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            home = root / "home ' special"
+            home.mkdir()
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            installer_python = bin_dir / "python3"
+            installer_python.write_text(
+                "#!/usr/bin/env bash\n"
+                'if [[ "$1" == "-m" && "$2" == "venv" ]]; then\n'
+                '  mkdir -p "$4/bin"\n'
+                f'  printf "%s\\n" "#!/usr/bin/env bash" '
+                f'\'exec {shlex.quote(sys.executable)} "$@"\' > "$4/bin/python"\n'
+                '  printf "%s\\n" "#!/usr/bin/env bash" "exit 0" > "$4/bin/pip"\n'
+                '  /bin/chmod +x "$4/bin/python" "$4/bin/pip"\n'
+                "  exit 0\n"
+                "fi\n"
+                "exit 1\n"
+            )
+            installer_python.chmod(0o755)
+            (bin_dir / "systemctl").write_text("#!/bin/sh\nexit 0\n")
+            (bin_dir / "systemctl").chmod(0o755)
+            (bin_dir / "chmod").write_text(
+                '#!/bin/sh\ncase "$*" in */etc/systemd/system/ollama.service*) exit 0;; esac\n'
+                'exec /bin/chmod "$@"\n'
+            )
+            (bin_dir / "chmod").chmod(0o755)
+            env = {**os.environ, "HOME": str(home), "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+            env.pop("BASH_ENV", None)
+            proc = subprocess.run(
+                ["bash", str(INSTALL_SH), "--fail-fast"],
+                cwd=root, env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            for unit in ("celina.service", "celina-eventd.service", "celina-daemon.service"):
+                unit_text = (home / ".config/systemd/user" / unit).read_text()
+                self.assertIn("ExecStart=%h/.local/share/celina/venv/bin/python ", unit_text)
+                self.assertIn("Environment=PYTHONPATH=%h/.local/share/celina/app", unit_text)
+            hostile = root / "hostile"
+            (hostile / "celina_pkg").mkdir(parents=True)
+            (hostile / "celina_pkg" / "__init__.py").write_text('raise RuntimeError("hijacked")\n')
+            env["PYTHONPATH"] = str(hostile)
+            for name in ("celina", "celly"):
+                cmd = subprocess.run(
+                    [str(home / ".local/bin" / name), "--help"],
+                    cwd=hostile, env=env, capture_output=True, text=True,
+                )
+                self.assertEqual(cmd.returncode, 0, cmd.stderr)
+                self.assertIn("usage:", cmd.stdout.lower())
     def test_dry_run_checkout_layout_resolves_all_units(self):
         proc = subprocess.run(
             ["bash", str(INSTALL_SH), "--dry-run"],

@@ -141,25 +141,25 @@ run cp -r "${CELINA_DIR}/celina_hardware" "${CELINA_APP}/" || fail "Copy of celi
 run cp -r "${CELINA_DIR}/config" "${CELINA_APP}/" || fail "Copy of config failed"
 
 # Verify the copy worked
-run "${CELINA_VENV}/bin/python" -P -c "import sys; sys.path.insert(0, '${CELINA_APP}'); import celina_pkg.router; print('celina_pkg.router: OK')" || fail "Import verification failed"
+run env "PYTHONPATH=${CELINA_APP}" "${CELINA_VENV}/bin/python" -P -c "import celina_pkg.router; print('celina_pkg.router: OK')" || fail "Import verification failed"
 
 # ------------------------------------------------------------------
 # 5. Create helper scripts (all use python -P to prevent cwd import hijacking)
 # ------------------------------------------------------------------
 run mkdir -p "${CELINA_BIN}" || fail "Failed to create ${CELINA_BIN}"
 
-WRAPPER_PYTHON="${CELINA_VENV}/bin/python -P"
-
 make_wrapper() {
     local name="$1" module="$2"
     log "Creating helper script: ${name}"
-    run tee "${CELINA_BIN}/${name}" >/dev/null <<'EOF' || fail "Failed to write wrapper ${name}"
-#!/usr/bin/env bash
-exec "{{VENV_PYTHON}}" -m "{{MODULE}}" "$@"
-EOF
-    # Replace placeholders with actual values (safe: no $@ expansion in heredoc)
-    run sed -i "s|{{VENV_PYTHON}}|${WRAPPER_PYTHON}|g; s|{{MODULE}}|${module}|g" "${CELINA_BIN}/${name}" \
-        || fail "Failed to render wrapper ${name}"
+    # Quote paths at installation time and override inherited PYTHONPATH.
+    # -P prevents a package in the caller's working directory from shadowing Celina.
+    if [ "$DRY_RUN" = true ]; then
+        log "[dry-run] would write wrapper ${CELINA_BIN}/${name}"
+    else
+        printf '#!/usr/bin/env bash\nPYTHONPATH=%q exec %q -P -m %q "$@"\n' \
+            "${CELINA_APP}" "${CELINA_VENV}/bin/python" "${module}" |
+            tee "${CELINA_BIN}/${name}" >/dev/null || fail "Failed to write wrapper ${name}"
+    fi
     run chmod +x "${CELINA_BIN}/${name}" || fail "Failed to make wrapper ${name} executable"
 }
 
@@ -211,13 +211,11 @@ fi
 for unit in celina celina-eventd celina-daemon; do
     src="${UNIT_SRC_DIR}/${unit}.service"
     if [[ -f "$src" ]]; then
-        # Order matters: the venv-python rule must run BEFORE the blanket %h rule,
-        # otherwise "%h/.local/share/..." is rewritten first and can never match.
+        # Keep %h for systemd to expand after parsing, including homes with spaces.
         if [ "$DRY_RUN" = true ]; then
             log "[dry-run] would render ${unit}.service from ${src}"
         else
-            sed -e "s|%h/.local/share/celina/venv/bin/python3|${CELINA_VENV}/bin/python|g" \
-                -e "s|%h|${HOME}|g" \
+            sed -e 's|%h/.local/share/celina/venv/bin/python3|%h/.local/share/celina/venv/bin/python|g' \
                 "$src" > "${SYSTEMD_DIR}/${unit}.service"
             run chmod 644 "${SYSTEMD_DIR}/${unit}.service"
         fi
@@ -275,8 +273,8 @@ run mkdir -p -m 700 "${HOME}/.local/share/celina"
 # 7. Verify installation
 # ------------------------------------------------------------------
 log "Verifying installation..."
-run "${CELINA_VENV}/bin/python" -P -c "import sys; sys.path.insert(0, '${CELINA_APP}'); import celina_pkg.router; print('celina_pkg.router: OK')" || fail "Import verification failed"
-run "${CELINA_VENV}/bin/python" -P -c "import sys; sys.path.insert(0, '${CELINA_APP}'); from celina_pkg.gear0_5_smolLM import gear0_5_smolLM_available; print('gear0_5_smolLM: OK')" || fail "smolLM import verification failed"
+run env "PYTHONPATH=${CELINA_APP}" "${CELINA_VENV}/bin/python" -P -c "import celina_pkg.router; print('celina_pkg.router: OK')" || fail "Import verification failed"
+run env "PYTHONPATH=${CELINA_APP}" "${CELINA_VENV}/bin/python" -P -c "from celina_pkg.gear0_5_smolLM import gear0_5_smolLM_available; print('gear0_5_smolLM: OK')" || fail "smolLM import verification failed"
 
 # ------------------------------------------------------------------
 # 8. Exit with proper code
