@@ -800,9 +800,10 @@ def test_pass5_107_dispatch_calls_server_unload_before_main_brain_wake(
         def is_loaded(self) -> bool:
             return self._loaded
 
-        def sleep(self) -> None:
+        def sleep(self) -> bool:
             events.append("main_brain.sleep")
             self._loaded = False
+            return True
 
         def wake(self) -> None:
             events.append("main_brain.wake")
@@ -812,15 +813,16 @@ def test_pass5_107_dispatch_calls_server_unload_before_main_brain_wake(
         def __init__(self, *args, **kwargs) -> None:
             pass
 
-        def load(self, *args, **kwargs) -> None:
+        def start_ready(self, *args, **kwargs) -> None:
             events.append("server.load")
 
         def chat(self, *args, **kwargs) -> dict:
             events.append("server.chat")
             return {"choices": [{"message": {"content": "def ok(): return 1"}}]}
 
-        def unload(self, *args, **kwargs) -> None:
+        def unload(self, *args, **kwargs) -> bool:
             events.append("server.unload")
+            return True
 
     monkeypatch.setattr(llama_server, "LlamaServer", _SpyServer)
 
@@ -1061,9 +1063,9 @@ def _call_llama_load(srv, model_file: str, ready_timeout: float) -> None:
     import inspect
 
     if "ready_timeout" in inspect.signature(srv.load).parameters:
-        srv.load(model_file, ready_timeout=ready_timeout)
+        return srv.load(model_file, ready_timeout=ready_timeout)
     else:
-        srv.load(model_file)
+        return srv.load(model_file, ready_timeout_s=ready_timeout)
 
 
 def test_r2_124_fake_subprocess_stderr_flood_does_not_deadlock(tmp_path: Path):
@@ -1077,7 +1079,7 @@ def test_r2_124_fake_subprocess_stderr_flood_does_not_deadlock(tmp_path: Path):
     try:
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
             fut = pool.submit(_call_llama_load, srv, model_file, 3.0)
-            fut.result(timeout=4.0)
+            assert fut.result(timeout=4.0) is True
     finally:
         srv.unload()
 

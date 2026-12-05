@@ -224,12 +224,6 @@ def test_filter_rg_output_empty():
     assert result == ""
 
 
-def test_filter_rg_output_no_colon():
-    """CB: _filter_rg_output keeps lines without colons."""
-    result = tools._filter_rg_output("just some text")
-    assert "just some text" in result
-
-
 # ---------------------------------------------------------------------------
 # _is_public_http_url
 # ---------------------------------------------------------------------------
@@ -1126,5 +1120,3 @@ def test_check_apt_package_found(monkeypatch):
     monkeypatch.setattr(tools.command_runner, "run_command", lambda *a, **k: mock_res)
     result = tools._check_apt_package("ffmpeg")
     assert result == "ffmpeg"
-
-

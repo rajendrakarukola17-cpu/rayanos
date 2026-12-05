@@ -125,6 +125,21 @@ class TestGitLfsPointer:
         assert why == "lfs_pointer"
 
 
+def test_unreadable_weights_fail_closed_in_both_resolvers(tmp_path, monkeypatch):
+    from celina_pkg import llama_server
+
+    model = tmp_path / "model.gguf"
+    with model.open("wb") as fh:
+        fh.truncate(dispatch._MIN_MODEL_BYTES + 1)
+
+    def unreadable(_path):
+        raise PermissionError("cannot inspect weights")
+
+    monkeypatch.setattr(llama_server, "is_lfs_pointer", unreadable)
+    assert main_brain._resolve_model(str(model)) is None
+    assert dispatch._resolve_model(str(model))[0] is None
+
+
 # -- 3. specialist load/unload ------------------------------------------------
 
 
@@ -134,12 +149,12 @@ class _RecordingServer:
     instances: list[_RecordingServer] = []
     raise_on_chat = False
 
-    def __init__(self, model_path=None, ctx=None):
+    def __init__(self, model_path=None, ctx=None, port=None):
         self.model_path = model_path
         self.calls: list[str] = []
         _RecordingServer.instances.append(self)
 
-    def load(self, model_path):
+    def start_ready(self, model_path):
         self.calls.append("load")
 
     def chat(self, messages, **kwargs):
@@ -150,6 +165,7 @@ class _RecordingServer:
 
     def unload(self):
         self.calls.append("unload")
+        return True
 
 
 @pytest.fixture
@@ -167,27 +183,56 @@ def recording_server(monkeypatch):
 GGUF_SPEC = {"name": "math", "model_path": "models/real.gguf", "quant": "Q4", "n_ctx": 8192}
 
 
+def _dispatch_test_spec(tmp_path, spec, briefing, *, runner=None):
+    model = tmp_path / spec["model_path"]
+    model.parent.mkdir(parents=True, exist_ok=True)
+    with model.open("wb") as file:
+        file.truncate(dispatch._min_model_bytes(str(model)) + 1)
+
+    class Brain:
+        def is_loaded(self):
+            return False
+
+    briefing = {"task_shape": "general", **briefing}
+    candidate = {
+        **spec,
+        "status": "execution",
+        "min_ram_gb": 0,
+        "task_shapes": [briefing.get("task_shape", "general")],
+        "trigger_rules": [],
+        "conflicts_with": [],
+    }
+    return dispatch.dispatch(
+        briefing,
+        Brain(),
+        available_ram_gb=16,
+        models_root=tmp_path,
+        candidates=[candidate],
+        runner=runner,
+    )
+
+
 class TestSpecialistLifecycle:
     """The 8 GB rule is enforced by unload(), not by a comment."""
 
-    def test_load_is_actually_called(self, recording_server):
+    def test_load_is_actually_called(self, recording_server, tmp_path):
         """Without load() the real path only worked if a server was already up."""
-        dispatch._run_specialist(GGUF_SPEC, {"intent": "2+2", "task_shape": "math"})
+        _dispatch_test_spec(tmp_path, GGUF_SPEC, {"intent": "2+2", "task_shape": "math"})
         assert recording_server.instances[0].calls[0] == "load"
 
-    def test_unload_runs_after_chat_on_success(self, recording_server):
-        dispatch._run_specialist(GGUF_SPEC, {"intent": "2+2", "task_shape": "math"})
+    def test_unload_runs_after_chat_on_success(self, recording_server, tmp_path):
+        _dispatch_test_spec(tmp_path, GGUF_SPEC, {"intent": "2+2", "task_shape": "math"})
         calls = recording_server.instances[0].calls
         assert calls == ["load", "chat", "unload"], calls
 
-    def test_unload_runs_even_when_chat_raises(self, recording_server):
+    def test_unload_runs_even_when_chat_raises(self, recording_server, tmp_path):
         """A raised chat() is exactly when a half-loaded server is left behind."""
         recording_server.raise_on_chat = True
-        result = dispatch._run_specialist(GGUF_SPEC, {"intent": "x", "task_shape": "math"})
+        result = _dispatch_test_spec(tmp_path, GGUF_SPEC, {"intent": "x", "task_shape": "math"})
         calls = recording_server.instances[0].calls
         assert "unload" in calls, f"unload never ran: {calls}"
         assert calls[-1] == "unload", calls
-        assert not result.ok()
+        assert not result.responded
 
     def test_unload_happens_before_the_main_brain_wakes(self, recording_server, tmp_path):
         """The whole point: weights gone before the Main Brain asks for RAM.
@@ -214,6 +259,7 @@ class TestSpecialistLifecycle:
             def sleep(self):
                 events.append("brain_sleep")
                 self._loaded = False
+                return True
 
             def wake(self):
                 events.append("brain_wake")
@@ -227,7 +273,7 @@ class TestSpecialistLifecycle:
         class HookedServer(_RecordingServer):
             def unload(self):
                 events.append("specialist_unload")
-                super().unload()
+                return super().unload()
 
         import celina_pkg.llama_server as llama_server
 
@@ -261,7 +307,7 @@ class TestSpecialistLifecycle:
         assert "specialist_unload" in events, f"no unload in {events}"
         assert events.index("specialist_unload") < events.index("brain_wake"), events
 
-    def test_unload_does_not_touch_a_server_that_was_never_created(self, monkeypatch):
+    def test_unload_does_not_touch_a_server_that_was_never_created(self, monkeypatch, tmp_path):
         """An import failure inside the try must not mask the real error."""
         import celina_pkg.llama_server as llama_server
 
@@ -269,15 +315,16 @@ class TestSpecialistLifecycle:
             raise OSError("binary missing")
 
         monkeypatch.setattr(llama_server, "LlamaServer", exploding)
-        result = dispatch._run_specialist(GGUF_SPEC, {"intent": "x", "task_shape": "math"})
-        assert not result.ok()
-        assert "specialist_error" in str((result.metadata or {}).get("reason", ""))
+        result = _dispatch_test_spec(tmp_path, GGUF_SPEC, {"intent": "x", "task_shape": "math"})
+        assert not result.responded
+        assert "specialist_raised:OSError" in result.actions
 
-    def test_runner_path_does_not_construct_a_server(self, recording_server):
+    def test_runner_path_does_not_construct_a_server(self, recording_server, tmp_path):
         """The sandbox path must stay free of real servers."""
-        dispatch._run_specialist(
-            GGUF_SPEC, {"intent": "x"}, runner=lambda s, b: "from runner"
+        result = _dispatch_test_spec(
+            tmp_path, GGUF_SPEC, {"intent": "x"}, runner=lambda s, b: "from runner"
         )
+        assert result.responded
         assert recording_server.instances == []
 
 
@@ -310,7 +357,7 @@ class TestOnnxRouting:
         assert present is False
         assert why.startswith("too_small")
 
-    def test_onnx_is_refused_by_name_not_by_llama_server(self):
+    def test_onnx_is_refused_by_name_not_by_llama_server(self, tmp_path):
         """Clear `unsupported_runtime:onnx`, not a GGUF parse error."""
         spec = {
             "name": "yolo",
@@ -318,18 +365,18 @@ class TestOnnxRouting:
             "quant": "FP16",
             "n_ctx": 8192,
         }
-        result = dispatch._run_specialist(spec, {"intent": "detect objects"})
-        assert not result.ok()
-        assert (result.metadata or {}).get("reason") == "unsupported_runtime:onnx"
+        result = _dispatch_test_spec(tmp_path, spec, {"intent": "detect objects"})
+        assert not result.responded
+        assert result.reason == dispatch.REASON_UNSUPPORTED_RUNTIME
 
-    def test_onnx_is_rejected_before_a_server_is_ever_built(self, recording_server):
+    def test_onnx_is_rejected_before_a_server_is_ever_built(self, recording_server, tmp_path):
         spec = {
             "name": "biometric",
             "model_path": "models/speechbrain-ecapa.onnx",
             "quant": "FP32",
             "n_ctx": 8192,
         }
-        dispatch._run_specialist(spec, {"intent": "whose voice is this"})
+        _dispatch_test_spec(tmp_path, spec, {"intent": "whose voice is this"})
         assert recording_server.instances == [], "ONNX must never reach LlamaServer"
 
     def test_unsupported_runtime_is_declared_in_the_closed_vocabulary(self):
@@ -462,7 +509,9 @@ class TestPromptInjectionBoundary:
 class TestImportSafety:
     """`router` imports dispatch/main_brain at the bottom; prompts must not loop."""
 
-    @pytest.mark.parametrize("first", ["celina_pkg.prompts", "celina_pkg.router", "celina_pkg.dispatch"])
+    @pytest.mark.parametrize(
+        "first", ["celina_pkg.prompts", "celina_pkg.router", "celina_pkg.dispatch"]
+    )
     def test_no_circular_import_under_either_order(self, first):
         script = f"import {first}; import celina_pkg.prompts; print('OK')"
         out = subprocess.run(

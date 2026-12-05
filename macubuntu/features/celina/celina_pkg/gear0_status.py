@@ -15,9 +15,8 @@ from __future__ import annotations
 import os
 import shutil
 import sys
-from pathlib import Path
 
-_AUDIT_LOG = Path.home() / ".local" / "share" / "celina" / "gear0_audit.log"
+from .gear0_audit import audit_read
 
 
 def status_gear0() -> str:
@@ -49,15 +48,7 @@ def status_gear0() -> str:
 
 def status_audit_tail(lines_count: int = 10) -> str:
     """Show the tail of the audit log."""
-    try:
-        if not _AUDIT_LOG.exists():
-            return "No audit log found."
-        lines = _AUDIT_LOG.read_text(errors="ignore").splitlines()
-        if not lines:
-            return "Audit log is empty."
-        return "\n".join(lines[-lines_count:])
-    except Exception as exc:
-        return f"Failed to read audit log: {exc}"
+    return audit_read(tail=lines_count)
 
 
 # ---------------------------------------------------------------------------

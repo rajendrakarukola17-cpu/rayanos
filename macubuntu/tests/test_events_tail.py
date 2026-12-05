@@ -2,6 +2,7 @@ import asyncio
 import io
 import json
 import time
+import pytest
 
 from celina_pkg import events, tail
 
@@ -115,3 +116,40 @@ def test_route_mirror_does_not_persist_arbitrary_model_output(tmp_path, monkeypa
     )
     assert "secret prompt" not in path.read_text()
     assert json.loads(path.read_text())["payload"]["task_shape"] == "other"
+
+
+def test_route_mirror_only_persists_safe_metadata(tmp_path, monkeypatch):
+    path = tmp_path / "events.jsonl"
+    monkeypatch.setenv("CELINA_EVENTS_FILE", str(path))
+    events._append(
+        {
+            "timestamp": 1,
+            "type": "pipeline.route",
+            "payload": {
+                "intent": "coder",
+                "task_shape": "coding",
+                "confidence": "private prompt contents",
+                "extra": "another private detail",
+            },
+        }
+    )
+    contents = path.read_text()
+    assert "private" not in contents
+    assert json.loads(contents)["payload"] == {"intent": "coder", "task_shape": "coding"}
+
+
+def test_route_mirror_handles_unhashable_labels(tmp_path, monkeypatch):
+    path = tmp_path / "events.jsonl"
+    monkeypatch.setenv("CELINA_EVENTS_FILE", str(path))
+    events._append(
+        {"timestamp": 1, "type": "pipeline.route", "payload": {"intent": {}, "task_shape": []}}
+    )
+    assert json.loads(path.read_text())["payload"] == {"intent": "other", "task_shape": "other"}
+
+
+@pytest.mark.parametrize("confidence", [True, -1, 2, float("nan"), float("inf"), 10**500])
+def test_route_mirror_discards_invalid_confidence(tmp_path, monkeypatch, confidence):
+    path = tmp_path / "events.jsonl"
+    monkeypatch.setenv("CELINA_EVENTS_FILE", str(path))
+    events._append({"timestamp": 1, "type": "pipeline.route", "payload": {"confidence": confidence}})
+    assert json.loads(path.read_text())["payload"] == {}

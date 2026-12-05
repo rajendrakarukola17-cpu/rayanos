@@ -43,9 +43,9 @@ Ordered by inbound imports (how much of the package depends on them).
 | `celina_pkg.model_integrity` | 5 |
 | `celina_pkg.gear05` | 4 |
 | `celina_pkg.model_selector` | 4 |
-| `celina_pkg.llama_server` | 3 |
 | `celina_pkg.world_model` | 3 |
 | `celina_pkg.harness` | 2 |
+| `celina_pkg.llama_server` | 2 |
 | `celina_pkg.memory` | 2 |
 | `celina_pkg.router` | 2 |
 | `celina_pkg.router_receipts` | 2 |

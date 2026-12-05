@@ -105,7 +105,7 @@ class TestLlamaLifecycleHardening(unittest.TestCase):
         mock_proc = MagicMock()
         mock_proc.poll.return_value = 1
         mock_proc.returncode = 1
-        mock_proc.stderr.read.return_value = b"fatal: bad gguf header"
+        mock_proc.stderr.read.side_effect = [b"fatal: bad gguf header", b""]
 
         ls = LlamaServer(port=port, ready_timeout_s=1.0)
         with patch("subprocess.Popen", return_value=mock_proc):

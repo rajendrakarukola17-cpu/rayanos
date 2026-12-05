@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import atexit
 import json
 import logging
 import os
@@ -16,6 +17,29 @@ from pathlib import Path
 from typing import Any
 
 _LOG = logging.getLogger(__name__)
+_LFS_POINTER = b"version https://git-lfs.github.com/spec/v1"
+
+
+def model_candidates(model_path: str, root: Path | None = None) -> list[Path]:
+    """Find an absolute, configured or checkout-relative model path."""
+    path = Path(model_path)
+    if path.is_absolute():
+        return [path]
+    if root is not None:
+        return [root / path]
+    checkout = Path(__file__).resolve().parents[4]
+    candidates = [checkout / path, path]
+    configured = os.environ.get("CELINA_MODELS_DIR")
+    if configured and path.parts[:1] == ("models",):
+        candidates.insert(0, Path(configured).joinpath(*path.parts[1:]))
+    return candidates
+
+
+def is_lfs_pointer(path: Path) -> bool:
+    """Identify a Git LFS pointer without reading the whole weights file."""
+    with path.open("rb") as stream:
+        return stream.read(len(_LFS_POINTER)) == _LFS_POINTER
+
 
 STATE_STOPPED = "stopped"
 STATE_STARTING = "starting"
@@ -73,6 +97,7 @@ class LlamaServer:
         self.binary = binary or shutil.which("llama-server") or "/usr/local/bin/llama-server"
         self.timeout = float(timeout)
         self.ready_timeout_s = float(ready_timeout_s)
+        # All HTTP requests go to the fixed loopback host, never a caller-supplied URL.
         self.base_url = f"http://127.0.0.1:{self.port}"
         self._proc: subprocess.Popen[bytes] | None = None
         self._sleeping = False
@@ -80,6 +105,9 @@ class LlamaServer:
         self.last_error: str = ""
         self.stderr_tail: str = ""
         self._lock = threading.RLock()
+        self._stderr_buffer = bytearray()
+        self._stderr_lock = threading.Lock()
+        self._stderr_thread: threading.Thread | None = None
 
     def build_command(self, model_path: str | None = None) -> list[str]:
         m = model_path or self.model_path
@@ -89,6 +117,8 @@ class LlamaServer:
             m,
             "-c",
             str(self.ctx),
+            "--host",
+            "127.0.0.1",
             "--port",
             str(self.port),
             "--sleep-idle-seconds",
@@ -102,16 +132,26 @@ class LlamaServer:
             sock.settimeout(0.2)
             return sock.connect_ex(("127.0.0.1", self.port)) == 0
 
-    def _read_stderr_tail(self, max_bytes: int = 2048) -> str:
-        if self._proc is None or self._proc.stderr is None:
-            return ""
+    def _drain_stderr(self, stream: Any, buffer: bytearray) -> None:
+        """Continuously drain the pipe while retaining only a bounded diagnostic tail."""
         try:
-            raw = self._proc.stderr.read(max_bytes * 4)
-            if isinstance(raw, bytes):
-                return raw[-max_bytes:].decode("utf-8", errors="replace")
-            return str(raw)[-max_bytes:]
-        except Exception:
-            return ""
+            while True:
+                chunk = stream.read(4096)
+                if not isinstance(chunk, bytes) or not chunk:
+                    break
+                with self._stderr_lock:
+                    buffer.extend(chunk)
+                    del buffer[:-2048]
+        except (OSError, ValueError):
+            pass
+        finally:
+            stream.close()
+
+    def _read_stderr_tail(self) -> str:
+        if self._stderr_thread is not None:
+            self._stderr_thread.join(timeout=0.2)
+        with self._stderr_lock:
+            return bytes(self._stderr_buffer).decode("utf-8", errors="replace")
 
     def _verify_served_model(self) -> bool:
         """Verify /models (if present) serves the requested model."""
@@ -139,10 +179,13 @@ class LlamaServer:
     def load(self, model_path: str | Path, *, ready_timeout_s: float | None = None) -> bool:
         """Start llama-server and wait for /health + model verification."""
         with self._lock:
-            self.unload()
+            if not self.unload():
+                return False
             self.model_path = str(model_path)
             self.last_error = ""
             self.stderr_tail = ""
+            with self._stderr_lock:
+                self._stderr_buffer = bytearray()
 
             if self._port_in_use():
                 self.state = STATE_FAILED
@@ -165,6 +208,14 @@ class LlamaServer:
                 self._proc = None
                 return False
 
+            if self._proc.stderr is not None:
+                self._stderr_thread = threading.Thread(
+                    target=self._drain_stderr,
+                    args=(self._proc.stderr, self._stderr_buffer),
+                    daemon=True,
+                )
+                self._stderr_thread.start()
+
             deadline = time.monotonic() + (
                 float(ready_timeout_s) if ready_timeout_s is not None else self.ready_timeout_s
             )
@@ -175,6 +226,7 @@ class LlamaServer:
                     self.last_error = (
                         f"llama-server exited during start (rc={self._proc.returncode})"
                     )
+                    self._proc.wait()
                     self._proc = None
                     return False
                 if self.health():
@@ -185,6 +237,7 @@ class LlamaServer:
                         return False
                     self._sleeping = False
                     self.state = STATE_READY
+                    atexit.register(self.unload)
                     return True
                 time.sleep(0.05)
 
@@ -208,7 +261,18 @@ class LlamaServer:
                 self._proc = None
             self._sleeping = False
             self.state = STATE_STOPPED
+            atexit.unregister(self.unload)
             return True
+
+    def running(self) -> bool:
+        """Whether this instance owns a live server process."""
+        with self._lock:
+            return self._proc is not None and self._proc.poll() is None
+
+    def start_ready(self, model_path: str | Path) -> None:
+        """Start the owned server and fail closed if it never becomes ready."""
+        if not self.load(model_path):
+            raise RuntimeError(self.last_error or "llama-server failed to start")
 
     def health(self) -> bool:
         req = urllib.request.Request(f"{self.base_url}/health", method="GET")

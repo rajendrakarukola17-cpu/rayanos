@@ -33,13 +33,15 @@ Every branch returns a `DispatchResult`; nothing here raises into the router.
 from __future__ import annotations
 
 import logging
+import math
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import specialist_registry
+from . import llama_server, specialist_registry
 from .gear05 import Response
-from .main_brain import MainBrain, _is_git_lfs_pointer
+from .main_brain import MainBrain, _extract_text
 
 log = logging.getLogger(__name__)
 
@@ -91,6 +93,7 @@ REASON_SPECIALIST_FAILED = "specialist_failed"
 # An ONNX executor has no GGUF runtime. Distinct from specialist_failed so
 # telemetry separates "we cannot run this format yet" from "it ran and broke".
 REASON_UNSUPPORTED_RUNTIME = "unsupported_runtime"
+REASON_CLEANUP_FAILED = "specialist_cleanup_failed"
 REASON_RESERVED = "reserved_for_agent_5"
 
 REASONS = (
@@ -102,6 +105,7 @@ REASONS = (
     REASON_CONFLICT,
     REASON_SPECIALIST_FAILED,
     REASON_UNSUPPORTED_RUNTIME,
+    REASON_CLEANUP_FAILED,
     REASON_RESERVED,
 )
 
@@ -122,9 +126,10 @@ class DispatchResult:
     loaded: bool = False
     slept_main_brain: bool = False
     actions: list[str] = field(default_factory=list)
+    can_retry_main_brain: bool = True
 
 
-def _model_exists(model_path: str, *, root: Path | None = None) -> tuple[bool, str]:
+def _resolve_model(model_path: str, *, root: Path | None = None) -> tuple[Path | None, str]:
     """Whether the model file is loadable, and if not, why not.
 
     Returns a reason rather than a bare bool so the caller can distinguish
@@ -132,36 +137,28 @@ def _model_exists(model_path: str, *, root: Path | None = None) -> tuple[bool, s
     problems with different fixes.
     """
     if not model_path:
-        return False, "no_model_path"
-    # parents[4] is the repo root, matching download_models/gear05/voice_backends.
-    # parents[3] resolved to <root>/macubuntu, where nothing is ever downloaded,
-    # so the relative branch could not match a real model (#107).
-    base = root or Path(__file__).resolve().parents[4]
-    path = Path(model_path)
-    candidates = [path] if path.is_absolute() else [base / model_path, Path(model_path)]
+        return None, "no_model_path"
+    why = "absent"
     floor = _min_model_bytes(model_path)
-    for candidate in candidates:
-        try:
-            if not candidate.is_file():
-                continue
-            if _is_git_lfs_pointer(candidate):
-                # Not a small model: not a model at all. Named separately because
-                # the fix is `git lfs pull`, not "download it again".
-                return False, "lfs_pointer"
-            size = candidate.stat().st_size
-            if size >= floor:
-                return True, "present"
-        except OSError:
-            continue
-    # Distinguish the two failure modes now that no candidate qualified.
-    for candidate in candidates:
+    for candidate in llama_server.model_candidates(model_path, root):
         try:
             if candidate.is_file():
+                if llama_server.is_lfs_pointer(candidate):
+                    why = "lfs_pointer"
+                    continue
                 size = candidate.stat().st_size
-                return False, f"too_small({size}B/{floor}B for {path.suffix or 'no suffix'})"
+                if size < floor:
+                    why = f"too_small({size}B/{floor}B for {candidate.suffix or 'no suffix'})"
+                    continue
+                return candidate.resolve(), "present"
         except OSError:
             continue
-    return False, "absent"
+    return None, why
+
+
+def _model_exists(model_path: str, *, root: Path | None = None) -> tuple[bool, str]:
+    path, reason = _resolve_model(model_path, root=root)
+    return path is not None, reason
 
 
 def select_specialist(
@@ -227,24 +224,6 @@ def _conflicts_with_loaded(specialist: dict, loaded: list[str]) -> str | None:
     return None
 
 
-def _append_unload_action(actions: list[str], specialist: dict, *, using_runner: bool) -> None:
-    """Record the unload step truthfully.
-
-    Three cases, and the log has to tell them apart because it is the only
-    record an operator has of what actually ran:
-
-    * a runner was supplied -- no server exists, and never did;
-    * an ONNX executor -- refused before a server was built;
-    * anything else -- `_run_specialist` built a server and unloaded it in its
-      own `finally`, so the step happened even when the result is a failure.
-    """
-    model_path = str(specialist.get("model_path", ""))
-    if not using_runner and _is_onnx(model_path):
-        actions.append("no_unload(onnx_has_no_gguf_runtime)")
-    else:
-        actions.append("unload(specialist)")
-
-
 def dispatch(
     briefing: dict,
     main_brain: MainBrain,
@@ -255,6 +234,7 @@ def dispatch(
     runner: Any | None = None,
     models_root: Path | None = None,
     candidates: list[dict] | None = None,
+    measure_available_ram: Callable[[], float] | None = None,
 ) -> DispatchResult:
     """Route a briefing to a specialist, or fall back to the Main Brain.
 
@@ -264,6 +244,8 @@ def dispatch(
 
     `candidates` overrides the registry lookup -- for tests, and for a future
     caller that has already narrowed the field.
+    Production callers can supply `measure_available_ram` to confirm the
+    OS actually has enough memory after the Main Brain reports sleeping.
 
     `multi_turn` is the caller's assertion that this conversation has context
     the Main Brain is holding. It is what makes the insufficient-RAM branch
@@ -284,8 +266,8 @@ def dispatch(
     # 1. Is the model actually there? Checked before any RAM arithmetic:
     #    there is no point evicting the Main Brain for a file that is absent,
     #    and doing so would lose context for nothing.
-    present, why = _model_exists(specialist.get("model_path", ""), root=models_root)
-    if not present:
+    model_file, why = _resolve_model(specialist.get("model_path", ""), root=models_root)
+    if model_file is None:
         actions.append(f"model_check:{why}")
         # "too_small" is the only diagnostic that means "the file is here but
         # wrong"; absent and lfs_pointer both mean "no usable weights", and the
@@ -293,6 +275,11 @@ def dispatch(
         reason = REASON_MODEL_TOO_SMALL if why.startswith("too_small") else REASON_MODEL_ABSENT
         log.info("dispatch: %s unavailable (%s)", name, why)
         return DispatchResult(responded=False, reason=reason, specialist=name, actions=actions)
+    if runner is None and model_file.suffix.lower() != ".gguf":
+        actions.append("unsupported_model_format")
+        return DispatchResult(
+            responded=False, reason=REASON_UNSUPPORTED_RUNTIME, specialist=name, actions=actions
+        )
 
     # 2. Conflicts with something already resident.
     conflict = _conflicts_with_loaded(specialist, loaded)
@@ -346,8 +333,34 @@ def dispatch(
         # free, so the sleep below makes room. Fall through.
 
     # 4. Free the Main Brain's memory before the specialist needs it.
+    slept = False
+    post_sleep_ram = available_ram_gb
     if main_brain.is_loaded():
-        main_brain.sleep()
+        if not main_brain.sleep():
+            actions.append("insufficient_ram:main_brain_sleep_failed")
+            return DispatchResult(
+                responded=False, reason=REASON_INSUFFICIENT_RAM, specialist=name, actions=actions
+            )
+        slept = True
+        if measure_available_ram is None:
+            post_sleep_ram += main_brain.ram_footprint_gb
+        else:
+            try:
+                post_sleep_ram = float(measure_available_ram())
+                if not math.isfinite(post_sleep_ram) or post_sleep_ram < 0:
+                    raise ValueError("invalid available RAM measurement")
+            except Exception as exc:  # noqa: BLE001 - fail closed on measurement failure
+                log.warning("dispatch: unable to measure available RAM: %s", exc)
+                actions.append("insufficient_ram:measurement_failed")
+                main_brain.wake()
+                actions.append("wake(main_brain)")
+                return DispatchResult(
+                    responded=False,
+                    reason=REASON_INSUFFICIENT_RAM,
+                    specialist=name,
+                    slept_main_brain=True,
+                    actions=actions,
+                )
         actions.append("sleep(main_brain)")
     else:
         actions.append("sleep(main_brain):already_asleep")
@@ -357,7 +370,6 @@ def dispatch(
     #     not -- so the pre-sleep comparison in step 3 is not the last word.
     #     Then verify the sleep was actually enough: a 32B Main Brain and a 20
     #     GB specialist can each fit alone while neither can follow the other.
-    post_sleep_ram = available_ram_gb + main_brain.ram_footprint_gb
     if post_sleep_ram < min_ram:
         actions.append(f"insufficient_ram:after_sleep({post_sleep_ram:.1f}<{min_ram:.1f})")
         log.warning(
@@ -368,47 +380,61 @@ def dispatch(
             post_sleep_ram,
         )
         # Put the Main Brain back: we slept it, and we are not using the memory.
-        main_brain.wake()
-        actions.append("wake(main_brain)")
+        if slept:
+            main_brain.wake()
+            actions.append("wake(main_brain)")
         return DispatchResult(
             responded=False,
             reason=REASON_INSUFFICIENT_RAM,
             specialist=name,
-            slept_main_brain=True,
+            slept_main_brain=slept,
             actions=actions,
         )
 
-    # 5. Load, run, unload, wake.
-    #
-    #    `try/except/finally` rather than `try/finally`: a `runner` supplied by
-    #    a caller can raise, and this function's contract is that dispatch
-    #    never raises into the router. The `finally` still guarantees the wake,
-    #    so a raising specialist cannot leave the Main Brain asleep and the
-    #    next turn answering with no reasoning layer at all.
-    #
-    #    `wake()` is called after `unload()` on purpose: the specialist's
-    #    weights must be gone before the Main Brain asks for its memory back,
-    #    otherwise the two are resident at once -- exactly the condition the
-    #    8 GB rule exists to prevent. That ordering is `_run_specialist`'s job:
-    #    it unloads in its own `finally`, so by the time it returns the weights
-    #    are already gone and this `wake()` is genuinely after the unload.
-    #
-    #    The action log used to append `unload(specialist)` here unconditionally,
-    #    which recorded an unload that never happened. It is now recorded only
-    #    when the runtime actually owns a server, and the ONNX path says so.
+    # If inference fails, still release the specialist before restoring the
+    # Main Brain. If cleanup fails, loading the Main Brain could exhaust RAM.
     response: Response | None = None
+    server = None
+    specialist_loaded = False
+    cleanup_failed = False
     try:
+        if runner is None:
+            server = llama_server.LlamaServer(ctx=int(specialist.get("n_ctx", 8192)), port=8083)
+            server.start_ready(model_file)
+        specialist_loaded = True
         actions.append("load(specialist)")
-        response = _run_specialist(specialist, briefing, runner=runner)
-        _append_unload_action(actions, specialist, using_runner=runner is not None)
+        if runner is None:
+            from . import prompts
+
+            reply = server.chat(prompts.assemble_specialist(specialist, briefing))
+            answer = _extract_text(reply)
+            if answer:
+                response = Response(
+                    text=answer,
+                    resolved_at="L4.5_specialist",
+                    metadata={"specialist": name, "quant": specialist["quant"]},
+                )
+        else:
+            response = _normalise(runner(specialist, briefing))
     except Exception as exc:  # noqa: BLE001 - a specialist failure must not escape
         actions.append(f"specialist_raised:{type(exc).__name__}")
         log.warning("dispatch: specialist %s raised: %s", name, exc)
     finally:
-        main_brain.wake()
-        actions.append("wake(main_brain)")
+        try:
+            if server is not None:
+                if server.unload() is not True:
+                    raise RuntimeError("specialist unload was not confirmed")
+            if specialist_loaded:
+                actions.append("unload(specialist)")
+        except Exception:
+            cleanup_failed = True
+            actions.append("specialist_cleanup_failed")
+            log.exception("dispatch: failed to unload specialist %s", name)
+        if slept and not cleanup_failed:
+            main_brain.wake()
+            actions.append("wake(main_brain)")
 
-    if response is None or not response.ok():
+    if cleanup_failed or response is None or not response.ok():
         actions.append("specialist_failed")
         log.info(
             "dispatch: %s failed (%s), falling back",
@@ -417,11 +443,12 @@ def dispatch(
         )
         return DispatchResult(
             responded=False,
-            reason=REASON_SPECIALIST_FAILED,
+            reason=REASON_CLEANUP_FAILED if cleanup_failed else REASON_SPECIALIST_FAILED,
             specialist=name,
-            loaded=True,
-            slept_main_brain=True,
+            loaded=specialist_loaded,
+            slept_main_brain=slept,
             actions=actions,
+            can_retry_main_brain=not cleanup_failed,
         )
 
     return DispatchResult(
@@ -429,72 +456,10 @@ def dispatch(
         reason=REASON_OK,
         response=response,
         specialist=name,
-        loaded=True,
-        slept_main_brain=True,
+        loaded=specialist_loaded,
+        slept_main_brain=slept,
         actions=actions,
     )
-
-
-def _run_specialist(specialist: dict, briefing: dict, *, runner: Any | None = None) -> Response:
-    """Run one specialist, normalised to Agent 3's `Response` contract.
-
-    `runner` exists because no specialist model exists in the build sandbox.
-    Without it this function can only ever be exercised on the real path on a
-    machine with the GGUF, which would leave the RAM logic untested -- the
-    exact gap the 8 GB rule cannot afford.
-    """
-    if runner is not None:
-        return _normalise(runner(specialist, briefing))
-
-    # Real path: only reachable with a model on disk.
-    from . import prompts
-
-    model_path = str(specialist.get("model_path", ""))
-
-    # An ONNX executor cannot be handed to LlamaServer, which speaks GGUF only.
-    # Refuse it *by name* rather than letting the constructor raise a confusing
-    # parse error deep inside llama-server: yolo and biometric are legitimately
-    # ONNX, and "this format has no runner yet" is a different fact from "this
-    # specialist broke" (#107).
-    if _is_onnx(model_path):
-        return _failed("unsupported_runtime:onnx")
-
-    server = None
-    try:
-        from .llama_server import LlamaServer
-
-        server = LlamaServer(
-            model_path=model_path,
-            ctx=int(specialist.get("n_ctx", 8192)),
-        )
-        # load() starts the subprocess. Without it chat() only ever worked when
-        # a server happened to be running already, which is why the sandbox
-        # never noticed: no model exists here, so the real path is never taken.
-        server.load(model_path)
-        reply = server.chat(prompts.assemble_specialist(specialist, briefing))
-        text = str(reply.get("choices", [{}])[0].get("message", {}).get("content", ""))
-        if not text:
-            return _failed("empty_completion")
-        return Response(
-            text=text,
-            resolved_at="L4.5_specialist",
-            metadata={"specialist": specialist["name"], "quant": specialist["quant"]},
-        )
-    except Exception as exc:  # noqa: BLE001 - must fall back, never crash
-        log.warning("specialist %s raised: %s", specialist.get("name"), exc)
-        return _failed(f"specialist_error: {type(exc).__name__}")
-    finally:
-        # The 8 GB rule is not enforced by `wake()`; it is enforced here. The
-        # caller's action log claimed `unload(specialist)` while nothing was
-        # ever unloaded, so on a real 8 GB host the specialist's weights were
-        # still resident when the Main Brain asked for its memory back (#107).
-        # Unconditional, including when chat() raised: a raised chat() is
-        # exactly when a half-loaded server is most likely to be left behind.
-        if server is not None:
-            try:
-                server.unload()
-            except Exception as exc:  # noqa: BLE001 - unload must not mask the real error
-                log.warning("specialist %s unload failed: %s", specialist.get("name"), exc)
 
 
 def _normalise(value: Any) -> Response:

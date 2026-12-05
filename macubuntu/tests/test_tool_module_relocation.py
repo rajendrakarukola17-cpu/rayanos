@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 PKG = ROOT / "features/celina/celina_pkg"
@@ -24,6 +25,28 @@ def test_web_watch_service_targets_source_module_path():
     assert "ExecStart=/home/%i/.local/share/celina/venv/bin/python3 -m celina_pkg.tools.web_watch --run-once" in service
     assert "Environment=PYTHONPATH=/home/%i/.local/share/celina/app" in service
     assert f"Documentation=file://{expected}" in service
+
+
+@pytest.mark.parametrize(
+    ("unit", "module"),
+    [
+        ("celina-voice.service", "celina_pkg.voice"),
+        ("celina-approval-broker.service", "celina_pkg.approval_broker_daemon"),
+    ],
+)
+def test_user_unit_loads_installed_package_without_checkout(tmp_path, unit, module):
+    app = tmp_path / ".local/share/celina/app"
+    app.mkdir(parents=True)
+    shutil.copytree(PKG, app / "celina_pkg", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(ROOT / "features/celina/celina_hardware", app / "celina_hardware")
+    unit_text = (ROOT / "system/systemd" / unit).read_text()
+    assert "Environment=PYTHONPATH=%h/.local/share/celina/app" in unit_text
+    env = {**os.environ, "HOME": str(tmp_path), "PYTHONPATH": str(app)}
+    result = subprocess.run(
+        [sys.executable, "-P", "-c", f"import {module}"],
+        cwd=tmp_path, env=env, text=True, capture_output=True, timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_web_watch_help_as_direct_script_and_installed_module(tmp_path):

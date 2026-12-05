@@ -28,6 +28,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -1728,6 +1729,20 @@ class CelinaRouter:
                 resp.raise_for_status()
                 if not want_stream:
                     data = resp.json()
+                    choices = data.get("choices") if isinstance(data, dict) else None
+                    first = choices[0] if isinstance(choices, list) and choices else None
+                    message = first.get("message") if isinstance(first, dict) else None
+                    if not isinstance(message, dict):
+                        raise ValueError("Invalid completion message")
+                    content = message.get("content")
+                    tool_calls = message.get("tool_calls")
+                    if (
+                        (content is not None and not isinstance(content, str))
+                        or (tool_calls is not None and not isinstance(tool_calls, list))
+                        or (not (content or "").strip() and not tool_calls)
+                    ):
+                        raise ValueError("Unusable completion message")
+                    resp.close()
                     provider_router.mark_success(provider.name)
                     data["_celina_provider"] = provider.name
                     data["_celina_model"] = attempt_payload["model"]
@@ -1777,8 +1792,11 @@ class CelinaRouter:
                                 entry["function"]["name"] += str(fn_delta["name"])
                             if fn_delta.get("arguments"):
                                 entry["function"]["arguments"] += str(fn_delta["arguments"])
+                text = "".join(acc_text)
+                if not text.strip() and not tc_by_idx:
+                    raise ValueError("Empty completion stream")
                 provider_router.mark_success(provider.name)
-                msg: dict[str, Any] = {"role": "assistant", "content": "".join(acc_text)}
+                msg: dict[str, Any] = {"role": "assistant", "content": text}
                 if tc_by_idx:
                     msg["tool_calls"] = [tc_by_idx[i] for i in sorted(tc_by_idx)]
                 return {
@@ -4023,7 +4041,7 @@ class CelinaRouter:
         brain = _agent4_get_main_brain()
         model_ready = brain is not None and (
             brain.is_loaded()
-            or _agent4_main_brain._model_file_present(getattr(brain, "model_path", ""))
+            or _agent4_main_brain._resolve_model(getattr(brain, "model_path", "")) is not None
         )
         if not model_ready:
             logger.info("preempt: no main_brain loaded; falling through to Tier 1")
@@ -4135,7 +4153,10 @@ class CelinaRouter:
                     },
                 )
                 _orch_started = time.perf_counter()
-                esc = orch.orchestrate(packaged, brain, _agent4_dispatch)
+                dispatcher = partial(
+                    _agent4_dispatch.dispatch, measure_available_ram=_agent4_available_ram_gb
+                )
+                esc = orch.orchestrate(packaged, brain, dispatcher)
                 events.emit(
                     "pipeline.stage",
                     {
@@ -4800,6 +4821,7 @@ def escalate(
         multi_turn=multi_turn,
         runner=runner,
         models_root=models_root,
+        measure_available_ram=_agent4_available_ram_gb,
     )
     _agent4_log_event(
         "escalation",
@@ -4821,6 +4843,13 @@ def escalate(
             },
         )
         return result.response
+    if not result.can_retry_main_brain:
+        return _agent4_main_brain.Response(
+            text="",
+            resolved_at="L4_failed",
+            error="model_unavailable",
+            metadata={"reason": result.reason},
+        )
 
     # No specialist could serve it: the Main Brain answers with the briefing,
     # which is the whole reason the briefing carries the evidence and draft.

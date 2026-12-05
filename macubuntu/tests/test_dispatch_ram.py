@@ -40,6 +40,7 @@ class FakeBrain:
         self.calls.append("sleep")
         self._loaded = False
         self._slept = True
+        return True
 
     def wake(self):
         self.calls.append("wake")
@@ -135,6 +136,107 @@ def test_dispatch_never_propagates_a_runner_exception(models):
 
     result = _run(FakeBrain(), root=models, available_ram_gb=16.0, runner=boom)
     assert result.reason == dispatch.REASON_SPECIALIST_FAILED
+
+
+@pytest.mark.parametrize("fail_at", [None, "chat", "unload", "unload_false", "unload_none"])
+def test_real_dispatch_uses_resolved_weights_and_cleans_up_before_wake(
+    models, monkeypatch, fail_at
+):
+    calls = []
+    brain = FakeBrain()
+    monkeypatch.setattr(brain, "sleep", lambda: calls.append("sleep") or True)
+    monkeypatch.setattr(brain, "wake", lambda: calls.append("wake"))
+
+    class Server:
+        def __init__(self, **kwargs):
+            pass
+
+        def start_ready(self, path):
+            assert path == models / "models/qwen3.5-coder-7b-q4.gguf"
+            calls.append("start")
+
+        def chat(self, messages):
+            calls.append("chat")
+            if fail_at == "chat":
+                raise RuntimeError("completion failed")
+            return {"choices": [{"message": {"content": "fixed"}}]}
+
+        def unload(self):
+            calls.append("unload")
+            if fail_at == "unload":
+                raise RuntimeError("cleanup failed")
+            if fail_at == "unload_false":
+                return False
+            if fail_at == "unload_none":
+                return None
+            return True
+
+    monkeypatch.setattr(dispatch.llama_server, "LlamaServer", Server)
+    result = _run(brain, root=models, available_ram_gb=16.0)
+    expected = ["sleep", "start", "chat", "unload"]
+    if fail_at in {"unload", "unload_false", "unload_none"}:
+        assert result.reason == dispatch.REASON_CLEANUP_FAILED
+        assert not result.can_retry_main_brain
+    else:
+        expected.append("wake")
+    assert calls == expected
+    assert result.responded == (fail_at is None)
+
+
+def test_failed_sleep_never_loads_specialist(models, monkeypatch):
+    brain = FakeBrain(loaded=True)
+    monkeypatch.setattr(brain, "sleep", lambda: False)
+    result = _run(brain, root=models, available_ram_gb=6.0, runner=lambda s, b: "fixed")
+    assert result.reason == dispatch.REASON_INSUFFICIENT_RAM
+    assert not result.loaded
+    assert not result.slept_main_brain
+    assert "wake" not in brain.calls
+
+
+def test_measured_ram_takes_precedence_over_estimated_reclaim(models):
+    brain = FakeBrain(loaded=True, footprint=7.0)
+    result = _run(
+        brain,
+        root=models,
+        available_ram_gb=6.0,
+        measure_available_ram=lambda: 6.5,
+        runner=lambda s, b: "fixed",
+    )
+    assert result.reason == dispatch.REASON_INSUFFICIENT_RAM
+    assert not result.loaded
+    assert brain.calls[-2:] == ["sleep", "wake"]
+
+
+@pytest.mark.parametrize("measurement", [float("nan"), float("inf"), -1, None, "bad"])
+def test_invalid_ram_measurement_fails_closed_and_wakes_brain(models, measurement):
+    brain = FakeBrain()
+    result = _run(
+        brain,
+        root=models,
+        available_ram_gb=16.0,
+        measure_available_ram=lambda: measurement,
+        runner=lambda *_: pytest.fail("must not load specialist"),
+    )
+    assert result.reason == dispatch.REASON_INSUFFICIENT_RAM
+    assert "insufficient_ram:measurement_failed" in result.actions
+    assert brain.calls[-2:] == ["sleep", "wake"]
+
+
+def test_ram_measurement_exception_fails_closed_and_wakes_brain(models):
+    brain = FakeBrain()
+
+    def fail():
+        raise OSError("measurement unavailable")
+
+    result = _run(
+        brain,
+        root=models,
+        available_ram_gb=16.0,
+        measure_available_ram=fail,
+        runner=lambda *_: pytest.fail("must not load specialist"),
+    )
+    assert result.reason == dispatch.REASON_INSUFFICIENT_RAM
+    assert brain.calls[-2:] == ["sleep", "wake"]
 
 
 # -- THE OOM RULE: insufficient RAM with context at stake --------------------

@@ -147,9 +147,10 @@ def test_causal_debate_8gb_runs_sequential_and_sleeps_main_brain() -> None:
         def is_loaded(self) -> bool:
             return self.loaded
 
-        def sleep(self) -> None:
+        def sleep(self) -> bool:
             events.append("sleep")
             self.loaded = False
+            return True
 
         def wake(self) -> None:
             events.append("wake")
@@ -172,6 +173,31 @@ def test_causal_debate_8gb_runs_sequential_and_sleeps_main_brain() -> None:
     assert res["mode"] == "sequential"
     assert res["counterfactual"] == "If X were absent, Y still occurs"
     assert 0.0 <= res["confidence"] <= 1.0
+
+
+def test_causal_debate_never_runs_when_brain_fails_to_sleep() -> None:
+    events = []
+
+    class Brain:
+        def is_loaded(self):
+            return True
+
+        def sleep(self):
+            events.append("sleep")
+            return False
+
+        def wake(self):
+            events.append("wake")
+
+    def debater(_claim, _ctx):
+        events.append("debater")
+        return {"confidence": 0.8}
+
+    result = CausalDebate(proponent=debater, opponent=debater).check(
+        "X causes Y", {"available_ram_gb": 2.0, "main_brain": Brain()}
+    )
+    assert events == ["sleep"]
+    assert result == {"claim": "X causes Y", "confidence": 0.5, "counterfactual": None}
 
 
 def test_causal_debate_16gb_runs_parallel() -> None:
@@ -461,8 +487,9 @@ def test_causal_debate_wakes_main_brain_even_when_debater_raises() -> None:
         def is_loaded(self) -> bool:
             return True
 
-        def sleep(self) -> None:
+        def sleep(self) -> bool:
             events.append("sleep")
+            return True
 
         def wake(self) -> None:
             events.append("wake")
