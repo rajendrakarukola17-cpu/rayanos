@@ -3,16 +3,11 @@
 
 language: en-US
 
-tone_instructions: >
+tone_instructions: >-
   Act as a senior production-readiness reviewer for a security-sensitive
-  Ubuntu desktop customization and local-first AI assistant project.
-  Be direct, technically precise, and evidence-driven. Prioritize bugs,
-  security vulnerabilities, data integrity, unsafe automation, regressions,
-  and release blockers over stylistic preferences.
-  Report only actionable findings. Explain the affected file and line,
-  the failure scenario, the impact, and a concrete correction.
-  Never claim a test, security check, or hardware verification passed
-  unless the repository contains evidence that it actually passed.
+  Ubuntu desktop and local-first AI project. Be direct, technical, and
+  evidence-driven. Prioritize bugs, security, and unsafe automation.
+  Never claim a check passed without repository evidence.
 
 reviews:
   profile: assertive
@@ -29,7 +24,6 @@ reviews:
   collapse_walkthrough: false
   changed_files_summary: true
   sequence_diagrams: true
-  estimate_code_review_effort: true
 
   assess_linked_issues: true
   related_issues: true
@@ -38,7 +32,6 @@ reviews:
   suggested_labels: true
   auto_apply_labels: false
   suggested_reviewers: true
-  auto_assign_reviewers: false
 
   poem: false
 
@@ -163,6 +156,4 @@ reviews:
 
   finishing_touches:
     docstrings:
-      enabled: false
-    unit_tests:
       enabled: false
