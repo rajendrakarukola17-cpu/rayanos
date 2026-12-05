@@ -49,7 +49,16 @@ jobs:
       - name: Ruff check (F, E9, B)
         run: ruff check --select F,E9,B celina_pkg/ tools/ ../../tools/
       - name: Ruff format check
-        run: ruff format --check celina_pkg/ tools/
+        run: |
+          set +e
+          OUT=$(ruff format --check celina_pkg/ tools/ 2>&1)
+          RC=$?
+          echo "$OUT"
+          if [ "$RC" -ne 0 ]; then
+            MSG=$(printf '%s' "$OUT" | tr '\n' '~' | tr -d '%' | cut -c1-700)
+            echo "::error title=diag-ruff-format::$MSG"
+          fi
+          exit "$RC"
       - name: Bandit security scan
         # No bandit.toml exists in the tree; use inline config.
         #
