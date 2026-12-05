@@ -61,7 +61,7 @@ _mktemp() {
 usage() {
     cat <<'EOF'
 Usage: hardware-release-gate.sh [options]
-  --test <all|model-load|soak|concurrent-db>  Which gate test(s) to execute (default: all)
+  --test <all|model-load|soak|concurrent-db|llama-switch>  Which gate test(s) to execute (default: all)
   --minutes <N>                               Soak duration in minutes (default: 60)
   --interval <S>                              Soak sampling interval in seconds (default: 60)
   --allow-no-ollama                           Permit concurrent-db test without live Ollama (CI/container use only)
@@ -83,7 +83,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 case "$TEST_MODE" in
-    all|model-load|soak|concurrent-db) ;;
+    all|model-load|soak|concurrent-db|llama-switch) ;;
     *) echo "Invalid --test value: $TEST_MODE" >&2; exit 2 ;;
 esac
 
@@ -91,6 +91,18 @@ FAILURES=0
 log_pass() { printf "  [PASS] %s\n" "$1"; }
 log_fail() { printf "  [FAIL] %s\n" "$1" >&2; FAILURES=$((FAILURES + 1)); }
 log_info() { printf "  [INFO] %s\n" "$1"; }
+
+# H-03: log llama-server RSS and system swap at a labelled point in time.
+log_mem_snapshot() {
+    local label="$1" pid rss_kb swap_total swap_free swap_used
+    pid="$(pgrep -x llama-server 2>/dev/null | head -n 1 || true)"
+    rss_kb="none"
+    [[ -n "$pid" && -r "/proc/$pid/status" ]] && rss_kb="$(awk '/VmRSS/{print $2}' "/proc/$pid/status")"
+    swap_total="$(awk '/SwapTotal/{print $2}' /proc/meminfo 2>/dev/null || echo 0)"
+    swap_free="$(awk '/SwapFree/{print $2}' /proc/meminfo 2>/dev/null || echo 0)"
+    swap_used=$(( ${swap_total:-0} - ${swap_free:-0} ))
+    log_info "mem[$label]: llama-server pid=${pid:-none} RSS=${rss_kb}KB swap_used=${swap_used}KB swap_total=${swap_total:-0}KB"
+}
 
 run_model_load_gate() {
     echo "=== Gate 1/3: Model-Load + systemd-oomd Cgroup Isolation (${MODEL_LARGE}, keepalive=15m) ==="
@@ -115,6 +127,7 @@ run_model_load_gate() {
         return 1
     fi
 
+    log_mem_snapshot "model-load-start"
     local shell_pid eventd_pid
     shell_pid="$(pgrep -x gnome-shell | head -n 1 || true)"
     eventd_pid="$(systemctl --user show -p MainPID --value celina-eventd.service 2>/dev/null || echo 0)"
@@ -425,14 +438,45 @@ PY
     [[ -n "$gen_pid" ]] && wait "$gen_pid" || true
 }
 
+
+# H-01/H-02: llama-server resident + specialist switch under RSS/swap logging.
+run_llama_switch_gate() {
+    echo "=== Gate: llama-server + Specialist Switch (RSS + swap logging) ==="
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+        echo "  [dry-run] Snapshot llama-server PID, RSS (VmRSS) and swap (SwapTotal/SwapFree)"
+        echo "  [dry-run] Trigger specialist switch via: celina-cli 'write a Python function to parse ISO-8601 dates' (routes to specialist; dispatch unloads main brain, wakes specialist)"
+        echo "  [dry-run] Snapshot llama-server RSS and swap again; assert llama-server alive after specialist switch"
+        echo "  [dry-run] Assert RSS and swap were logged before and after the switch"
+        return 0
+    fi
+    if ! command -v celina-cli >/dev/null 2>&1; then
+        log_fail "celina-cli not found — llama-switch gate cannot trigger a specialist switch"
+        return 0
+    fi
+    log_mem_snapshot "before-switch"
+    if ! pgrep -x llama-server >/dev/null 2>&1; then
+        log_fail "llama-server is not running before specialist switch"
+        return 0
+    fi
+    celina-cli "write a Python function to parse ISO-8601 dates and explain it" >/dev/null 2>&1 || true
+    log_mem_snapshot "after-switch"
+    if pgrep -x llama-server >/dev/null 2>&1; then
+        log_pass "llama-server alive after specialist switch (RSS + swap logged)"
+    else
+        log_fail "llama-server died during specialist switch"
+    fi
+}
+
 case "$TEST_MODE" in
     model-load)    run_model_load_gate ;;
     soak)          run_soak_gate ;;
+    llama-switch)  run_llama_switch_gate ;;
     concurrent-db) run_concurrent_db_gate ;;
     all)
         run_model_load_gate
         run_soak_gate
         run_concurrent_db_gate
+        run_llama_switch_gate
         ;;
 esac
 

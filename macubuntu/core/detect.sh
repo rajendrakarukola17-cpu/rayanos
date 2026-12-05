@@ -365,3 +365,70 @@ detect_gnome_shell_major() {
         echo "0"
     fi
 }
+
+# ===========================================================================
+# Installer prerequisite matrix (read-only reporting; never gates)
+# Each probe echoes SUPPORTED / DEGRADED / UNSUPPORTED. DEGRADED means the
+# install proceeds without that capability; UNSUPPORTED means the named
+# feature cannot work on this host. Reporting only — hard gates live in
+# preflight_hard_gates and are a separate, louder mechanism.
+# ===========================================================================
+
+prereq_sched_ext() {
+    [[ -d /sys/kernel/sched_ext ]] && echo "SUPPORTED" || echo "DEGRADED"
+}
+
+prereq_btrfs() {
+    [[ "$(detect_root_fstype)" == "btrfs" ]] && echo "SUPPORTED" || echo "DEGRADED"
+}
+
+prereq_snapper() {
+    if [[ "$(detect_root_fstype)" != "btrfs" ]]; then
+        echo "UNSUPPORTED"
+    elif command -v snapper >/dev/null 2>&1; then
+        echo "SUPPORTED"
+    else
+        echo "DEGRADED"
+    fi
+}
+
+prereq_grub_btrfs() {
+    if command -v grub-btrfs >/dev/null 2>&1 || [[ -e /etc/default/grub-btrfs ]]; then
+        echo "SUPPORTED"
+    elif [[ "$(detect_root_fstype)" == "btrfs" ]]; then
+        echo "DEGRADED"
+    else
+        echo "UNSUPPORTED"
+    fi
+}
+
+prereq_bwrap_userns() {
+    if ! command -v bwrap >/dev/null 2>&1; then
+        echo "UNSUPPORTED"
+    elif [[ -r /proc/sys/kernel/unprivileged_userns_clone ]] \
+        && [[ "$(cat /proc/sys/kernel/unprivileged_userns_clone 2>/dev/null)" == "0" ]]; then
+        echo "DEGRADED"
+    elif [[ -r /sys/module/apparmor/parameters/enabled ]] \
+        && [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]] \
+        && [[ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" == "1" ]]; then
+        echo "DEGRADED"
+    else
+        echo "SUPPORTED"
+    fi
+}
+
+prereq_landlock() {
+    [[ -d /sys/kernel/security/landlock ]] && echo "SUPPORTED" || echo "DEGRADED"
+}
+
+print_prerequisite_matrix() {
+    echo "    Prerequisites (SUPPORTED / DEGRADED / UNSUPPORTED):"
+    echo "      sched_ext:    $(prereq_sched_ext) (optional scheduler; DEGRADED = stock scheduler)"
+    echo "      btrfs root:   $(prereq_btrfs) (DEGRADED = no snapshot rollback)"
+    echo "      snapper:      $(prereq_snapper)"
+    echo "      grub-btrfs:   $(prereq_grub_btrfs)"
+    echo "      bwrap/userns: $(prereq_bwrap_userns) (UNSUPPORTED = no sandbox confinement)"
+    echo "      Landlock:     $(prereq_landlock) (DEGRADED = bwrap/AppArmor fallbacks only)"
+    echo "    Note: a check being listed here is a report, not an active enforcement state."
+}
+
