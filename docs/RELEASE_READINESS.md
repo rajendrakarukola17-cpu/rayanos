@@ -1,50 +1,56 @@
 # Release Readiness Review (`rayanos` / `macubuntu`)
 
-- **Review Date:** 2026-12-03 (Independent Verification Pass 5)
-- **Reviewer:** Agent 5 (Independent Verifier & Release Gatekeeper)
-- **Baseline Commit Reviewed:** `origin/main` `0d63349668dbccec7f725b202362e819b674295f`
-- **Live Status Reference:** [`docs/STATUS.md`](STATUS.md)
+- **Overall Verdict:** **`NOT RELEASE-VERIFIED`** *(a release is NOT RELEASE-VERIFIED unless every gate G0–G4 carries passing evidence on the final merged release SHA).*
+- **Review Date:** 2026-12-01 (Round 2 Follow-Up Re-Verification against `main` `351d419` & updated PR heads)
+- **Reviewer:** Agent 5 (Independent Verifier & Release)
+- **Phase 1 Audit Baseline:** `792feb9fec32a4a153a4ec0779e62827f536a0ea` ([`docs/BASELINE_792FEB9.md`](BASELINE_792FEB9.md))
+- **Prior `main` Checkpoint:** `f8c724bd8ba4e95b35bdd34e0e4510a340938ed1` (`f8c724b`)
+- **Current `origin/main` Reviewed:** `351d41949b3656a4669685e1acf0df8adb093ef4` (`351d419`, merge of PR `#126` `a94eb31`)
+- **Live Status, PR Verdicts & Coverage Table:** [`docs/STATUS.md`](STATUS.md)
+- **Phase 3 Desktop/Hardware Audit & VM Checklist:** [`docs/VM_HARDWARE_VERIFICATION_CHECKLIST.md`](VM_HARDWARE_VERIFICATION_CHECKLIST.md)
 
 ---
 
-## 1. Release Gate Assessment (G0–G4)
+## 1. Release Gate Assessment (G0–G4 — Exact Commit SHA & Workflow Runs)
 
-| Gate | Status | Verified Evidence (`0d63349`) | Remaining Blockers / Caveats |
+| Gate | Status | Exact Commit SHA & Workflow Run(s) | Remaining Blockers / Caveats |
 | --- | --- | --- | --- |
-| **G0 — Supply Chain, Secrets & Protected Core** | **FAIL (1 New CVE Blocker)** | - **Closed since Pass 4:** `#104` (`requests==2.34.2`, PR `#114`) and `#105` (fail-closed `download_models.py --verify-sha` + atomic `.part`, PR `#110`) verified fixed.<br>- `update_protected_hashes.py --check` (**6/6 OK**), `validate_codeowners.py` (**OK**), `validate_configs.py` (**3/3 OK**), `manifest_integrity.py --verify` (**OK**), `check_tool_pins_sync.py` (**OK**), `check_version_consistency.py` (**`4.4.0` OK**).<br>- 5 of 6 `requirements*.txt` files have **0 `pip-audit` CVEs**. | - **New Blocker (`filelock==3.16.1` in `macubuntu/tools/requirements-ci.txt`):** `pip-audit --no-deps --disable-pip` reports **6 advisories** (`PYSEC-2026-1374`, `PYSEC-2026-1375`, `CVE-2026-112909`, `CVE-2026-112910`; fix **`4.2.1`**), causing `macubuntu Security, Reliability & Hardware CI` (`lint-and-security-tests`) to fail on `main` (`0d63349`). |
-| **G1 — Static Analysis, Types, Imports & Flake-Free Tests** | **MET** | - **`#103` verified fixed (ready to close):** `Celina CI` (`lint`, `security`, `test`) and `ops-layer` (`install / rollback / health layer`, `macubuntu test suite`) are **SUCCESS** on `0d63349`.<br>- Fresh-clone 2x flakiness run: **5,182 tests — 5,171 passed, 0 failed, 0 errors, 11 skipped, 0 flakiness**.<br>- `ruff check --select F,E9,B`, `ruff format --check` (280 files), `bandit -lll` & `bandit -ll` (0 High / 0 Medium), `classify_modules.py --check` (270 modules, 0 violations), and `ops/bin/verify_layer.sh` all **PASS**. | None on static/unit gates. |
-| **G2 — Adversarial Security & Red-Team Acceptance (Offline Automated)** | **CONDITIONAL (`#106` & `#107` Unmerged)** | - **31/31** adversarial acceptance tests pass on core runtime + `#105` (`test_agent5_adversarial_verification.py`). | - **5 new `xfail(strict=True)` red-team tests** prove **[#106](https://github.com/rajendrakarukola17-cpu/rayanos/issues/106)** (PR `#111` still `[OPEN]`) and **[#107](https://github.com/rajendrakarukola17-cpu/rayanos/issues/107)** (PR `#115` still `[OPEN]`) are not yet merged to `main`. |
-| **G3 — Installer Abuse, Upgrade & Rollback (Offline / Dry-Run)** | **MET** | - Dry-run zero side effects, exit-2 input validation, and idempotent FTS DB migration all pass across 2 consecutive fresh-clone runs on `0d63349`. | Live bare-metal Ubuntu install → `--doctor` → `uninstall.sh` is tracked under **G4 (`NOT VERIFIED`)**. |
-| **G4 — Target Host / Hardware / Desktop E2E** | **NOT VERIFIED** | - Unit/mock/dry-run coverage exists for systemd, D-Bus, GNOME Shell ESM, eBPF, NPU/GPU, Secure Boot MOK, broker protocol, voice backends, escalation, and cognition bench. | Not executed on real hardware or Ubuntu desktop VM. Additionally blocked by unmerged PRs `#111` (`#106`) & `#115` (`#107`), plus 3 end-to-end wiring gaps (dead `l0_cache.check()`, disconnected live voice emotion bridge, and split-brain `resolved_at` telemetry). |
+| **G0 — Supply Chain, Secrets & Protected Core** | **CONDITIONAL (0 CVEs; root `LICENSE` missing)** | `origin/main @ 351d41949b3656a4669685e1acf0df8adb093ef4`: `Celina CI / security` [`47319361850`](https://github.com/rajendrakarukola17-cpu/rayanos/actions/runs/47319361850) (`security`: `success`); prior `f8c724b` [`47283438365`](https://github.com/rajendrakarukola17-cpu/rayanos/actions/runs/47283438365) (`security`: `success`); `792feb9` [`47279420907`](https://github.com/rajendrakarukola17-cpu/rayanos/actions/runs/47279420907) (`security`: `success`); local 6/6 `pip-audit` (0 CVEs) & 6/6 `protected_hashes.json` OK | **Owner Decision (`NEW-07`):** No root `LICENSE` file exists yet ([`docs/LICENSE_DECISION.md`](LICENSE_DECISION.md)). Also **`RY-03`** (real HuggingFace SHA-256 pinning in `download_models.py`) remains `BLOCKED` / `NOT VERIFIED` until run on a networked host. |
+| **G1 — Static Analysis, Types, Imports & Flake-Free Tests** | **FAIL on `main` (`351d419`); 2 deterministic pytest failures on combined merge** | `351d419`: `Celina CI` [`47319361850`](https://github.com/rajendrakarukola17-cpu/rayanos/actions/runs/47319361850) (`failure`), `ops-layer` [`47319361846`](https://github.com/rajendrakarukola17-cpu/rayanos/actions/runs/47319361846) (`failure`), `macubuntu Security` [`47319361798`](https://github.com/rajendrakarukola17-cpu/rayanos/actions/runs/47319361798) (`failure`: `mypy --strict`) · Combined merge (`351d419 + #128 + #123 + #124 + #125 + #122`) double-run on Python 3.11.2 (`numpy==2.4.6`) | All static gates (`ruff`, `mypy --strict`, `bandit -ll`, 6/6 `pip-audit`, `verify_layer.sh`, `unit_hardening_review --gate`, all governance checks) **PASS** on both combined-merge runs! Remaining 2 deterministic pytest failures: (1) `#124` (`bc7e473`) dead-code `router.py:4748-4751` `conversation_id` (`test_r2_124_router_exposes_real_conversation_id_and_scopes_writes`), (2) `#128` (`9126e91`) `test_unit_hardening_review.py:227` after emptying `CROSS_AGENT_PENDING`. |
+| **G2 — Adversarial Security & Red-Team Acceptance (Offline Automated)** | **FAIL / CONDITIONAL (47/48 acceptance tests pass on combined merge; 1 blocker in `#124`, 1 test fix in `#128`, Agent 4 PR pending)** | PR `#128` (`9126e91`): `Baseline` [`47379410733`](https://github.com/rajendrakarukola17-cpu/rayanos/actions/runs/47379410733) (`pass`), `CodeQL` (`pass`) · PR `#123` (`c738c52`): `Baseline` [`47377835913`](https://github.com/rajendrakarukola17-cpu/rayanos/actions/runs/47377835913) (`pass`), `CodeQL` (`pass`) · PR `#124` (`bc7e473`): `ops-layer` [`47360635542`](https://github.com/rajendrakarukola17-cpu/rayanos/actions/runs/47360635542) (`pass`), `Celina CI` [`47360635519`](https://github.com/rajendrakarukola17-cpu/rayanos/actions/runs/47360635519) (`pass`) · Combined merge double-run (`47 passed, 1 failed, 0 xfailed`) | `A3-01`/`A3-03`/`A3-05` (`#126`), `#126` `mypy --strict` + broker `SystemCallArchitectures=native` (`#128`), and `D-01`/`D-02`/`D-06`/`H-01..03` + HTTP 206 missing `Content-Range` + clean-FIN EOF resume (`#123` `c738c52`) are all verified. Remaining blockers: `#124` (`bc7e473`) `CelinaRouter.conversation_id`, `#128` `test_unit_hardening_review.py:227`, and Agent 4 PR for `D-03`/`D-04`/`D-05` + `test_voice_backend_select.py` isolation (`RY-06` retired — no standalone spec in repo/Linear; `#124` owns `main_brain.py`/`dispatch.py`). |
+| **G3 — Installer Abuse, Upgrade & Rollback (Offline / Dry-Run)** | **MET (Offline / Dry-Run)** | `351d419`: `ops-layer / install / rollback / health layer` [`47319361846`](https://github.com/rajendrakarukola17-cpu/rayanos/actions/runs/47319361846) (`success`); PR `#123` (`c738c52`): [`47377835941`](https://github.com/rajendrakarukola17-cpu/rayanos/actions/runs/47377835941) (`success`); PR `#124` (`bc7e473`): [`47360635542`](https://github.com/rajendrakarukola17-cpu/rayanos/actions/runs/47360635542) (`success`) | `populate_models.sh` fails closed cleanly (exit 1) and `D-06` (`uninstall.sh` `rm -rf "/etc/macubuntu"`, `celina-ebpf-sensor.service`, `macubuntu-ram-change.service`, `celina-npu@.service`, `ydotoold.service`, D-Bus/Polkit cleanup) is **FIXED in PR `#123` (`c738c52`)**. Live install/uninstall stays under G4. |
+| **G4 — Target Host / Hardware / Desktop E2E** | **NOT VERIFIED** | **No live Ubuntu 26.04 VM or 8 GB hardware run or logs attached** (`N/A — NOT VERIFIED`) | Mandatory 8-step checklist (`G4-1`–`G4-8`) published in [`docs/VM_HARDWARE_VERIFICATION_CHECKLIST.md`](VM_HARDWARE_VERIFICATION_CHECKLIST.md) & [`macubuntu/tools/vm-verification-checklist.sh`](../macubuntu/tools/vm-verification-checklist.sh). (`H-01`–`H-03` fixed in `#123` `c738c52`.) |
 
 ---
 
-## 2. Go / No-Go Decision by Release Track (`0d63349`)
+## 2. Go / No-Go Decision by Release Track (`351d419`)
+
+**Overall Project Verdict: `NOT RELEASE-VERIFIED`**
 
 | Release Track | Decision | Rationale & Exact Conditions |
 | --- | --- | --- |
-| **Track 1: `0.x` Ops + Installer (Celina actuation disabled / `--profile macos-only`)** | **HOLD (`NO-GO` until `filelock>=4.2.1` fixes `pip-audit`; `GO for 0.1.0-rc1` immediately once green)** | `#103`, `#104` (`requests`), and `#105` are all verified fixed and **G1 + G3 are MET** (2x 5,182 tests flake-free). The sole remaining Track 1 blocker is `filelock==3.16.1` in `macubuntu/tools/requirements-ci.txt` failing `pip-audit` (`lint-and-security-tests`). Bumping `filelock>=4.2.1` and confirming all 3 CI workflows green restores **`GO for 0.1.0-rc1`** immediately. `0.1.0` GA still requires one real Ubuntu desktop install→`--doctor`→`uninstall.sh` run (G4). |
-| **Track 2: `1.0.0` Celina Core (with live actuation / escalation)** | **STRICT NO-GO** | Requires: (1) `filelock>=4.2.1` clearing G0, (2) merging PR `#111` (`#106`) and PR `#115` (`#107`) and flipping the 5 strict-xfail acceptance tests to standard `PASS`, (3) closing the 3 end-to-end wiring gaps (`l0_cache.check()`, live voice emotion bridge, unified `telemetry.log_request(resolved_at=...)`), and (4) passing **G4** on real Ubuntu 24.04/26.04 LTS desktop hardware (`celina-approval-broker.service`, live `bwrap`, 8 GB `tools/hardware-release-gate.sh` soak, live Whisper/LibreOffice/AT-SPI2). |
-| **Track 3: Experimental Channel (Autonomy / GUI / Tier B Apple Research / `CELINA_ESCALATION`)** | **LAB-ONLY (OPT-IN, NO SLA)** | Keep `CELINA_ESCALATION=none`, `CELINA_EMBODIED` unset, and `observe_only=True` until `#106`–`#107`, end-to-end wiring, and G4 are verified. |
+| **Track 1: `0.x` Ops + Installer (Celina actuation disabled / `--profile macos-only`)** | **NO-GO (`NOT RELEASE-VERIFIED`)** | Blocked on: (1) fixing `#128` `test_unit_hardening_review.py:227`, (2) fixing `#124` (`bc7e473`) `router.py` `conversation_id`, (3) reverting `#123`'s formatting-only `unit_hardening_review.py` diff and merging `#128`, `#123`, `#124`, `#122`, (4) Owner committing root `LICENSE` (`NEW-07`), and (5) executing `G4-1`, `G4-2`, `G4-7`, `G4-8` on a clean Ubuntu 26.04 VM. |
+| **Track 2: `1.0.0` Celina Core (with live actuation / escalation)** | **STRICT NO-GO (`NOT RELEASE-VERIFIED`)** | Requires everything in Track 1 PLUS: (1) Agent 4 PR for `D-03` (`backend.py:228`), `D-04` (`approvalCard.js`), `D-05` (`metadata.json:15`), and `test_voice_backend_select.py` isolation, (2) rebasing/merging `#127` (`W-1`/`W-2`/`W-3`) onto `#128`, (3) Owner Decision **D6** & Gate 4.7 separate-identity approval broker client (`PR #125` `ea87904` Phase 2), (4) `RY-03` real model SHA-256 pinning on a networked host, and (5) passing **all 8 G4 steps (`G4-1`–`G4-8`)** on real 8 GB Ubuntu 26.04 LTS desktop hardware with archived RSS/swap logs. |
+| **Track 3: Experimental Channel (Autonomy / GUI / Tier B Apple Research / `CELINA_ESCALATION`)** | **LAB-ONLY (OPT-IN, NO SLA)** | Keep `CELINA_ESCALATION=none`, `CELINA_EMBODIED` unset, and `observe_only=True` until G0–G4 are all verified. |
 
 ---
 
-## 3. Issues Ready to Close vs. Action Required
+## 3. Required Fixes, Merge Order & Owner Decisions (`351d419`)
 
-- **Ready to close now:**
-  - **[#103](https://github.com/rajendrakarukola17-cpu/rayanos/issues/103)** — Verified fixed on `0d63349` (`ruff format --check` clean on 280 files; `Celina CI` `lint`/`security`/`test` all `SUCCESS`).
-  - *(Already closed & verified fixed: [#104](https://github.com/rajendrakarukola17-cpu/rayanos/issues/104) via PR `#114`, [#105](https://github.com/rajendrakarukola17-cpu/rayanos/issues/105) via PR `#110`.)*
-- **Still open / required before `0.1.0-rc1`:**
-  - **New supply-chain fix:** Bump `filelock==3.16.1` → `>=4.2.1` in `macubuntu/tools/requirements-ci.txt` (and any synced pin file) so `pip-audit` passes 0/6 requirements files and `macubuntu Security, Reliability & Hardware CI` turns `SUCCESS`.
-- **Still open / required before `1.0.0` GA:**
-  - **Merge PR [#111](https://github.com/rajendrakarukola17-cpu/rayanos/pull/111)** (after `filelock` fix unblocks its CI) to close **[#106](https://github.com/rajendrakarukola17-cpu/rayanos/issues/106)**.
-  - **Merge PR [#115](https://github.com/rajendrakarukola17-cpu/rayanos/pull/115)** to close **[#107](https://github.com/rajendrakarukola17-cpu/rayanos/issues/107)**.
-  - Remove `@pytest.mark.xfail(strict=True)` from the 5 Pass 5 tests in `tests/acceptance/test_agent5_adversarial_verification.py` once PRs `#111` & `#115` merge (`strict=True` will enforce this automatically).
-  - Complete G4 bare-metal Ubuntu 24.04/26.04 LTS desktop verification.
+1. **Fix 1 test in PR `#128` (`9126e91`, Agent 3) & merge first:** Update `macubuntu/tests/test_unit_hardening_review.py:227` (`TestCrossAgentRequestsStayVisible::test_exempted_gap_is_moved_not_deleted`) to patch `CROSS_AGENT_PENDING` with a synthetic fixture entry instead of relying on the now-empty live dict, un-draft, and merge `#128` (restores `mypy --strict` on `main` + adds `SystemCallArchitectures=native` to `celina-approval-broker.service`).
+2. **Fix 1 blocker in PR `#124` (`bc7e473`, Agent 1):** Move `@property def conversation_id(self) -> str:` out of `_agent4_available_ram_gb()` (`router.py:4748-4751`) onto `CelinaRouter`, pass `conversation_id=self.conversation_id` at every `self.db.add_message(...)` call (`router.py:2619, 2620, 2637, 2638`), test a real `CelinaRouter`, and revert overlapping edits to `macubuntu/tests/acceptance/test_agent5_adversarial_verification.py`.
+3. **Revert 1 formatting-only file in PR `#123` (`c738c52`, Agent 2):** Revert `macubuntu/tools/unit_hardening_review.py` so `#123` merges cleanly with `#128` (all `NEW-06`, `D-01`/`D-02`/`D-06`/`H-01..03`, HTTP 206 missing `Content-Range`, and clean-FIN EOF fixes are verified PASS).
+4. **Rebase PR `#127` (`0d6e224`, Agent 3)** onto `#128` after `#128` merges (`W-1`/`W-2`/`W-3`).
+5. **Open Agent 4 PR** for `D-03` (`apps/macubuntu-center/backend.py:228`), `D-04` (`approvalCard.js:34-43, 91`), `D-05` (`metadata.json:15`), and `test_voice_backend_select.py:62, 94` (`onnxruntime` isolation). *(Note: `RY-06` has no standalone spec in the repo or Linear; `#124` owns `main_brain.py`/`dispatch.py`.)*
+6. **Close superseded PR `#121` & stale Issue `#103`**, merge `#128`, `#123`, `#124`, `#125` (`ea87904`), `#127`, Agent 4's PR, and `#122`.
+7. **Owner Decisions Required:**
+   - **Decision D6 (`PR #125` `ea87904` / `macubuntu/GATE47_AGENT3_DESIGN.md`):** Authorize separate-identity broker client Phase 2.
+   - **Decision `NEW-07`:** Commit root `LICENSE` ([`docs/LICENSE_DECISION.md`](LICENSE_DECISION.md)).
+8. **Re-run all Python 3.12 GitHub Actions workflows on the final merged `main` SHA**, execute `RY-03` on a networked host, and execute **G4 (`G4-1`–`G4-8`)** on a clean Ubuntu 26.04 LTS VM / 8 GB hardware host.
 
 ---
 
-## 4. Exact Release Cut Commands (Once `filelock>=4.2.1` Clears G0 for `v0.1.0-rc1`)
+## 4. Exact Release Cut Commands (Only After All G0–G4 Gates Pass on Final Merged SHA)
 
 Run from a **clean, fresh clone** of `main` on Python 3.12:
 
@@ -66,6 +72,11 @@ python3 ops/bin/check_version_consistency.py
 python3 features/celina/tools/classify_modules.py --check
 ruff check --select F,E9,B features/celina/celina_pkg features/celina/tools tools/
 ruff format --check features/celina/celina_pkg features/celina/tools
+PYTHONPATH=features/celina mypy --strict --follow-imports=skip \
+  features/celina/celina_pkg/approval.py features/celina/celina_pkg/evidence.py \
+  features/celina/celina_pkg/config.py features/celina/celina_pkg/connectors/base.py \
+  features/celina/celina_pkg/net_policy.py features/celina/celina_pkg/tools/__init__.py \
+  features/celina/celina_pkg/cli_bridge.py
 bandit -r features/celina/celina_pkg -ll -q
 for req in features/celina/requirements.txt features/celina/requirements-optional.txt requirements-dev.txt tools/requirements-tier-b.txt tools/requirements-ci.txt tests/audit/requirements-tools.txt; do
   pip-audit --no-deps --disable-pip -r "$req"
@@ -74,30 +85,23 @@ PYTHONPATH=features/celina pytest -q tests/
 PYTHONPATH=features/celina pytest -q tests/   # 2nd run: verify zero flakiness
 gitleaks detect --source .. --redact --verbose
 
-# 2. Build deterministic release tarball + Debian package (outside git working tree)
+# 2. Execute G4 checklist on clean 8 GB Ubuntu 26.04 VM / hardware (NOT VERIFIED until done)
+#    See docs/VM_HARDWARE_VERIFICATION_CHECKLIST.md & ./tools/vm-verification-checklist.sh
+
+# 3. Build deterministic release tarball + Debian package (outside git working tree)
 VERSION="0.1.0-rc1"   # Use 0.1.0 / 1.0.0 only after G4 real-host verification passes
 ./tools/build-release.sh
 ./tools/build-deb.sh
 
-# 3. Generate SHA-256 checksums and detached GPG signature
+# 4. Generate SHA-256 checksums and detached GPG signature
 cd releases
 sha256sum macubuntu-*.tar.gz macubuntu_*.deb > SHA256SUMS
 gpg --armor --detach-sign --output SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
 gpg --verify SHA256SUMS.asc SHA256SUMS
 
-# 4. Create signed annotated git tag and push ONLY after verification passes
+# 5. Create signed annotated git tag and push ONLY after G0-G4 verification passes
 cd ../..
 git tag -s "v${VERSION}" -m "Release v${VERSION} (see docs/RELEASE_READINESS.md)"
 git push origin "v${VERSION}"
-
-# 5. Create GitHub Release with release notes from docs/RELEASE_NOTES_TEMPLATE.md
-gh release create "v${VERSION}" \
-  macubuntu/releases/macubuntu-*.tar.gz \
-  macubuntu/releases/macubuntu_*.deb \
-  macubuntu/releases/SHA256SUMS \
-  macubuntu/releases/SHA256SUMS.asc \
-  --title "rayanos v${VERSION}" \
-  --notes-file /path/to/filled-release-notes.md \
-  --prerelease   # Remove --prerelease only when Track passes full G0-G4 GA
 ```

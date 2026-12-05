@@ -60,14 +60,15 @@ def test_download_models_cli_flags_parse(monkeypatch):
     monkeypatch.setattr(
         download_models,
         "download_all",
-        lambda models_dir, verify_sha=False, only=None: seen.update(
-            verify_sha=verify_sha, only=only
+        lambda models_dir, verify_sha=False, allow_unpinned=False, only=None: seen.update(
+            verify_sha=verify_sha, allow_unpinned=allow_unpinned, only=only
         )
         or 0,
     )
     rc = download_models.main(["--all", "--verify-sha", "--models-dir", "/tmp/x"])
     assert rc == 0
     assert seen["verify_sha"] is True
+    assert seen["allow_unpinned"] is False
 
 
 def test_backend_status_event_is_recorded(tmp_path):

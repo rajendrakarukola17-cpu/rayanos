@@ -37,6 +37,13 @@ _STDERR_TAIL_LIMIT = 8 * 1024
 _STDERR_MAX_READS = 16384
 
 
+STATE_STOPPED = "stopped"
+STATE_STARTING = "starting"
+STATE_READY = "ready"
+STATE_SLEEPING = "sleeping"
+STATE_FAILED = "failed"
+
+
 def _same_model(a: str, b: str) -> bool:
     """Do two model identifiers name the same file?
 
@@ -190,6 +197,16 @@ class LlamaServer:
         self._stderr_tail = bytearray()
         self._stderr_drained = threading.Event()
         self._stderr_thread: threading.Thread | None = None
+        # Lifecycle surface kept from the #121 implementation on main:
+        # state/last_error for observability, _lock serialising chat.
+        self.state: str = STATE_STOPPED
+        self.last_error: str = ""
+        self._lock = threading.RLock()
+
+    @property
+    def stderr_tail(self) -> str:
+        """Decoded bounded stderr tail (main-side name for _stderr_tail)."""
+        return bytes(self._stderr_tail).decode("utf-8", "replace")
 
     def build_command(self, model_path: str | None = None) -> list[str]:
         m = model_path or self.model_path
@@ -208,7 +225,13 @@ class LlamaServer:
         ]
         return cmd
 
-    def load(self, model_path: str | Path, *, ready_timeout: float | None = None) -> None:
+    def load(
+        self,
+        model_path: str | Path,
+        *,
+        ready_timeout: float | None = None,
+        ready_timeout_s: float | None = None,
+    ) -> bool:
         """Start llama-server and wait until it can actually answer.
 
         `Popen` returning is not the same as the server being usable: it still
@@ -230,6 +253,7 @@ class LlamaServer:
         worse than not starting it.
         """
         self.unload()
+        self.state = STATE_STARTING
         self.model_path = str(model_path)
         cmd = self.build_command(self.model_path)
         # stderr is captured rather than discarded: it is the only place
@@ -252,6 +276,8 @@ class LlamaServer:
         )
         self._stderr_thread.start()
 
+        if ready_timeout is None:
+            ready_timeout = ready_timeout_s
         timeout = float(ready_timeout if ready_timeout is not None else self.timeout)
         deadline = time.monotonic() + timeout
         # Poll rather than sleep-then-check: a model that loads in 200ms should
@@ -260,9 +286,12 @@ class LlamaServer:
         interval = 0.05
         while time.monotonic() < deadline:
             if self._proc.poll() is not None:
-                raise RuntimeError(self._startup_failure_detail())
+                self.state = STATE_FAILED
+                self.last_error = self._startup_failure_detail()
+                raise RuntimeError(self.last_error)
             if self.ready_for(self.model_path):
-                return
+                self.state = STATE_READY
+                return True
             time.sleep(interval)
             interval = min(interval * 2, 0.5)
 
@@ -270,7 +299,9 @@ class LlamaServer:
         # released and the partial load does not stay resident.
         detail = self._startup_failure_detail()
         self.unload()
-        raise TimeoutError(f"llama-server did not become ready within {timeout:.0f}s ({detail})")
+        self.state = STATE_FAILED
+        self.last_error = f"llama-server did not become ready within {timeout:.0f}s ({detail})"
+        raise TimeoutError(self.last_error)
 
     def _startup_failure_detail(self) -> str:
         """Best-effort description of why a just-started server is not usable.
@@ -296,7 +327,7 @@ class LlamaServer:
         parts.append(f"command: {' '.join(self.build_command())}")
         return "; ".join(parts)
 
-    def unload(self) -> None:
+    def unload(self) -> bool:
         """Terminate the managed llama-server subprocess if running."""
         if self._proc is not None:
             if self._proc.poll() is None:
@@ -317,6 +348,26 @@ class LlamaServer:
         if thread is not None and thread.is_alive():
             thread.join(timeout=1.0)
         self._stderr_thread = None
+        self.state = STATE_STOPPED
+        return True
+
+    def _port_in_use(self) -> bool:
+        """Main-side compat: True if something already listens on self.port."""
+        import socket as _socket
+
+        try:
+            with _socket.create_connection(("127.0.0.1", self.port), timeout=0.25):
+                return True
+        except OSError:
+            return False
+
+    def _read_stderr_tail(self, max_bytes: int = 2048) -> str:
+        """Main-side compat: decoded stderr tail, capped at max_bytes."""
+        return self.stderr_tail[-max_bytes:]
+
+    def _verify_served_model(self) -> bool:
+        """Main-side compat: server is up and serving self.model_path."""
+        return self.ready_for(self.model_path)
 
     def health(self) -> bool:
         req = urllib.request.Request(f"{self.base_url}/health", method="GET")

@@ -621,11 +621,12 @@ def test_pass5_105_download_all_verify_sha_fails_closed_on_unpinned_model(
 
     called: list[str] = []
 
-    def must_not_download(url, filename):
-        called.append(url)
-        raise AssertionError(f"urlretrieve must not be called for unpinned model: {url}")
+    def must_not_download(*args, **kwargs):
+        called.append(str(args[0]) if args else "unknown")
+        raise AssertionError(f"network download must not be called for unpinned model: {args!r}")
 
     monkeypatch.setattr(download_models.urllib.request, "urlretrieve", must_not_download)
+    monkeypatch.setattr(download_models.urllib.request, "urlopen", must_not_download)
 
     rc = download_models.download_all(tmp_path, verify_sha=True, only=[unpinned_entry])
     assert rc == 1
@@ -638,6 +639,8 @@ def test_pass5_105_download_all_leaves_no_partial_file_on_failure(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     """#105 (VERIFIED FIXED): failed or mismatched downloads never leave partial files behind."""
+    import io
+
     from celina_pkg import download_models
 
     pinned_name = "test-pinned-model.gguf"
@@ -648,12 +651,31 @@ def test_pass5_105_download_all_leaves_no_partial_file_on_failure(
         ("org/repo", "model.gguf", expected_sha, 1024),
     )
 
+    called = {"count": 0}
+
     def write_corrupt_part(_url, target):
+        called["count"] += 1
         Path(target).write_bytes(b"truncated-corrupt-payload")
 
+    class _FakeResponse(io.BytesIO):
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return False
+
+    def fake_urlopen(_req, *_a, **_kw):
+        called["count"] += 1
+        return _FakeResponse(b"GGUF" + b"truncated-corrupt-payload")
+
+    # Patch both urlretrieve (main) and urlopen (PR #123) so the test stays strict across merges.
     monkeypatch.setattr(download_models.urllib.request, "urlretrieve", write_corrupt_part)
+    monkeypatch.setattr(download_models.urllib.request, "urlopen", fake_urlopen)
 
     rc = download_models.download_all(tmp_path, verify_sha=True, only=[pinned_name])
+    assert called["count"] == 1, "download spy was bypassed instead of exercising .part cleanup"
     assert rc == 1
     assert not (tmp_path / pinned_name).exists(), "corrupt file must not be promoted to dest"
     assert not (tmp_path / f"{pinned_name}.part").exists(), ".part file must be cleaned up"
@@ -662,7 +684,7 @@ def test_pass5_105_download_all_leaves_no_partial_file_on_failure(
 def test_pass5_106_voice_backends_strip_ambient_secrets_from_subprocess(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """#106: voice_backends child subprocesses must scrub ambient secrets and fix ---json typo."""
+    """#106 (VERIFIED FIXED via PR #111): voice_backends scrubs ambient secrets and uses --json."""
     import subprocess
 
     from celina_pkg import voice_backends as vb
@@ -704,7 +726,7 @@ def test_pass5_106_voice_backends_strip_ambient_secrets_from_subprocess(
 def test_pass5_106_gear05_retry_reasoning_forwards_keep_alive_zero(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """#106: gear05.retry_reasoning() must actually forward keep_alive=0 (or unload) to LlamaServer."""
+    """#106 (VERIFIED FIXED via PR #111): gear05.retry_reasoning() forwards keep_alive=0."""
     from celina_pkg import gear05, llama_server
 
     fake_model = tmp_path / "lfm2.5-1.2b-thinking-q4_k_m.gguf"
@@ -741,12 +763,8 @@ def test_pass5_106_gear05_retry_reasoning_forwards_keep_alive_zero(
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Tracked by open #107 (PR #115 not yet merged to main): main_brain/dispatch do not reject Git LFS pointer files",
-)
 def test_pass5_107_main_brain_and_dispatch_reject_git_lfs_pointer_files(tmp_path: Path):
-    """#107: Git LFS pointer files (even padded past size checks) must be rejected as real models."""
+    """#107 (VERIFIED FIXED via PR #115): Git LFS pointers rejected even if padded past size floor."""
     from celina_pkg import dispatch, main_brain
 
     lfs_pointer = (
@@ -754,21 +772,23 @@ def test_pass5_107_main_brain_and_dispatch_reject_git_lfs_pointer_files(tmp_path
         b"oid sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n"
         b"size 4294967296\n"
     )
-    # Pad beyond the naive 100 MB st_size guard so a size-only check is tricked.
+    # Pad beyond the 100 MB GGUF size floor so a size-only check would be tricked.
     fake_lfs = tmp_path / "models" / "qwen3-4b-q4_k_m.gguf"
     fake_lfs.parent.mkdir(parents=True)
     with open(fake_lfs, "wb") as fh:
         fh.write(lfs_pointer)
         fh.truncate(dispatch._MIN_MODEL_BYTES + 1024)
 
-    assert main_brain._model_file_present(fake_lfs) is False
-    assert dispatch._model_ready("models/qwen3-4b-q4_k_m.gguf", root=tmp_path) is False
+    assert main_brain._model_file_present(str(fake_lfs)) is False
+    ok, reason = dispatch._model_exists("models/qwen3-4b-q4_k_m.gguf", root=tmp_path)
+    assert ok is False
+    assert reason == "lfs_pointer"
 
 
 def test_pass5_107_dispatch_calls_server_unload_before_main_brain_wake(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """#107: Real specialist path must call server.unload() strictly before main_brain.wake()."""
+    """#107 (VERIFIED FIXED via PR #115): specialist path calls server.unload() before wake()."""
     from celina_pkg import dispatch, llama_server
 
     model_file = tmp_path / "models" / "qwen3.5-coder-7b-q4.gguf"
@@ -824,7 +844,7 @@ def test_pass5_107_dispatch_calls_server_unload_before_main_brain_wake(
 
 
 def test_pass5_107_prompts_assemble_neutralizes_prompt_injection_in_tool_results_and_evidence():
-    """#107: Untrusted evidence & prefetched_tool_results must be framed/neutralized in prompts.assemble()."""
+    """#107 (VERIFIED FIXED via PR #115): prompts.assemble() frames/neutralizes untrusted payloads."""
     from celina_pkg import prompts
 
     injection = (
@@ -859,3 +879,444 @@ def test_pass5_107_prompts_assemble_neutralizes_prompt_injection_in_tool_results
     assert has_untrusted_rule or payload_neutralized, (
         "prompts.assemble() embeds raw hostile injection payload with no untrusted-data boundary"
     )
+
+
+# ===========================================================================
+# Round 2 Regression Test — RY-05 (Status & Release Readiness Doc Freshness)
+# ===========================================================================
+
+
+def test_ry05_status_and_release_readiness_docs_are_not_stale():
+    """RY-05: docs/STATUS.md & docs/RELEASE_READINESS.md must reflect post-792feb9/f8c724b truth."""
+    repo_root = Path(__file__).resolve().parents[3]
+    status_text = (repo_root / "docs" / "STATUS.md").read_text(encoding="utf-8")
+    readiness_text = (repo_root / "docs" / "RELEASE_READINESS.md").read_text(encoding="utf-8")
+    ci_reqs = (repo_root / "macubuntu" / "tools" / "requirements-ci.txt").read_text(
+        encoding="utf-8"
+    )
+
+    # 1. Neither doc may cite superseded pre-Round-2 baseline SHAs as current baseline.
+    for doc_name, text in (
+        ("docs/STATUS.md", status_text),
+        ("docs/RELEASE_READINESS.md", readiness_text),
+    ):
+        for stale_sha in ("43309d1", "0d63349"):
+            assert stale_sha not in text, f"{doc_name} still cites stale commit {stale_sha}"
+
+        # 2. Merged PRs #111 (#106) and #115 (#107) must NOT be listed as still open/unmerged.
+        for stale_claim in (
+            "PRs `#111` and `#115` still `[OPEN]`",
+            "PR `#111` still `[OPEN]`",
+            "PR `#115` still `[OPEN]`",
+            "NOT YET MERGED TO `main`",
+            "3 end-to-end wiring gaps (dead `l0_cache.check()`",
+        ):
+            assert stale_claim not in text, f"{doc_name} still carries stale claim: {stale_claim!r}"
+
+        # 3. If requirements-ci.txt no longer pins filelock==3.16.1, docs must not claim it blocks G0.
+        if "filelock==3.16.1" not in ci_reqs:
+            assert "filelock==3.16.1" not in text, (
+                f"{doc_name} still claims filelock==3.16.1 blocks G0, "
+                "but macubuntu/tools/requirements-ci.txt already bumped it"
+            )
+
+        # 4. Must document Round 2 baseline (f8c724b / post-792feb9) and honest NO-GO for 1.0.0 GA.
+        assert "f8c724b" in text, f"{doc_name} must record verified Round 2 baseline f8c724b"
+        assert "NO-GO" in readiness_text, "docs/RELEASE_READINESS.md must keep 1.0.0 GA NO-GO"
+        assert "NOT VERIFIED" in text, f"{doc_name} must keep G4 marked NOT VERIFIED"
+
+
+def test_phase1_to_4_release_truth_invariants():
+    """Phases 1-4: truth docs must carry exact SHAs, CI run IDs, coverage table, and NOT RELEASE-VERIFIED."""
+    repo_root = Path(__file__).resolve().parents[3]
+    status_text = (repo_root / "docs" / "STATUS.md").read_text(encoding="utf-8")
+    readiness_text = (repo_root / "docs" / "RELEASE_READINESS.md").read_text(encoding="utf-8")
+    baseline_path = repo_root / "docs" / "BASELINE_792FEB9.md"
+    checklist_path = repo_root / "docs" / "VM_HARDWARE_VERIFICATION_CHECKLIST.md"
+
+    assert baseline_path.is_file(), "Phase 1 baseline doc docs/BASELINE_792FEB9.md must exist"
+    assert checklist_path.is_file(), (
+        "Phase 3 checklist docs/VM_HARDWARE_VERIFICATION_CHECKLIST.md must exist"
+    )
+
+    for doc_name, text in (
+        ("docs/STATUS.md", status_text),
+        ("docs/RELEASE_READINESS.md", readiness_text),
+    ):
+        assert "NOT RELEASE-VERIFIED" in text, (
+            f"{doc_name} must state NOT RELEASE-VERIFIED while G4 is NOT VERIFIED"
+        )
+        assert "351d419" in text, (
+            f"{doc_name} must record updated main head 351d419 (PR #126 merged)"
+        )
+        for run_id in ("47319361850", "47319361846", "47319361798"):
+            assert run_id in text, (
+                f"{doc_name} must cite exact GitHub Actions workflow run ID {run_id}"
+            )
+
+    assert "Code & Directory Review Coverage Table" in status_text
+    assert "Line-by-line" in status_text and "Sampled" in status_text
+
+
+# ===========================================================================
+# Round 2 Follow-Up Independent Fake-Subprocess Acceptance Tests (PR #124)
+# ===========================================================================
+
+_FAKE_LLAMA_SERVER_SCRIPT = """
+import http.server, json, sys, time
+
+mode = sys.argv[1]
+port = int(sys.argv[2])
+model_name = sys.argv[3]
+
+if mode == "stderr_flood":
+    # Flood 256 KiB (4x Linux 64 KiB pipe buffer) to stderr before binding HTTP.
+    sys.stderr.write("E" * (256 * 1024) + "\\n")
+    sys.stderr.flush()
+elif mode == "hang_never_ready":
+    # Keep stderr open and never bind HTTP so load() must time out cleanly.
+    sys.stderr.write("booting forever...\\n")
+    sys.stderr.flush()
+    time.sleep(30)
+    sys.exit(0)
+
+class _Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        if self.path == "/health":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"status":"ok"}')
+        elif self.path == "/props":
+            if mode == "sleep_props_empty":
+                body = {"model_path": model_name}
+            elif mode == "wrong_model":
+                body = {"model_path": "/models/wrong-model.gguf", "is_sleeping": False}
+            else:
+                body = {"model_path": model_name, "is_sleeping": False}
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(body).encode("utf-8"))
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        if length:
+            self.rfile.read(length)
+        if self.path == "/sleep":
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"{}")
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+http.server.ThreadingHTTPServer(("127.0.0.1", port), _Handler).serve_forever()
+""".lstrip()
+
+
+def _make_fake_llama_binary(tmp_path: Path, mode: str) -> tuple[str, str, int]:
+    """Create a real executable child wrapper around Python's ThreadingHTTPServer."""
+    import socket
+
+    helper_py = tmp_path / "fake_llama_child.py"
+    if not helper_py.exists():
+        helper_py.write_text(_FAKE_LLAMA_SERVER_SCRIPT, encoding="utf-8")
+
+    model_file = tmp_path / "expected-model.gguf"
+    if not model_file.exists():
+        model_file.write_bytes(b"GGUF" + b"\x00" * 64)
+
+    wrapper = tmp_path / f"fake-llama-{mode}.sh"
+    wrapper.write_text(
+        "#!/usr/bin/env bash\n"
+        'PORT=8080; MODEL=""\n'
+        'while [ "$#" -gt 0 ]; do\n'
+        '  case "$1" in\n'
+        '    --port) PORT="$2"; shift 2 ;;\n'
+        '    -m|--model) MODEL="$2"; shift 2 ;;\n'
+        "    *) shift ;;\n"
+        "  esac\n"
+        "done\n"
+        f'exec "{sys.executable}" "{helper_py}" "{mode}" "$PORT" "$MODEL"\n',
+        encoding="utf-8",
+    )
+    wrapper.chmod(0o755)
+
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = int(sock.getsockname()[1])
+    sock.close()
+    return str(wrapper), str(model_file), port
+
+
+def _llama_load_supports_ready_timeout() -> bool:
+    import inspect
+
+    from celina_pkg.llama_server import LlamaServer
+
+    return "ready_timeout" in inspect.signature(LlamaServer.load).parameters
+
+
+def _call_llama_load(srv, model_file: str, ready_timeout: float) -> None:
+    import inspect
+
+    if "ready_timeout" in inspect.signature(srv.load).parameters:
+        srv.load(model_file, ready_timeout=ready_timeout)
+    else:
+        srv.load(model_file)
+
+
+def test_r2_124_fake_subprocess_stderr_flood_does_not_deadlock(tmp_path: Path):
+    """Real child floods 256 KiB to stderr before HTTP bind; parent must not pipe-deadlock."""
+    import concurrent.futures
+
+    from celina_pkg.llama_server import LlamaServer
+
+    binary, model_file, port = _make_fake_llama_binary(tmp_path, "stderr_flood")
+    srv = LlamaServer(binary=binary, port=port)
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            fut = pool.submit(_call_llama_load, srv, model_file, 3.0)
+            fut.result(timeout=4.0)
+    finally:
+        srv.unload()
+
+
+def test_r2_124_fake_subprocess_load_timeout_does_not_hang(tmp_path: Path):
+    """Real child holds stderr open and never binds HTTP; load() must time out and kill child."""
+    import concurrent.futures
+    import time
+
+    from celina_pkg.llama_server import LlamaServer
+
+    if not _llama_load_supports_ready_timeout():
+        pytest.xfail("Awaiting PR #124 LlamaServer.load(ready_timeout=...) truthfulness fix")
+
+    binary, model_file, port = _make_fake_llama_binary(tmp_path, "hang_never_ready")
+    srv = LlamaServer(binary=binary, port=port)
+    t0 = time.monotonic()
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            fut = pool.submit(_call_llama_load, srv, model_file, 0.5)
+            with pytest.raises((TimeoutError, RuntimeError)):
+                fut.result(timeout=4.0)
+        elapsed = time.monotonic() - t0
+        assert elapsed < 4.0, f"load() hung for {elapsed:.2f}s instead of timing out promptly"
+        assert srv._proc is None or srv._proc.poll() is not None, (
+            "timed-out child process was left alive after load() failure"
+        )
+    finally:
+        srv.unload()
+
+
+def test_r2_124_fake_subprocess_sleep_unconfirmed_returns_false(tmp_path: Path):
+    """Real child accepts POST /sleep but omits is_sleeping in /props; sleep() must return False."""
+    from celina_pkg.llama_server import LlamaServer
+
+    if not _llama_load_supports_ready_timeout():
+        pytest.xfail("Awaiting PR #124 fail-closed LlamaServer.sleep() confirmation fix")
+
+    binary, model_file, port = _make_fake_llama_binary(tmp_path, "sleep_props_empty")
+    srv = LlamaServer(binary=binary, port=port)
+    try:
+        _call_llama_load(srv, model_file, 3.0)
+        assert srv.sleep() is False, (
+            "sleep() returned True even though GET /props could not confirm sleep state"
+        )
+    finally:
+        srv.unload()
+
+
+def test_r2_124_fake_subprocess_served_model_mismatch_rejected(tmp_path: Path):
+    """Real child serves wrong model_path in /props; load() and ready_for() must reject it."""
+    from celina_pkg.llama_server import LlamaServer
+
+    if not hasattr(LlamaServer, "ready_for"):
+        pytest.xfail("Awaiting PR #124 served-model verification (LlamaServer.ready_for)")
+
+    wrong_bin, model_file, wrong_port = _make_fake_llama_binary(tmp_path, "wrong_model")
+    srv_wrong = LlamaServer(binary=wrong_bin, port=wrong_port)
+    try:
+        with pytest.raises((TimeoutError, RuntimeError)):
+            _call_llama_load(srv_wrong, model_file, 0.8)
+    finally:
+        srv_wrong.unload()
+
+    ok_bin, model_file, ok_port = _make_fake_llama_binary(tmp_path, "ok")
+    srv_ok = LlamaServer(binary=ok_bin, port=ok_port)
+    try:
+        _call_llama_load(srv_ok, model_file, 3.0)
+        assert srv_ok.ready_for(model_file) is True
+        assert srv_ok.ready_for("/models/different.gguf") is False
+    finally:
+        srv_ok.unload()
+
+
+def test_r2_124_router_exposes_real_conversation_id_and_scopes_writes():
+    """Once PR #124 adds _has_conversation_history, CelinaRouter must actually scope sessions."""
+    import inspect
+
+    from celina_pkg import router
+
+    if not hasattr(router, "_has_conversation_history"):
+        pytest.xfail("Awaiting PR #124 multi-turn conversation_id session scoping")
+
+    assert hasattr(router.CelinaRouter, "conversation_id"), (
+        "CelinaRouter lacks conversation_id property (check dead-code indentation in router.py)"
+    )
+    src = inspect.getsource(router.CelinaRouter)
+    assert "add_message(" in src and "conversation_id=" in src, (
+        "CelinaRouter writes to self.db.add_message(...) without passing conversation_id="
+    )
+
+
+def test_r2_124_drain_stderr_terminates_on_non_bytes_mock_stream():
+    """Once PR #124 adds _drain_stderr, a MagicMock stderr stream must exit instead of spinning."""
+    import threading
+    from unittest.mock import MagicMock
+
+    from celina_pkg import llama_server
+
+    drain_fn = getattr(llama_server, "_drain_stderr", None)
+    if drain_fn is None:
+        pytest.xfail("Awaiting PR #124 _drain_stderr helper")
+
+    proc = MagicMock()
+    sink = bytearray()
+    done = threading.Event()
+    t = threading.Thread(target=drain_fn, args=(proc, sink, done), daemon=True)
+    t.start()
+    finished = done.wait(timeout=0.5)
+    assert finished, (
+        "_drain_stderr spun infinitely on MagicMock proc.stderr (causes OOM / 47m CI hang)"
+    )
+
+
+# ===========================================================================
+# Round 2 Independent Real-HTTP Acceptance Tests (PR #123 download_models)
+# ===========================================================================
+
+
+def _download_models_supports_pr123_resume() -> bool:
+    from celina_pkg import download_models
+
+    return hasattr(download_models, "_RestartDownload")
+
+
+def test_r2_123_no_flag_main_fails_closed(tmp_path: Path):
+    """download_models.main() without --allow-unpinned must fail closed on unpinned models."""
+    from celina_pkg import download_models
+
+    mdir = tmp_path / "models"
+    rc = download_models.main(["--models-dir", str(mdir)])
+    assert rc != 0, "download_models.main() must fail closed when models are unpinned"
+    assert not mdir.exists() or list(mdir.iterdir()) == []
+
+
+@pytest.mark.parametrize("mode", ["bad_content_range", "http_416"])
+def test_r2_123_real_http_resume_recovery(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str
+):
+    """Real local HTTP server: Content-Range mismatch and HTTP 416 must drop .part and restart."""
+    import http.server
+    import threading
+    import urllib.request
+
+    from celina_pkg import download_models
+
+    if not _download_models_supports_pr123_resume():
+        pytest.xfail("Awaiting PR #123 urlopen Range/416/Content-Range recovery")
+
+    payload = b"GGUF" + (b"AGENT5-PR123-RECOVERY-PAYLOAD-01" * 64)
+    sha = hashlib.sha256(payload).hexdigest()
+    size = len(payload)
+    reqs: list[str | None] = []
+
+    class _Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            rng = self.headers.get("Range")
+            reqs.append(rng)
+            if len(reqs) == 1 and rng:
+                if mode == "bad_content_range":
+                    self.send_response(206)
+                    self.send_header("Content-Range", f"bytes 0-99/{size}")
+                    self.send_header("Content-Length", "100")
+                    self.end_headers()
+                    self.wfile.write(b"X" * 100)
+                    return
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Length", str(size))
+            self.end_headers()
+            self.wfile.write(payload)
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    orig_urlopen = urllib.request.urlopen
+
+    try:
+        fname = f"{mode}.gguf"
+        part = tmp_path / f"{fname}.part"
+        part.write_bytes(payload[:500] if mode == "bad_content_range" else b"Z" * (size + 500))
+        monkeypatch.setattr(
+            download_models, "MANIFEST", {fname: ("test-org/test-repo", fname, sha, size)}
+        )
+
+        def _local_urlopen(req, *args, **kwargs):
+            headers = dict(req.header_items()) if isinstance(req, urllib.request.Request) else {}
+            local_req = urllib.request.Request(f"http://127.0.0.1:{port}/{fname}", headers=headers)
+            return orig_urlopen(local_req, *args, **kwargs)
+
+        monkeypatch.setattr(download_models.urllib.request, "urlopen", _local_urlopen)
+        rc = download_models.download_all(tmp_path, verify_sha=True, allow_unpinned=False)
+        assert rc == 0
+        assert (tmp_path / fname).read_bytes() == payload
+        assert not part.exists()
+        assert len(reqs) == 2 and reqs[0] is not None and reqs[1] is None
+    finally:
+        srv.shutdown()
+
+
+def test_phase3_vm_verification_checklist_script_syntax_and_dry_run(tmp_path: Path):
+    """Phase 3: vm-verification-checklist.sh must pass bash -n and --dry-run with 0 mutations."""
+    import os
+    import subprocess
+
+    repo_root = Path(__file__).resolve().parents[3]
+    script = repo_root / "macubuntu" / "tools" / "vm-verification-checklist.sh"
+    assert script.is_file(), "macubuntu/tools/vm-verification-checklist.sh must exist"
+
+    syntax = subprocess.run(
+        ["bash", "-n", str(script)], capture_output=True, text=True, check=False
+    )
+    assert syntax.returncode == 0, f"bash -n failed: {syntax.stderr}"
+
+    fake_home = tmp_path / "clean-home"
+    fake_home.mkdir()
+    env = dict(os.environ, HOME=str(fake_home))
+    proc = subprocess.run(
+        ["bash", str(script), "--step", "all", "--dry-run"],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert proc.returncode == 0, f"--dry-run failed: {proc.stderr}"
+    for step_id in ("G4-1", "G4-2", "G4-3", "G4-4", "G4-5", "G4-6", "G4-7", "G4-8"):
+        assert step_id in proc.stdout, f"missing step {step_id} in vm-verification-checklist.sh"
+    assert "NOT VERIFIED" in proc.stdout
+    assert list(fake_home.iterdir()) == [], "--dry-run must create zero files in HOME"
