@@ -217,15 +217,42 @@ def list_local_models(snap: SystemSnapshot) -> list[dict[str, Any]]:
     return results
 
 
+def _llama_socket_path() -> Path:
+    """Where llama-server publishes its Unix socket for this user.
+
+    One definition, so the client and its callers cannot drift apart.
+    Overridable for tests and for a non-default runtime directory. Matches the
+    path the UI advertises in main.py ("/run/user/$UID/celina/llama.sock").
+    """
+    override = os.environ.get("CELINA_LLAMA_SOCK")
+    if override:
+        return Path(override)
+    runtime_dir = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    return Path(runtime_dir) / "celina" / "llama.sock"
+
+
 def _llama_uds_client() -> httpx.Client | None:
-    """Return an httpx client connected to llama-server over UDS, or None."""
-    sock = Path(f"/run/user/{os.getuid()}/celina/llama.sock")
+    """Return an httpx client connected to llama-server over UDS, or None.
+
+    `base_url` is never resolved while the UDS transport is in use: every
+    request goes down the socket regardless of host. It used to be a made-up
+    hostname that *looked* like a real endpoint, so if the transport were ever
+    dropped -- or the socket replaced by a TCP fallback -- the failure would be
+    a DNS error naming a host that never existed. `127.0.0.1` is used instead:
+    correct if it is ever consulted, inert if it is not.
+
+    Returns None when there is no socket, which callers read as "nothing is
+    loaded" -- the honest answer for a server that never created its socket.
+    """
+    sock = _llama_socket_path()
     if not sock.exists():
         return None
     transport = httpx.HTTPTransport(uds=str(sock))
     return httpx.Client(
         transport=transport,
-        base_url="http://llama.local",
+        # Loopback literal, not a hostname: never resolved under the UDS
+        # transport, and a resolvable value if it ever is.
+        base_url="http://127.0.0.1",
         timeout=3.0,
     )
 
