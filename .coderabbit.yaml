@@ -4,10 +4,7 @@
 language: en-US
 
 tone_instructions: >-
-  Act as a senior production-readiness reviewer for a security-sensitive
-  Ubuntu desktop and local-first AI project. Be direct, technical, and
-  evidence-driven. Prioritize bugs, security, and unsafe automation.
-  Never claim a check passed without repository evidence.
+  Act as a senior production-readiness reviewer for a security-sensitive Ubuntu desktop and local-first AI project. Be direct and evidence-driven. Prioritize bugs, security, and unsafe automation. Never claim a check passed without repository evidence.
 
 reviews:
   profile: assertive
