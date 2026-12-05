@@ -20,7 +20,7 @@ Versioning follows three explicit release tracks defined in [`../docs/RELEASE_RE
 - **Phase 1–4 Artifacts:** `docs/BASELINE_792FEB9.md`, `docs/VM_HARDWARE_VERIFICATION_CHECKLIST.md`, `macubuntu/tools/vm-verification-checklist.sh`, updated `docs/STATUS.md`, `docs/RELEASE_READINESS.md`, `README.md`, `macubuntu/README.md`, `macubuntu/LIMITATIONS.md`, `HANDOFF_R2_AGENT5.md`, and 48 acceptance/real-fake-subprocess/real-HTTP tests in `macubuntu/tests/acceptance/test_agent5_adversarial_verification.py`.
 
 ### Remaining Blockers & G4 (`NOT VERIFIED`)
-- **Product & PR Fixes Required:** Fix `#128` `test_unit_hardening_review.py:227`, fix `#124` `router.py` `conversation_id`, revert `#123` formatting-only `unit_hardening_review.py`, rebase `#127` onto `#128`, land Agent 4's PR (`D-03`, `D-04`, `D-05`, `test_voice_backend_select.py` isolation; `RY-06` retired with no standalone spec in repo/Linear), close `#121`/`#103`, pin `RY-03` on a networked host, and commit root `LICENSE` (`NEW-07`).
+- **Product & PR Fixes Required:** Fix `#128` `test_unit_hardening_review.py:227`, fix `#124` `router.py` `conversation_id`, revert `#123` formatting-only `unit_hardening_review.py`, rebase `#127` onto `#128`, deliver **`RY-06` (`OPEN`: request-ID correlation and guaranteed stage completion in pipeline events)** + Agent 4's PR (`D-03`, `D-04`, `D-05`, `test_voice_backend_select.py` isolation), close `#121`/`#103`, pin `RY-03` on a networked host, and commit root `LICENSE` (`NEW-07`).
 - **G4 (`NOT VERIFIED`):** All 8 live Ubuntu 26.04 VM / 8 GB hardware checks (`G4-1`–`G4-8`) remain mandatory before any release is marked release-verified.
 
 ---
