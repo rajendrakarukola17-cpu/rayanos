@@ -73,7 +73,11 @@ class LlamaServer:
         self.binary = binary or shutil.which("llama-server") or "/usr/local/bin/llama-server"
         self.timeout = float(timeout)
         self.ready_timeout_s = float(ready_timeout_s)
-        self.base_url = f"http://127.0.0.1:{self.port}"
+        # Hardcoded loopback host + integer port: every urlopen() below uses
+        # `self.base_url`, so no URL in this class is caller- or
+        # environment-controlled and the `# nosec B310` annotations are
+        # justified. test_bandit_nosec_and_url_scheme.py asserts this.
+        self.base_url = f"http://127.0.0.1:{self.port}"  # loopback literal
         self._proc: subprocess.Popen[bytes] | None = None
         self._sleeping = False
         self.state: str = STATE_STOPPED
