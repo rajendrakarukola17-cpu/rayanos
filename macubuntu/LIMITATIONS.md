@@ -34,6 +34,49 @@ Trustworthy software is explicit about what it **cannot** do. This document draw
 - On Wayland, applications own their clipboard selection; if a short-lived app copies text and immediately exits, the clipboard empties unless a clipboard manager holds it (`clipboard-indicator` is enabled by default to mitigate this).
 - On legacy **X11** sessions (e.g., older NVIDIA drivers without `nvidia-drm.modeset=1`), Wayland-only features (`wl-clipboard`, `xdg-desktop-portal` screencast, fractional scaling, `ydotoold`) are degraded. Stage 00 detects X11 and warns explicitly.
 
+### Clipboard Data-Control Residual (read **and** write)
+
+The clipboard is a **data-control boundary, not just a convenience surface**. Agent
+3's hardening narrowed which variables a clipboard child inherits but does **not**
+provide a data-control guarantee, and the gap is bidirectional.
+
+**Read path** — `get_clipboard()` and `get_highlighted_text()`
+(`celina_pkg/tools/__init__.py`) shell out to `wl-paste`. Whatever the user most
+recently copied is returned verbatim to the assistant, which may then place it in
+a prompt or a log:
+
+- passwords copied from a password manager, TOTP codes, recovery phrases;
+- private keys or tokens copied out of a terminal;
+- personal or third-party data copied from a document.
+
+There is no allowlist, redaction, or per-read consent. Any code path that can call
+a tool can read the clipboard. The `_broker_owned_clipboard_executor_available()`
+seam makes this fail closed today (it returns `False`), but the moment a broker
+executor is wired, every clipboard read becomes a candidate for egress. Treat
+clipboard content as **untrusted input of unknown sensitivity** and never place it
+in a prompt without the user having asked for that specific read.
+
+**Write path** — the clipboard is also a **covert channel out of** the assistant.
+A write can replace what the user pastes next, and the assistant cannot see where
+the user pastes. A value written by the model and pasted into a terminal, a chat,
+or a password field leaves the trust boundary with no audit trail. Writing must
+therefore be treated as an egress-capable action requiring the same approval tier
+as a network send, not as a cosmetic convenience.
+
+**Not covered by the `WAYLAND_DISPLAY` scoping.** Restricting the variable to the
+two `wl-paste` call sites (W-1) reduces which children inherit a display handle. It
+does not bound *what* is read or written, does not stop a clipboard manager from
+retaining content after the app exits, and does not detect that the copied value
+was a secret. The residual is a **policy and mediation gap**, not an environment
+one: there is no mechanism that classifies clipboard content, no per-item consent,
+and no egress inspection on paste targets, which the assistant cannot observe at
+all.
+
+**Status:** limited but not mitigated. `NOT VERIFIED` on any host where a real
+compositor clipboard and clipboard manager are active — the sandbox has no
+display, so every clipboard test here exercises a stub that models the socket
+lookup, not real content flow.
+
 ### Ubuntu 24.04 / 26.04 Accessibility Localization Gap (`at-spi2-core`)
 - Upstream Ubuntu `at-spi2-core` packages omit `.mo` translation catalogs on 24.04/26.04/26.10, and some GTK 4 accelerator labels remain untranslated in non-English locales.
 - **Impact:** Orca screen reader announcements for some UI role names fall back to English in non-English locales.

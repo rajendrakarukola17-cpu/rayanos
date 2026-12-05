@@ -126,25 +126,89 @@ class TestChildEnvScrubbing:
         out = _run_dump(dump_script, "one", "LANG")
         assert "en_GB.UTF-8" in out, "LANG was stripped; locale-dependent output would break"
 
-    def test_wayland_display_is_preserved_for_clipboard(
+    # ----- W-1: WAYLAND_DISPLAY is scoped to the clipboard call sites only -----
+    #
+    # `wl-paste` needs it to find the compositor socket. Nothing else does, so
+    # granting it module-wide gave every child (ps, rg, fd, uptime, free) a
+    # display handle it has no use for. These two tests pin the scope in both
+    # directions: present where required, absent everywhere else.
+
+    def test_wayland_display_is_present_for_clipboard_children(
         self, canary_env: dict[str, str], dump_script: Path
     ) -> None:
-        """`wl-paste` cannot reach the compositor without this (A3-01 regression guard)."""
-        out = _run_dump(dump_script, "one", "WAYLAND_DISPLAY")
-        assert "MISSING" not in out, "WAYLAND_DISPLAY was stripped; clipboard capture would break"
+        """The clipboard call sites must still work: no var, no compositor."""
+        out = tools.run_capture(
+            [sys.executable, str(dump_script), "one", "WAYLAND_DISPLAY"],
+            extra_env={"WAYLAND_DISPLAY": "wayland-0"},
+        )
+        assert "MISSING" not in out, "WAYLAND_DISPLAY was stripped from a clipboard child"
         assert "wayland-0" in out
+
+    def test_wayland_display_is_absent_for_non_display_children(
+        self, canary_env: dict[str, str], dump_script: Path
+    ) -> None:
+        """ps / rg / fd have no business seeing a display handle (W-1)."""
+        out = _run_dump(dump_script, "one", "WAYLAND_DISPLAY")
+        assert "MISSING" in out, (
+            "WAYLAND_DISPLAY reached a non-display child; it must be scoped to the "
+            "clipboard call sites via extra_env"
+        )
+
+    def test_wayland_display_scope_covers_both_clipboard_call_sites(self) -> None:
+        """Both `wl-paste` call sites (get_clipboard, get_highlighted_text) opt in.
+
+        Asserted against the module source so a future edit cannot silently drop
+        one of them: the clipboard simply stops working if it does.
+        """
+        import ast
+        import inspect
+        import textwrap
+
+        tree = ast.parse(textwrap.dedent(inspect.getsource(tools)))
+        wanted = {"get_clipboard", "get_highlighted_text"}
+        found: dict[str, bool] = {}
+
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FunctionDef) and node.name in wanted:
+                body = ast.get_source_segment(
+                    textwrap.dedent(inspect.getsource(tools)), node
+                ) or ""
+                calls = [
+                    c
+                    for c in ast.walk(node)
+                    if isinstance(c, ast.Call)
+                    and isinstance(c.func, ast.Name)
+                    and c.func.id == "run_capture"
+                ]
+                found[node.name] = any(
+                    kw.arg == "extra_env" for c in calls for kw in c.keywords
+                )
+
+        assert set(found) == wanted, f"clipboard functions not found: {sorted(found)}"
+        for name, ok in found.items():
+            assert ok, f"{name} does not pass extra_env to its wl-paste child"
 
 
 class TestOutputStreams:
     """A3-03: both streams must survive without breaking stdout parsers."""
 
-    def test_stderr_is_kept_when_stdout_is_non_empty(self) -> None:
+    def test_failing_command_keeps_stderr_when_stdout_is_non_empty(self) -> None:
+        """A3-03, narrowed by W-2: stderr survives when the command FAILED.
+
+        The original A3-03 defect was that stderr was discarded *always*,
+        including failures. W-2 keeps the failure half and drops the success
+        half (see TestStderrContract), so this asserts the half that matters.
+        """
         out = tools.run_capture(
-            [sys.executable, "-c", "import sys;print('OUT');print('ERR', file=sys.stderr)"]
+            [
+                sys.executable,
+                "-c",
+                "import sys;print('OUT');print('ERR', file=sys.stderr);sys.exit(1)",
+            ]
         )
 
         assert "OUT" in out, "stdout was lost"
-        assert "ERR" in out, "stderr was dropped when stdout was non-empty"
+        assert "ERR" in out, "stderr was dropped on a failing command"
 
     def test_stdout_only_output_is_unchanged(self) -> None:
         """Callers parse stdout (e.g. `ps`, `uptime`); no stderr must mean no noise."""
@@ -196,3 +260,62 @@ class TestScreenshotTimeout:
         assert "timed out" in str(excinfo.value).lower() or "timeout" in str(excinfo.value).lower(), (
             f"expiry was not surfaced clearly: {excinfo.value}"
         )
+
+class TestStderrContract:
+    """W-2: stderr is appended only when the command FAILED.
+
+    Rationale: two callers treat `run_capture` output as a line-oriented list of
+    file paths (`find_files` via fd, and `grep_in_files` via rg). Appending a
+    successful command's warnings puts a non-path line into that list. Only a
+    failing command's stderr explains a failure, so only that is appended.
+    """
+
+    def test_successful_command_with_warnings_appends_no_stderr(self) -> None:
+        """exit 0 + warnings on stderr -> stdout only (the rg-on-success case)."""
+        out = tools.run_capture(
+            [
+                sys.executable,
+                "-c",
+                "import sys;print('RESULT');print('WARNING: noisy', file=sys.stderr)",
+            ]
+        )
+        assert out == "RESULT", f"stderr polluted a successful command's output: {out!r}"
+
+    def test_failing_command_appends_its_stderr(self) -> None:
+        """exit 2 + partial stdout -> both, so the reason is visible."""
+        out = tools.run_capture(
+            [
+                sys.executable,
+                "-c",
+                "import sys;print('PARTIAL');print('boom: a real error', file=sys.stderr);sys.exit(2)",
+            ]
+        )
+        assert "PARTIAL" in out, f"partial stdout was lost: {out!r}"
+        assert "boom: a real error" in out, f"failure reason was lost: {out!r}"
+
+    def test_successful_command_output_is_byte_identical(self) -> None:
+        """No stderr at all: output must be exactly stdout, stripped (unchanged)."""
+        out = tools.run_capture([sys.executable, "-c", "print('value')"])
+        assert out == "value"
+
+    def test_rg_style_exit_2_with_partial_stdout_is_reported(self) -> None:
+        """rg exits 2 on an unreadable path but still printed matches to stdout.
+
+        Modelled exactly: matches on stdout, the error on stderr, exit code 2.
+        Both must survive, because dropping either loses information the user
+        needs to tell "no matches" from "could not search everywhere".
+        """
+        out = tools.run_capture(
+            [
+                sys.executable,
+                "-c",
+                (
+                    "import sys;"
+                    "print('file.py:12:match');"
+                    "print('permission denied: /root/x', file=sys.stderr);"
+                    "sys.exit(2)"
+                ),
+            ]
+        )
+        assert "file.py:12:match" in out
+        assert "permission denied" in out

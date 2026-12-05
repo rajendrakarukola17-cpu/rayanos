@@ -287,49 +287,89 @@ def _filter_rg_output(out: str) -> str:
 
 
 # Environment a `run_capture` child is allowed to see: exactly what the
-# commands below need, nothing else. `landlock_policy.scrubbed_child_env()` is
-# the single definition of "safe child env" (#34) and must not be duplicated
-# here. Two additions are required by callers and are added explicitly rather
-# than by widening the shared allowlist, which is protected:
+# commands need, nothing else. `landlock_policy.scrubbed_child_env()` is the
+# single definition of "safe child env" (#34) and must not be duplicated here;
+# it is protected, so additions travel through its `extra=` parameter.
 #
-#   WAYLAND_DISPLAY  `wl-paste` (get_clipboard, get_highlighted_text) locates the
-#                    compositor socket via $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY;
-#                    without it the child exits 1 and clipboard reads fail.
-#   LC_ALL           the shared helper already forwards the whole LC_* family;
-#                    nothing extra needed, kept in the comment to record that
-#                    locale is covered.
+# Nothing is granted module-wide. A variable reaches a child only if the call
+# site asks for it explicitly, which keeps the blast radius of each grant
+# visible at the point of use:
 #
-# Deliberately NOT added: DBUS_SESSION_BUS_ADDRESS, DISPLAY, XAUTHORITY. No
-# `run_capture` caller in this module needs D-Bus or X11 (verified by grep),
-# so granting them would be ambient authority with no use. Add them only with
-# a caller that needs them and a test that proves it.
-_RUN_CAPTURE_ENV_EXTRA = ("WAYLAND_DISPLAY",)
+#   WAYLAND_DISPLAY  granted ONLY by the two `wl-paste` call sites
+#                    (get_clipboard, get_highlighted_text). `wl-paste` finds the
+#                    compositor socket via $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY and
+#                    exits 1 without it. `ps`, `rg`, `fd`, `uptime` and `free`
+#                    have no use for a display handle, and giving it to them was
+#                    ambient authority with no consumer.
+#
+# Deliberately NOT granted anywhere: DBUS_SESSION_BUS_ADDRESS, DISPLAY,
+# XAUTHORITY. No `run_capture` caller in this module needs D-Bus or X11
+# (verified by grep). Add one only with a caller that needs it and a test that
+# proves it.
+#
+# Call sites pass `extra_env=`; there is no module-level allowlist to widen.
 
 
-def _run_capture_env() -> dict[str, str]:
-    """Minimal allowlisted environment for a `run_capture` child."""
+def _run_capture_env(extra_env: dict[str, str] | None = None) -> dict[str, str]:
+    """Minimal allowlisted environment for a `run_capture` child.
+
+    `extra_env` is the caller's reviewed addition — for example the clipboard
+    call sites pass `{"WAYLAND_DISPLAY": ...}`. Keys are restricted to the
+    caller's own explicit request; there is no global widening.
+
+    The `dict(...)` wrapper is not redundant. The `mypy --strict` gate in
+    `.github/workflows/ci.yml` runs with `--follow-imports=skip`, so it never
+    reads `landlock_policy` and types this call's result as `Any`; returning that
+    directly is a `no-any-return` violation (the breakage on `main` at 351d419,
+    fixed in #128). Building the dict makes the declared return type hold under
+    that flag without a `# type: ignore`, and keeps the import lazy.
+    """
     from celina_pkg.landlock_policy import scrubbed_child_env
 
-    extra = {k: os.environ[k] for k in _RUN_CAPTURE_ENV_EXTRA if k in os.environ}
-    # Annotated binding: with --follow-imports=skip the callee is Any, and
-    # mypy --strict (no-any-return) rejects returning it directly.
-    env: dict[str, str] = scrubbed_child_env(extra=extra)
-    return env
+    return dict(scrubbed_child_env(extra=dict(extra_env) if extra_env else None))
 
 
-def run_capture(cmd: list[str], timeout: int = 5) -> str:
+
+def _clipboard_child_env() -> dict[str, str]:
+    """Extra environment a `wl-paste` child needs, and nothing more.
+
+    `wl-paste` resolves the compositor socket as
+    $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY. XDG_RUNTIME_DIR already survives the
+    shared scrubber; WAYLAND_DISPLAY does not, so the clipboard call sites —
+    and only they — request it.
+    """
+    display = os.environ.get("WAYLAND_DISPLAY")
+    return {"WAYLAND_DISPLAY": display} if display else {}
+
+
+def run_capture(
+    cmd: list[str], timeout: int = 5, *, extra_env: dict[str, str] | None = None
+) -> str:
     """Safely executes an allowlisted command without shell=True.
 
     The child receives a scrubbed environment: ambient API keys, tokens and
     loader-injection variables (LD_PRELOAD, PYTHONPATH, ...) never reach it.
-    See `_run_capture_env`.
+    `extra_env` is the only way to add anything, and only for the variables
+    that specific call site needs (the clipboard sites request
+    WAYLAND_DISPLAY). See `_run_capture_env`.
 
-    Both streams are returned. Callers parse stdout (``ps``, ``uptime``,
-    ``free``), so a command with nothing on stderr must return byte-identical
-    output to before; stderr is appended only when the child actually wrote
-    some. Previously this was ``stdout or error or stderr``, which discarded
-    stderr entirely whenever stdout was non-empty and hid the reason a command
-    failed.
+    Output contract (W-2): **stdout is the result; stderr is appended only when
+    the command failed** (``returncode != 0`` or the run raised).
+
+    Why not always append: two callers treat the returned text as a
+    line-oriented list of file paths — ``find_files`` (fd) and
+    ``grep_in_files`` (rg) both do ``for line in out.splitlines()``. A
+    successful command that warns on stderr (rg on an unreadable subdirectory
+    is the classic case) would inject a sentence where a path is expected, and
+    that line would be reported to the user as a matching file. Suppressing it
+    costs nothing, because a successful command's stderr is by definition not
+    a failure reason.
+
+    Why still append on failure: that stderr IS the reason, and dropping it was
+    the original A3-03 defect — a failed command reported only its partial
+    stdout. ``rg`` exiting 2 with matches on stdout and a permission error on
+    stderr must surface both, so the user can tell "no matches" from "could not
+    search everything".
     """
     if not cmd or not shutil.which(cmd[0]):
         return f"Error: Required utility '{cmd[0]}' not found."
@@ -339,7 +379,7 @@ def run_capture(cmd: list[str], timeout: int = 5) -> str:
             capture_output=True,
             text=True,
             timeout=timeout,
-            env=_run_capture_env(),
+            env=_run_capture_env(extra_env),
         )
     except subprocess.TimeoutExpired:
         return "Error: Command timed out."
@@ -351,8 +391,14 @@ def run_capture(cmd: list[str], timeout: int = 5) -> str:
     error = getattr(res, "error", None)
     error = str(error).strip() if error else ""
 
-    # Preserve the old stdout-only shape exactly, so existing parsers see no
-    # change; append the other stream(s) only when they carry text.
+    failed = getattr(res, "returncode", 0) != 0
+    if not failed:
+        # Success: stdout is the answer. See the output contract above for why
+        # a successful command's stderr is deliberately not appended.
+        return stdout
+
+    # Failure: stdout may hold partial results worth keeping, and stderr holds
+    # the reason. Both are returned, stdout first to preserve the old ordering.
     parts = [p for p in (stdout, error, stderr) if p]
     return "\n".join(parts)
 
@@ -1940,7 +1986,7 @@ def get_clipboard() -> str:
         return _system_executor_denied()
     if not shutil.which("wl-paste"):
         return "Error: wl-clipboard (wl-paste) is not installed."
-    content = run_capture(["wl-paste", "--no-newline"], timeout=3)
+    content = run_capture(["wl-paste", "--no-newline"], timeout=3, extra_env=_clipboard_child_env())
     if not content:
         return "Clipboard is empty."
     return content[:1500] + ("...[truncated]" if len(content) > 1500 else "")
@@ -1952,7 +1998,11 @@ def get_highlighted_text() -> str:
         return _system_executor_denied()
     if not shutil.which("wl-paste"):
         return "Error: wl-clipboard (wl-paste) is not installed."
-    content = run_capture(["wl-paste", "--primary", "--no-newline"], timeout=3)
+    content = run_capture(
+        ["wl-paste", "--primary", "--no-newline"],
+        timeout=3,
+        extra_env=_clipboard_child_env(),
+    )
     if not content:
         # Graceful fallback: inform model if nothing is highlighted
         return "No text is currently highlighted (primary selection is empty)."
