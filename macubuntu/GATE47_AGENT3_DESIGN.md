@@ -305,6 +305,53 @@ group membership is harmless; it is bounded, not free.
    nothing about the server's identity, so it is not used here.
 4. **client ⇒ UI.** The client never talks to the UI. Only the broker does.
 
+### G1 — what a grant is bound to, exactly
+
+A grant is bound to the **frozen canonical bytes**, not to a set of fields that
+`execute` re-reads from the caller. `canonical_payload()` (`approval_broker.py:132`)
+serializes a bounded, sorted, ASCII JSON object; the SHA-256 of those bytes is
+stored in the `ApprovalCard` (`payload_hash`) and the bytes themselves are stored
+alongside the grant handle (`approval_broker.py:319`):
+
+```python
+self._grants[handle] = (card.canonical_bytes, deadline, principal, session)
+```
+
+The bytes **must** contain all five of the following. Any one missing makes the
+grant narrower than the approval the user was shown:
+
+| Field | Must contain | Why it must be in the bytes |
+| --- | --- | --- |
+| **tool** | the action name as registered in `ActionSpec` | the approval is for *this* action, not a category |
+| **target** | the host-derived target string, exactly as displayed | retargeting the same tool at a different object must not reuse an approval |
+| **argument hash** | the digest over the complete argument object | arguments are what the user actually reads (`validate_card_for_display`, no truncation); an unbound argument can be swapped after approval |
+| **principal** | the requesting identity the broker authenticated | an approval granted to one principal must not be spendable by another |
+| **expiry** | the absolute deadline the grant dies at | a grant with no deadline in its own bytes can outlive the session that justified it |
+
+**Current state, verified in code.** `canonical_payload()` today emits
+`{version, tool, arguments, target, risk, scope}` — so **tool**, **target** and
+the argument hash (the arguments themselves, from which the hash is taken) are
+present. **principal** and **expiry** are *not* in the bytes; they are carried
+beside them in the grant tuple and checked separately in `execute_checked`
+(`principal` by comparison, `deadline` by `self._clock() < deadline`).
+
+That works, but it is a weaker statement than "the grant binds five fields",
+and the design must not overclaim. Two consequences:
+
+- the **argument hash is not independent** of the argument bytes — it *is* those
+  bytes. Binding both is deliberate (the hash is the audit-facing identifier,
+  the bytes are what is re-checked), so they cannot diverge.
+- because `principal` and `expiry` live outside the frozen bytes, an
+  implementation that re-parsed `canonical_bytes` alone would lose them. Any
+  Phase 2 change must keep the tuple shape or move them **into** the payload;
+  dropping either is a downgrade.
+
+**Required for Phase 2 (not implemented, D6-gated):** add `principal` and
+`expiry` to the canonical object and bump `"version": 1` → `2`, so the binding is
+self-contained and a grant whose bytes are valid cannot be evaluated without
+both. Until then the design says plainly: **three of five fields are in the
+frozen bytes, two are adjacent to them.**
+
 **Client-side checks become defence in depth, not the primary control.** With
 socket activation, a decoy on `cmd.sock` cannot exist while the real one is up.
 The client should still `lstat` (never `stat`) the path, reject symlinks, require
