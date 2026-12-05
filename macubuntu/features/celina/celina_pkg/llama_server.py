@@ -172,7 +172,9 @@ class LlamaServer:
                 if self._proc.poll() is not None:
                     self.stderr_tail = self._read_stderr_tail()
                     self.state = STATE_FAILED
-                    self.last_error = f"llama-server exited during start (rc={self._proc.returncode})"
+                    self.last_error = (
+                        f"llama-server exited during start (rc={self._proc.returncode})"
+                    )
                     self._proc = None
                     return False
                 if self.health():

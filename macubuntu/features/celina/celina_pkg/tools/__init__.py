@@ -311,7 +311,10 @@ def _run_capture_env() -> dict[str, str]:
     from celina_pkg.landlock_policy import scrubbed_child_env
 
     extra = {k: os.environ[k] for k in _RUN_CAPTURE_ENV_EXTRA if k in os.environ}
-    return scrubbed_child_env(extra=extra)
+    # Annotated binding: with --follow-imports=skip the callee is Any, and
+    # mypy --strict (no-any-return) rejects returning it directly.
+    env: dict[str, str] = scrubbed_child_env(extra=extra)
+    return env
 
 
 def run_capture(cmd: list[str], timeout: int = 5) -> str:
