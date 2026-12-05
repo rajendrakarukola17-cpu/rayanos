@@ -1,6 +1,7 @@
 # macubuntu / Celina v4.4 — Version-Pinned Core Python Dependencies (Ubuntu 26.04, Python 3.12+)
 # For strict SHA-256 hash-verified installs on a specific target ABI, generate:
-#   pip-compile --generate-hashes features/celina/requirements.txt -o features/celina/requirements.lock
+#   uv pip compile --python-version 3.12 --generate-hashes --no-annotate --no-header requirements.txt -o requirements.lock
+# Run from macubuntu/features/celina.
 # When features/celina/requirements.lock is present, features/celina/install.sh automatically
 # enforces `pip install --require-hashes -r requirements.lock`.
 #

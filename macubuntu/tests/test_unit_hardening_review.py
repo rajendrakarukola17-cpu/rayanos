@@ -14,6 +14,7 @@ and these tests assert the classification is honest:
 
 import json
 import shutil
+from unittest.mock import patch
 import subprocess
 import sys
 import unittest
@@ -38,6 +39,36 @@ class TestReviewGate(unittest.TestCase):
         r = _review("--gate")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("No unexplained unit findings", r.stdout)
+
+    def test_gate_fails_when_systemcallarchitectures_is_removed(self):
+        """Regression for the PR #131 gap: a unit carrying the whole user
+        baseline EXCEPT SystemCallArchitectures=native must fail the gate,
+        named. (Removing the directive from celina-approval-broker.service
+        was verified manually to flip --gate to exit 1 as well.)"""
+        probe = SYSTEMD / "zz-gate-arch-selftest.service"
+        probe.write_text(
+            "[Unit]\n"
+            "Description=gate arch self-test (created and removed by the test suite)\n"
+            "\n"
+            "[Service]\n"
+            "Type=simple\n"
+            "ExecStart=/bin/true\n"
+            "NoNewPrivileges=true\n"
+            "RestrictSUIDSGID=true\n"
+            "RestrictRealtime=true\n"
+            "LockPersonality=true\n"
+            "\n"
+            "[Install]\n"
+            "WantedBy=default.target\n",
+            encoding="utf-8",
+        )
+        try:
+            r = _review("--gate")
+            self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("zz-gate-arch-selftest.service", r.stdout)
+            self.assertIn("SystemCallArchitectures", r.stdout)
+        finally:
+            probe.unlink(missing_ok=True)
 
     def test_gate_fails_on_an_injected_unhardened_unit(self):
         """The gate must not be decorative: a new unit with no hardening and a
@@ -205,8 +236,12 @@ class TestCrossAgentRequestsStayVisible(unittest.TestCase):
 
     def test_exemptions_name_an_owner_and_a_directive(self):
         m = self._mod()
-        for unit_name, note in m.CROSS_AGENT_PENDING.items():
+        for unit_name, (exact_gap, note) in m.CROSS_AGENT_PENDING.items():
             self.assertTrue(unit_name.endswith((".service", ".timer", ".socket")))
+            self.assertTrue(
+                exact_gap.startswith("HARDENING: "),
+                f"{unit_name} exemption must name one exact hardening gap, got {exact_gap!r}",
+            )
             self.assertTrue(note.strip(), f"{unit_name} has an empty justification")
 
     def test_the_baseline_is_not_lowered_to_achieve_the_pass(self):
@@ -215,19 +250,60 @@ class TestCrossAgentRequestsStayVisible(unittest.TestCase):
         self.assertIn("SystemCallArchitectures", m.BASELINE_REQUIRED)
 
     def test_exempted_gap_is_moved_not_deleted(self):
+        """Fixture-based: the mechanism must work independent of the live
+        CROSS_AGENT_PENDING contents (which are empty now that the one real
+        entry -- the approval broker -- is fixed in this tree)."""
         m = self._mod()
+        fixture = {
+            "fixture-unit.service": (
+                "HARDENING: missing SystemCallArchitectures=native",
+                "Agent N (fixture): lacks SystemCallArchitectures=native; fixture note",
+            )
+        }
         unit = m.Unit(
-            path=Path("celina-approval-broker.service"),
+            path=Path("fixture-unit.service"),
             text="[Service]\n",
             scope="user",
             kind="service",
         )
         unit.gaps = ["HARDENING: missing SystemCallArchitectures=native"]
-        m._apply_cross_agent_exemptions([unit])
+        with patch.dict(m.CROSS_AGENT_PENDING, fixture):
+            m._apply_cross_agent_exemptions([unit])
         self.assertEqual(unit.gaps, [], "gap should leave the gate-failing list")
         self.assertEqual(
             unit.cross_agent, ["HARDENING: missing SystemCallArchitectures=native"],
             "gap must be preserved for the report, not discarded",
+        )
+        self.assertIn("fixture", unit.cross_agent_note)
+
+    def test_exemption_matches_one_exact_gap_only(self):
+        """An exemption must not wave through a *different* hardening gap on
+        the same unit: only the named gap moves, the rest still fail."""
+        m = self._mod()
+        fixture = {
+            "fixture-unit.service": (
+                "HARDENING: missing SystemCallArchitectures=native",
+                "Agent N (fixture): one exact gap only",
+            )
+        }
+        unit = m.Unit(
+            path=Path("fixture-unit.service"),
+            text="[Service]\n",
+            scope="user",
+            kind="service",
+        )
+        unit.gaps = [
+            "HARDENING: missing SystemCallArchitectures=native",
+            "HARDENING: missing NoNewPrivileges=True",
+        ]
+        with patch.dict(m.CROSS_AGENT_PENDING, fixture):
+            m._apply_cross_agent_exemptions([unit])
+        self.assertEqual(
+            unit.gaps, ["HARDENING: missing NoNewPrivileges=True"],
+            "a different hardening gap must remain gate-failing",
+        )
+        self.assertEqual(
+            unit.cross_agent, ["HARDENING: missing SystemCallArchitectures=native"]
         )
 
     def test_non_cross_agent_units_are_untouched(self):

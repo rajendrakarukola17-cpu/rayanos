@@ -30,15 +30,18 @@ jobs:
 
       - name: Build .deb and release tarball
         run: |
-          bash tools/build-deb.sh
-          bash tools/build-release.sh
+          bash tools/build-deb.sh --out dist
+          bash tools/build-release.sh --output-dir dist
 
-      - name: Generate SHA256SUMS
+      - name: Verify release artifacts
+        working-directory: macubuntu/dist
         run: |
-          mkdir -p dist
-          mv -f *.deb *.tar.gz dist/ 2>/dev/null || true
-          (cd dist && sha256sum * > SHA256SUMS)
-          cat dist/SHA256SUMS
+          shopt -s nullglob
+          debs=(macubuntu_*.deb)
+          archives=(macubuntu-v*.tar.gz)
+          test "${#debs[@]}" -eq 1
+          test "${#archives[@]}" -eq 1
+          sha256sum --strict --check SHA256SUMS
 
       - name: Upload RC artifacts (manual publish only)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

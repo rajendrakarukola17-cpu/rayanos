@@ -28,10 +28,10 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
-      - name: Install dependencies
+      - name: Install hash-locked core dependencies
         run: |
           set -o pipefail
-          if ! pip install -r requirements.txt 2>&1 | tee /tmp/pip.log; then
+          if ! pip install --require-hashes -r requirements.lock 2>&1 | tee /tmp/pip.log; then
             echo "::error title=pip-install-failed::$(tail -c 1200 /tmp/pip.log | tr '\n' ' ')"
             exit 1
           fi
@@ -59,6 +59,11 @@ jobs:
         # been placed on the `def` line rather than on the flagged argument line.
         # -ll is the level that class of defect actually needs.
         run: bandit -r celina_pkg/ -ll -q
+      - name: systemd unit hardening gate
+        # WP3 review gate: fails on any unexplained hardening/verify finding
+        # across macubuntu/system units (cross-agent exemptions, when any,
+        # are named in tools/unit_hardening_review.py and still printed).
+        run: python3 ../../tools/unit_hardening_review.py --gate
 
   test:
     runs-on: ubuntu-latest

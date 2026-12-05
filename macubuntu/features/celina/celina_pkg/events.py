@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import os
 from pathlib import Path
 import queue as thread_queue
@@ -58,8 +59,11 @@ def _append(event: dict[str, Any]) -> None:
         # A model-generated task shape is not necessarily a safe label. Never
         # persist arbitrary model output (which could echo a user prompt).
         event = dict(event)
-        payload = dict(event.get("payload", {}))
-        if payload.get("task_shape") not in {
+        source = event.get("payload", {})
+        payload = {}
+        task_shape = source.get("task_shape")
+        intent = source.get("intent")
+        if isinstance(task_shape, str) and task_shape in {
             "general",
             "coding",
             "math",
@@ -73,9 +77,28 @@ def _append(event: dict[str, Any]) -> None:
             "translate_short",
             "debug",
         }:
+            payload["task_shape"] = task_shape
+        elif "task_shape" in source:
             payload["task_shape"] = "other"
-        if payload.get("intent") not in {"coder", "math", "chat", "writer", "research", "data"}:
+        if isinstance(intent, str) and intent in {
+            "coder",
+            "math",
+            "chat",
+            "writer",
+            "research",
+            "data",
+        }:
+            payload["intent"] = intent
+        elif "intent" in source:
             payload["intent"] = "other"
+        confidence = source.get("confidence")
+        if (
+            isinstance(confidence, (int, float))
+            and not isinstance(confidence, bool)
+            and 0 <= confidence <= 1
+            and math.isfinite(confidence)
+        ):
+            payload["confidence"] = confidence
         event["payload"] = payload
     line = (json.dumps(event, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
     if len(line) > MAX_BYTES:

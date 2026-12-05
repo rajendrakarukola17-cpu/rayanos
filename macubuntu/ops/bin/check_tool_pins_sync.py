@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Verify that pinned Python deps agree across the files CI installs them from.
 
-Covers macubuntu/requirements-dev.txt, macubuntu/tools/requirements-ci.txt,
-macubuntu/features/celina/requirements.txt and the two workflow pip install
-lines, so a dependency cannot be pinned twice at different versions.
+Covers the dev and CI requirements, the runtime requirements and installer
+lock, and the two workflow pip install lines.
 """
 
 import re
@@ -61,6 +60,15 @@ def main() -> int:
     runtime = parse_pins(
         (ROOT / "macubuntu/features/celina/requirements.txt").read_text(encoding="utf-8")
     )
+    lock = parse_pins(
+        (ROOT / "macubuntu/features/celina/requirements.lock").read_text(encoding="utf-8")
+    )
+    for pkg, pin in sorted(runtime.items()):
+        if lock.get(pkg) != pin:
+            errors.append(
+                f"{pkg}: features/celina/requirements.txt={pin} "
+                f"!= requirements.lock={lock.get(pkg, 'missing')}"
+            )
     for pkg in sorted(set(dev) & set(runtime)):
         if dev[pkg] != runtime[pkg]:
             errors.append(

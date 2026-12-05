@@ -38,7 +38,17 @@ class TestLlamaServerAcceptance(unittest.TestCase):
 
             mock_proc = MagicMock()
             mock_proc.poll.return_value = None
-            with patch("subprocess.Popen", return_value=mock_proc):
+            # `load()` waits for the server to be ready before returning
+            # (RY-02), and "ready" now means "answering AND serving the model
+            # we asked for" (review item 4). Both are stubbed so the rest of
+            # the flow can be exercised without a real binary. Stubbing only
+            # `health` stopped being enough when readiness started checking
+            # identity as well -- this test caught that.
+            with (
+                patch("subprocess.Popen", return_value=mock_proc),
+                patch.object(type(srv), "health", return_value=True),
+                patch.object(type(srv), "ready_for", return_value=True),
+            ):
                 srv.load(dummy_gguf)
 
             mock_resp = MagicMock()
@@ -49,7 +59,30 @@ class TestLlamaServerAcceptance(unittest.TestCase):
             mock_resp.__enter__ = lambda s: s
             mock_resp.__exit__ = MagicMock(return_value=False)
 
-            with patch("urllib.request.urlopen", return_value=mock_resp):
+            # `sleep()`/`wake()` confirm against `GET /props` rather than
+            # trusting their own POST (RY-07), and an unconfirmable state is
+            # not success (review item 3). So the fake has to answer /props
+            # too; one canned completion body is no longer enough.
+            sleep_state = {"asleep": False}
+
+            def _fake_urlopen(req, *a, **kw):
+                url = getattr(req, "full_url", str(req))
+                if url.endswith("/props"):
+                    body = MagicMock()
+                    body.status = 200
+                    body.read.return_value = json.dumps(
+                        {"is_sleeping": sleep_state["asleep"], "model_path": "dummy"}
+                    ).encode("utf-8")
+                    body.__enter__ = lambda s: s
+                    body.__exit__ = MagicMock(return_value=False)
+                    return body
+                if url.endswith("/sleep"):
+                    sleep_state["asleep"] = True
+                elif url.endswith("/wake"):
+                    sleep_state["asleep"] = False
+                return mock_resp
+
+            with patch("urllib.request.urlopen", side_effect=_fake_urlopen):
                 out = srv.chat([{"role": "user", "content": "ping"}])
                 self.assertEqual(out["choices"][0]["message"]["content"], "ok")
 
@@ -111,3 +144,76 @@ class TestWakeReportsFailureHonestly(unittest.TestCase):
         joined = "\n".join(captured.output)
         self.assertIn("could not start llama-server", joined)
         self.assertIn("definitely-not-a-real-binary-xyz", joined)
+
+    def test_failed_sleep_does_not_claim_memory_was_released(self) -> None:
+        with patch("urllib.request.urlopen", side_effect=OSError("unavailable")):
+            self.assertFalse(self._server().sleep())
+
+    def test_start_rejects_an_existing_listener_without_launching(self) -> None:
+        server = self._server()
+        with (
+            patch.object(server, "_port_in_use", return_value=True),
+            patch("subprocess.Popen") as popen,
+            self.assertRaisesRegex(RuntimeError, "already in use"),
+        ):
+            server.start_ready("fixture.gguf")
+        popen.assert_not_called()
+
+    def test_failed_start_reaps_its_child(self) -> None:
+        server = self._server()
+        proc = MagicMock()
+        proc.poll.return_value = 1
+        with (
+            patch("socket.create_connection", side_effect=ConnectionRefusedError),
+            patch("subprocess.Popen", return_value=proc),
+            self.assertRaisesRegex(RuntimeError, "exited with code"),
+        ):
+            server.start_ready("fixture.gguf")
+        self.assertIsNone(server._proc)
+
+    def test_cold_wake_waits_until_health_reports_ready(self) -> None:
+        server = self._server(model_path="fixture.gguf")
+        proc = MagicMock()
+        proc.poll.return_value = None
+        with (
+            patch("urllib.request.urlopen", side_effect=OSError("not listening")),
+            patch("socket.create_connection", side_effect=ConnectionRefusedError),
+            patch("subprocess.Popen", return_value=proc),
+            patch.object(server, "health", side_effect=[False, True]) as health,
+            patch("time.sleep"),
+        ):
+            try:
+                self.assertTrue(server.wake())
+                self.assertEqual(health.call_count, 2)
+            finally:
+                server.unload()
+
+    def test_cold_wake_does_not_report_an_exited_process_as_ready(self) -> None:
+        server = self._server(model_path="fixture.gguf")
+        proc = MagicMock()
+        proc.poll.return_value = 1
+        with (
+            patch("urllib.request.urlopen", side_effect=OSError("not listening")),
+            patch("socket.create_connection", side_effect=ConnectionRefusedError),
+            patch("subprocess.Popen", return_value=proc),
+        ):
+            self.assertFalse(server.wake())
+        self.assertIsNone(server._proc)
+
+
+class TestSleepReportsFailureHonestly(unittest.TestCase):
+    def test_sleep_returns_false_when_nothing_listening(self) -> None:
+        from celina_pkg.llama_server import LlamaServer
+
+        srv = LlamaServer(port=59999)
+        self.assertFalse(srv.sleep())
+        self.assertFalse(srv._sleeping)
+
+    def test_main_brain_sleep_returns_bool(self) -> None:
+        from celina_pkg.main_brain import MainBrain
+
+        brain = MainBrain()
+        mock_transport = MagicMock()
+        mock_transport.sleep.return_value = False
+        brain._server = mock_transport
+        self.assertFalse(brain.sleep())

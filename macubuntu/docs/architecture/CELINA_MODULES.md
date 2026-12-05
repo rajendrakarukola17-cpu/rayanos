@@ -43,9 +43,9 @@ Ordered by inbound imports (how much of the package depends on them).
 | `celina_pkg.model_integrity` | 5 |
 | `celina_pkg.gear05` | 4 |
 | `celina_pkg.model_selector` | 4 |
-| `celina_pkg.llama_server` | 3 |
 | `celina_pkg.world_model` | 3 |
 | `celina_pkg.harness` | 2 |
+| `celina_pkg.llama_server` | 2 |
 | `celina_pkg.memory` | 2 |
 | `celina_pkg.router` | 2 |
 | `celina_pkg.router_receipts` | 2 |
@@ -207,6 +207,7 @@ Ordered by inbound imports (how much of the package depends on them).
 - `celina_pkg.security` (inbound 5)
 - `celina_pkg.evidence` (inbound 3)
 - `celina_pkg.approval_audit` (inbound 2)
+- `celina_pkg.landlock_policy` (inbound 2)
 - `celina_pkg.main_brain` (inbound 2)
 - `celina_pkg.shortcuts.engine` (inbound 2)
 - `celina_pkg.approval_coordinator` (inbound 1)
@@ -214,7 +215,6 @@ Ordered by inbound imports (how much of the package depends on them).
 - `celina_pkg.download_models` (inbound 1)
 - `celina_pkg.ebpf_sensor` (inbound 1)
 - `celina_pkg.events` (inbound 1)
-- `celina_pkg.landlock_policy` (inbound 1)
 - `celina_pkg.provider_profiles` (inbound 1)
 - `celina_pkg.specialist_registry` (inbound 1)
 - `celina_pkg.tail` (inbound 1)

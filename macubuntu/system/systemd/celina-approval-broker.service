@@ -29,6 +29,7 @@ After=default.target
 
 [Service]
 Type=simple
+Environment=PYTHONPATH=%h/.local/share/celina/app
 # Never root. Same UID as the desktop session is required by SO_PEERCRED checks.
 EnvironmentFile=-%h/.config/celina/approval-broker.env
 UMask=0077
@@ -47,6 +48,13 @@ RestrictSUIDSGID=true
 RestrictRealtime=true
 LockPersonality=true
 MemoryDenyWriteExecute=true
+# Refuse 32-bit syscall entry. The broker is a 64-bit Python process and loads
+# no 32-bit userspace, so this closes the x32/ia32 ABI-bypass path for a
+# process that must stay in a known syscall ABI. It is a per-process
+# syscall-architecture restriction, not a capability or mount-namespace
+# directive, so a systemd *user* manager accepts it (unlike the directives the
+# header above notes are rejected there). Other celina user units already set it.
+SystemCallArchitectures=native
 
 # ReadWritePaths limits state writes where the user manager permits it.
 ReadWritePaths=%h/.local/state/celina

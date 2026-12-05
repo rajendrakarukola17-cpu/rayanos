@@ -208,3 +208,52 @@ class TestBootCriticalWritesAreReversible(unittest.TestCase):
         write = text.find('write_root_file /etc/default/grub')
         self.assertNotEqual(write, -1, "the grub write itself disappeared")
         self.assertLess(snap, write, "snapshot_file comes after the write it protects")
+
+
+def test_liquorix_refuses_inherited_key_digest_before_installation():
+    out, _, failures = _run_stage(
+        "32-low-latency-kernel.sh",
+        'sudo() { echo "unexpected installer operation"; return 1; }',
+        {"ENABLE_LOW_LATENCY_KERNEL": "true", "LOW_LATENCY_KERNEL_CHOICE": "liquorix",
+         "KEY_SHA256": "a" * 64},
+    )
+    assert "No pinned SHA-256 for liquorix-archive-keyring" in failures
+    assert "unexpected installer operation" not in out
+
+
+def test_xanmod_stops_before_apt_if_key_cannot_be_decoded():
+    out, _, failures = _run_stage(
+        "32-low-latency-kernel.sh",
+        """
+sudo() { case "$1" in install) return 0;; *) echo "unexpected apt operation"; return 1;; esac; }
+curl() { touch "$tmp_key"; }
+sha256sum() { echo "$KEY_SHA256  fixture"; }
+gpg() { return 1; }
+write_root_file() { echo "unexpected source write"; return 1; }
+""",
+        {"ENABLE_LOW_LATENCY_KERNEL": "true", "LOW_LATENCY_KERNEL_CHOICE": "xanmod"},
+    )
+    assert "Could not dearmor xanmod-archive-keyring" in failures
+    assert "unexpected source write" not in out and "unexpected apt operation" not in out
+
+
+def test_xanmod_stops_after_failed_apt_update():
+    out, _, failures = _run_stage(
+        "32-low-latency-kernel.sh",
+        """
+sudo() {
+    case "$*" in
+        install*) return 0 ;;
+        "apt-get update") return 1 ;;
+        *) echo "unexpected install request"; return 1 ;;
+    esac
+}
+curl() { touch "$tmp_key"; }
+sha256sum() { echo "$KEY_SHA256  fixture"; }
+gpg() { echo "decoded fixture"; }
+write_root_file() { cat >/dev/null; }
+""",
+        {"ENABLE_LOW_LATENCY_KERNEL": "true", "LOW_LATENCY_KERNEL_CHOICE": "xanmod"},
+    )
+    assert "apt-get update failed for xanmod" in failures
+    assert "unexpected install request" not in out and "installed successfully" not in out

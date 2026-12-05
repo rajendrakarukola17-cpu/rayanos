@@ -28,6 +28,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -529,6 +530,10 @@ class CelinaRouter:
         os_world_model: OSWorldModel | None = None,
     ):
         self.db = db if db is not None else memory.get_db()
+        # Which conversation the current turns belong to. Scoped reads use it:
+        # an unscoped history read hands a new conversation the previous one's
+        # turns and makes `multi_turn` true for a request with no context.
+        self._conversation_id = "default"
         self._memory: memory.CelinaMemory = self.db.get_hybrid_memory()
         self.cache = response_cache if response_cache is not None else cache.get_cache()
         self.last_trace: TurnTrace | None = None
@@ -540,6 +545,11 @@ class CelinaRouter:
         self._persona_channel: str = "text"
         self.os_world_model = os_world_model or OSWorldModel()
         self._last_gear05_response: Any | None = None
+
+    @property
+    def conversation_id(self) -> str:
+        """The id of the conversation currently being served."""
+        return getattr(self, "_conversation_id", "default")
 
     def _finalize_reply(
         self,
@@ -1281,7 +1291,11 @@ class CelinaRouter:
         # Conversation history
         # Conversation history with tier-adaptive compaction
         hist_limit = 4 if gear == "fast" else config.MEMORY_HISTORY_LIMIT
-        raw_history = self.db.get_recent_messages(limit=hist_limit, cloud_only=for_cloud)
+        raw_history = self.db.get_recent_messages(
+            limit=hist_limit,
+            cloud_only=for_cloud,
+            conversation_id=getattr(self, "conversation_id", "default"),
+        )
         try:
             from .model_selector import get_ram_tier as _get_ram_tier
 
@@ -1728,6 +1742,20 @@ class CelinaRouter:
                 resp.raise_for_status()
                 if not want_stream:
                     data = resp.json()
+                    choices = data.get("choices") if isinstance(data, dict) else None
+                    first = choices[0] if isinstance(choices, list) and choices else None
+                    message = first.get("message") if isinstance(first, dict) else None
+                    if not isinstance(message, dict):
+                        raise ValueError("Invalid completion message")
+                    content = message.get("content")
+                    tool_calls = message.get("tool_calls")
+                    if (
+                        (content is not None and not isinstance(content, str))
+                        or (tool_calls is not None and not isinstance(tool_calls, list))
+                        or (not (content or "").strip() and not tool_calls)
+                    ):
+                        raise ValueError("Unusable completion message")
+                    resp.close()
                     provider_router.mark_success(provider.name)
                     data["_celina_provider"] = provider.name
                     data["_celina_model"] = attempt_payload["model"]
@@ -1777,8 +1805,11 @@ class CelinaRouter:
                                 entry["function"]["name"] += str(fn_delta["name"])
                             if fn_delta.get("arguments"):
                                 entry["function"]["arguments"] += str(fn_delta["arguments"])
+                text = "".join(acc_text)
+                if not text.strip() and not tc_by_idx:
+                    raise ValueError("Empty completion stream")
                 provider_router.mark_success(provider.name)
-                msg: dict[str, Any] = {"role": "assistant", "content": "".join(acc_text)}
+                msg: dict[str, Any] = {"role": "assistant", "content": text}
                 if tc_by_idx:
                     msg["tool_calls"] = [tc_by_idx[i] for i in sorted(tc_by_idx)]
                 return {
@@ -4023,7 +4054,7 @@ class CelinaRouter:
         brain = _agent4_get_main_brain()
         model_ready = brain is not None and (
             brain.is_loaded()
-            or _agent4_main_brain._model_file_present(getattr(brain, "model_path", ""))
+            or _agent4_main_brain._resolve_model(getattr(brain, "model_path", "")) is not None
         )
         if not model_ready:
             logger.info("preempt: no main_brain loaded; falling through to Tier 1")
@@ -4038,7 +4069,7 @@ class CelinaRouter:
                 clean,
                 self.route_result,
                 getattr(self, "_last_gear05_response", None),
-                multi_turn=False,
+                multi_turn=_has_conversation_history(self),
             )
         except Exception as exc:  # noqa: BLE001 - preempt must never crash a turn
             logger.warning("preempt: escalate raised %s; falling through to Tier 1", exc)
@@ -4135,7 +4166,10 @@ class CelinaRouter:
                     },
                 )
                 _orch_started = time.perf_counter()
-                esc = orch.orchestrate(packaged, brain, _agent4_dispatch)
+                dispatcher = partial(
+                    _agent4_dispatch.dispatch, measure_available_ram=_agent4_available_ram_gb
+                )
+                esc = orch.orchestrate(packaged, brain, dispatcher)
                 events.emit(
                     "pipeline.stage",
                     {
@@ -4190,7 +4224,7 @@ class CelinaRouter:
                 clean,
                 self.route_result,
                 getattr(self, "_last_gear05_response", None),
-                multi_turn=False,
+                multi_turn=_has_conversation_history(self),
             )
         except Exception as exc:  # noqa: BLE001 - escalation must not break a reply
             logger.warning("escalate() raised: %s; falling back to no_match", exc)
@@ -4738,6 +4772,42 @@ def _agent4_available_ram_gb() -> float:
     return 0.0
 
 
+def _has_conversation_history(router_obj: Any) -> bool:
+    """Does this conversation already carry history the Main Brain is holding?
+
+    Feeds `escalate(multi_turn=...)`, which feeds `dispatch(multi_turn=...)`,
+    which is what stops the 8 GB rule from sleeping a Main Brain mid-
+    conversation. Both call sites used to pass a hardcoded `False`, so that
+    guard could never fire.
+
+    Fail closed: a database that raises is treated as "there is history",
+    because the alternative reading turns a transient error into silently
+    destroying the user's context. A router with no database at all is
+    single-turn -- nothing can be held without somewhere to hold it.
+    """
+    db = getattr(router_obj, "db", None)
+    if db is None:
+        return False
+    try:
+        try:
+            history = db.get_recent_messages(
+                limit=1, conversation_id=getattr(router_obj, "conversation_id", "default")
+            )
+        except TypeError:
+            # A db double that predates the conversation_id parameter. Scoping
+            # is unavailable, not optional: fall back to the unscoped read
+            # rather than failing the guard closed on a test double.
+            history = db.get_recent_messages(limit=1)  # unscoped-fallback: compatibility
+    except Exception as exc:  # noqa: BLE001 - a guard must not raise
+        logger.warning(
+            "could not read conversation history (%s); assuming multi-turn so "
+            "the Main Brain is not slept under an active conversation",
+            exc,
+        )
+        return True
+    return bool(history)
+
+
 def escalate(
     user_input: str,
     route_result: dict[str, Any] | None = None,
@@ -4800,6 +4870,7 @@ def escalate(
         multi_turn=multi_turn,
         runner=runner,
         models_root=models_root,
+        measure_available_ram=_agent4_available_ram_gb,
     )
     _agent4_log_event(
         "escalation",
@@ -4821,6 +4892,13 @@ def escalate(
             },
         )
         return result.response
+    if not result.can_retry_main_brain:
+        return _agent4_main_brain.Response(
+            text="",
+            resolved_at="L4_failed",
+            error="model_unavailable",
+            metadata={"reason": result.reason},
+        )
 
     # No specialist could serve it: the Main Brain answers with the briefing,
     # which is the whole reason the briefing carries the evidence and draft.

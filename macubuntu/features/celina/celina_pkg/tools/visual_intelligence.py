@@ -16,6 +16,7 @@ import json
 import os
 import shutil
 import uuid
+import subprocess
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
@@ -41,20 +42,45 @@ async def capture_portal_screenshot(interactive: bool = True) -> Path:
             # Fall through to gnome-screenshot fallback
             pass
 
-    # Fallback: gnome-screenshot
-    tmpfs_dir = Path(f"/run/user/{os.getuid()}/celina/screenshots")
+    return _capture_via_gnome_screenshot()
+
+
+# `gnome-screenshot` talks to the compositor, and a compositor that is wedged —
+# or a permission prompt nobody answers — never returns. Without a timeout the
+# calling task hangs with no recovery path and the `RuntimeError` below is never
+# reached. 10 s is generous for a single frame and short enough to fail usefully.
+_SCREENSHOT_TIMEOUT_S = 10.0
+
+
+def _capture_via_gnome_screenshot(
+    *, timeout_s: float = _SCREENSHOT_TIMEOUT_S, base_dir: Path | None = None
+) -> Path:
+    """Capture the screen with `gnome-screenshot`, bounded by `timeout_s`.
+
+    Raises `RuntimeError` on expiry rather than letting `TimeoutExpired`
+    propagate, so the caller gets the same failure contract as a capture that
+    produced no file. `gnome-screenshot` is killed by `subprocess.run` on
+    timeout, so no stray process is left behind.
+    """
+    tmpfs_dir = (
+        base_dir if base_dir is not None else Path(f"/run/user/{os.getuid()}/celina/screenshots")
+    )
     tmpfs_dir.mkdir(parents=True, exist_ok=True)
     os.chmod(tmpfs_dir, 0o700)
     token = f"celina_vi_{uuid.uuid4().hex[:10]}"
     dst = tmpfs_dir / f"{token}.png"
 
-    import subprocess
-
-    subprocess.run(
-        ["gnome-screenshot", "--file", str(dst)],
-        check=False,
-        capture_output=True,
-    )
+    try:
+        subprocess.run(  # noqa: S603  # fixed argv, no shell
+            ["gnome-screenshot", "--file", str(dst)],
+            check=False,
+            capture_output=True,
+            timeout=timeout_s,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(
+            f"Screenshot capture timed out after {timeout_s:g}s (gnome-screenshot did not return)"
+        ) from exc
     if not dst.exists():
         raise RuntimeError("Screenshot capture failed: no output file produced")
     return dst
