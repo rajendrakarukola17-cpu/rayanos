@@ -835,35 +835,31 @@ class SystemWiper:
         except Exception:
             return False
 
-    def _remove_system_path(self, p: Path) -> bool:
-        """Scoped replacement for direct `pkexec rm -rf` (audit D-02).
+    #: Installed path of the root-side removal helper (audit D-02).
+    #: The polkit action org.macubuntu.center.remove is bound to this
+    #: exact path; the helper re-validates the path as root.
+    REMOVE_HELPER = "/usr/local/libexec/macubuntu-remove-helper"
 
-        Validates p against SYSTEM_REMOVAL_ROOTS, then removes it via the
-        root helper. Refused paths never reach pkexec.
+    def _remove_system_path(self, p: Path) -> bool:
+        """Remove a system path via the root helper (audit D-02).
+
+        The unprivileged check below is only a fast fail. Authority is
+        the helper: it runs as root (pkexec + polkit action), resolves
+        the path itself against swaps/symlinked parents, and removes
+        only under SYSTEM_REMOVAL_ROOTS. There is deliberately NO
+        direct-execution fallback: if pkexec or the helper is missing,
+        the removal is refused, never attempted unprivileged.
         """
         if not self._validate_system_removal(p):
             return False
-        if p.is_dir() and not p.is_symlink():
-            return self._run_as_root(["rm", "-rf", str(p)])
-        return self._run_as_root(["rm", "-f", str(p)])
-
-    def _run_as_root(self, cmd: list[str]) -> bool:
-        """Run a command as root via pkexec, falling back to direct execution."""
         try:
             result = subprocess.run(
-                ["pkexec"] + cmd,
+                ["pkexec", self.REMOVE_HELPER, str(p)],
                 check=False, capture_output=True, timeout=60,
             )
             return result.returncode == 0
         except (subprocess.TimeoutExpired, FileNotFoundError, OSError):
-            # pkexec not available — try direct (may fail if not root)
-            try:
-                result = subprocess.run(
-                    cmd, check=False, capture_output=True, timeout=60,
-                )
-                return result.returncode == 0
-            except (subprocess.TimeoutExpired, OSError):
-                return False
+            return False
 
     def _execute_wipe_target(self, title: str, targets: list[str]) -> bool:
         """Execute a single wipe target.
