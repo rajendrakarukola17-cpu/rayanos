@@ -94,7 +94,8 @@ class TestLlamaLifecycleHardening(unittest.TestCase):
             occupier.bind(("127.0.0.1", port))
             occupier.listen(1)
             ls = LlamaServer(port=port)
-            self.assertFalse(ls.load("qwen3-1.7b.gguf"))
+            with self.assertRaises(RuntimeError):
+                ls.load("qwen3-1.7b.gguf")
             self.assertEqual(ls.state, STATE_FAILED)
             self.assertIn("already in use", ls.last_error)
 
@@ -109,7 +110,8 @@ class TestLlamaLifecycleHardening(unittest.TestCase):
 
         ls = LlamaServer(port=port, ready_timeout_s=1.0)
         with patch("subprocess.Popen", return_value=mock_proc):
-            self.assertFalse(ls.load("bad.gguf"))
+            with self.assertRaises(RuntimeError):
+                ls.load("bad.gguf")
         self.assertEqual(ls.state, STATE_FAILED)
         self.assertIn("bad gguf header", ls.stderr_tail)
 
@@ -122,7 +124,8 @@ class TestLlamaLifecycleHardening(unittest.TestCase):
 
         ls = LlamaServer(port=port, ready_timeout_s=0.2)
         with patch("subprocess.Popen", return_value=mock_proc):
-            self.assertFalse(ls.load("slow.gguf"))
+            with self.assertRaises(TimeoutError):
+                ls.load("slow.gguf")
         self.assertEqual(ls.state, STATE_FAILED)
         self.assertTrue(mock_proc.terminate.called)
 
@@ -143,7 +146,8 @@ class TestLlamaLifecycleHardening(unittest.TestCase):
             ls = LlamaServer(port=port, ready_timeout_s=2.0)
             with patch.object(ls, "_port_in_use", return_value=False):
                 with patch("subprocess.Popen", return_value=mock_proc):
-                    self.assertFalse(ls.load("qwen3-1.7b.gguf"))
+                    with self.assertRaises(RuntimeError):
+                        ls.load("qwen3-1.7b.gguf")
             self.assertEqual(ls.state, STATE_FAILED)
             self.assertIn("wrong model", ls.last_error)
             self.assertTrue(mock_proc.terminate.called)

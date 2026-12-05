@@ -529,6 +529,10 @@ class CelinaRouter:
         os_world_model: OSWorldModel | None = None,
     ):
         self.db = db if db is not None else memory.get_db()
+        # Which conversation the current turns belong to. Scoped reads use it:
+        # an unscoped history read hands a new conversation the previous one's
+        # turns and makes `multi_turn` true for a request with no context.
+        self._conversation_id = "default"
         self._memory: memory.CelinaMemory = self.db.get_hybrid_memory()
         self.cache = response_cache if response_cache is not None else cache.get_cache()
         self.last_trace: TurnTrace | None = None
@@ -540,6 +544,11 @@ class CelinaRouter:
         self._persona_channel: str = "text"
         self.os_world_model = os_world_model or OSWorldModel()
         self._last_gear05_response: Any | None = None
+
+    @property
+    def conversation_id(self) -> str:
+        """The id of the conversation currently being served."""
+        return getattr(self, "_conversation_id", "default")
 
     def _finalize_reply(
         self,
@@ -1281,7 +1290,11 @@ class CelinaRouter:
         # Conversation history
         # Conversation history with tier-adaptive compaction
         hist_limit = 4 if gear == "fast" else config.MEMORY_HISTORY_LIMIT
-        raw_history = self.db.get_recent_messages(limit=hist_limit, cloud_only=for_cloud)
+        raw_history = self.db.get_recent_messages(
+            limit=hist_limit,
+            cloud_only=for_cloud,
+            conversation_id=getattr(self, "conversation_id", "default"),
+        )
         try:
             from .model_selector import get_ram_tier as _get_ram_tier
 
@@ -4038,7 +4051,7 @@ class CelinaRouter:
                 clean,
                 self.route_result,
                 getattr(self, "_last_gear05_response", None),
-                multi_turn=False,
+                multi_turn=_has_conversation_history(self),
             )
         except Exception as exc:  # noqa: BLE001 - preempt must never crash a turn
             logger.warning("preempt: escalate raised %s; falling through to Tier 1", exc)
@@ -4190,7 +4203,7 @@ class CelinaRouter:
                 clean,
                 self.route_result,
                 getattr(self, "_last_gear05_response", None),
-                multi_turn=False,
+                multi_turn=_has_conversation_history(self),
             )
         except Exception as exc:  # noqa: BLE001 - escalation must not break a reply
             logger.warning("escalate() raised: %s; falling back to no_match", exc)
@@ -4736,6 +4749,42 @@ def _agent4_available_ram_gb() -> float:
     except OSError:
         pass
     return 0.0
+
+
+def _has_conversation_history(router_obj: Any) -> bool:
+    """Does this conversation already carry history the Main Brain is holding?
+
+    Feeds `escalate(multi_turn=...)`, which feeds `dispatch(multi_turn=...)`,
+    which is what stops the 8 GB rule from sleeping a Main Brain mid-
+    conversation. Both call sites used to pass a hardcoded `False`, so that
+    guard could never fire.
+
+    Fail closed: a database that raises is treated as "there is history",
+    because the alternative reading turns a transient error into silently
+    destroying the user's context. A router with no database at all is
+    single-turn -- nothing can be held without somewhere to hold it.
+    """
+    db = getattr(router_obj, "db", None)
+    if db is None:
+        return False
+    try:
+        try:
+            history = db.get_recent_messages(
+                limit=1, conversation_id=getattr(router_obj, "conversation_id", "default")
+            )
+        except TypeError:
+            # A db double that predates the conversation_id parameter. Scoping
+            # is unavailable, not optional: fall back to the unscoped read
+            # rather than failing the guard closed on a test double.
+            history = db.get_recent_messages(limit=1)  # unscoped-fallback: compatibility
+    except Exception as exc:  # noqa: BLE001 - a guard must not raise
+        logger.warning(
+            "could not read conversation history (%s); assuming multi-turn so "
+            "the Main Brain is not slept under an active conversation",
+            exc,
+        )
+        return True
+    return bool(history)
 
 
 def escalate(

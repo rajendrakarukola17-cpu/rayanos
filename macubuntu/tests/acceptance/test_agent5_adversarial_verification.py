@@ -20,6 +20,13 @@ Open defects discovered during red-team testing are marked
 `@pytest.mark.xfail(strict=True, ...)` with their filed GitHub issue numbers
 (#34-#40) so every defect stays actively executed and turns into a permanent
 regression test the moment the owning agent fixes it.
+
+Four of these have since been fixed and their markers removed -- #106 (voice
+ambient-env scrub, gear05 keep_alive=0) and #107 (specialist unload before
+Main Brain wake, prompt-injection neutralization). `strict=True` is what
+turned each fix into a failure: a defect that stops reproducing is an XPASS,
+and an XPASS under strict is an error. The tests are unchanged and now run as
+ordinary regression tests.
 """
 
 from __future__ import annotations
