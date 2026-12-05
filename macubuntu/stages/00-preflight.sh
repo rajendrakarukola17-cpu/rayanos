@@ -30,6 +30,7 @@ echo "    Profile:      $PROFILE"
 echo "    Mode:         DRY_RUN=$DRY_RUN | Built-in Celina=$ENABLE_CELINA (${CELINA_NAME}/${CELINA_NICKNAME})"
 echo "    Desktop:      DOCK=$DOCK_CHOICE | LAUNCHER=$LAUNCHER_CHOICE | SEARCH=$SEARCH_BACKEND | POWER=$POWER_BACKEND"
 echo "    System:       Ubuntu $UBUNTU_VER | Session=$SESSION_TYPE | RAM ~${RAM_GB}GB | Free Disk ${DISK_FREE_GB}GB"
+print_prerequisite_matrix
 # --- Celina requires Python >= 3.12 on the host interpreter ----------------
 # celina_pkg uses PEP 701 f-strings (3.12+) and requirements.lock pins numpy
 # 2.5.5 (requires-python >=3.12), so the host must be 3.12 or newer. Without

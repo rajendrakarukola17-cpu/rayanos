@@ -38,8 +38,6 @@ class TestLlamaServerAcceptance(unittest.TestCase):
 
             mock_proc = MagicMock()
             mock_proc.poll.return_value = None
-            with patch("subprocess.Popen", return_value=mock_proc):
-                srv.load(dummy_gguf)
 
             mock_resp = MagicMock()
             mock_resp.status = 200
@@ -49,7 +47,13 @@ class TestLlamaServerAcceptance(unittest.TestCase):
             mock_resp.__enter__ = lambda s: s
             mock_resp.__exit__ = MagicMock(return_value=False)
 
-            with patch("urllib.request.urlopen", return_value=mock_resp):
+            with (
+                patch("subprocess.Popen", return_value=mock_proc),
+                patch.object(srv, "health", return_value=True),
+                patch.object(srv, "_verify_served_model", return_value=True),
+                patch("urllib.request.urlopen", return_value=mock_resp),
+            ):
+                self.assertTrue(srv.load(dummy_gguf))
                 out = srv.chat([{"role": "user", "content": "ping"}])
                 self.assertEqual(out["choices"][0]["message"]["content"], "ok")
 
@@ -111,3 +115,21 @@ class TestWakeReportsFailureHonestly(unittest.TestCase):
         joined = "\n".join(captured.output)
         self.assertIn("could not start llama-server", joined)
         self.assertIn("definitely-not-a-real-binary-xyz", joined)
+
+
+class TestSleepReportsFailureHonestly(unittest.TestCase):
+    def test_sleep_returns_false_when_nothing_listening(self) -> None:
+        from celina_pkg.llama_server import LlamaServer
+
+        srv = LlamaServer(port=59999)
+        self.assertFalse(srv.sleep())
+        self.assertFalse(srv._sleeping)
+
+    def test_main_brain_sleep_returns_bool(self) -> None:
+        from celina_pkg.main_brain import MainBrain
+
+        brain = MainBrain()
+        mock_transport = MagicMock()
+        mock_transport.sleep.return_value = False
+        brain._cached_transport = mock_transport
+        self.assertFalse(brain.sleep())
