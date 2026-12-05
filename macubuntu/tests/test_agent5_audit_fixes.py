@@ -34,13 +34,24 @@ def _load_installer():
     backend = types.ModuleType("backend")
     backend.STAGES_DIR = CENTER
     backend.write_root_file = lambda *a, **k: True
+    # Stub gi/backend only for the load, then restore sys.modules:
+    # leaking the fake gi breaks later tests that import the real one
+    # (e.g. celina_pkg.dbus_service via test_mcp_perception_actuation).
+    saved = {k: sys.modules.get(k) for k in ("gi", "gi.repository", "backend")}
     sys.modules.setdefault("gi", gi)
     sys.modules.setdefault("gi.repository", repo)
     sys.modules.setdefault("backend", backend)
-    spec = importlib.util.spec_from_file_location("center_installer", CENTER / "installer.py")
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules["center_installer"] = mod
-    spec.loader.exec_module(mod)
+    try:
+        spec = importlib.util.spec_from_file_location("center_installer", CENTER / "installer.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["center_installer"] = mod
+        spec.loader.exec_module(mod)
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                sys.modules.pop(k, None)
+            else:
+                sys.modules[k] = v
     return mod
 
 
@@ -139,7 +150,11 @@ def test_wipe_helper_refuses_unscoped_system_paths(monkeypatch):
     assert wiper_cls is not None
     w = wiper_cls()
     calls = []
-    monkeypatch.setattr(w, "_run_as_root", lambda cmd: calls.append(cmd) or True)
+    monkeypatch.setattr(
+        installer.subprocess,
+        "run",
+        lambda cmd, **kw: calls.append(cmd) or types.SimpleNamespace(returncode=0),
+    )
     for bad in ("/", "/etc", "/usr", "/usr/share", "/home", "/etc/passwd"):
         assert w._remove_system_path(Path(bad)) is False, bad
     assert calls == [], "refused paths must never reach pkexec"
@@ -154,9 +169,15 @@ def test_wipe_helper_allows_scoped_macubuntu_path(monkeypatch, tmp_path):
     )
     w = wiper_cls()
     calls = []
-    monkeypatch.setattr(w, "_run_as_root", lambda cmd: calls.append(cmd) or True)
+    monkeypatch.setattr(
+        installer.subprocess,
+        "run",
+        lambda cmd, **kw: calls.append(cmd) or types.SimpleNamespace(returncode=0),
+    )
     assert w._remove_system_path(Path("/usr/share/themes/Macubuntu")) is True
-    assert calls and calls[0][0] == "pkexec" or calls, calls
+    assert calls and calls[0][0] == "pkexec", calls
+    assert any("macubuntu-remove-helper" in a for a in calls[0]), calls
+    assert "rm" not in calls[0], calls
     # Symlinks are refused even under an allowed root.
     link = tmp_path / "link"
     link.symlink_to("/etc")
