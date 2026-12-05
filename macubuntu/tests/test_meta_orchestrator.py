@@ -63,6 +63,45 @@ def test_meta_orchestrator_has_orchestrate_method() -> None:
     assert callable(orch.orchestrate)
 
 
+def test_dispatcher_receives_zero_available_ram() -> None:
+    from celina_pkg.meta_orchestrator import _dispatch_call
+
+    seen = []
+    _dispatch_call(lambda briefing, brain, **kw: seen.append(kw["available_ram_gb"]),
+                   {"available_ram_gb": 0.0}, object())
+    assert seen == [0.0]
+
+
+@pytest.mark.parametrize("invalid_ram", [-1.0, float("nan"), float("inf")])
+def test_invalid_available_ram_does_not_allow_overcommit(invalid_ram) -> None:
+    from celina_pkg.meta_orchestrator import _dispatch_call
+
+    seen = []
+    _dispatch_call(lambda briefing, brain, **kw: seen.append(kw["available_ram_gb"]),
+                   {"available_ram_gb": invalid_ram}, object())
+    assert seen == [0.0]
+
+
+def test_dispatcher_type_error_is_not_retried() -> None:
+    from celina_pkg.meta_orchestrator import _dispatch_call
+
+    calls = []
+
+    def dispatcher(briefing, brain, **kwargs):
+        calls.append(kwargs)
+        raise TypeError("error inside dispatcher")
+
+    with pytest.raises(TypeError, match="error inside dispatcher"):
+        _dispatch_call(dispatcher, {"available_ram_gb": 4.0}, object())
+    assert len(calls) == 1
+
+
+def test_two_argument_dispatcher_remains_supported() -> None:
+    from celina_pkg.meta_orchestrator import _dispatch_call
+
+    assert _dispatch_call(lambda briefing, brain: "ok", {}, object()) == "ok"
+
+
 def test_orchestrator_calls_world_model_predict_before_committing_plan() -> None:
     """Mutation-killing guard: removing world_model.predict() MUST fail this test."""
     call_order: list[str] = []

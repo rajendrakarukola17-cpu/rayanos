@@ -17,6 +17,8 @@ Sits above Main Brain and coordinates the cognition pipeline when
 from __future__ import annotations
 
 import logging
+import inspect
+import math
 import re
 from typing import Any
 
@@ -46,11 +48,19 @@ def _dispatch_call(dispatcher: Any, briefing: dict[str, Any], main_brain: Any) -
     fn = getattr(dispatcher, "dispatch", None) if not callable(dispatcher) else dispatcher
     if fn is None:
         return None
-    ram = float(briefing.get("available_ram_gb", 8.0) or 8.0)
+    raw_ram = briefing.get("available_ram_gb")
+    ram = float(raw_ram) if raw_ram is not None else 8.0
+    if not math.isfinite(ram) or ram < 0:
+        ram = 0.0
     try:
+        signature = inspect.signature(fn)
+    except (TypeError, ValueError):
         return fn(briefing, main_brain, available_ram_gb=ram)
+    try:
+        signature.bind(briefing, main_brain, available_ram_gb=ram)
     except TypeError:
         return fn(briefing, main_brain)
+    return fn(briefing, main_brain, available_ram_gb=ram)
 
 
 class MetaOrchestrator:

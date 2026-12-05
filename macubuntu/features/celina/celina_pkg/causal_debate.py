@@ -66,8 +66,13 @@ class CausalDebate:
             if mode == "sequential":
                 if main_brain is not None and hasattr(main_brain, "is_loaded"):
                     if main_brain.is_loaded():
-                        main_brain.sleep()
-                        slept = True
+                        slept = bool(main_brain.sleep())
+                        if not slept:
+                            return {
+                                "claim": claim_text,
+                                "confidence": 0.5,
+                                "counterfactual": None,
+                            }
                 pro = self._proponent(claim_text, ctx) or {}
                 opp = self._opponent(claim_text, ctx) or {}
             else:
