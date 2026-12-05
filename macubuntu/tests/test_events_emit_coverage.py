@@ -116,6 +116,7 @@ def fake_escalation(harness, monkeypatch, specialist):
         "dispatch",
         lambda *a, **kw: SimpleNamespace(
             responded=bool(specialist),
+            can_retry_main_brain=True,
             response=response if specialist else None,
             reason="ok",
             specialist=specialist,

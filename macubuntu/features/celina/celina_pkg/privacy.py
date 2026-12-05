@@ -18,19 +18,27 @@ _SECRET_PATTERNS: list[tuple[str, re.Pattern]] = [
     (
         "PRIVATE_KEY",
         re.compile(
-            r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----"
+            r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\Z)"
+        ),
+    ),
+    (
+        "CREDENTIAL",
+        re.compile(
+            r"""(?ix)\b(?:password|passwd|api[_-]?key|secret[_-]?key|access[_-]?token)\b"""
+            r"""['"]?\s*[:=]\s*"""
+            r"""(?:"(?:\\(?:[\s\S]|\Z)|[^"\\])*(?:"|\Z)|'(?:\\(?:[\s\S]|\Z)|[^'\\])*(?:'|\Z)|[^\s'",;]+)"""
+        ),
+    ),
+    (
+        "CREDENTIAL",
+        re.compile(
+            r"""(?i)\b(?:proxy-)?authorization\b['"]?\s*[:=]\s*['"]?(?:bearer|basic)[ \t]+[A-Za-z0-9._~+/=-]+"""
         ),
     ),
     (
         "API_KEY",
         re.compile(
             r"\b(?:sk-[A-Za-z0-9_-]{20,}|sk-or-v1-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{30,}|AKIA[0-9A-Z]{16})\b"
-        ),
-    ),
-    (
-        "CREDENTIAL",
-        re.compile(
-            r"(?i)\b(?:password|passwd|api[_-]?key|secret[_-]?key|access[_-]?token)\s*[:=]\s*['\"]?([^\s'\",;]{6,})['\"]?"
         ),
     ),
 ]
@@ -118,17 +126,19 @@ class RedactionVault:
         found: list[str] = []
         out = text
         for label, pat in _SECRET_PATTERNS:
-            if pat.search(out):
+            out, count = pat.subn(f"[REDACTED_{label}]", out)
+            if count:
                 found.append(label)
-                self._hard_secret_count += 1
-                out = pat.sub(f"[REDACTED_{label}]", out)
+                self._hard_secret_count += count
         return out, found
 
     def redact(self, text: str) -> tuple[str, PrivacyReport]:
         """Strips secrets and replaces PII/home paths with reversible placeholders."""
-        report = PrivacyReport()
         out, secrets = self.strip_hard_secrets(text)
-        report.secrets.extend(secrets)
+        return self._redact_pii(out, secrets)
+
+    def _redact_pii(self, out: str, secrets: list[str]) -> tuple[str, PrivacyReport]:
+        report = PrivacyReport(secrets=secrets)
 
         home_str = str(config.HOME)
         if home_str and home_str in out:
@@ -180,8 +190,8 @@ def evaluate_cloud_outbound(
     """Evaluates whether text may be sent to an external cloud model.
     Returns (decision, text_to_send) where decision is 'allow' | 'redact' | 'local'.
     """
-    redacted_text, report = vault.redact(text)
-    safe_raw_text, _ = vault.strip_hard_secrets(text)
+    safe_raw_text, secrets = vault.strip_hard_secrets(text)
+    redacted_text, report = vault._redact_pii(safe_raw_text, secrets)
 
     if not config.STRICT_PRIVACY:
         return ("redact", redacted_text) if report.has_secrets else ("allow", safe_raw_text)

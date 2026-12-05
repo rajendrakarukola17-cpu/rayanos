@@ -8,18 +8,40 @@ Also provides Gear 0-Audit classify/execute for status/health queries.
 from __future__ import annotations
 
 import datetime
+import os
+from collections import deque
 from pathlib import Path
 
 _AUDIT_LOG = Path.home() / ".local" / "share" / "celina" / "gear0_audit.log"
 
 
+def _open_audit(path, flags):
+    """Open the user's regular log file without following a final symlink."""
+    import stat
+
+    fd = os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    valid = False
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
+            raise OSError("Unsafe audit log")
+        if flags & os.O_APPEND:
+            os.fchmod(fd, 0o600)
+        valid = True
+        return fd
+    finally:
+        if not valid:
+            os.close(fd)
+
+
 def audit_log(action: str, detail: str = "", module: str = "gear0") -> None:
     """Append an entry to the local audit log."""
     try:
-        _AUDIT_LOG.parent.mkdir(parents=True, exist_ok=True)
+        _AUDIT_LOG.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         ts = datetime.datetime.now().isoformat(timespec="seconds")
         line = f"[{ts}] [{module}] {action}" + (f" — {detail}" if detail else "")
-        with open(_AUDIT_LOG, "a", encoding="utf-8") as f:
+        line = " ".join(line.splitlines())
+        with open(_AUDIT_LOG, "a", encoding="utf-8", opener=_open_audit) as f:
             f.write(line + "\n")
     except Exception:
         pass  # Audit logging must never crash Gear 0
@@ -28,12 +50,15 @@ def audit_log(action: str, detail: str = "", module: str = "gear0") -> None:
 def audit_read(tail: int = 50) -> str:
     """Read the tail of the audit log."""
     try:
-        if not _AUDIT_LOG.exists():
-            return "No audit log found."
-        lines = _AUDIT_LOG.read_text(errors="ignore").splitlines()
+        if tail <= 0:
+            return ""
+        with open(_AUDIT_LOG, encoding="utf-8", errors="replace", opener=_open_audit) as f:
+            lines = deque(f, maxlen=tail)
         if not lines:
             return "Audit log is empty."
-        return "\n".join(lines[-tail:])
+        return "\n".join(line.rstrip("\r\n") for line in lines)
+    except FileNotFoundError:
+        return "No audit log found."
     except Exception as exc:
         return f"Failed to read audit log: {exc}"
 

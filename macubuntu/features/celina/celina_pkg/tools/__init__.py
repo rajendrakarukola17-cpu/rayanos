@@ -329,7 +329,6 @@ def _run_capture_env(extra_env: dict[str, str] | None = None) -> dict[str, str]:
     return dict(scrubbed_child_env(extra=dict(extra_env) if extra_env else None))
 
 
-
 def _clipboard_child_env() -> dict[str, str]:
     """Extra environment a `wl-paste` child needs, and nothing more.
 

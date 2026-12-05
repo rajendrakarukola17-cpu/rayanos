@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import atexit
+import functools
 import json
 import logging
 import os
@@ -16,6 +18,29 @@ from pathlib import Path
 from typing import Any
 
 _LOG = logging.getLogger(__name__)
+_LFS_POINTER = b"version https://git-lfs.github.com/spec/v1"
+
+
+def model_candidates(model_path: str, root: Path | None = None) -> list[Path]:
+    """Find an absolute, configured or checkout-relative model path."""
+    path = Path(model_path)
+    if path.is_absolute():
+        return [path]
+    if root is not None:
+        return [root / path]
+    checkout = Path(__file__).resolve().parents[4]
+    candidates = [checkout / path, path]
+    configured = os.environ.get("CELINA_MODELS_DIR")
+    if configured and path.parts[:1] == ("models",):
+        candidates.insert(0, Path(configured).joinpath(*path.parts[1:]))
+    return candidates
+
+
+def is_lfs_pointer(path: Path) -> bool:
+    """Identify a Git LFS pointer without reading the whole weights file."""
+    with path.open("rb") as stream:
+        return stream.read(len(_LFS_POINTER)) == _LFS_POINTER
+
 
 # Ports this process has already handed out, so `free_port()` never returns
 # the same number twice. Small and never cleared: the set only grows by one
@@ -28,13 +53,6 @@ _ISSUED_PORTS_LOCK = threading.Lock()
 # what matters for an error message, so the buffer is bounded and old bytes are
 # dropped rather than allowed to grow without limit.
 _STDERR_TAIL_LIMIT = 8 * 1024
-
-# Hard ceiling on drain iterations. A real child closes stderr at exit, so EOF
-# is the normal way out; this bound exists so a stream that never reports EOF
-# cannot spin forever on a daemon thread after its server is gone, consuming CPU
-# for the rest of the process's life. 64 KB of 4 KB reads is 16x the pipe
-# capacity, far more than a real server writes before being reaped.
-_STDERR_MAX_READS = 16384
 
 
 STATE_STOPPED = "stopped"
@@ -78,7 +96,7 @@ def _drain_stderr(proc: subprocess.Popen[bytes], sink: bytearray, done: threadin
         done.set()
         return
     try:
-        for _ in range(_STDERR_MAX_READS):
+        while True:
             if done.is_set():
                 # The owner asked us to stop (server reaped or recycled).
                 # Without this a stream that never returns EOF -- a genuinely
@@ -168,6 +186,15 @@ def detect_ram_tier() -> str:
     return "8GB"
 
 
+def _serialized(fn: Any) -> Any:
+    @functools.wraps(fn)
+    def wrapper(self: Any, *args: Any, **kwargs: Any) -> Any:
+        with self._lock:
+            return fn(self, *args, **kwargs)
+
+    return wrapper
+
+
 class LlamaServer:
     """Managed llama-server subprocess with sleep-mode hot-switching support."""
 
@@ -218,6 +245,8 @@ class LlamaServer:
             m,
             "-c",
             str(self.ctx),
+            "--host",
+            "127.0.0.1",
             "--port",
             str(self.port),
             "--sleep-idle-seconds",
@@ -227,6 +256,7 @@ class LlamaServer:
         ]
         return cmd
 
+    @_serialized
     def load(
         self,
         model_path: str | Path,
@@ -254,7 +284,9 @@ class LlamaServer:
         running would hold a port and a fraction of the model in RAM, which is
         worse than not starting it.
         """
-        self.unload()
+        if self.unload() is not True:
+            self.state = STATE_FAILED
+            raise RuntimeError("previous server cleanup was not confirmed")
         self.state = STATE_STARTING
         if self._port_in_use():
             self.state = STATE_FAILED
@@ -264,11 +296,16 @@ class LlamaServer:
         cmd = self.build_command(self.model_path)
         # stderr is captured rather than discarded: it is the only place
         # llama-server explains why it refused to start.
-        self._proc = subprocess.Popen(
-            cmd,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-        )
+        try:
+            self._proc = subprocess.Popen(
+                cmd,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+            )
+        except OSError as exc:
+            self.state = STATE_FAILED
+            self.last_error = f"could not start llama-server for {self.model_path!r}: {exc}"
+            raise
         self._sleeping = False
         # Drain immediately, before any waiting. Nothing else reads this pipe,
         # and the child blocks the moment it fills.
@@ -292,6 +329,8 @@ class LlamaServer:
         interval = 0.05
         while time.monotonic() < deadline:
             if self._proc.poll() is not None:
+                if self._stderr_thread is not None:
+                    self._stderr_thread.join(timeout=0.2)
                 self.state = STATE_FAILED
                 self.last_error = self._startup_failure_detail()
                 self.unload()
@@ -304,8 +343,9 @@ class LlamaServer:
                 self.unload()
                 self.state = STATE_FAILED
                 raise RuntimeError(self.last_error)
-            if self.ready_for(self.model_path):
+            if self.ready_for(self.model_path) and self._proc.poll() is None:
                 self.state = STATE_READY
+                atexit.register(self.unload)
                 return True
             time.sleep(interval)
             interval = min(interval * 2, 0.5)
@@ -342,6 +382,7 @@ class LlamaServer:
         parts.append(f"command: {' '.join(self.build_command())}")
         return "; ".join(parts)
 
+    @_serialized
     def unload(self) -> bool:
         """Terminate the managed llama-server subprocess if running."""
         if self._proc is not None:
@@ -364,7 +405,18 @@ class LlamaServer:
             thread.join(timeout=1.0)
         self._stderr_thread = None
         self.state = STATE_STOPPED
+        atexit.unregister(self.unload)
         return True
+
+    def running(self) -> bool:
+        """Whether this instance owns a live server process."""
+        with self._lock:
+            return self._proc is not None and self._proc.poll() is None
+
+    def start_ready(self, model_path: str | Path) -> None:
+        """Start the owned server and require confirmed readiness."""
+        if self.load(model_path) is not True:
+            raise RuntimeError(self.last_error or "llama-server failed to start")
 
     def _port_in_use(self) -> bool:
         """Main-side compat: True if something already listens on self.port."""
@@ -479,6 +531,7 @@ class LlamaServer:
             return True
         return _same_model(served, str(model_path))
 
+    @_serialized
     def sleep(self) -> bool:
         """Ask llama-server to evict its weights. True only if it confirmed.
 
@@ -549,6 +602,7 @@ class LlamaServer:
             )
         return observed
 
+    @_serialized
     def wake(self) -> bool:
         """Wake llama-server from sleep mode, starting it if it is not running.
 
@@ -619,6 +673,7 @@ class LlamaServer:
         # No in-process fallback was attempted, so we cannot claim success.
         return False
 
+    @_serialized
     def chat(self, messages: list[dict[str, Any]], **kwargs: Any) -> dict[str, Any]:
         """Call OpenAI-compatible /v1/chat/completions endpoint."""
         # `_sleeping` only records sleeps *we* asked for. `--sleep-idle-seconds`
@@ -627,7 +682,8 @@ class LlamaServer:
         # server what state it is in rather than trusting the local flag; a
         # None answer (older build, no /props) falls back to that flag.
         if self._sleeping or self.is_asleep():
-            self.wake()
+            if not self.wake():
+                raise RuntimeError(self.last_error or "llama-server failed to wake")
         payload: dict[str, Any] = {
             "model": kwargs.pop("model", os.path.basename(self.model_path) or "local"),
             "messages": messages,

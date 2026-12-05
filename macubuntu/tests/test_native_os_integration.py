@@ -346,6 +346,7 @@ def test_debian_package_build_and_fhs_contents(tmp_path: Path):
     assert info.returncode == 0
     assert "Package: macubuntu" in info.stdout
     assert "Architecture: all" in info.stdout
+    assert "python3 (>= 3.12), python3-venv" in info.stdout
     assert "systemd" in info.stdout
     assert "dbus" in info.stdout
     assert "libglib2.0-bin" in info.stdout

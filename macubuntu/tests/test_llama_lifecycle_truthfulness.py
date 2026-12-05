@@ -87,6 +87,9 @@ class TestMainBrainSleepRespectsFailure:
         from celina_pkg.main_brain import MainBrain
 
         class FailingTransport:
+            def running(self):
+                return True
+
             def sleep(self) -> bool:
                 return False
 
@@ -245,53 +248,56 @@ class TestPortAllocation:
             "cannot bind and its requests would reach the first model"
         )
 
-    def test_specialist_dispatch_does_not_use_the_main_brain_port(self, tmp_path):
-        """The specialist must not be constructed on 8080 while a brain owns it."""
-        import celina_pkg.llama_server as llama_server
+    def test_specialist_dispatch_does_not_use_the_main_brain_port(self, tmp_path, monkeypatch):
+        """The real dispatch path uses a separate port and unloads its server."""
+        from celina_pkg import dispatch, llama_server
 
         captured = {}
 
-        class PickyServer(llama_server.LlamaServer):
-            def __init__(self, *a, **kw):
-                captured["port"] = kw.get("port", 8080)
-                super().__init__(*a, **kw)
+        class PickyServer:
+            def __init__(self, **kwargs):
+                captured["port"] = kwargs["port"]
 
-            def load(self, path):
-                captured["loaded"] = True
+            def start_ready(self, path):
+                captured["loaded"] = path
 
-            def chat(self, messages, **kwargs):
+            def chat(self, messages):
                 return {"choices": [{"message": {"content": "ok"}}]}
 
             def unload(self):
                 captured["unloaded"] = True
+                return True
 
-        root = tmp_path / "repo"
-        (root / "models").mkdir(parents=True)
-        with open(root / "models" / "s.gguf", "wb") as fh:
-            fh.truncate(60 * 1024 * 1024)
+        class Brain:
+            def is_loaded(self):
+                return False
 
-        original = llama_server.LlamaServer
-        llama_server.LlamaServer = PickyServer
-        try:
-            from celina_pkg import dispatch
-
-            dispatch._run_specialist(
+        model = tmp_path / "models" / "s.gguf"
+        model.parent.mkdir(parents=True)
+        with model.open("wb") as fh:
+            fh.truncate(dispatch._MIN_MODEL_BYTES + 1)
+        monkeypatch.setattr(llama_server, "LlamaServer", PickyServer)
+        result = dispatch.dispatch(
+            {"intent": "2+2", "task_shape": "math"},
+            Brain(),
+            available_ram_gb=16,
+            models_root=tmp_path,
+            candidates=[
                 {
                     "name": "math",
-                    "model_path": str(root / "models" / "s.gguf"),
+                    "status": "execution",
+                    "model_path": "models/s.gguf",
                     "quant": "Q4",
                     "n_ctx": 8192,
-                },
-                {"intent": "2+2", "task_shape": "math"},
-            )
-        finally:
-            llama_server.LlamaServer = original
-
-        assert captured.get("loaded") is True, captured
-        assert captured["port"] != 8080, (
-            f"specialist was started on the Main Brain's default port "
-            f"({captured['port']}); both processes cannot bind 8080"
+                    "min_ram_gb": 1,
+                    "task_shapes": ["math"],
+                }
+            ],
         )
+        assert result.responded
+        assert captured["loaded"] == model.resolve()
+        assert captured["port"] not in (8080, 8082)
+        assert captured["unloaded"] is True
 
 
 # -- NEW-01 / RY-07 -----------------------------------------------------------
@@ -484,6 +490,9 @@ class TestWakeRestoresLoadedState:
         from celina_pkg.main_brain import MainBrain
 
         class Transport:
+            def running(self):
+                return True
+
             def sleep(self):
                 return sleep_result
 
@@ -1299,6 +1308,27 @@ class TestStderrDrainTerminates:
         assert b"out of memory" in bytes(sink), (
             "the diagnostic tail is the whole point of draining stderr"
         )
+        assert done.is_set()
+
+    def test_long_running_stderr_is_drained_beyond_prior_read_limit(self):
+        import threading
+        from types import SimpleNamespace
+        from celina_pkg.llama_server import _drain_stderr
+
+        class Stream:
+            def __init__(self):
+                self.calls = 0
+
+            def read(self, size):
+                self.calls += 1
+                return b"x" if self.calls <= 17000 else b""
+
+        stream = Stream()
+        sink = bytearray()
+        done = threading.Event()
+        _drain_stderr(SimpleNamespace(stderr=stream), sink, done)
+        assert stream.calls == 17001
+        assert len(sink) <= 8192
         assert done.is_set()
 
     def test_unload_stops_the_drain_of_a_live_stream(self):

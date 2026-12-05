@@ -332,3 +332,65 @@ def test_decompose_task_uses_auto_discovered_model(monkeypatch):
     code_task = next((s for s in subtasks if "Code task" in s["subtask"]), None)
     assert code_task is not None
     assert code_task["model"] == "deepseek-coder-v2"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"choices": []},
+        {"choices": [{"message": {"content": "  "}}]},
+        {"choices": [{"message": {"content": 42}}]},
+        {"choices": [{"delta": {"content": "not a complete response"}}]},
+        ["not a response object"],
+    ],
+)
+def test_unusable_completion_fails_over(monkeypatch, body):
+    monkeypatch.setattr(config, "GROQ_API_KEY", "test-groq")
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "test-gemini")
+    monkeypatch.setenv("CELINA_PROVIDER_ORDER", "groq,gemini")
+    obj = object.__new__(router.CelinaRouter)
+    first = FakeResponse()
+    first._body = body
+    replies = iter((first, FakeResponse()))
+    obj._post_with_retry = lambda *a, **kw: next(replies)
+
+    result = obj._post_openrouter([{"role": "user", "content": "hello"}], "fast", use_tools=False)
+    assert result["_celina_provider"] == "gemini"
+    assert first.closed
+    groq = next(x for x in provider_router.status() if x["name"] == "groq")
+    assert groq["cooldown_seconds"] > 0
+    assert groq["last_error"] == "invalid response"
+
+
+def test_empty_stream_fails_over_without_emitting_a_preview(monkeypatch):
+    monkeypatch.setattr(config, "GROQ_API_KEY", "test-groq")
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "test-gemini")
+    monkeypatch.setenv("CELINA_PROVIDER_ORDER", "groq,gemini")
+    obj = object.__new__(router.CelinaRouter)
+    first = FakeResponse()
+    first.iter_lines = lambda **kw: iter(("data: [DONE]",))
+    replies = iter((first, FakeResponse()))
+    obj._post_with_retry = lambda *a, **kw: next(replies)
+    previews = []
+
+    result = obj._post_openrouter(
+        [{"role": "user", "content": "hello"}], "fast", stream_cb=previews.append
+    )
+    assert result["_celina_provider"] == "gemini"
+    assert first.closed
+    assert previews == ["ok"]
+
+
+def test_tool_only_completion_is_not_treated_as_empty(monkeypatch):
+    monkeypatch.setattr(config, "GROQ_API_KEY", "test-groq")
+    obj = object.__new__(router.CelinaRouter)
+    calls = [{
+        "id": "fixture",
+        "type": "function",
+        "function": {"name": "read_file", "arguments": "{}"},
+    }]
+    response = FakeResponse(body={"choices": [{"message": {"content": None, "tool_calls": calls}}]})
+    obj._post_with_retry = lambda *a, **kw: response
+    result = obj._post_openrouter([{"role": "user", "content": "hello"}], "fast")
+    assert result["_celina_provider"] == "groq"
+    assert result["choices"][0]["message"]["tool_calls"] == calls

@@ -47,6 +47,9 @@ def _run_guard(root, **files):
     for key, (path, text) in defaults.items():
         path.write_text(files.get(key, text))
         files.setdefault(key, text)
+    (root / "macubuntu/features/celina/requirements.lock").write_text(
+        files.get("lock", files["runtime"])
+    )
 
     import check_tool_pins_sync as guard
 
@@ -153,3 +156,11 @@ class TestOriginalDevVsRuntimeBugStillCaught(unittest.TestCase):
                 runtime="jsonschema==4.26.0\n",
             )
         self.assertEqual(code, 1, "dev-vs-runtime drift must keep failing")
+
+    def test_installer_lock_cannot_omit_or_pin_a_different_runtime_version(self):
+        import tempfile
+
+        for lock in ("", "pypdf==7.1.1\n"):
+            with self.subTest(lock=lock), tempfile.TemporaryDirectory() as td:
+                code = _run_guard(Path(td), runtime="pypdf==7.2.0\n", lock=lock)
+                self.assertEqual(code, 1)

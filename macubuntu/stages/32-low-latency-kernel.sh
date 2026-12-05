@@ -45,6 +45,8 @@ if is_true "$ENABLE_LOW_LATENCY_KERNEL"; then
         liquorix)
             KEY_FILE="$KEYRING_DIR/liquorix-archive-keyring.gpg"
             KEY_URL="https://liquorix.net/linux-liquorix.gpg"
+            # No reviewed digest is available for this key; never inherit a pin.
+            KEY_SHA256=""
             . /etc/os-release
             REPO_ENTRY="deb [signed-by=$KEY_FILE] https://liquorix.net/linux-liquorix/ ${VERSION_CODENAME} main"
             SOURCE_FILE="$SOURCE_DIR/liquorix.list"
@@ -58,6 +60,13 @@ if is_true "$ENABLE_LOW_LATENCY_KERNEL"; then
     esac
 
     # --- Download and verify archive keyring via supply-chain lock ---
+    if [[ -z "$KEY_SHA256" ]]; then
+        if [[ "$DRY_RUN" != "1" ]]; then
+            record_fail "No pinned SHA-256 for $LOCK_ID; refusing installation"
+            exit 1
+        fi
+        record_warn "No pinned SHA-256 for $LOCK_ID; a real installation is blocked"
+    fi
     if [[ "$DRY_RUN" == "1" ]]; then
         echo "      [dry-run] would download $LOCK_ID from $KEY_URL -> $KEY_FILE"
         echo "      [dry-run] would write $SOURCE_FILE: $REPO_ENTRY"
@@ -70,9 +79,11 @@ if is_true "$ENABLE_LOW_LATENCY_KERNEL"; then
         # Download the key to $WORKDIR, verify SHA-256 fail-closed, then install via sudo
         if command -v gpg >/dev/null 2>&1; then
             step "Downloading and verifying $LOW_LATENCY_KERNEL_CHOICE archive key (SHA-256 fail-closed)..."
-            tmp_key="$(mktemp "$WORKDIR/${LOCK_ID}.XXXXXX")"
+            key_dir="$(mktemp -d "$WORKDIR/${LOCK_ID}.XXXXXX")"
+            tmp_key="$key_dir/download"
+            decoded_key="$key_dir/keyring.gpg"
             # EXIT trap cleans the temp key on any exit path (success, failure, signal)
-            trap 'rm -f "$tmp_key" 2>/dev/null' EXIT
+            trap 'rm -rf -- "$key_dir"' EXIT
             if curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 \
                 --max-redirs 5 --connect-timeout 15 -o "$tmp_key" "$KEY_URL"; then
                 # Fail-closed: verify SHA-256 of downloaded key against pinned value
@@ -82,23 +93,18 @@ if is_true "$ENABLE_LOW_LATENCY_KERNEL"; then
                     exit 1
                 fi
                 # Verify dearmor succeeds; if not, try extracting PGP block from HTML
-                if gpg --dearmor < "$tmp_key" > "$KEY_FILE.tmp" 2>/dev/null; then
-                    sudo install -m 644 "$KEY_FILE.tmp" "$KEY_FILE"
-                    rm -f "$KEY_FILE.tmp"
-                    echo "      ✅ Archive keyring installed: $KEY_FILE (SHA-256 verified)"
-                else
-                    # Fallback: try to extract PGP public key block from HTML
-                    pgp_block="$(sed -n '/-----BEGIN PGP PUBLIC KEY BLOCK-----/,/-----END PGP PUBLIC KEY BLOCK-----/p' "$tmp_key" 2>/dev/null || true)"
-                    if [[ -n "$pgp_block" ]]; then
-                        echo "$pgp_block" | gpg --dearmor > "$KEY_FILE.tmp" 2>/dev/null \
-                            && sudo install -m 644 "$KEY_FILE.tmp" "$KEY_FILE" \
-                            && rm -f "$KEY_FILE.tmp" \
-                            && echo "      ✅ Archive keyring extracted from HTML page: $KEY_FILE (SHA-256 verified)"
-                    else
+                if ! gpg --dearmor < "$tmp_key" > "$decoded_key" 2>/dev/null; then
+                    if ! sed -n '/-----BEGIN PGP PUBLIC KEY BLOCK-----/,/-----END PGP PUBLIC KEY BLOCK-----/p' "$tmp_key" |
+                        gpg --dearmor > "$decoded_key" 2>/dev/null; then
                         record_fail "Could not dearmor $LOCK_ID key from $KEY_URL"
                         exit 1
                     fi
                 fi
+                if [[ ! -s "$decoded_key" ]] || ! sudo install -m 644 "$decoded_key" "$KEY_FILE"; then
+                    record_fail "Could not install verified $LOCK_ID keyring"
+                    exit 1
+                fi
+                echo "      ✅ Archive keyring installed: $KEY_FILE (SHA-256 verified)"
             else
                 record_fail "Failed to download $LOCK_ID key from $KEY_URL"
                 exit 1
@@ -117,10 +123,16 @@ if is_true "$ENABLE_LOW_LATENCY_KERNEL"; then
 
         # apt update + install
         step "Running apt update..."
-        run sudo apt-get update || record_fail "apt-get update failed for $LOW_LATENCY_KERNEL_CHOICE"
+        if ! run sudo apt-get update; then
+            record_fail "apt-get update failed for $LOW_LATENCY_KERNEL_CHOICE"
+            exit 1
+        fi
 
         step "Installing $PKG_NAME..."
-        run sudo apt-get install -y "$PKG_NAME" || record_fail "apt install $PKG_NAME failed"
+        if ! run sudo apt-get install -y "$PKG_NAME"; then
+            record_fail "apt install $PKG_NAME failed"
+            exit 1
+        fi
 
         step "Kernel $PKG_NAME installed successfully."
     fi

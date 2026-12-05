@@ -531,10 +531,7 @@ def weekly_rollup(
 def get_trend(days: int = 30, *, db_path: Path | None = None) -> dict[str, Any]:
     """Summarize request_log by UTC calendar day without creating a database.
 
-    This reflects what's in request_log. Until Agent 6's telemetry unification
-    lands, the router only writes L1 rows, so most trend values will be
-    near-zero. That is expected and will resolve automatically when Agent 6
-    merges. Escalation reasons are not stored in request_log and remain empty.
+    Older databases without an escalation_reason column report no reasons.
     """
     import math
 

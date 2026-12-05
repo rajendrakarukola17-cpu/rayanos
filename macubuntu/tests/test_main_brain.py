@@ -141,14 +141,22 @@ def test_reason_never_raises_without_a_model():
 # -- transport failure handling ---------------------------------------------
 
 
-class _BoomTransport:
+class _RunningTransport:
+    def running(self):
+        return True
+
+    def unload(self):
+        pass
+
+
+class _BoomTransport(_RunningTransport):
     def chat(self, *a, **kw):
         raise RuntimeError("connection refused")
 
 
 def test_transport_failure_is_reported_not_raised(monkeypatch):
     brain = mb.MainBrain("8GB")
-    monkeypatch.setattr(mb, "_model_file_present", lambda p: True)
+    monkeypatch.setattr(mb, "_resolve_model", lambda p: Path(p))
     monkeypatch.setattr(brain, "_transport", lambda: _BoomTransport())
     resp = brain.reason(FIXTURE_BRIEFING)
     assert resp.text == ""
@@ -158,24 +166,24 @@ def test_transport_failure_is_reported_not_raised(monkeypatch):
 def test_empty_completion_is_a_failure_not_an_empty_answer(monkeypatch):
     """A 200 with no content must not be presented as success."""
 
-    class _Empty:
+    class _Empty(_RunningTransport):
         def chat(self, *a, **kw):
             return {"choices": [{"message": {"content": "   "}}]}
 
     brain = mb.MainBrain("8GB")
-    monkeypatch.setattr(mb, "_model_file_present", lambda p: True)
+    monkeypatch.setattr(mb, "_resolve_model", lambda p: Path(p))
     monkeypatch.setattr(brain, "_transport", lambda: _Empty())
     resp = brain.reason(FIXTURE_BRIEFING)
     assert resp.metadata["reason"] == "empty_completion"
 
 
 def test_successful_completion_returns_text(monkeypatch):
-    class _Ok:
+    class _Ok(_RunningTransport):
         def chat(self, *a, **kw):
             return {"choices": [{"message": {"content": "  the answer  "}}]}
 
     brain = mb.MainBrain("8GB")
-    monkeypatch.setattr(mb, "_model_file_present", lambda p: True)
+    monkeypatch.setattr(mb, "_resolve_model", lambda p: Path(p))
     monkeypatch.setattr(brain, "_transport", lambda: _Ok())
     resp = brain.reason(FIXTURE_BRIEFING)
     assert resp.text == "the answer"
@@ -184,24 +192,24 @@ def test_successful_completion_returns_text(monkeypatch):
 
 
 def test_model_unavailable_exception_is_caught(monkeypatch):
-    class _Unavail:
+    class _Unavail(_RunningTransport):
         def chat(self, *a, **kw):
             raise mb.ModelUnavailable("gguf is corrupt")
 
     brain = mb.MainBrain("8GB")
-    monkeypatch.setattr(mb, "_model_file_present", lambda p: True)
+    monkeypatch.setattr(mb, "_resolve_model", lambda p: Path(p))
     monkeypatch.setattr(brain, "_transport", lambda: _Unavail())
     resp = brain.reason(FIXTURE_BRIEFING)
     assert "model_not_available" in resp.metadata["reason"]
 
 
 def test_emotion_is_carried_through(monkeypatch):
-    class _Ok:
+    class _Ok(_RunningTransport):
         def chat(self, *a, **kw):
             return {"choices": [{"message": {"content": "hi"}}]}
 
     brain = mb.MainBrain("8GB")
-    monkeypatch.setattr(mb, "_model_file_present", lambda p: True)
+    monkeypatch.setattr(mb, "_resolve_model", lambda p: Path(p))
     monkeypatch.setattr(brain, "_transport", lambda: _Ok())
     resp = brain.reason(dict(FIXTURE_BRIEFING, user_emotion="sad"))
     assert resp.emotion == "sad"
@@ -275,19 +283,53 @@ def test_unload_clears_both_flags(monkeypatch):
 
 
 def test_model_file_present_is_false_for_a_missing_file():
-    assert mb._model_file_present("/nonexistent/model.gguf") is False
+    assert mb._resolve_model("/nonexistent/model.gguf") is None
 
 
 def test_model_file_present_is_false_for_an_empty_file(tmp_path):
     empty = tmp_path / "empty.gguf"
     empty.write_bytes(b"")
-    assert mb._model_file_present(str(empty)) is False
+    assert mb._resolve_model(str(empty)) is None
 
 
 def test_model_file_present_is_true_for_a_nonempty_file(tmp_path):
     real = tmp_path / "real.gguf"
     real.write_bytes(b"\0" * 16)
-    assert mb._model_file_present(str(real)) is True
+    assert mb._resolve_model(str(real)) == real
+
+
+def test_main_brain_skips_lfs_pointer_and_uses_weights_from_configured_dir(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("CELINA_MODELS_DIR", str(tmp_path))
+    brain = mb.MainBrain("8GB")
+    model = tmp_path / Path(brain.model_path).name
+    model.write_bytes(b"version https://git-lfs.github.com/spec/v1\n")
+    assert brain.reason(FIXTURE_BRIEFING).metadata["reason"] == "model_file_absent"
+
+    model.write_bytes(b"GGUF")
+    calls = []
+
+    class Transport(_RunningTransport):
+        def running(self):
+            return False
+
+        def start_ready(self, path):
+            assert path == model
+            calls.append("start")
+
+        def chat(self, messages, **kwargs):
+            assert kwargs["keep_alive"] == 0
+            calls.append("chat")
+            return {"choices": [{"message": {"content": "ok"}}]}
+
+        def unload(self):
+            calls.append("unload")
+
+    monkeypatch.setattr(brain, "_transport", Transport)
+    assert brain.reason(FIXTURE_BRIEFING).ok()
+    assert calls == ["start", "chat", "unload"]
+    assert not brain.is_loaded()
 
 
 # -- helpers -----------------------------------------------------------------

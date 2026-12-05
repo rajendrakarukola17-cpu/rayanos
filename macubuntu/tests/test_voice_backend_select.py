@@ -59,11 +59,19 @@ class TestModelFileDriven:
     def test_models_alone_are_not_enough_without_a_runtime(self, tmp_path, monkeypatch):
         """A model file with no way to run it is not a working backend."""
         monkeypatch.setattr(vb, "MODELS_DIR", tmp_path)
-        (tmp_path / vb.SENSEVOICE_GGUF).write_bytes(b"x" * 64)
-        # onnxruntime is genuinely absent in this environment, so the factory
-        # must still refuse rather than hand back an unusable real backend.
-        with pytest.raises(vb.ModelNotAvailable):
-            vb.RealSenseVoiceBackend(model_path=tmp_path / vb.SENSEVOICE_GGUF)
+        monkeypatch.setattr(vb, "OPS_BIN_DIR", tmp_path)
+        for name in (vb.SENSEVOICE_GGUF, vb.SVARA_GGUF):
+            (tmp_path / name).write_bytes(b"x" * 64)
+        selection = vb.select_backends()
+        assert not selection.asr.is_real()
+        assert not selection.tts.is_real()
+
+    def test_executable_alone_is_not_enough(self, tmp_path):
+        binary = tmp_path / "executable"
+        binary.touch(mode=0o755)
+        for backend in (vb.RealSenseVoiceBackend, vb.RealSvaraBackend):
+            with pytest.raises(vb.ModelNotAvailable):
+                backend(model_path=tmp_path / "missing.gguf", binary=binary)
 
     def test_executable_activates_the_real_backend(self, tmp_path):
         """The primary activation path: an executable binary + model file."""

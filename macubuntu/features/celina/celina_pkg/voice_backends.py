@@ -15,8 +15,7 @@ model file on disk, not by a build flag:
   * otherwise, if a real backend can construct itself -> use it
   * otherwise -> mock, with an INFO line saying why
 
-Dropping ``sensevoice-small-q8_0.gguf`` / ``svara-tts-v1.gguf`` into
-``models/`` therefore activates the real path with **no code change**.
+The real path requires both a model in ``models/`` and its executable.
 
 Why a mock is not a stub
 ------------------------
@@ -26,19 +25,11 @@ encodes the emotion tag. That makes the contract testable end to end —
 chain a real backend would occupy. A mock that returned ``b""`` would let a
 broken call path pass.
 
-Sandbox status
---------------
-Hugging Face is unreachable here (probes to huggingface.co and
-hf-mirror.com both return 000) and ``onnxruntime`` is not installed, so the
-real backends cannot be exercised. They are written, not stubbed, and raise
-:class:`ModelNotAvailable` rather than degrading silently. See
-``HANDOFF_AGENT3.md``.
 """
 
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import io
 import json
 import logging
@@ -367,22 +358,8 @@ def dominant_frequency(wav_bytes: bytes) -> float:
 # ---------------------------------------------------------------------------
 
 
-def _have_module(module: str) -> bool:
-    return importlib.util.find_spec(module) is not None
-
-
 class RealSenseVoiceBackend(ASRBackend):
-    """SenseVoiceSmall ASR + emotion, via the GGUF or the ONNX runtime.
-
-    Two paths, in preference order:
-
-    1. ``ops/bin/llama-funasr-sensevoice`` — llama.cpp's FunASR port, which
-       also returns the emotion token and audio-event tags we need.
-    2. ``onnxruntime`` + ``models/sensevoice-small-q8_0.gguf``.
-
-    If neither is usable this raises :class:`ModelNotAvailable`; it must never
-    return an empty transcript, because "" is indistinguishable from silence.
-    """
+    """SenseVoiceSmall ASR + emotion via the FunASR GGUF executable."""
 
     name = "sensevoice"
 
@@ -394,26 +371,13 @@ class RealSenseVoiceBackend(ASRBackend):
     ) -> None:
         self.binary = binary or OPS_BIN_DIR / "llama-funasr-sensevoice"
         self.model_path = model_path or MODELS_DIR / SENSEVOICE_GGUF
-        self._mode: str | None = None
-        self._session: Any = None
-
-        if self.binary.exists() and os.access(self.binary, os.X_OK):
-            self._mode = "binary"
-        elif self.model_path.exists() and _have_module("onnxruntime"):
-            self._mode = "onnx"
-        else:
-            raise ModelNotAvailable(
-                f"SenseVoice unavailable: no executable at {self.binary} and "
-                f"no {'onnxruntime' if not _have_module('onnxruntime') else 'model'} at {self.model_path}"
-            )
+        _require_voice_files("SenseVoice", self.binary, self.model_path)
 
     def is_real(self) -> bool:
         return True
 
     def transcribe(self, audio_bytes: bytes) -> dict[str, Any]:
-        if self._mode == "binary":
-            return self._transcribe_binary(audio_bytes)
-        return self._transcribe_onnx(audio_bytes)
+        return self._transcribe_binary(audio_bytes)
 
     def _transcribe_binary(self, audio_bytes: bytes) -> dict[str, Any]:
         import subprocess
@@ -445,20 +409,9 @@ class RealSenseVoiceBackend(ASRBackend):
             "events": list(payload.get("events", [])),
         }
 
-    def _transcribe_onnx(self, audio_bytes: bytes) -> dict[str, Any]:
-        # Deliberately not implemented against a guessed tensor layout: the
-        # SenseVoice input feature extraction (80-dim fbank) is non-trivial and
-        # getting it wrong would produce a plausible-looking transcript from
-        # garbage. Raising is the honest behaviour until the model can be
-        # inspected on a host that has it.
-        raise ModelNotAvailable(
-            "SenseVoice ONNX path requires the exact feature-extraction contract; "
-            "verify on a networked host before enabling (see HANDOFF_AGENT3.md)"
-        )
-
 
 class RealSvaraBackend(TTSBackend):
-    """Svara-TTS v1, via ``ops/bin/svara-tts`` or ONNX.
+    """Svara-TTS v1 via the ``ops/bin/svara-tts`` GGUF executable.
 
     The emotion tag is appended to the text (``"...<happy>"``) because that is
     how Svara is driven, and it is the only channel through which a model's
@@ -475,17 +428,7 @@ class RealSvaraBackend(TTSBackend):
     ) -> None:
         self.binary = binary or OPS_BIN_DIR / "svara-tts"
         self.model_path = model_path or MODELS_DIR / SVARA_GGUF
-        self._mode: str | None = None
-
-        if self.binary.exists() and os.access(self.binary, os.X_OK):
-            self._mode = "binary"
-        elif self.model_path.exists() and _have_module("onnxruntime"):
-            self._mode = "onnx"
-        else:
-            raise ModelNotAvailable(
-                f"Svara-TTS unavailable: no executable at {self.binary} and "
-                f"no {'onnxruntime' if not _have_module('onnxruntime') else 'model'} at {self.model_path}"
-            )
+        _require_voice_files("Svara-TTS", self.binary, self.model_path)
 
     def is_real(self) -> bool:
         return True
@@ -493,12 +436,7 @@ class RealSvaraBackend(TTSBackend):
     def speak(self, text: str, emotion_tag: str | None = None) -> bytes:
         tag = emotion_tag or EMOTION_NEUTRAL
         tagged = f"{text}{tag}"
-        if self._mode == "binary":
-            return self._speak_binary(tagged)
-        raise ModelNotAvailable(
-            "Svara ONNX path requires the exact vocoder contract; verify on a "
-            "networked host before enabling (see HANDOFF_AGENT3.md)"
-        )
+        return self._speak_binary(tagged)
 
     def _speak_binary(self, tagged_text: str) -> bytes:
         import subprocess
@@ -549,6 +487,14 @@ class BackendSelection:
         }
 
 
+def _require_voice_files(name: str, binary: Path, model: Path) -> None:
+    """Reject missing runtime inputs before advertising a backend as real."""
+    if not model.is_file() or not binary.is_file() or not os.access(binary, os.X_OK):
+        raise ModelNotAvailable(
+            f"{name} unavailable: requires model at {model} and executable at {binary}"
+        )
+
+
 def _mock_forced() -> bool:
     return os.environ.get("CELINA_MOCK_VOICE") == "1"
 
@@ -566,14 +512,14 @@ def select_backends() -> BackendSelection:
 
     try:
         asr: ASRBackend = RealSenseVoiceBackend()
-        asr_reason = "model or binary present"
+        asr_reason = "model and binary present"
     except ModelNotAvailable as exc:
         asr = MockASRBackend()
         asr_reason = str(exc)
 
     try:
         tts: TTSBackend = RealSvaraBackend()
-        tts_reason = "model or binary present"
+        tts_reason = "model and binary present"
     except ModelNotAvailable as exc:
         tts = MockTTSBackend()
         tts_reason = str(exc)
