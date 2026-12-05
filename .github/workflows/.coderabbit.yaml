@@ -1,0 +1,169 @@
+
+# CodeRabbit configuration for rayanos / macubuntu / Celina
+# Official schema: https://storage.googleapis.com/coderabbit_public_assets/schema.v2.json
+
+language: en-US
+
+tone_instructions: >
+  Act as a senior production-readiness reviewer for a security-sensitive
+  Ubuntu desktop customization and local-first AI assistant project.
+  Be direct, technically precise, and evidence-driven. Prioritize bugs,
+  security vulnerabilities, data integrity, unsafe automation, regressions,
+  and release blockers over stylistic preferences.
+  Report only actionable findings. Explain the affected file and line,
+  the failure scenario, the impact, and a concrete correction.
+  Never claim a test, security check, or hardware verification passed
+  unless the repository contains evidence that it actually passed.
+
+reviews:
+  profile: assertive
+
+  request_changes_workflow: false
+
+  high_level_summary: true
+  high_level_summary_in_walkthrough: true
+
+  review_status: true
+  commit_status: true
+  fail_commit_status: false
+
+  collapse_walkthrough: false
+  changed_files_summary: true
+  sequence_diagrams: true
+  estimate_code_review_effort: true
+
+  assess_linked_issues: true
+  related_issues: true
+  related_prs: true
+
+  suggested_labels: true
+  auto_apply_labels: false
+  suggested_reviewers: true
+  auto_assign_reviewers: false
+
+  poem: false
+
+  path_filters:
+    - "!**/.venv/**"
+    - "!**/venv/**"
+    - "!**/__pycache__/**"
+    - "!**/node_modules/**"
+    - "!**/dist/**"
+    - "!**/build/**"
+    - "!**/.pytest_cache/**"
+    - "!**/.mypy_cache/**"
+    - "!**/.ruff_cache/**"
+    - "!**/coverage/**"
+    - "!**/*.lock.tmp"
+    - "!**/vendor/**"
+
+  path_instructions:
+    - path: "**/*.py"
+      instructions: >
+        Review Python code for correctness, exception handling,
+        unsafe subprocess usage, path traversal, command injection,
+        SQL injection, insecure deserialization, race conditions,
+        resource leaks, incorrect async behavior, and testability.
+        Check Python version compatibility with the project's declared
+        minimum version. Do not suggest broad refactors unrelated
+        to a demonstrable defect.
+
+    - path: "celina_pkg/**"
+      instructions: >
+        Treat Celina as a security-sensitive local AI assistant.
+        Verify that read-only operations remain read-only.
+        Check tool boundaries, permission enforcement, memory isolation,
+        evidence integrity, audit logging, and safe handling of
+        untrusted model output. Never allow model-generated text to
+        bypass authorization or become executable instructions.
+
+    - path: "**/*approval*"
+      instructions: >
+        Audit approval and actuation code carefully.
+        Verify issuer-bound authorization, token expiry, replay
+        protection, HMAC verification, fail-closed behavior,
+        broker availability checks, and explicit user approval.
+        A missing or unavailable approval broker must never silently
+        authorize a privileged action.
+
+    - path: "**/*broker*"
+      instructions: >
+        Review broker IPC, authentication, socket permissions,
+        message validation, process boundaries, and failure recovery.
+        Verify that untrusted clients cannot impersonate authorized
+        issuers or escalate privileges.
+
+    - path: "macubuntu/**"
+      instructions: >
+        Review installer and desktop-system changes for destructive
+        behavior, privilege escalation, unsafe shell expansion,
+        incorrect paths, package conflicts, idempotency, rollback
+        correctness, and compatibility with supported Ubuntu versions.
+        Verify that experimental features remain opt-in and that
+        installation does not unexpectedly modify user data.
+
+    - path: "**/*.sh"
+      instructions: >
+        Check shell scripts for quoting errors, unsafe eval,
+        command injection, unguarded destructive commands,
+        incorrect exit-code handling, temporary-file races,
+        shellcheck-level defects, and missing cleanup traps.
+        Verify strict-mode behavior and safe handling of user input.
+
+    - path: ".github/workflows/**"
+      instructions: >
+        Review GitHub Actions for excessive permissions,
+        untrusted pull-request execution, secret exposure,
+        unsafe artifact handling, mutable action references,
+        missing concurrency controls, incorrect path filters,
+        and workflows that report success without validating
+        their intended inputs. Prefer least-privilege permissions.
+
+    - path: "**/*requirements*.txt"
+      instructions: >
+        Check dependency changes for known security risks,
+        incompatible versions, unnecessary packages,
+        and consistency with the project's dependency policy.
+        Never recommend replacing protected hashes with placeholders.
+
+    - path: "**/*lock*"
+      instructions: >
+        Verify that lockfile or integrity-hash changes are intentional,
+        reproducible, and consistent with the dependency source.
+        Flag unexplained integrity changes and placeholder hashes.
+
+    - path: "tests/**"
+      instructions: >
+        Review whether tests assert meaningful behavior rather than
+        merely exercising code. Check isolation, deterministic setup,
+        cleanup, negative cases, security boundaries, and regression
+        coverage. Avoid tests that depend on real credentials,
+        uncontrolled external services, or a developer's machine.
+
+    - path: "docs/**"
+      instructions: >
+        Check technical documentation against actual implementation.
+        Clearly distinguish automated CI evidence from manual,
+        hardware-dependent, or not-yet-verified behavior.
+        Flag unsupported release claims and contradictory instructions.
+
+  auto_review:
+    enabled: true
+    auto_incremental_review: true
+    drafts: false
+
+    ignore_title_keywords:
+      - "wip"
+      - "draft"
+      - "do not review"
+
+    labels: []
+
+    base_branches:
+      - "main"
+
+  finishing_touches:
+    docstrings:
+      enabled: false
+    unit_tests:
+      enabled: false
