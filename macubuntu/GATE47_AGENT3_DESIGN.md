@@ -564,6 +564,18 @@ owner, **after** the code lands — never to make a check pass.
 - The broker's own confinement (seccomp, namespaces, read-only FS) remains
   deployment work; the unit file sets what a *user* manager permits and the
   daemon is unconfined beyond that.
+- **A grant approved for the assistant survives the assistant's disconnect**
+  (G2). It cannot be used — the requester holds an opaque handle and no channel —
+  but it stays valid inside the broker for up to the TTL (cap 300 s) with no
+  responsible session to revoke. Closing this requires binding the grant to the
+  **command client's** session, which does not exist yet.
+- **There is no owner-visible revoke-all today** (G3). The only whole-broker reset
+  is a restart, which also discards the audit context.
+- **None of the four authentication directions is implemented** (G4). So the
+  statement "a same-user process cannot forge approval" describes the **target**,
+  not the current build: today a same-UID process can still submit `request`/
+  `execute` on `cmd.sock`, because the only check is a uid comparison against
+  itself.
 
 ### Consequences for the plan
 
