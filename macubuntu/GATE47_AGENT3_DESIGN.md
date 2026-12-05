@@ -373,6 +373,134 @@ carry the security argument on their own, and the design should not claim they d
 | have the model mint a grant | grants exist only inside the broker; a Python object is not a grant (already implemented) |
 | persist a grant across a broker restart | memory-only state, invalidated on restart (already implemented) |
 
+### G2 — revocation is a REQUIREMENT, and today it does not cover the client
+
+**Requirement.** A grant must be bound to the **command client's authenticated
+session** and must **die when that client disconnects**. A sessionless grant is
+**denied in production**. Revocation must also be effective *before any further
+execution*, not merely at the next TTL boundary.
+
+**What exists today.** `_ApprovalSession` (`approval_broker.py:53`) carries a
+`revoked` flag, `revoke_session()` (`:331`) drops every unspent grant for that
+session, and `_session_live_locked()` (`:209`) revokes on a dead peer **or on any
+exception** from the liveness probe — fail-closed on uncertainty.
+
+**The gap, with the code path.** The session that gets revoked on disconnect is
+the **UI's** session, not the requester's:
+
+| Step | Evidence |
+| --- | --- |
+| The only `_new_session(...)` call in the daemon is on the UI path | `approval_broker_daemon.py:284` |
+| The daemon revokes *that* session when the UI connection closes | `approval_broker_daemon.py:342`, after `self._ui_session = None` (`:335`) |
+| The command path calls `execute_checked(...)` with **no session** | `approval_broker_daemon.py:465` |
+| `execute_checked` therefore passes `session=None` into the liveness check | `approval_broker.py:351-353` |
+| And `session is None` returns **True** — treated as live | `approval_broker.py:211-213`: `# Unbound legacy prototype calls have no channel liveness guarantee.` |
+
+So: **an approved grant outlives the assistant's disconnect.** The session bound
+into the grant tuple at `:319` is the UI's session, which stays live while the UI
+is connected. If the assistant that requested the action exits, its grant remains
+inside the broker until `deadline`. Default TTL is 60 s, capped at 300 s
+(`:167`, `if not math.isfinite(ttl) or not 0 < ttl <= 300`).
+
+Severity, stated honestly: this is **not** an authorization bypass today. The
+assistant holds only an opaque handle and no channel to use it after it exits; a
+*new* process cannot read the old handle from anywhere. The residual is a grant
+that remains **valid inside the broker with no responsible session**, for up to
+300 s, which becomes reachable the moment any reuse or restart path is added. It
+is exactly the window the design says it closes, so it must not be claimed as
+closed.
+
+**Required for Phase 2.** Give the **command client** its own session, bound to
+its connection, and pass it on the execute path:
+
+1. on `cmd.sock` accept, `session_req = broker._new_session(lambda: _cmd_peer_alive(conn))`;
+2. bind **that** session into the grant instead of the UI session, so the grant's
+   liveness follows the requester;
+3. pass it at `_handle_execute` → `execute_checked(..., session=session_req)`;
+4. make `session=None` **deny** in production (a `strict_sessions` flag defaulting
+   to on), so the legacy prototype path cannot be reached in a deployed broker;
+5. keep the UI-session revocation as well — both must die.
+
+**The gap demonstrated, not just described.** Run against `main` @ `27b9254`
+with the real `ApprovalBroker` and the daemon's execute shape (no session):
+
+```
+create_request(principal="session-user")            # no session, as :403 does
+ui_session = broker._new_session(lambda: True)
+grant = accept_ui_response(..., session=ui_session)  # approval
+
+execute_checked(grant, bytes, principal=...)         # as :465 does, no session
+  -> dispatched=True   value='EXECUTED'              <-- the gap
+
+revoke_session(ui_session); execute second grant
+  -> dispatched=False                                <-- revocation does work
+```
+
+So the mechanism is real, and it covers the wrong party. A grant is spendable
+while **no requester connection exists**, and is correctly killed only when the
+**UI** goes away.
+
+**Test plan that proves the current gap (each must fail first).**
+
+| # | Test | Expected today | Expected after |
+| --- | --- | --- | --- |
+| 1 | request, approve, then **close the command socket**, then execute the grant | **succeeds** (the gap) | `dispatched: False` |
+| 2 | same, with TTL 300 s and a 1 s pause | **succeeds** — proves the window is TTL-bound, not immediate | denial |
+| 3 | call `execute_checked` with `session=None` under `strict_sessions` | succeeds by today's `:211` | `DispatchOutcome(False)`, audited `sessionless_denied` |
+| 4 | grant minted, then `revoke_session(cmd_session)`, then execute | grant already detached from the requester, so revoking the UI session does nothing | denial |
+| 5 | liveness probe raises | revoke (already correct) | unchanged — regression guard |
+| 6 | UI disconnect with an outstanding grant | revoked (already correct) | unchanged — regression guard |
+
+Tests 1–4 must be **seen to fail** before the fix, and the failure must be a
+*successful dispatch*, not an exception — otherwise the test proves nothing.
+
+### G3 — revoke-all, reachable from the trusted UI, audited, immediate
+
+**Requirement.** The owner needs a single action that invalidates **every**
+outstanding grant and pending request, reachable **only from the trusted UI**
+(never from `cmd.sock`), that is **audited**, and that takes effect **before any
+further execution**.
+
+Today there is no revoke-all path: `revoke_session()` is per-session, and the
+only whole-broker reset is a process restart. Because broker state is memory-only,
+a restart does drop every grant — but that also drops the audit context and the
+UI connection, so it is not a substitute for a deliberate action.
+
+**Design.**
+
+- UI channel gains one message, `revoke_all` (same authenticated UI connection
+  that carries `approval_decision`; no new channel, no new path).
+- Broker handler: under `self._lock`, clear `self._pending` and `self._grants`,
+  set `revoked` on **every** live session, then `_audit("revoke_all", ...)`.
+- **Audit precedes effect**: if the audit write fails, the handler must **not**
+  clear state and must reply `ok: false` — the same fail-closed discipline as
+  `request_created` (`_audit(...) is False → raise`), so a revoke that cannot be
+  recorded cannot be silently pretended.
+  *Ordering note:* clearing first then auditing would leave a window with no
+  record; auditing first then clearing would leave a window where an execution
+  slips through. Resolve it by taking the broker lock for both, which is what
+  makes "effective before any further execution" true — `execute_checked`
+  re-checks liveness **inside the same lock** (`:398-403`), so a revoke holding
+  the lock cannot interleave with an execute.
+- **Immediacy**: an execute already past the lock and inside an adapter cannot be
+  stopped. Say so — `execute_checked`'s own docstring (`:356-358`) states an
+  adapter exception may already have had effects. Revoke-all is effective for
+  everything not yet dispatched.
+- The assistant never sees `revoke_all`: it is UI-only, so a compromised
+  assistant cannot clear its own pending queue to escape review, and cannot
+  un-revoke anything.
+
+**Test plan (each must fail first).**
+
+| # | Test | Expected |
+| --- | --- | --- |
+| 1 | three pending requests, `revoke_all`, each answered after | every decision denies |
+| 2 | minted grant, `revoke_all`, then execute | `dispatched: False` |
+| 3 | `revoke_all` sent on `cmd.sock` | refused: unknown op / protocol error |
+| 4 | `revoke_all` with the audit sink failing | state **not** cleared, `ok: false`, nothing executed afterwards |
+| 5 | `revoke_all` concurrent with an execute already holding the lock | execute either completes or denies; never a partial state |
+| 6 | after `revoke_all`, audit chain still verifies (`approval_audit` hash chain) | verifies |
+
 ### What this still does NOT close (say it plainly)
 
 - A process running as **`celina-ui`** can forge consent. That is the trusted
