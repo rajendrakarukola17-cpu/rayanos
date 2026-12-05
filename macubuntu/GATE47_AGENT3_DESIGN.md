@@ -470,18 +470,46 @@ UI connection, so it is not a substitute for a deliberate action.
 
 - UI channel gains one message, `revoke_all` (same authenticated UI connection
   that carries `approval_decision`; no new channel, no new path).
-- Broker handler: under `self._lock`, clear `self._pending` and `self._grants`,
-  set `revoked` on **every** live session, then `_audit("revoke_all", ...)`.
-- **Audit precedes effect**: if the audit write fails, the handler must **not**
-  clear state and must reply `ok: false` — the same fail-closed discipline as
-  `request_created` (`_audit(...) is False → raise`), so a revoke that cannot be
-  recorded cannot be silently pretended.
-  *Ordering note:* clearing first then auditing would leave a window with no
-  record; auditing first then clearing would leave a window where an execution
-  slips through. Resolve it by taking the broker lock for both, which is what
-  makes "effective before any further execution" true — `execute_checked`
-  re-checks liveness **inside the same lock** (`:398-403`), so a revoke holding
-  the lock cannot interleave with an execute.
+- Broker handler, entirely under `self._lock`: **revoke first, then audit.**
+
+  ```
+  with self._lock:
+      self._pending.clear()
+      self._grants.clear()
+      for session in self._sessions:      # every live session
+          session.revoked = True
+      audited = self._audit("revoke_all", ...)   # failure does NOT undo the above
+  reply ok = audited, revoked = True
+  ```
+
+- **Revocation takes priority over logging. This reverses the ordering above.**
+  An earlier revision of this section said "if the audit write fails, the handler
+  must not clear state", copying the `request_created` discipline. **That was
+  wrong and is withdrawn.** It would let a failing audit sink leave every
+  outstanding grant usable — a revoke the owner asked for that silently does
+  nothing, which is the worst possible failure for a stop button. The correct
+  rule:
+
+  > If auditing fails, the revocation **still applies**, and the failure is
+  > **surfaced**: `ok: false` with `audited: false`, so the UI tells the owner
+  > the action took effect but was not recorded.
+
+  The asymmetry is principled, not a convenience: for `request_created` an
+  unrecordable action must not happen; for a **revocation** an unrecordable
+  action must still happen, because the alternative is leaving live authority
+  alive. Logging is best-effort; revocation is not.
+
+- **Effective before any further execution**, mechanically: both the clear and
+  the audit happen while holding `self._lock`, and `execute_checked` re-checks
+  liveness **inside that same lock** (`:398-403`). A revoke holding the lock
+  cannot interleave with an execute, so any execute that has not yet taken the
+  lock must observe `revoked`/empty grants. Any execute that already holds the
+  lock completes first — that is a race decided in the executor's favour and is
+  stated below rather than papered over.
+- **The audit-sink failure must not be swallowed.** `_audit` returning `False`
+  today is a normal code path; for `revoke_all` the return must propagate to the
+  reply *and* to a second, independently durable signal (broker stderr/exit
+  status), because the audit log is precisely what failed.
 - **Immediacy**: an execute already past the lock and inside an adapter cannot be
   stopped. Say so — `execute_checked`'s own docstring (`:356-358`) states an
   adapter exception may already have had effects. Revoke-all is effective for
@@ -497,7 +525,7 @@ UI connection, so it is not a substitute for a deliberate action.
 | 1 | three pending requests, `revoke_all`, each answered after | every decision denies |
 | 2 | minted grant, `revoke_all`, then execute | `dispatched: False` |
 | 3 | `revoke_all` sent on `cmd.sock` | refused: unknown op / protocol error |
-| 4 | `revoke_all` with the audit sink failing | state **not** cleared, `ok: false`, nothing executed afterwards |
+| 4 | `revoke_all` with the audit sink failing | **revocation still applies** — nothing executes afterwards — and the reply is `ok: false`, `audited: false` (revocation outranks logging) |
 | 5 | `revoke_all` concurrent with an execute already holding the lock | execute either completes or denies; never a partial state |
 | 6 | after `revoke_all`, audit chain still verifies (`approval_audit` hash chain) | verifies |
 
