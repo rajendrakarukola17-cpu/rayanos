@@ -557,17 +557,26 @@ def get_trend(days: int = 30, *, db_path: Path | None = None) -> dict[str, Any]:
         try:
             try:
                 cols = {row[1] for row in conn.execute("PRAGMA table_info(request_log)").fetchall()}
+                # Two literal queries instead of interpolating a column name.
+                # `reason_expr` was only ever "escalation_reason" or "NULL", so
+                # nothing could actually be injected -- but an f-string into SQL
+                # is exactly the shape B608 exists to flag, and a security gate
+                # that has to reason about whether a given f-string is safe will
+                # eventually get one of them wrong. Choosing the statement
+                # instead of a fragment removes the question.
                 if "escalation_reason" in cols:
-                    query = (
-                        "SELECT ts, resolved_at, router_confidence, latency_ms, user_accepted, "
-                        "escalation_reason FROM request_log WHERE ts >= ? AND ts < ?"
+                    sql = (
+                        "SELECT ts, resolved_at, router_confidence, latency_ms, "
+                        "user_accepted, escalation_reason "
+                        "FROM request_log WHERE ts >= ? AND ts < ?"
                     )
                 else:
-                    query = (
-                        "SELECT ts, resolved_at, router_confidence, latency_ms, user_accepted, "
-                        "NULL FROM request_log WHERE ts >= ? AND ts < ?"
+                    sql = (
+                        "SELECT ts, resolved_at, router_confidence, latency_ms, "
+                        "user_accepted, NULL "
+                        "FROM request_log WHERE ts >= ? AND ts < ?"
                     )
-                rows = conn.execute(query, (start, end)).fetchall()
+                rows = conn.execute(sql, (start, end)).fetchall()
             except sqlite3.OperationalError as exc:
                 if "no such table: request_log" not in str(exc):
                     raise

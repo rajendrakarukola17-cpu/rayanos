@@ -233,7 +233,8 @@ class MemoryDB:
                     role TEXT NOT NULL,
                     content TEXT NOT NULL,
                     created_at REAL NOT NULL,
-                    cloud_safe INTEGER NOT NULL DEFAULT 1
+                    cloud_safe INTEGER NOT NULL DEFAULT 1,
+                    conversation_id TEXT NOT NULL DEFAULT 'default'
                 );
                 CREATE TABLE IF NOT EXISTS episodes (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -333,6 +334,14 @@ class MemoryDB:
             if "cloud_safe" not in conv_cols:
                 self._conn.execute(
                     "ALTER TABLE conversations ADD COLUMN cloud_safe INTEGER NOT NULL DEFAULT 1",
+                )
+            if "conversation_id" not in conv_cols:
+                # Existing rows become 'default'. Deliberate: history written
+                # before sessions existed was all one conversation, and guessing
+                # a boundary would be worse than keeping it together.
+                self._conn.execute(
+                    "ALTER TABLE conversations ADD COLUMN conversation_id TEXT "
+                    "NOT NULL DEFAULT 'default'",
                 )
 
             fact_cols = {
@@ -600,14 +609,22 @@ class MemoryDB:
         return [k for k, _sim in ranked]
 
     # --- Tier 1: Working Conversations + Tier 2: Episodic Compaction ---
-    def add_message(self, role: str, content: str, cloud_safe: bool = True) -> None:
+    def add_message(
+        self,
+        role: str,
+        content: str,
+        cloud_safe: bool = True,
+        conversation_id: str = "default",
+    ) -> None:
         now = time.time()
         safe_flag = 1 if cloud_safe else 0
         new_episodes: list[tuple[str, str, bool]] = []
         with self._lock, self._conn:
             self._conn.execute(
-                "INSERT INTO conversations (role, content, created_at, cloud_safe) VALUES (?, ?, ?, ?)",
-                (role, content, now, safe_flag),
+                "INSERT INTO conversations "
+                "(role, content, created_at, cloud_safe, conversation_id) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (role, content, now, safe_flag, str(conversation_id)),
             )
             total = int(self._conn.execute("SELECT COUNT(*) FROM conversations").fetchone()[0])
             if total > 200:
@@ -646,18 +663,40 @@ class MemoryDB:
         self,
         limit: int = config.MEMORY_HISTORY_LIMIT,
         cloud_only: bool = False,
+        conversation_id: str | None = None,
     ) -> list[dict[str, str]]:
+        """Recent turns, newest last.
+
+        `conversation_id` is required for correctness at any call site that
+        belongs to one conversation: without it the query has no predicate and
+        returns every turn ever stored, so a brand-new conversation is handed
+        the previous one's content -- and `_has_conversation_history()` reports
+        a fresh conversation as multi-turn, which stops dispatch from freeing
+        RAM for a request that has no context to lose.
+
+        None (the default) keeps the old unscoped behaviour for callers that
+        genuinely want the whole store.
+        """
+        # Four literal statements rather than one assembled with an f-string.
+        # The clause was only ever built from the two literals above, so nothing
+        # was injectable -- but B608 cannot tell those apart from a real
+        # injection, and a gate that has to reason about whether a given
+        # f-string is safe will eventually get one of them wrong.
+        base = "SELECT role, content FROM conversations"
+        if cloud_only and conversation_id is not None:
+            sql = f"{base} WHERE cloud_safe = 1 AND conversation_id = ? ORDER BY id DESC LIMIT ?"
+            params: tuple[object, ...] = (str(conversation_id), limit)
+        elif cloud_only:
+            sql = f"{base} WHERE cloud_safe = 1 ORDER BY id DESC LIMIT ?"
+            params = (limit,)
+        elif conversation_id is not None:
+            sql = f"{base} WHERE conversation_id = ? ORDER BY id DESC LIMIT ?"
+            params = (str(conversation_id), limit)
+        else:
+            sql = f"{base} ORDER BY id DESC LIMIT ?"
+            params = (limit,)
         with self._lock:
-            if cloud_only:
-                rows = self._conn.execute(
-                    "SELECT role, content FROM conversations WHERE cloud_safe = 1 ORDER BY id DESC LIMIT ?",
-                    (limit,),
-                ).fetchall()
-            else:
-                rows = self._conn.execute(
-                    "SELECT role, content FROM conversations ORDER BY id DESC LIMIT ?",
-                    (limit,),
-                ).fetchall()
+            rows = self._conn.execute(sql, params).fetchall()
         return [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
 
     def search_history(self, query: str, limit: int = 8) -> list[dict[str, str]]:

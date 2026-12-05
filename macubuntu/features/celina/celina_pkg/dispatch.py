@@ -399,7 +399,9 @@ def dispatch(
     cleanup_failed = False
     try:
         if runner is None:
-            server = llama_server.LlamaServer(ctx=int(specialist.get("n_ctx", 8192)), port=8083)
+            server = llama_server.LlamaServer(
+                ctx=int(specialist.get("n_ctx", 8192)), port=llama_server.free_port()
+            )
             server.start_ready(model_file)
         specialist_loaded = True
         actions.append("load(specialist)")

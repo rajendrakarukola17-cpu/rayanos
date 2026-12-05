@@ -151,6 +151,9 @@ class _RecordingServer:
 
     def __init__(self, model_path=None, ctx=None, port=None):
         self.model_path = model_path
+        # Recorded because _run_specialist must pass one: the Main Brain owns
+        # 8080, so a specialist on the default port cannot bind (NEW-03).
+        self.port = port
         self.calls: list[str] = []
         _RecordingServer.instances.append(self)
 

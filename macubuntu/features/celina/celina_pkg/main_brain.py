@@ -16,6 +16,7 @@ indistinguishable from success.
 from __future__ import annotations
 
 import logging
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -89,6 +90,28 @@ class MainBrain:
         self._loaded = False
         self._slept_by_us = False
         self._server: Any | None = None
+        # NEW-04: `sleep` and `wake` are read-modify-write on `_loaded` and
+        # `_slept_by_us`, and both are called on request paths. Two dispatch
+        # rounds overlapping produce `A:slept B:slept A:woke B:woke` -- the
+        # second slept an already-slept brain and the first woke one the second
+        # was about to use, so a round could hand a specialist a sleeping Main
+        # Brain to fall back to. Per instance, not module-global: two brains in
+        # one process are independent and must not serialise against each other.
+        self._lifecycle_lock = threading.RLock()
+
+    @property
+    def _lock(self) -> Any:
+        """The lifecycle lock, created on first use.
+
+        A property rather than plain attribute access so a `MainBrain` built
+        without `__init__` (tests use `__new__`) still gets a working lock
+        instead of an `AttributeError` from inside a lifecycle call.
+        """
+        lock = self.__dict__.get("_lifecycle_lock")
+        if lock is None:
+            lock = threading.RLock()
+            self.__dict__["_lifecycle_lock"] = lock
+        return lock
 
     # -- transport -----------------------------------------------------------
 
@@ -165,16 +188,43 @@ class MainBrain:
     # -- lifecycle -----------------------------------------------------------
 
     def sleep(self) -> bool:
-        """Evict the model from RAM, keeping the process and its context."""
-        try:
-            if not self._transport().sleep():
-                return False
-        except Exception as exc:  # noqa: BLE001 - lifecycle must not raise
-            log.warning("main brain sleep failed: %s", exc)
-            return False
-        self._loaded = False
-        self._slept_by_us = True
-        return True
+        """Evict the model from RAM. Returns whether it actually happened.
+
+        The return value is load-bearing. `dispatch.py` sleeps the Main Brain
+        for one reason -- to make room for a specialist -- and then adds
+        `ram_footprint_gb` back to the free-RAM estimate on the assumption that
+        the eviction succeeded. This used to call `sleep()`, throw the answer
+        away, and set `_loaded = False` unconditionally, so a transport that
+        could not reach the server still produced "unloaded, memory free".
+
+        Now `_loaded` follows the transport's answer, and a failed sleep leaves
+        the brain marked loaded -- the honest state, and the one that makes
+        dispatch refuse to load a specialist that would not fit.
+
+        Exceptions are still swallowed: this is called from inside dispatch's
+        RAM arithmetic, and a lifecycle call must not turn a routing decision
+        into a crash. An exception is treated as "did not sleep".
+        """
+        with self._lock:
+            # No "already asleep, skip it" shortcut: `_loaded` is this
+            # process's view and a brain constructed fresh while llama-server
+            # is already resident starts at False, so skipping would leave the
+            # model in RAM while reporting a successful sleep. The lock is what
+            # serialises overlapping callers; it is not a reason to skip work.
+            try:
+                slept = bool(self._transport().sleep())
+            except Exception as exc:  # noqa: BLE001 - lifecycle must not raise
+                log.warning("main brain sleep failed: %s", exc)
+                slept = False
+            if slept:
+                self._loaded = False
+                self._slept_by_us = True
+            else:
+                log.warning(
+                    "main brain sleep was not confirmed; still treating it as resident "
+                    "so dispatch does not count memory that was never freed"
+                )
+            return slept
 
     def wake(self) -> None:
         """Bring back a model *we* slept. No-op otherwise.
@@ -182,14 +232,28 @@ class MainBrain:
         The transport can start a new process when waking a cold server.
         Only undoing our own `sleep()` keeps those side effects bounded.
         """
-        if not self._slept_by_us:
-            return
-        try:
-            if self._transport().wake():
+        with self._lock:
+            if not self._slept_by_us:
+                return
+            try:
+                woke = bool(self._transport().wake())
+            except Exception as exc:  # noqa: BLE001
+                log.warning("main brain wake failed: %s", exc)
+                woke = False
+            # `_loaded` used to be left False here. `sleep()` sets it False, so
+            # after one sleep/wake cycle a resident brain reported itself
+            # unloaded for the rest of the process's life, and dispatch -- which
+            # reads is_loaded() to decide whether there is memory to reclaim --
+            # permanently took the "nothing to reclaim" branch and refused to
+            # load specialists that would have fitted.
+            if woke:
                 self._loaded = True
                 self._slept_by_us = False
-        except Exception as exc:  # noqa: BLE001
-            log.warning("main brain wake failed: %s", exc)
+            else:
+                log.warning(
+                    "main brain wake was not confirmed; leaving it marked asleep "
+                    "so dispatch does not treat it as resident"
+                )
 
     def unload(self) -> None:
         try:
