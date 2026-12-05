@@ -501,6 +501,56 @@ UI connection, so it is not a substitute for a deliberate action.
 | 5 | `revoke_all` concurrent with an execute already holding the lock | execute either completes or denies; never a partial state |
 | 6 | after `revoke_all`, audit chain still verifies (`approval_audit` hash chain) | verifies |
 
+### G4 — implementation status: all four directions NOT IMPLEMENTED
+
+Everything in the four numbered directions above is **design**. On `main` @ `27b9254` none of
+it exists. Each row names what is missing, the evidence, and the **failure
+behaviour the implementation must have** if it is absent or fails — because a
+missing control that fails *open* is worse than no design at all.
+
+| # | Direction | Status | Evidence on `27b9254` | Required failure behaviour |
+| --- | --- | --- | --- | --- |
+| 1 | broker ⇐ client (`SO_PEERCRED` + per-boot client token) | **NOT IMPLEMENTED** | no token code: no `approval-client.token` reader, no `hmac` use on the command path; `--expected-uid` defaults to `None` (`approval_broker_daemon.py:488`), and the constructor substitutes `os.getuid()` (`:191`), so the uid check compares the caller to itself | token absent / unreadable / mismatched ⇒ **close the connection before reading a frame**, audit `client_token_rejected`, never dispatch. `--expected-uid` unset ⇒ **refuse to start** (exit non-zero), not "default to mine" |
+| 2 | broker ⇐ UI (`socketpair` fd + `ui_hello` secret) | **PARTIALLY IMPLEMENTED** — the `ui_hello` secret check exists (`:299-303`, `hmac.compare_digest`); the **fd path does not**: `--ui-socket` is `required=True` (`:485`) and there is no `--ui-fd` | with a filesystem UI socket, any process that can read the UI secret can impersonate the UI, and the path is reachable by whoever can open it | fd absent / not a connected `AF_UNIX` socket ⇒ **refuse to start**. Secret mismatch ⇒ close the channel, audit, accept **only one** concurrent UI (already enforced). No `--ui-socket` fallback — a fallback re-opens exactly the path this closes |
+| 3 | client ⇒ broker (`SO_PEERCRED` = `celina-approval` uid + nonce/HMAC challenge–response) | **NOT IMPLEMENTED** | `approval_transport.py:4` states the helpers "do not authenticate a peer"; no nonce or challenge code exists; the client never verifies the server, so a **decoy broker on the same path is accepted** | peer uid ≠ configured `celina-approval` uid ⇒ abort without sending the request. MAC mismatch ⇒ abort, mark broker unavailable. **Any doubt ⇒ `approval_broker_available()` stays `False`** — never a cached `True` |
+| 4 | client ⇒ UI (none) | **BY DESIGN, holds** | the client has no UI path to misuse | if any code path lets the requester reach the UI channel, that is a **defect**, not a feature: it would let the assistant answer its own request |
+
+Additional items in the same status:
+
+| Item | Status | Failure behaviour |
+| --- | --- | --- |
+| socket activation (`ListenStream`, `SocketUser/Group/Mode`, `RuntimeDirectory`, `RemoveOnStop`) | **NOT IMPLEMENTED** — the shipped unit is a `--user` unit with `--command-socket`/`--ui-socket` paths and no `[Install]` | `--listen-fd` absent ⇒ refuse to start. The daemon must **not** fall back to `bind()` — that restores `_bind_private_socket` (`:126-146`), the `0600` + `st_uid == os.getuid()` model that a separate uid cannot cross |
+| separate `celina-approval` / `celina-ui` accounts, `celina-approval-clients` group | **NOT IMPLEMENTED** — no `sysusers.d` file ships; see the provisioning block above | group missing ⇒ `cmd.sock` unopenable ⇒ client reports unavailable ⇒ Tier-2 denies. That is the correct direction |
+| `approval_broker_available()` gating | **DELIBERATELY `False`** (`approval.py:50-58`) | stays `False` until directions 1–3 exist **and** are independently verified. This is D1=(b), not an oversight |
+
+**So the honest one-line status is:** the design is complete; the isolation is
+**zero** of four directions implemented, and the separate-identity prerequisite
+(D6) is unbuilt. Any claim that Gate 4.7 provides process isolation today is
+false, and this document must not be read as making one.
+
+### Protected-file edits required to implement G1–G4
+
+`approval.py` is protected. **I have not edited it, and do not propose to without
+the owner's explicit approval.** Authorization stays `False`. Each edit below
+needs the owner's sign-off, and the manifest must be regenerated **once**, by the
+owner, **after** the code lands — never to make a check pass.
+
+| # | File | Protected | Exact edit | Serves |
+| --- | --- | --- | --- | --- |
+| 1 | `celina_pkg/approval.py` | **YES** | `approval_broker_available()` stops returning a literal `False` and instead returns the result of the §6 five-condition handshake; the literal `False` remains the initial value and the fallback on any exception | G4-1/2/3 |
+| 2 | `celina_pkg/approval.py` | **YES** | `_trusted_issuer_available()` likewise gated on direction 3 (verified `celina-approval` peer + MAC), not on a callback returning True | G4-3 |
+| 3 | `celina_pkg/approval.py` | **YES** | add the client-token read (`$XDG_RUNTIME_DIR/celina/approval-client.token`, `0600`, `hmac.compare_digest`) and the broker-uid `SO_PEERCRED` check | G4-1, G4-3 |
+| 4 | `celina_pkg/approval.py` | **YES** | call the new `revoke_all` path from the UI client and treat a revoke-ack failure as broker-unavailable | G3 |
+| 5 | `celina_pkg/config.py` | **YES** | only if the token path or `CELINA_APPROVAL_BROKER_ENABLED` becomes configuration rather than a fixed path; not needed otherwise | G4 |
+| 6 | protected hash manifest | **YES (generated)** | regenerate once, after 1–5, owner-approved | — |
+| 7 | `celina_pkg/approval_broker.py` | no | move `principal` + `expiry` **into** `canonical_payload()` and bump `version` 1→2 | **G1** |
+| 8 | `celina_pkg/approval_broker.py` | no | give the command client a `_new_session(...)`, bind it into the grant, deny `session=None` under `strict_sessions` | **G2** |
+| 9 | `celina_pkg/approval_broker.py` | no | `revoke_all()`: lock, clear pending+grants, revoke all sessions, audit-then-return; audit failure ⇒ no clear | **G3** |
+| 10 | `celina_pkg/approval_broker_daemon.py` | no | `--listen-fd`, `--ui-fd` (replace `--ui-socket`, no fallback), mandatory `--expected-uid`; delete `_bind_private_socket` from the trusted path; `revoke_all` handler on the UI channel only | G2/G3/G4 |
+| 11 | `celina_pkg/approval_transport.py` | no | client-side challenge–response + uid check; refuse rather than proceed on mismatch | G4-3 |
+| 12 | `system/systemd/celina-approval-broker.{socket,service}` + `sysusers.d` + uninstall | no | the §1A system unit and socket unit | G4 |
+| 13 | `celina_pkg/landlock_policy.py` | **YES** | **no change required** — recorded explicitly so nobody edits it "for symmetry"; the child-env grant already uses `extra=` | — |
+
 ### What this still does NOT close (say it plainly)
 
 - A process running as **`celina-ui`** can forge consent. That is the trusted
