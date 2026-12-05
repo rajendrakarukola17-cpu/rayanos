@@ -180,6 +180,7 @@ class LlamaServer:
         models_memory_margin: int = 256,
         binary: str | None = None,
         timeout: float = 120.0,
+        ready_timeout_s: float | None = None,
     ) -> None:
         self.model_path = str(model_path) if model_path else ""
         self.ctx = int(ctx)
@@ -188,6 +189,7 @@ class LlamaServer:
         self.models_memory_margin = int(models_memory_margin)
         self.binary = binary or shutil.which("llama-server") or "/usr/local/bin/llama-server"
         self.timeout = float(timeout)
+        self.ready_timeout_s = float(ready_timeout_s) if ready_timeout_s is not None else None
         # Hardcoded loopback + integer port, so the urlopen() calls below can
         # never be pointed at a file:// or custom-scheme URL.
         self.base_url = f"http://127.0.0.1:{self.port}"  # nosec B310 — loopback literal
@@ -254,6 +256,10 @@ class LlamaServer:
         """
         self.unload()
         self.state = STATE_STARTING
+        if self._port_in_use():
+            self.state = STATE_FAILED
+            self.last_error = f"port {self.port} already in use"
+            raise RuntimeError(self.last_error)
         self.model_path = str(model_path)
         cmd = self.build_command(self.model_path)
         # stderr is captured rather than discarded: it is the only place
@@ -277,7 +283,7 @@ class LlamaServer:
         self._stderr_thread.start()
 
         if ready_timeout is None:
-            ready_timeout = ready_timeout_s
+            ready_timeout = ready_timeout_s if ready_timeout_s is not None else self.ready_timeout_s
         timeout = float(ready_timeout if ready_timeout is not None else self.timeout)
         deadline = time.monotonic() + timeout
         # Poll rather than sleep-then-check: a model that loads in 200ms should
@@ -288,6 +294,15 @@ class LlamaServer:
             if self._proc.poll() is not None:
                 self.state = STATE_FAILED
                 self.last_error = self._startup_failure_detail()
+                self.unload()
+                self.state = STATE_FAILED
+                raise RuntimeError(self.last_error)
+            served = self.served_model()
+            if served is not None and not _same_model(served, str(model_path)):
+                self.state = STATE_FAILED
+                self.last_error = f"wrong model served: {served!r} (wanted {model_path})"
+                self.unload()
+                self.state = STATE_FAILED
                 raise RuntimeError(self.last_error)
             if self.ready_for(self.model_path):
                 self.state = STATE_READY
@@ -412,22 +427,37 @@ class LlamaServer:
         that omits it. Kept separate from `health()`, which only proves that
         *something* answers on the port.
         """
+        payload = None
         try:
             with urllib.request.urlopen(  # nosec B310 — base_url is the loopback literal in __init__
                 f"{self.base_url}/props", timeout=2.5
             ) as resp:
-                if int(getattr(resp, "status", 0)) != 200:
-                    return None
-                payload = json.loads(resp.read() or b"{}")
+                if int(getattr(resp, "status", 0)) == 200:
+                    payload = json.loads(resp.read() or b"{}")
         except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
             _LOG.debug("could not read served model from %s: %s", self.base_url, exc)
-            return None
         if not isinstance(payload, dict):
-            return None
+            payload = {}
         for key in ("model_path", "model", "model_alias"):
             value = payload.get(key)
             if isinstance(value, str) and value:
                 return value
+        # Fallback: builds/endpoints that omit /props still name the model
+        # at /v1/models (the #121 implementation's source).
+        try:
+            with urllib.request.urlopen(  # nosec B310 — base_url is the loopback literal in __init__
+                f"{self.base_url}/v1/models", timeout=2.5
+            ) as resp:
+                if int(getattr(resp, "status", 0)) != 200:
+                    return None
+                payload = json.loads(resp.read() or b"{}")
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+            return None
+        data = payload.get("data") if isinstance(payload, dict) else None
+        if isinstance(data, list) and data and isinstance(data[0], dict):
+            mid = data[0].get("id")
+            if isinstance(mid, str) and mid:
+                return mid
         return None
 
     def ready_for(self, model_path: str | Path) -> bool:

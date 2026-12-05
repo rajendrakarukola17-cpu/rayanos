@@ -545,6 +545,11 @@ class CelinaRouter:
         self.os_world_model = os_world_model or OSWorldModel()
         self._last_gear05_response: Any | None = None
 
+    @property
+    def conversation_id(self) -> str:
+        """The id of the conversation currently being served."""
+        return getattr(self, "_conversation_id", "default")
+
     def _finalize_reply(
         self,
         reply: str,
@@ -4744,11 +4749,6 @@ def _agent4_available_ram_gb() -> float:
     except OSError:
         pass
     return 0.0
-
-    @property
-    def conversation_id(self) -> str:
-        """The id of the conversation currently being served."""
-        return getattr(self, "_conversation_id", "default")
 
 
 def _has_conversation_history(router_obj: Any) -> bool:
