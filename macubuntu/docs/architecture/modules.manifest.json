@@ -327,7 +327,7 @@
     },
     "celina_pkg.gear0_audit": {
       "class": "experimental",
-      "inbound": 0
+      "inbound": 1
     },
     "celina_pkg.gear0_brain": {
       "class": "experimental",

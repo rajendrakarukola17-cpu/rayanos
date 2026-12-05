@@ -38,7 +38,7 @@ def _save_checkpoint(ckpt: dict[str, Any], checkpoints_dir: Path | None = None) 
     dest = _checkpoint_path(str(ckpt["task_id"]), cdir)
     ckpt["updated_at_utc"] = datetime.now(UTC).isoformat()
     tmp = dest.with_name(f".{dest.name}.{secrets.token_hex(3)}.tmp")
-    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(ckpt, fh, indent=2, sort_keys=True)
@@ -571,12 +571,6 @@ def autonomous_gui_task(
                 unchanged_streak = 0
             prev_fp = fp
 
-            # Redact PII/secrets before sending UI text to OpenRouter
-            obs_text = (
-                vault.redact(ui_map)[0]
-                if (use_cloud and redact_cloud)
-                else vault.strip_hard_secrets(ui_map)[0]
-            )
             img_uri: str | None = None
             if use_cloud and allow_cloud_vision:
                 img_uri, _ = automation.capture_screenshot_b64_jpeg()
@@ -588,6 +582,7 @@ def autonomous_gui_task(
                     "Choose a different target, scroll, or shortcut."
                 )
 
+            obs_text = ui_map if use_cloud else vault.strip_hard_secrets(ui_map)[0]
             planner_prompt = (
                 f"GOAL: {goal}\n"
                 f"STEP: {step_idx} / {steps_cap}\n"
@@ -596,6 +591,12 @@ def autonomous_gui_task(
                 + feedback
                 + f"\n\nLIVE DESKTOP PERCEPTION:\n{obs_text}"
             )
+
+            # Apply the selected policy to the goal and action history as well as the observation.
+            if use_cloud and redact_cloud:
+                planner_prompt = vault.redact(planner_prompt)[0]
+            elif use_cloud:
+                planner_prompt = vault.strip_hard_secrets(planner_prompt)[0]
 
             if status_cb:
                 mode_lbl = "cloud" if use_cloud else "🔒 local"
@@ -608,7 +609,7 @@ def autonomous_gui_task(
                 plan, err = _query_planner(planner_prompt, use_cloud=False, image_data_uri=None)
             if err or not plan:
                 ckpt["status"] = "interrupted"
-                ckpt["final_note"] = f"Planner error at step {step_idx}: {err}"
+                ckpt["final_note"] = vault.redact(f"Planner error at step {step_idx}: {err}")[0]
                 _save_checkpoint(ckpt, checkpoints_dir=checkpoints_dir)
                 finalized = True
                 return (
@@ -741,7 +742,7 @@ def autonomous_gui_task(
                 {
                     "step": step_idx,
                     "timestamp_utc": datetime.now(UTC).isoformat(),
-                    "action": action,
+                    "action": vault.redact(action)[0],
                     "thought": vault.redact(thought)[0][:240],
                     "result": vault.redact(str(res))[0][:300],
                 },
@@ -760,7 +761,9 @@ def autonomous_gui_task(
     except (Exception, KeyboardInterrupt) as exc:
         if not finalized:
             ckpt["status"] = "interrupted"
-            ckpt["final_note"] = f"Interrupted by {type(exc).__name__}: {str(exc)[:180]}"
+            ckpt["final_note"] = (
+                f"Interrupted by {type(exc).__name__}: {vault.redact(str(exc))[0][:180]}"
+            )
             try:
                 _save_checkpoint(ckpt, checkpoints_dir=checkpoints_dir)
             except OSError:
