@@ -504,9 +504,3 @@ def test_close_application_pkill_not_found(monkeypatch):
     )
     result = tools.close_application("firefox", approval_cb=_always_approve)
     assert "No running user process" in result
-
-
-def _always_approve(action, params, cb=None, title="", target=""):
-    class Token:
-        pass
-    return Token(), None

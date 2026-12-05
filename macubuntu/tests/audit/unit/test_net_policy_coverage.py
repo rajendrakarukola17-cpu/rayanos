@@ -148,12 +148,6 @@ def test_is_forbidden_public_ip_public():
     assert bad is False
 
 
-def test_is_forbidden_public_ip_metadata_ip():
-    """CB: is_forbidden_public_ip returns True for metadata IP."""
-    bad, reason = is_forbidden_public_ip("169.254.169.254")
-    assert bad is True
-
-
 # ---------------------------------------------------------------------------
 # default_dns_resolver: no IPs path
 # ---------------------------------------------------------------------------

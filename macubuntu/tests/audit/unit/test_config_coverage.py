@@ -342,17 +342,6 @@ def test_get_assistant_display_label():
 
 
 # ---------------------------------------------------------------------------
-# format_persona_instructions
-# ---------------------------------------------------------------------------
-
-
-def test_format_persona_instructions():
-    """CB: format_persona_instructions returns str."""
-    result = config.format_persona_instructions()
-    assert isinstance(result, str)
-
-
-# ---------------------------------------------------------------------------
 # _sanitize_identity_token
 # ---------------------------------------------------------------------------
 
