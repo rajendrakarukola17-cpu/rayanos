@@ -83,10 +83,19 @@ const Main = {
   panel: { height: 32 },
 };
 const Gio = {
-  DBusExportedObject: { wrapJSObject: () => ({
-    export() {}, unexport() {}, emit_signal() { calls.signals++; },
-  }) },
-  DBus: { session: {} },
+  // D-04 (W0-02): the card now registers via register_object with an
+  // authenticating dispatcher instead of wrapJSObject. Stub that API;
+  // the compat assertions below (animation, auto-dismiss) call
+  // RequestApproval directly and never exercise the dispatcher.
+  DBusNodeInfo: { new_for_xml: () => ({ interfaces: [{}] }) },
+  Credentials: class { get_unix_user() { return 1000; } },
+  DBusCallFlags: { NONE: 0 },
+  DBus: { session: {
+    register_object: () => 1,
+    unregister_object: () => {},
+    emit_signal: () => { calls.signals++; },
+    call: () => {},
+  } },
 };
 const St = { BoxLayout: FakeActor, Label: FakeActor, Button: FakeActor };
 const Clutter = { AnimationMode: {} };

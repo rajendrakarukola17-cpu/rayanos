@@ -17,6 +17,10 @@
 #      process out of band (its own unit/drop-in), NEVER to the router.
 #   5. systemctl --user daemon-reload
 #      systemctl --user enable --now celina-approval-broker.service
+#      (1.0 alternative per D6/W0-03: enable celina-approval-broker.socket
+#      instead and let socket activation start this service on first
+#      connection. Same-UID deployment — NOT a dedicated-user isolation
+#      boundary; see docs/D6_BROKER_DEPLOYMENT.md.)
 #
 # Zero actions registered by default = the broker authorizes NOTHING.
 # This unit is not production verification. Verify on the target host first
