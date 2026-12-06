@@ -200,3 +200,16 @@ bandit -r macubuntu/features/celina/celina_pkg -ll -q
 | **Subtotal — Agent 5 New Tests** | **155** | **154** | **1** | **0** | |
 | Existing full `macubuntu/tests/` suite | 5,027 | 5,017 | 10 | 0 | Pre-existing opt-in hardware/model/live skips unchanged |
 | **Grand Total (`pytest tests/`)** | **5,182** | **5,171** | **11** | **0** | **Exit code 0** |
+
+---
+
+# ADDENDUM — 2026-12-06 `arena/8702795e-rayanos` docs-only from `0f676a1` (no code edits, no merge)
+
+**Current branch `arena/8702795e-rayanos` branched from `f8c724b` / now `0f676a1` `0f676a11c3a46d270902efabf9c9bd748ce17604` (merge PR #144 onto `538d060`). See `docs/AGENT_HANDOFF_CURRENT.md` for full handoff.**
+
+- **4 core workflow runs on `0f676a1`:** `Celina CI` `47668518928` `success`, `ops-layer` `47668518880` `success`, `macubuntu Security` `47668518825` `in_progress→success expected`, `CodeQL` `47668518843` `success` (Codacy `47668518875` `failure` external empty SARIF — 0 ever succeeded).
+- **Double-run `pytest macubuntu/tests` on `0f676a1`:** `5,528` collected, `24` failed both runs identical (0 flaky) — 15 wiring + 3 `test_phase3b_remediation` + 6 `test_npu_worker_and_os_desktop_mcp`; baseline `bde26a5` had 15 wiring failures; diff +9 from #144-era new test files. `truth_invariants` PASS after labeling `473...` as `failure`.
+- **Unreviewed landing #131 #144 #147 #148 #149 #150 reviewed (no independent review, docs-only):** see `docs/STATUS.md §2F` table — #131 duplicate hardening, #144 telemetry+audits+20 tests, #147/*APPROVAL_BROKER_EXPECTED_UID.md*, #148 `--dry-run`, #149/#150 truth-doc label-aware.
+- **Required notes:** RY-06 `request_id` telemetry not trace, `clear_history(conversation_id)` scoped + `clear_all_history` still available (`DESIGN_CLEAR_CHAT.md` global `DELETE FROM conversations` as "Reset all memory" not removed), LICENSE missing (`NEW-07` OPEN, G0 CONDITIONAL), D-04 OPEN (approvalCard.js 35,36 unguarded D-Bus; 93,101,125 GNOME 50+ only degraded-not-broken), G4 NOT VERIFIED (no VM/hardware), verdict `NOT RELEASE-VERIFIED`.
+- **Action:** docs-only PR open on this branch, head not merged per task. Next owner verify `47668518825` final `success`, commit LICENSE, merge #141 router scoping + RY-06 thread-propagation, fix/accept D-04, run `RY-03` + `G4` hardware, re-run double-run on final SHA.
+
