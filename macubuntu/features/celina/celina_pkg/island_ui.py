@@ -1515,14 +1515,9 @@ class DynamicIsland(Gtk.Window):
         ):
             self.response_label.set_text("Nothing was deleted.")
             return
-        db = self._router.db
-        clear_all = getattr(db, "clear_all_history", None)
-        if callable(clear_all):
-            clear_all()
-        else:
-            # No dedicated global method on this build; the unscoped form of
-            # clear_history() is the same operation.
-            db.clear_history(None)
+        # clear_history() is mandatory-scoped, so the global delete is only
+        # reachable through its own name -- never through an omitted argument.
+        self._router.db.clear_all_history()
         self._router.start_conversation()
         self.response_label.set_text(self._GLOBAL_CLEAR_MSG)
 

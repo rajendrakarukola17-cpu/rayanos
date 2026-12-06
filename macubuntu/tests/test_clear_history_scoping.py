@@ -13,14 +13,11 @@ used, the same call silently deletes other people's chats.
 These tests pin both halves of the contract:
 
   * scoped   -- `clear_history("conv-A")` removes conv-A and leaves conv-B
-  * explicit -- `clear_history()` with no argument still clears everything,
-                because "reset all local memory" is a real action and changing
-                what it does without saying so would be its own bug
+  * mandatory -- `clear_history()` with no argument raises before any delete
 
-The no-argument path is deliberately still global. `island_ui` has NOT been
-switched to the scoped call -- that is gated on the owner's decision about what
-"clear" should mean (turns only, or derived knowledge too). See
-macubuntu/docs/DESIGN_CLEAR_CHAT.md.
+The low-level API has no global-delete path. The UI uses the scoped call, and a
+future administrative "reset all" feature must be a separately named,
+explicitly confirmed operation.
 """
 
 import pathlib
@@ -92,28 +89,30 @@ class TestScopedClear:
         assert _total(db) == 3, "a non-matching id must not widen the delete"
 
 
-class TestUnscopedClearStaysExplicit:
-    def test_no_argument_still_clears_everything(self, db):
-        """Preserved on purpose: 'reset all memory' must keep working.
-
-        This is the behaviour that made the bug invisible, so it is pinned
-        rather than removed -- it is the *default* that is dangerous, not the
-        operation.
-        """
-        _seed(db)
-
-        db.clear_history()
-
+class TestMessageScopeIsMandatory:
+    def test_missing_scope_fails_at_the_api_boundary(self, db):
+        with pytest.raises(TypeError):
+            db.add_message("user", "unscoped")
         assert _total(db) == 0
 
-    def test_no_argument_and_a_named_conversation_are_distinguishable(self, db):
-        """Same method, different blast radius -- the argument decides."""
-        _seed(db)
-        db.clear_history("conv-A")
-        assert _total(db) == 1, "scoped call touched only one conversation"
+    def test_blank_scope_is_rejected(self, db):
+        with pytest.raises(ValueError):
+            db.add_message("user", "blank", conversation_id="  ")
+        assert _total(db) == 0
 
-        db.clear_history()
-        assert _total(db) == 0, "unscoped call still clears the lot"
+
+class TestUnscopedClearIsRejected:
+    def test_no_argument_fails_before_deleting_anything(self, db):
+        _seed(db)
+        with pytest.raises(TypeError):
+            db.clear_history()
+        assert _total(db) == 3
+
+    def test_empty_scope_is_rejected(self, db):
+        _seed(db)
+        with pytest.raises(ValueError):
+            db.clear_history("   ")
+        assert _total(db) == 3
 
 
 class TestClearAllHistory:
@@ -188,14 +187,36 @@ class TestTheSqlHasAPredicate:
             "the scoped delete lost its WHERE clause"
         )
 
-    def test_bare_delete_is_not_the_only_path(self):
-        """A bare DELETE must exist only behind the conversation_id-is-None branch."""
+    def test_clear_has_no_bare_delete_path(self):
+        """A clear operation must always contain a conversation predicate."""
         src = self._source()
-        start = src.index("def clear_history")
-        body = src[start : start + 2200]
-        assert 'self._conn.execute("DELETE FROM conversations")' in body
-        assert "if conversation_id is None:" in body, (
-            "the bare DELETE is no longer gated on an explicit no-argument call"
+        # Scope to the clear_history method exactly (ast, not a fixed window --
+        # clear_all_history legitimately holds the one bare DELETE, being the
+        # separately-named global opt-in).
+        import ast
+
+        tree = ast.parse(src)
+        method = next(
+            n
+            for n in ast.walk(tree)
+            if isinstance(n, ast.ClassDef)
+            and any(
+                isinstance(m, ast.FunctionDef) and m.name == "clear_history" for m in n.body
+            )
+        )
+        fn = next(m for m in method.body if isinstance(m, ast.FunctionDef) and m.name == "clear_history")
+        body = ast.get_source_segment(src, fn) or ""
+        assert 'execute("DELETE FROM conversations")' not in body, (
+            "clear_history regained a bare host-wide DELETE"
         )
         # The WHERE clause must appear in the same method.
         assert "WHERE conversation_id = ?" in body
+
+    def test_bare_delete_exists_only_in_clear_all_history(self):
+        """The single bare DELETE must live in the separately-named opt-in."""
+        src = self._source()
+        assert src.count('execute("DELETE FROM conversations")') == 1, (
+            "expected exactly one bare DELETE, in clear_all_history only"
+        )
+        start = src.index("def clear_all_history")
+        assert 'execute("DELETE FROM conversations")' in src[start : start + 2000]

@@ -4,7 +4,10 @@ never let a partial run wipe SHA256SUMS.gear0."""
 from __future__ import annotations
 
 import sys
+import threading
+import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -99,6 +102,63 @@ def test_successful_download_is_atomic(tmp_path, monkeypatch):
     assert download_models.download_all(tmp_path, allow_unpinned=True) == 0
     assert (tmp_path / name).read_bytes() == b"\x08\x01complete model"
     assert not (tmp_path / (name + ".part")).exists()
+
+
+def test_concurrent_downloads_share_one_transaction_lock(tmp_path, monkeypatch):
+    """Concurrent callers must not write the same .part file together."""
+    name = "bekko-embedding-a8m.onnx"
+    payload = b"\x08\x01concurrent model"
+    monkeypatch.setattr(
+        download_models,
+        "MANIFEST",
+        {name: ("example/repo", name, None, len(payload))},
+    )
+    calls = 0
+    active = 0
+    peak_active = 0
+    state_lock = threading.Lock()
+
+    class _Resp:
+        status = 200
+        headers = {"Content-Length": str(len(payload))}
+
+        def __init__(self):
+            self._data = payload
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self, _n=-1):
+            data, self._data = self._data, b""
+            return data
+
+    def fake_fetch(url, *args, **kwargs):
+        nonlocal calls, active, peak_active
+        with state_lock:
+            calls += 1
+            active += 1
+            peak_active = max(peak_active, active)
+        time.sleep(0.05)
+        with state_lock:
+            active -= 1
+        return _Resp()
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_fetch)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(
+            pool.map(
+                lambda _unused: download_models.download_all(tmp_path, allow_unpinned=True),
+                range(2),
+            )
+        )
+
+    assert results == [0, 0]
+    assert calls == 1
+    assert peak_active == 1
+    assert (tmp_path / name).read_bytes() == payload
 
 
 def test_unverified_filenames_complete():

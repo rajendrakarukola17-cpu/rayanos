@@ -78,6 +78,7 @@ class TestSleepDoesNotLie:
 
         assert server.sleep() is True
         assert server._sleeping is True
+        assert server.state == "sleeping"
 
 
 class TestMainBrainSleepRespectsFailure:
@@ -1062,6 +1063,7 @@ class TestUnknownIsNotConfirmed:
             "dispatch counts ram_footprint_gb on the strength of this bool"
         )
         assert server._sleeping is False
+        assert server.state == "ready"
 
     def test_wake_is_not_confirmed_when_props_cannot_say(self, fake_server):
         srv = fake_server(props_sleeping=None)
@@ -1082,6 +1084,7 @@ class TestUnknownIsNotConfirmed:
         server = LlamaServer(model_path="m.gguf", port=srv.port, timeout=2.0)
         assert server.sleep() is True
         assert server._sleeping is True
+        assert server.state == "sleeping"
 
     def test_dispatch_does_not_count_ram_when_sleep_is_unconfirmed(self, tmp_path):
         """The downstream consequence: unconfirmed sleep must free 0 GB."""
@@ -1128,6 +1131,7 @@ class TestUnknownIsNotConfirmed:
             ],
         )
         assert "load(specialist)" not in result.actions, result.actions
+        assert "sleep_failed" in result.actions, result.actions
 
 
 class TestReadinessConfirmsTheServedModel:

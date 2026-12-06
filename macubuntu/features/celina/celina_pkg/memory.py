@@ -192,7 +192,7 @@ class MemoryDB:
         config.ensure_private_dir(self.db_path.parent)
         config.ensure_private_file(self.db_path)
         self._lock = threading.Lock()
-        # One shared connect helper (T3): WAL + synchronous=NORMAL +
+        # One shared connect helper (T3 + 3fba36c): WAL + synchronous=NORMAL +
         # foreign_keys + the single busy-timeout knob (timeout=30s) all come
         # from init_production_db -- re-issuing PRAGMA busy_timeout here would
         # silently override connect(timeout=...) back down to 5000 ms.
@@ -620,8 +620,19 @@ class MemoryDB:
         role: str,
         content: str,
         cloud_safe: bool = True,
-        conversation_id: str = "default",
+        *,
+        conversation_id: str,
     ) -> None:
+        """Store one turn in an explicitly identified conversation.
+
+        A missing conversation scope must fail at the call boundary. Falling
+        back to the historical ``default`` bucket can mix turns from separate
+        sessions, which is a data-isolation failure rather than a convenience
+        default.
+        """
+        scope = str(conversation_id).strip()
+        if not scope:
+            raise ValueError("conversation_id must be a non-empty string")
         now = time.time()
         safe_flag = 1 if cloud_safe else 0
         new_episodes: list[tuple[str, str, bool]] = []
@@ -630,7 +641,7 @@ class MemoryDB:
                 "INSERT INTO conversations "
                 "(role, content, created_at, cloud_safe, conversation_id) "
                 "VALUES (?, ?, ?, ?, ?)",
-                (role, content, now, safe_flag, str(conversation_id)),
+                (role, content, now, safe_flag, scope),
             )
             total = int(self._conn.execute("SELECT COUNT(*) FROM conversations").fetchone()[0])
             if total > 200:
@@ -723,22 +734,12 @@ class MemoryDB:
             results.append({"role": r["role"], "content": r["content"], "time": ts})
         return results
 
-    def clear_history(self, conversation_id: str | None = None) -> int:
-        """Delete conversation turns, scoped to one conversation when given.
+    def clear_history(self, conversation_id: str) -> int:
+        """Delete turns from exactly one conversation.
 
-        Without `conversation_id` this deletes every conversation on the
-        machine -- that is the historical behaviour and it is kept as an
-        explicit opt-in, because "reset all local memory" is a legitimate
-        (if drastic) action and silently changing what it did would be its
-        own failure.
-
-        With a `conversation_id` only that conversation's rows are removed,
-        which is what "clear this chat" has to mean. Before this parameter
-        existed the method had no scope at all: `island_ui._clear_chat()`
-        called it while showing a message about the current chat, and it
-        wiped every conversation on the host. That only looked harmless
-        because `start_conversation()` had never been called, so everything
-        lived in the one 'default' bucket.
+        The scope is mandatory. A host-wide reset is intentionally not part
+        of this low-level API because a missing argument must never become a
+        global destructive operation.
 
         Returns the number of rows deleted so callers can tell "cleared 12
         turns" from "there was nothing there" without a second query.
@@ -749,54 +750,53 @@ class MemoryDB:
         Scoping that is a schema migration, tracked in macubuntu/docs/
         DESIGN_CLEAR_CHAT.md.
         """
+        scope = str(conversation_id).strip()
+        if not scope:
+            raise ValueError("conversation_id must be a non-empty string")
         with self._lock, self._conn:
-            if conversation_id is None:
-                cur = self._conn.execute("DELETE FROM conversations")
-            else:
-                cur = self._conn.execute(
-                    "DELETE FROM conversations WHERE conversation_id = ?",
-                    (str(conversation_id),),
-                )
+            cur = self._conn.execute(
+                "DELETE FROM conversations WHERE conversation_id = ?",
+                (scope,),
+            )
             deleted = cur.rowcount
-        if conversation_id is not None:
-            # Rows are gone, but the L0 response cache can still answer from an
-            # entry minted before the clear -- so evict that conversation's
-            # entries too, or "cleared" is only half true. Imported lazily to
-            # keep the memory layer free of a hard cache dependency at import.
-            try:
-                from .l0_cache import get_l0_cache
+        # Rows are gone, but the L0 response cache can still answer from an
+        # entry minted before the clear -- so evict that conversation's
+        # entries too, or "cleared" is only half true. Imported lazily to
+        # keep the memory layer free of a hard cache dependency at import.
+        try:
+            from .l0_cache import get_l0_cache
 
-                get_l0_cache().invalidate_conversation(str(conversation_id))
-            except Exception as exc:  # noqa: BLE001 - eviction must not undo the delete
-                # The rows are already gone; failing the clear now would report
-                # a failure the user cannot act on. But the cache entry may
-                # still be live, so say so instead of swallowing it.
-                _log.warning(
-                    "clear_history: rows deleted but L0 eviction failed for %s: %s",
-                    conversation_id,
-                    exc,
-                )
+            get_l0_cache().invalidate_conversation(scope)
+        except Exception as exc:  # noqa: BLE001 - eviction must not undo the delete
+            # The rows are already gone; failing the clear now would report
+            # a failure the user cannot act on. But the cache entry may
+            # still be live, so say so instead of swallowing it.
+            _log.warning(
+                "clear_history: rows deleted but L0 eviction failed for %s: %s",
+                scope,
+                exc,
+            )
         return deleted
 
     def clear_all_history(self) -> int:
         """Delete EVERY conversation on this machine -- the separately-named
         global opt-in.
 
-        "Clear this chat" is `clear_history(conversation_id)`; this method is
-        the only name that means "reset all local memory", so a UI button
-        labelled destructively ("Reset all memory" + confirm) can call it
-        explicitly instead of relying on a bare `clear_history()` call, which
-        historically wiped every conversation while the UI said it was only
-        clearing the current chat. New call sites should prefer this name (or
-        a scoped `clear_history(id)`); the no-argument `clear_history()` form
-        is kept for backwards compatibility with existing callers.
+        `clear_history(conversation_id)` is mandatory-scoped (3fba36c): a
+        missing scope must never become a host-wide delete. This method is
+        the ONLY name that means "reset all local memory", so an
+        administrative UI button ("Reset all memory" + explicit confirm) can
+        call it deliberately -- the destructive global operation is reachable
+        only by its own name, never by omitting an argument.
 
-        Like `clear_history(None)`, this does not touch `episodes` (no
-        `conversation_id` column there yet -- see DESIGN_CLEAR_CHAT.md), and
-        it evicts every conversation's L0 exact-cache entries via
-        `invalidate_conversation`.
+        Does not touch `episodes` (no `conversation_id` column there yet --
+        see DESIGN_CLEAR_CHAT.md), and evicts every conversation's L0 cache
+        entries (in-memory and SQLite exact tier) via
+        `invalidate_conversation(None)`.
         """
-        deleted = self.clear_history(None)
+        with self._lock, self._conn:
+            cur = self._conn.execute("DELETE FROM conversations")
+            deleted = cur.rowcount
         try:
             from .l0_cache import get_l0_cache
 
