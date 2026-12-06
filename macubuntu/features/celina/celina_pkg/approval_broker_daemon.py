@@ -388,6 +388,9 @@ class ApprovalBrokerDaemon:
                 self._ui_conn = conn
                 self._ui_session = session
                 self._ui_connecting = False
+                # Published: any command thread waiting in the grace wakes now
+                # instead of serving the rest of it.
+                self._ui_ready.set()
             published = True
             self.audit.append("ui_connected")
             while not self._stop.is_set():
@@ -448,6 +451,10 @@ class ApprovalBrokerDaemon:
             self._ui_conn = None
             session = self._ui_session
             self._ui_session = None
+            # No UI is published any more: a later request must wait out its own
+            # grace rather than see a stale "ready" and skip straight to a
+            # denial.
+            self._ui_ready.clear()
         try:
             conn.close()
         except OSError:

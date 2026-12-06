@@ -70,6 +70,11 @@ because they run in independent connection threads on independent Events. The
 cost per connection is bounded at one grace, and the aggregate cost does not
 grow with the number of connections.
 
+These two figures were measured **before** the Event-lifecycle fix in §6, on a
+build where the wait always served its full grace - i.e. the worst case. The fix
+can only shorten a wait (a UI that becomes ready wakes it early), never lengthen
+one, so these remain valid upper bounds.
+
 The wait is also not free-running: `Event.wait(timeout)` returns immediately when
 the event is already set, and the branch is skipped entirely once a UI is
 published, so an attacker cannot repeatedly re-arm it on the same connection —
@@ -104,33 +109,94 @@ the daemon is hardened against its own UID:
   launcher-issued 32+ byte secret to get past `ui_hello`.
 - `SO_PEERCRED` proves UID only. None of this is isolation.
 
-## 6. A defect found while writing this note (NOT fixed here)
+## 6. The Event lifecycle (fixed in the same commit as this note)
 
-`self._ui_ready` is **never set**. `_ui_ready.set()` after a successful
-handshake and `_ui_ready.clear()` on teardown were lost from the commit; only the
-`threading.Event()` construction (`:276`) and the `.wait()` (`:570`) are present.
+An earlier revision of this document recorded a defect: `_ui_ready` was
+constructed and awaited but never set, so the early exit never engaged and every
+no-UI request served its full grace. The measurements in §3 were taken on that
+build, which is why they show ~0.25 s even for a healthy case.
 
-Observed:
+Now:
+
+| Moment | Action | Effect |
+| --- | --- | --- |
+| handshake completes, UI published (under `_ui_lock`) | `_ui_ready.set()` | a thread parked in the grace wakes immediately |
+| `_teardown_ui` clears the published connection (under `_ui_lock`) | `_ui_ready.clear()` | a later request waits out its own grace instead of trusting a stale flag |
+| never published | untouched (`False`) | the grace is always served, then denial |
+
+Measured after the fix:
 
 ```
-_ui_ready.is_set() at rest                    : False
-_ui_ready.is_set() after a good handshake     : False   (ui published: True)
-wait when the UI is absent                    : 0.250 s
+at rest          : False
+after handshake  : set=True   the parked wait returned in 0.001 s
+after teardown   : set=False  (ui_conn=None)
 ```
 
-Consequence: the early-exit never engages, so the wait **always** runs its full
-grace instead of returning as soon as a UI becomes ready. It does **not** create
-an exploit — it is still bounded at 0.25 s, still parallel, still outside every
-lock, and still ends in a denial when no UI connects (the measurements in §3 were
-taken on exactly this build). It is a latency defect in the opposite direction
-from the one that matters: a request that arrives during a handshake waits a
-full grace before seeing the UI at all, instead of proceeding immediately.
+Both mutations happen inside the same `_ui_lock` region that publishes and
+unpublishes the socket, so the flag and the socket it stands for cannot
+disagree: there is no window in which `_ui_ready` is set while `_ui_conn` is
+`None`, or the reverse.
 
-The tests in `tests/test_gate47_session_binding_and_revoke_all.py` assert the
-properties that must hold either way — bounded wait, no pending-entry leak, every
-no-UI path denies — and do **not** pin this defect, so fixing it will not break
-them. Fixing it is one `set()` and one `clear()`; **not done in this PR** without
-the owner's say-so, because #138 is under independent review.
+Pinned by `test_fix_ui_ready_is_set_on_publish_and_cleared_on_teardown`,
+`test_fix_wait_returns_early_when_a_ui_connects_within_the_grace`,
+`test_fix_wait_still_denies_when_no_ui_ever_connects` and
+`test_guard_ui_that_connects_and_disconnects_within_the_grace`.
+
+## 6a. Threat model: a foreign peer can burn the owner's grant
+
+The owner asked for this residual risk to be stated.
+
+**The behaviour.** A grant is spendable only by the session it was minted for.
+If any other peer presents it, `execute_checked` denies — and, because the
+pre-existing invariant is that *any* denial burns the grant, the entry is
+consumed. The rightful owner's subsequent attempt is then denied too, and the
+human must approve a fresh request.
+
+Confirmed both at broker level and through the daemon. Cost is bounded to
+**exactly one approval**: a freshly requested grant behaves normally
+(`test_fix_a_foreign_attempt_burns_the_owners_grant`).
+
+**Who can do it.** On the command channel, any process that can open a
+connection to `--command-socket` **and** knows a live grant handle. The socket
+is mode 0600 and the peer must match `--expected-uid`, so the attacker is a
+same-UID process. This is not an exotic position: the assistant, any MCP server,
+any process the user launches.
+
+**Why it cannot be leveraged into something worse.** The attacker gains nothing:
+
+- it cannot obtain a dispatch — its own attempt is denied;
+- the owner's grant is dead, so the attacker cannot "rescue" it later either;
+- a fresh approval is required, and a fresh approval needs the human to interact
+  with the trusted UI;
+- there is no path from burning a grant to minting one.
+
+**What it can still do.** A repeated denial of service: burn each approval as it
+is minted, so a sensitive action can never complete. That is a liveness attack
+on approvals, not a confidentiality or integrity break. Observationally the
+owner sees a denial with reason `principal_bytes_or_session_mismatch` in the
+audit log, which is the intended detection signal — but only if someone reads
+the audit log.
+
+**Why burning is the right choice anyway.** The alternative — deny the foreign
+attempt and leave the grant live — makes every handle a guessing oracle that can
+be retried indefinitely, and turns a failed attempt into a free probe. Burning
+gives an attacker one attempt per human approval. That is the cheaper failure.
+
+**Not addressed here, and deliberately out of scope:**
+
+- a same-UID process can also exhaust the 128-entry pending+grant cap in
+  `create_request` (`approval queue full`), which is a separate pre-existing
+  denial path;
+- nothing in this design stops a same-UID process from connecting as the UI if
+  it knows the launcher-issued secret;
+- `SO_PEERCRED` proves UID, not intent, and none of the above is isolation.
+
+**Residual risk, stated plainly:** an attacker already running as the session
+user can prevent any brokered action from completing by burning its approval.
+They cannot make one happen. If availability of brokered actions under a
+compromised same-UID process matters, the mitigation is detection (alert on
+`principal_bytes_or_session_mismatch`) plus reducing the number of approvable
+actions, not a change to the burn rule.
 
 ## 7. Not verified
 

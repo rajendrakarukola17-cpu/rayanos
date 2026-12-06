@@ -32,8 +32,79 @@ removed: there is no `os.getuid()` fallback any more. `--expected-uid` is
 
 ## 2. Who substitutes the real UID, and when
 
-**The owner, by hand, at the moment they decide to enable the broker.** Not the
-installer, not a systemd drop-in, not the package.
+**One flow, two halves. The installer tool does the substitution; the owner
+supplies the UID and the decision to enable.**
+
+This section was reconciled with Agent 2's `tools/install_broker_unit.py` (PR
+#140) after the first revision of this document said the owner edits the unit by
+hand. That was wrong as a description of the intended end state: #140 exists
+precisely so nobody hand-edits a unit. §2.1 states the flow; §2.2 describes the
+manual fallback, which remains valid but is no longer the recommended path.
+
+### 2.1 The flow (recommended): `tools/install_broker_unit.py`
+
+```
+tools/install_broker_unit.py [--uid N] [--dest-dir DIR] [--enable] [--dry-run]
+```
+
+| Step | Who | What |
+| --- | --- | --- |
+| 1 | owner | installs Celina normally; the broker unit is not part of that install |
+| 2 | owner | creates `~/.config/celina/approval-broker.env`, mode 0600, with `CELINA_BROKER_UI_SECRET` |
+| 3 | owner | decides whether this host dispatches any trusted actions (default: zero, authorises nothing) |
+| 4 | **owner** | supplies the session UID: `--uid`, else `$CELINA_SESSION_UID`. **Neither set ⇒ the tool refuses, exit 2.** |
+| 5 | **tool** | renders the installed copy, substituting `SUBSTITUTE_SESSION_UID`; refuses if the placeholder survives or `--expected-uid` is not numeric |
+| 6 | **tool** | with `--enable`, runs `systemctl --user enable --now` **only after** a placeholder-free copy is written |
+| 7 | owner | hands the same secret to the trusted UI process out of band — never to the router |
+
+Two properties of that tool are load-bearing and must stay true:
+
+- **It never edits the shipped unit.** It renders a copy under the destination
+  directory. The repository keeps the literal placeholder, so the default-off
+  guarantee is visible in the tree rather than hidden behind an install step.
+- **It refuses without an explicit UID.** There is no `os.getuid()` fallback in
+  the code. The tool's docstring claims one (`--uid`, else
+  `$CELINA_SESSION_UID`, else the invoking user's `os.getuid()`); that third
+  clause does not exist. **The code is right and the docstring is wrong**: a
+  fallback to the invoker's own UID is exactly the "compare callers against
+  themselves" failure this design removed from the daemon, and an installer that
+  silently chooses the UID defeats the point of making it explicit. Reported to
+  Agent 2; the docstring should be corrected, not the code.
+
+### 2.2 The manual fallback (no installer tool present)
+
+If the tool is unavailable on a host, the owner may still do steps 4–6 by hand:
+`id -u` for the UID, edit the installed copy of the unit, replace
+`SUBSTITUTE_SESSION_UID`, then `daemon-reload` and `enable --now`. The daemon's
+own guards behave identically either way — see §3 — so a mistake is caught by
+the daemon, not by the editing method.
+
+### 2.3 Known incompatibility between #138 and #140 as they stand
+
+Tested, not reasoned about. #140's `render_unit()` validates the substituted text
+by taking everything after the first `--expected-uid` and requiring that first
+token to be digits. #138's unit has the placeholder *inside a comment block*,
+several lines before the `ExecStart`:
+
+```
+# --expected-uid is REQUIRED and has no fallback: ...
+    --expected-uid SUBSTITUTE_SESSION_UID \
+```
+
+so after substitution the first token is `is`:
+
+```
+InstallRefused: --expected-uid is not bound to a numeric UID ('is'); refusing
+```
+
+**#140 refuses to install #138's unit.** Neither PR is wrong in isolation; they
+have not yet been tested together. Fix belongs in #140's `render_unit` — parse
+the `ExecStart` continuation lines, or search for the placeholder specifically -
+and #140's own test `test_repo_unit_has_no_placeholder_to_substitute` asserts
+`"SUBSTITUTE_SESSION_UID" not in shipped` with the comment *"placeholder arrives
+with PR #138"*, so that test must be updated in the same change. Reported for
+Agent 2; **not fixed here**, because `install_broker_unit.py` is not my file and
+#140 is not my PR.
 
 The sequence, which is the unit's own header comment (§5 of the unit):
 

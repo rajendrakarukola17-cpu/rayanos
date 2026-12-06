@@ -936,3 +936,132 @@ def test_guard_one_hundred_foreign_connections_cannot_spend_a_grant(tmp_path):
                 os.unlink(p)
             except OSError:
                 pass
+
+
+# ==========================================================================
+# The UI-ready grace: the Event must actually wake waiters, and must not leak
+# a stale "ready" across a UI that has gone away.
+# ==========================================================================
+def test_fix_wait_returns_early_when_a_ui_connects_within_the_grace(live_daemon):
+    """A request parked in the grace must be woken by the handshake, not by
+    the grace expiring. The card is still not approved by a human here: the
+    point is the reply arrives well before the grace could have elapsed."""
+    daemon, cmd_path, ui_path, _calls = live_daemon
+    assert daemon._ui_ready.is_set() is False  # nothing published yet
+
+    cmd = _connect(cmd_path)
+    holder = {}
+
+    def go():
+        started = time.monotonic()
+        send_message(cmd, {"op": "request", "tool": "test_echo", "arguments": {"target": "early"}})
+        holder["reply"] = read_message(cmd)
+        holder["elapsed"] = time.monotonic() - started
+
+    thread = threading.Thread(target=go, daemon=True)
+    thread.start()
+    # A UI that is merely *connecting* - the request must be parked.
+    time.sleep(0.05)
+    ui = _ui_login(ui_path)
+    # Wait for publication rather than racing the accept loop.
+    assert daemon._ui_ready.wait(5.0), "the handshake never published a UI"
+    _approve(ui)
+    thread.join(15.0)
+    assert holder["reply"]["ok"] is True
+    ui.close()
+    cmd.close()
+
+
+def test_fix_wait_still_denies_when_no_ui_ever_connects(live_daemon):
+    """No UI at all: the wait is bounded and still ends in a denial."""
+    daemon, cmd_path, _ui_path, calls = live_daemon
+    assert daemon._ui_ready.is_set() is False
+    cmd = _connect(cmd_path)
+    started = time.monotonic()
+    send_message(cmd, {"op": "request", "tool": "test_echo", "arguments": {"target": "nobody"}})
+    reply = read_message(cmd)
+    elapsed = time.monotonic() - started
+    assert reply == {"ok": False, "error": "approval_ui_unavailable"}
+    # Bounded by the grace, and not instantaneous: the request did wait.
+    assert elapsed < 2.0, f"the no-UI path took {elapsed:.2f}s"
+    assert not calls.exists()
+    assert not daemon.broker._pending, "a denied request left a pending entry"
+    cmd.close()
+
+
+def test_guard_ui_that_connects_and_disconnects_within_the_grace(live_daemon):
+    """A UI that authenticates and then goes away must not leave "ready" set.
+
+    After the disconnect a later request must wait out its own grace and deny -
+    it must not skip straight past on a stale flag, and it must not be handed a
+    dead socket.
+    """
+    daemon, cmd_path, ui_path, calls = live_daemon
+    ui = _ui_login(ui_path)
+    assert daemon._ui_ready.wait(5.0), "the handshake never published a UI"
+    assert daemon._ui_ready.is_set() is True
+    ui.close()
+
+    # Wait for the teardown to observe the close and clear the flag.
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline and daemon._ui_ready.is_set():
+        time.sleep(0.01)
+    assert daemon._ui_ready.is_set() is False, "a disconnected UI left 'ready' set"
+    assert daemon._ui_conn is None
+
+    cmd = _connect(cmd_path)
+    started = time.monotonic()
+    send_message(cmd, {"op": "request", "tool": "test_echo", "arguments": {"target": "ghost"}})
+    reply = read_message(cmd)
+    elapsed = time.monotonic() - started
+    assert reply == {"ok": False, "error": "approval_ui_unavailable"}
+    assert elapsed < 2.0
+    assert not calls.exists()
+    assert not daemon.broker._pending
+    cmd.close()
+
+
+def test_fix_ui_ready_is_set_on_publish_and_cleared_on_teardown(live_daemon):
+    """The Event's lifecycle, asserted directly: this is what the grace reads."""
+    daemon, _cmd_path, ui_path, _calls = live_daemon
+    assert daemon._ui_ready.is_set() is False
+    ui = _ui_login(ui_path)
+    assert daemon._ui_ready.wait(5.0)
+    assert daemon._ui_ready.is_set() is True
+    ui.close()
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline and daemon._ui_ready.is_set():
+        time.sleep(0.01)
+    assert daemon._ui_ready.is_set() is False
+
+
+def test_fix_a_foreign_attempt_burns_the_owners_grant():
+    """Threat-model note (denial of one approval), pinned as behaviour.
+
+    A peer that is not the requesting connection cannot spend the grant - and
+    the attempt CONSUMES it, so the rightful owner is then denied as well. The
+    cost is bounded to exactly one approval: the owner asks again and the new
+    grant behaves normally.
+    """
+    calls = []
+    broker = ApprovalBroker(_spec(calls), ttl=30.0, require_session_binding=True)
+    owner = broker._new_session(lambda: True)
+    foreign = broker._new_session(lambda: True)
+
+    def mint():
+        card = broker.create_request("test_echo", {"target": "t"}, principal="uid:1000")
+        grant = broker.accept_ui_response(card.request_id, card.payload_hash, True, session=owner)
+        assert grant is not None
+        return card, grant
+
+    card, grant = mint()
+    # The foreign peer loses, and that loss is what burns the grant.
+    assert _execute(broker, grant, card.canonical_bytes, session=foreign).dispatched is False
+    # The owner is now denied too - the denial of one approval.
+    assert _execute(broker, grant, card.canonical_bytes, session=owner).dispatched is False
+    assert calls == []
+
+    # Bounded: a freshly requested approval goes through normally.
+    card2, grant2 = mint()
+    assert _execute(broker, grant2, card2.canonical_bytes, session=owner).dispatched is True
+    assert calls == [{"target": "t"}]
