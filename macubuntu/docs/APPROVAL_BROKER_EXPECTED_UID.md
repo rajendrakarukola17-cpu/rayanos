@@ -126,9 +126,12 @@ The sequence, which is the unit's own header comment (§5 of the unit):
 Between steps 4 and 6 the daemon is a working process that authorises nothing
 useful, which is the intended intermediate state.
 
-There is **no automation** that substitutes this value, and none should be
-added: substituting it correctly requires knowing which UID is the trust
-boundary, which is a deployment decision, not a build step.
+Automation **may** substitute this value, but only from a UID the owner states
+explicitly — `tools/install_broker_unit.py` (§2.1) does exactly that and refuses
+without `--uid` or `$CELINA_SESSION_UID`. What must never happen is a tool
+*choosing* the UID on the owner's behalf, from `os.getuid()` or anywhere else:
+knowing which UID is the trust boundary is a deployment decision, not a build
+step, so the value is supplied, never inferred.
 
 ## 3. What happens if the placeholder is left in place
 
