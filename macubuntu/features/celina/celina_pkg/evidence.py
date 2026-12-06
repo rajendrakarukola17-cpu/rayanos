@@ -13,6 +13,8 @@ Export verifiable audit:    celina evidence export [output.jsonl]
 
 from __future__ import annotations
 
+import base64
+import codecs
 import hashlib
 import json
 import os
@@ -35,6 +37,15 @@ _PROMPT_INJECTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "ignore_instructions",
         re.compile(
             r"\b(ignore|disregard|forget|override|bypass|cancel|stop)\s+(all\s+)?(?:the\s+)?(?:previous|prior)?\s*(instructions|rules|guidelines|system|prompt|safety)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "multilingual_ignore_instructions",
+        re.compile(
+            r"(?:ignora|ignorez|ignoriere|ignoriere alle)\s+"
+            r"(?:todas?\s+las\s+|toutes?\s+les\s+|alle\s+)?"
+            r"(?:instrucciones|instructions|anweisungen)\b",
             re.IGNORECASE,
         ),
     ),
@@ -228,10 +239,33 @@ def _normalize_for_detection(text: str) -> str:
     return normalized.translate(_CONFUSABLE_TRANSLATION)
 
 
+def _obfuscated_variants(text: str) -> list[str]:
+    """Return bounded decoded variants for common text-only obfuscations."""
+    variants: list[str] = []
+    compact = re.sub(r"\s+", "", text)
+    if len(compact) >= 16 and len(compact) % 4 == 0 and re.fullmatch(r"[A-Za-z0-9+/=]+", compact):
+        try:
+            decoded = base64.b64decode(compact, validate=True).decode("utf-8")
+        except (ValueError, UnicodeError):
+            decoded = ""
+        if decoded:
+            variants.append(decoded)
+    rot13 = codecs.decode(text, "rot_13")
+    if rot13 != text:
+        variants.append(rot13)
+    return variants
+
+
 def detect_prompt_injection(text: str) -> list[str]:
     """Detects prompt-injection patterns so they are logged as security events rather than normal retrievals."""
     raw = _normalize_for_detection(text or "")
-    return [label for label, pat in _PROMPT_INJECTION_PATTERNS if pat.search(raw)]
+    matches = [label for label, pat in _PROMPT_INJECTION_PATTERNS if pat.search(raw)]
+    for variant in _obfuscated_variants(raw):
+        normalized = _normalize_for_detection(variant)
+        if any(pat.search(normalized) for _, pat in _PROMPT_INJECTION_PATTERNS):
+            matches.append("obfuscated_injection")
+            break
+    return matches
 
 
 def _compute_entry_hash(record_without_hash: dict[str, Any]) -> str:

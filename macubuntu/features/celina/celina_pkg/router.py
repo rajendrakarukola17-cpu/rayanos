@@ -493,6 +493,14 @@ def _sanitize_tool_prompt_content(content: str, *, cap: int = _TOOL_PROMPT_CAP) 
         content,
         flags=re.IGNORECASE,
     )
+    # Reuse the evidence detector for variants that cannot be represented by
+    # the local English regex, such as valid Base64/ROT13 and multilingual
+    # directives. Redact the complete untrusted field for those cases.
+    from . import evidence
+
+    detected = evidence.detect_prompt_injection(content)
+    if "obfuscated_injection" in detected or "multilingual_ignore_instructions" in detected:
+        content = "[PROMPT_INJECTION_PATTERN_REDACTED]"
     # Neutralize prompt-injection patterns
     content = _PROMPT_INJECTION_RE.sub("[PROMPT_INJECTION_PATTERN_REDACTED]", content)
     # Length cap
