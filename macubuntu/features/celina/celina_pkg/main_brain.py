@@ -68,10 +68,10 @@ class MainBrain:
     # `tier_was_coerced` and `coercion_note`.
     _SAFE_TIER = "8GB"
 
-    def __init__(self, tier: str | None = None) -> None:
-        detected = tier or llama_server.detect_ram_tier()
+    def _coerce_tier(self, detected: str) -> str:
+        """Map a raw detect_ram_tier() result onto a known tier, loudly."""
         self.tier_was_coerced = detected not in self.MODELS
-        self.coercion_note: str | None = None
+        self.coercion_note = None
         if self.tier_was_coerced:
             # The brief says "unknown tier defaults to the smaller tier
             # (safer)". Taking the safe branch is right; taking it *silently*
@@ -83,7 +83,15 @@ class MainBrain:
                 f"(known tiers: {sorted(self.MODELS)})"
             )
             log.warning("MainBrain: %s", self.coercion_note)
-            detected = self._SAFE_TIER
+            return self._SAFE_TIER
+        return detected
+
+    def __init__(self, tier: str | None = None) -> None:
+        # An explicitly passed tier is a caller override (tests, config): it
+        # must not be re-detected away by refresh_tier().
+        self._tier_explicit = tier is not None
+        detected = tier or llama_server.detect_ram_tier()
+        detected = self._coerce_tier(detected)
         self.tier = detected
         self.model_path = self.MODELS[self.tier]
         self.keep_alive = self.KEEP_ALIVE[self.tier]
@@ -127,6 +135,38 @@ class MainBrain:
             self._server = llama_server.LlamaServer(port=8082)
         return self._server
 
+    def refresh_tier(self) -> bool:
+        """NEW-08: re-evaluate the RAM tier and switch model if it changed.
+
+        `__init__` read the tier once at process start; a VM resize or memory
+        hotplug after that left the brain serving the old tier's model forever
+        -- e.g. pinned to the 9B on a machine that had grown to 32 GB, or the
+        other way round, which is the dangerous direction. Returns True when
+        the tier (and therefore model_path/keep_alive) actually changed.
+        Serialized with the lifecycle lock so a concurrent sleep/wake cannot
+        observe a half-updated tier/model pair. A no-op when the tier was
+        passed explicitly to __init__ (that is an override, not a detection).
+        """
+        with self._lock:
+            if self.__dict__.get("_tier_explicit"):
+                return False
+            detected = self._coerce_tier(llama_server.detect_ram_tier())
+            if detected == self.tier:
+                return False
+            old = self.tier
+            self.tier = detected
+            self.model_path = self.MODELS[self.tier]
+            self.keep_alive = self.KEEP_ALIVE[self.tier]
+            log.warning(
+                "MainBrain: RAM tier changed %s -> %s (model now %s); the running "
+                "server, if any, still holds the previous model until its next "
+                "load/wake",
+                old,
+                self.tier,
+                self.model_path,
+            )
+            return True
+
     # -- reasoning -----------------------------------------------------------
 
     def reason(self, briefing: dict, n_ctx: int | None = None) -> Response:
@@ -136,6 +176,9 @@ class MainBrain:
         failure shape matches Agent 3's Gear 0.5 contract so the router can
         treat both failures identically.
         """
+        # NEW-08: cheap syscall, once per request, so a RAM change on the host
+        # is picked up instead of serving a stale tier for the process lifetime.
+        self.refresh_tier()
         messages = prompts.assemble(briefing)
 
         model_file = _resolve_model(self.model_path)
@@ -247,8 +290,34 @@ class MainBrain:
             # permanently took the "nothing to reclaim" branch and refused to
             # load specialists that would have fitted.
             if woke:
-                self._loaded = True
-                self._slept_by_us = False
+                # NEW-08: the tier may have changed while the brain was
+                # asleep; a woken server that still serves the OLD model must
+                # be reloaded with the current tier's model, otherwise the
+                # next answer comes from weights the tier no longer selects.
+                server = self._transport()
+                served = None
+                get_served = getattr(server, "served_model", None)
+                if callable(get_served):
+                    try:
+                        served = get_served()
+                    except Exception:  # noqa: BLE001 - diagnosis only
+                        served = None
+                if served is not None and not llama_server._same_model(served, self.model_path):
+                    log.warning(
+                        "MainBrain: wake served stale model %r after tier change to %s; "
+                        "reloading %s",
+                        served,
+                        self.tier,
+                        self.model_path,
+                    )
+                    try:
+                        server.start_ready(self.model_path)
+                        woke = server.running()
+                    except Exception as exc:  # noqa: BLE001
+                        log.warning("main brain reload after tier change failed: %s", exc)
+                        woke = False
+                self._loaded = woke
+                self._slept_by_us = not woke
             else:
                 log.warning(
                     "main brain wake was not confirmed; leaving it marked asleep "

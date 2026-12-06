@@ -255,6 +255,17 @@ def dispatch(
     loaded = list(loaded_specialists or [])
     actions: list[str] = []
 
+    # NEW-08: re-evaluate the Main Brain's RAM tier BEFORE any RAM arithmetic
+    # below, so the footprint estimate and the is_loaded() check reflect the
+    # host's current RAM, never a tier detected at process start. getattr
+    # guard: test doubles may not implement refresh_tier().
+    refresh = getattr(main_brain, "refresh_tier", None)
+    if callable(refresh):
+        try:
+            refresh()
+        except Exception as exc:  # noqa: BLE001 - a tier refresh must not block dispatch
+            log.warning("dispatch: tier refresh failed: %s", exc)
+
     specialist = select_specialist(briefing, candidates)
     if specialist is None:
         actions.append("no_candidate")

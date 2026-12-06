@@ -59,6 +59,49 @@ _TTS_LOCK = threading.Lock()
 _ACTIVE_TTS_PROCS: list[subprocess.Popen] = []
 _TTS_GEN = 0
 
+
+def _wait_and_reap(proc: subprocess.Popen, timeout: float) -> int | None:
+    """wait() with a deadline that kills the child on timeout.
+
+    `Popen.wait(timeout=...)` raises TimeoutExpired and -- unlike
+    `subprocess.run` -- does NOT kill the child, so a hung audio player would
+    otherwise stay alive forever and remain registered in _ACTIVE_TTS_PROCS
+    (is_speaking() stuck True). Returns the exit code, or None if even the
+    post-kill wait timed out (the OS will still reap it eventually).
+    """
+    try:
+        return proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            proc.kill()
+        except OSError:
+            pass
+        try:
+            return proc.wait(timeout=2.0)
+        except subprocess.TimeoutExpired:
+            return None
+
+
+def _communicate_and_reap(proc: subprocess.Popen, input: bytes | None, timeout: float) -> None:
+    """communicate() with a deadline that kills the child on timeout.
+
+    Same stdlib trap as _wait_and_reap: on TimeoutExpired the child is left
+    running, and with stdin=PIPE a synth that stopped reading can also block
+    the writer -- so kill first, then reap.
+    """
+    try:
+        proc.communicate(input=input, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            proc.kill()
+        except OSError:
+            pass
+        try:
+            proc.wait(timeout=2.0)
+        except subprocess.TimeoutExpired:
+            pass
+
+
 # Kokoro model cache — loaded once, reused across sentences (avoids ~seconds of
 # per-sentence model reload latency).
 _KOKORO_CACHE: dict[str, Any] = {}
@@ -636,7 +679,7 @@ def _try_speak_kokoro(lang_code: str, text: str, gen: int) -> bool:
                 return True
             _ACTIVE_TTS_PROCS[:] = [p for p in _ACTIVE_TTS_PROCS if p.poll() is None]
             _ACTIVE_TTS_PROCS.append(player)
-        player.wait(timeout=45)
+        _wait_and_reap(player, 45)
         with _TTS_LOCK:
             _ACTIVE_TTS_PROCS[:] = [p for p in _ACTIVE_TTS_PROCS if p.poll() is None]
         return True
@@ -752,7 +795,7 @@ def _speak_segment(lang_code: str, text: str, gen: int, emotion_tag: str | None 
                     return
                 _ACTIVE_TTS_PROCS[:] = [p for p in _ACTIVE_TTS_PROCS if p.poll() is None]
                 _ACTIVE_TTS_PROCS.append(synth)
-            synth.communicate(input=text.encode("utf-8"), timeout=20)
+            _communicate_and_reap(synth, text.encode("utf-8"), 20)
             with _TTS_LOCK:
                 _ACTIVE_TTS_PROCS[:] = [p for p in _ACTIVE_TTS_PROCS if p.poll() is None]
 
@@ -778,7 +821,7 @@ def _speak_segment(lang_code: str, text: str, gen: int, emotion_tag: str | None 
                             return
                         _ACTIVE_TTS_PROCS[:] = [p for p in _ACTIVE_TTS_PROCS if p.poll() is None]
                         _ACTIVE_TTS_PROCS.append(player)
-                    player.wait(timeout=45)
+                    _wait_and_reap(player, 45)
                     with _TTS_LOCK:
                         _ACTIVE_TTS_PROCS[:] = [p for p in _ACTIVE_TTS_PROCS if p.poll() is None]
                     return
@@ -805,7 +848,7 @@ def _speak_segment(lang_code: str, text: str, gen: int, emotion_tag: str | None 
                     return
                 _ACTIVE_TTS_PROCS[:] = [p for p in _ACTIVE_TTS_PROCS if p.poll() is None]
                 _ACTIVE_TTS_PROCS.append(proc)
-            proc.wait(timeout=30)
+            _wait_and_reap(proc, 30)
             with _TTS_LOCK:
                 _ACTIVE_TTS_PROCS[:] = [p for p in _ACTIVE_TTS_PROCS if p.poll() is None]
         except Exception:
