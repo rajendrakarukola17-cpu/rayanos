@@ -25,7 +25,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import config, privacy
+from . import config, privacy, sqlite_utils
 
 try:
     from opentelemetry import trace as _otel_trace  # type: ignore[import-not-found]
@@ -132,6 +132,7 @@ class DurableTraceStore:
                 CREATE TABLE IF NOT EXISTS why_receipts (
                     receipt_id TEXT PRIMARY KEY,
                     trace_id TEXT NOT NULL DEFAULT '',
+                    request_id TEXT NOT NULL DEFAULT '',
                     created_at TEXT NOT NULL,
                     prompt_preview TEXT NOT NULL,
                     gear TEXT NOT NULL,
@@ -240,7 +241,25 @@ class DurableTraceStore:
         source: str,
         receipt_text: str,
         receipt_hash: str,
+        request_id: str | None = None,
     ) -> str:
+        """Persist a `/why` receipt.
+
+        `request_id` is the RY-06 correlation id. It defaults to whatever is
+        bound in the calling context so existing callers start emitting it
+        without an edit, but an explicit value always wins. It is stored
+        alongside -- not instead of -- the telemetry `trace_id`, because the two
+        answer different questions: the trace says where the span went, the
+        request says which user request it belonged to.
+        """
+        if request_id is None:
+            try:
+                from . import events
+
+                request_id = events.current_request_id() or ""
+            except Exception:  # noqa: BLE001 - telemetry must not fail a receipt
+                request_id = ""
+        request_id = str(request_id or "")
         rid = f"why_{secrets.token_hex(8)}"
         now = datetime.now(UTC).isoformat()
         redacted_txt, _ = privacy.RedactionVault().redact(receipt_text or "")
@@ -249,13 +268,15 @@ class DurableTraceStore:
             self._conn.execute(
                 """
                 INSERT INTO why_receipts (
-                    receipt_id, trace_id, created_at, prompt_preview, gear, source, receipt_text, receipt_hash
+                    receipt_id, trace_id, request_id, created_at, prompt_preview,
+                    gear, source, receipt_text, receipt_hash
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     rid,
                     trace_id,
+                    request_id,
                     now,
                     redacted_prev[:160],
                     gear,
@@ -447,13 +468,33 @@ def _ensure_request_log_table(conn: sqlite3.Connection) -> None:
             router_confidence REAL NOT NULL,
             latency_ms REAL NOT NULL,
             user_accepted INTEGER NOT NULL,
-            escalation_reason TEXT DEFAULT NULL
+            escalation_reason TEXT DEFAULT NULL,
+            request_id TEXT NOT NULL DEFAULT ''
         )
         """
     )
     cols = {row[1] for row in conn.execute("PRAGMA table_info(request_log)").fetchall()}
     if "escalation_reason" not in cols:
         conn.execute("ALTER TABLE request_log ADD COLUMN escalation_reason TEXT DEFAULT NULL")
+    # RY-06: the row must name the request it came from. Default '' so every
+    # pre-existing row stays valid -- those rows have no id to recover.
+    if "request_id" not in cols:
+        conn.execute("ALTER TABLE request_log ADD COLUMN request_id TEXT NOT NULL DEFAULT ''")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_request_log_request ON request_log (request_id)"
+            " WHERE request_id != ''"
+        )
+
+    # why_receipts.request_id (RY-06). Nullable-by-default so every pre-existing
+    # row stays valid: a receipt written before this migration has no request
+    # id to recover, and inventing one would be worse than leaving it empty.
+    receipt_cols = {row[1] for row in conn.execute("PRAGMA table_info(why_receipts)").fetchall()}
+    if receipt_cols and "request_id" not in receipt_cols:
+        conn.execute("ALTER TABLE why_receipts ADD COLUMN request_id TEXT NOT NULL DEFAULT ''")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_why_request ON why_receipts (request_id)"
+            " WHERE request_id != ''"
+        )
 
 
 def log_request(
@@ -465,19 +506,36 @@ def log_request(
     escalation_reason: str | None = None,
     *,
     db_path: Path | None = None,
+    request_id: str | None = None,
 ) -> None:
-    """Write one per-request telemetry row to SQLite table `request_log`."""
+    """Write one per-request telemetry row to SQLite table `request_log`.
+
+    `request_id` is the RY-06 correlation id and defaults to the one bound in
+    the calling context, so existing callers start stamping rows without an
+    edit. The connection goes through `sqlite_utils.init_production_db` so this
+    writer gets WAL and a busy timeout like the rest of the database layer --
+    it used a bare `sqlite3.connect` before, which is exactly the contention
+    the SQLite audit flagged.
+    """
+    if request_id is None:
+        try:
+            from . import events
+
+            request_id = events.current_request_id() or ""
+        except Exception:  # noqa: BLE001 - telemetry must never fail a request
+            request_id = ""
     target = db_path or _default_request_log_db()
     with _REQUEST_LOG_LOCK:
         target.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(str(target))
+        conn = sqlite_utils.init_production_db(str(target))
         try:
             _ensure_request_log_table(conn)
             conn.execute(
                 """
                 INSERT INTO request_log
-                    (ts, resolved_at, task_shape, router_confidence, latency_ms, user_accepted, escalation_reason)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                    (ts, resolved_at, task_shape, router_confidence, latency_ms,
+                     user_accepted, escalation_reason, request_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     time.time(),
@@ -487,6 +545,7 @@ def log_request(
                     float(latency_ms),
                     1 if user_accepted else 0,
                     escalation_reason,
+                    str(request_id or ""),
                 ),
             )
             conn.commit()

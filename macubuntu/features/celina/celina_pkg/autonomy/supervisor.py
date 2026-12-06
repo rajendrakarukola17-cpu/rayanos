@@ -22,7 +22,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from .. import evidence
+from .. import events, evidence
 from ..planner.task_graph import TaskGraph
 
 log = logging.getLogger("celina.supervisor")
@@ -49,12 +49,70 @@ class SwarmJob:
     job_id: str
     goal: str
     worker_kind: str  # "reflex" | "research" | "draft" | "audit"
-    status: str = "dispatched"  # "dispatched" | "running" | "done" | "failed"
+    # Terminal states are "done" | "failed" | "cancelled". A job must never be
+    # left in "dispatched"/"running": `_finish_job` guarantees a terminal state
+    # and a `finished_at` on every exit path, including BaseException.
+    status: str = "dispatched"  # "dispatched" | "running" | "done" | "failed" | "cancelled"
     created_at: float = dataclasses.field(default_factory=time.time)
     finished_at: float | None = None
     result: str = ""
     error: str = ""
     evidence_hash: str = ""
+
+
+_TERMINAL_STATUSES = frozenset({"done", "failed", "cancelled"})
+
+
+def _job_event_payload(job: SwarmJob, **extra: Any) -> dict[str, Any]:
+    """The payload shared by every autonomy lifecycle event.
+
+    `job_id` is carried explicitly rather than relied on via the ambient
+    ContextVar: a subscriber that loses the context (a bare thread, a queue
+    consumer) still has to be able to say which job an event belongs to.
+    """
+    payload: dict[str, Any] = {
+        "job_id": job.job_id,
+        "worker_kind": job.worker_kind,
+        "status": job.status,
+    }
+    if job.error:
+        payload["error"] = job.error[:500]
+    payload.update(extra)
+    return payload
+
+
+def _emit_job_event(event_type: str, job: SwarmJob, **extra: Any) -> None:
+    """Emit a lifecycle event, never letting telemetry break the job.
+
+    An event sink that throws must not turn a completed job into a failed one,
+    so the failure is logged and swallowed here rather than propagated.
+    """
+    try:
+        events.emit(event_type, _job_event_payload(job, **extra))
+    except Exception as exc:  # noqa: BLE001 - telemetry must not fail the job
+        log.debug("autonomy event %s for %s failed: %s", event_type, job.job_id, exc)
+
+
+def _finish_job(job: SwarmJob, status: str, *, error: str = "", result: str = "") -> bool:
+    """Force *job* into a terminal state. Returns True if this call transitioned it.
+
+    This is the single place that decides a job is over, so the guarantee
+    "no job is ever left running" is enforced in one place rather than at each
+    call site. It is deliberately tolerant of being called twice: the first
+    terminal transition wins (`done`/`failed` beat a later `cancelled`), which
+    keeps a cancellation that races a successful return from relabelling a
+    completed job as cancelled.
+    """
+    if job.status in _TERMINAL_STATUSES:
+        return False
+    job.status = status
+    if error:
+        job.error = error
+    if result:
+        job.result = result
+    if job.finished_at is None:
+        job.finished_at = time.time()
+    return True
 
 
 class AsyncSupervisor:
@@ -164,22 +222,46 @@ class AsyncSupervisor:
         task_id: str | None,
         notify_cb: SpeakCallback | None,
     ) -> SwarmJob:
+        # Bind the job id as the RY-06 request id for the whole worker, so every
+        # event/telemetry row emitted under this job is correlatable. `asyncio`
+        # copies the context into `to_thread`, so the value follows the work.
+        token = events.set_request_id(job.job_id)
         job.status = "running"
+        _emit_job_event("job_started", job)
         try:
             out = await asyncio.to_thread(self._run_worker_sync, job.worker_kind, job.goal)
-            job.result = out
-            job.status = "done"
-            job.finished_at = time.time()
+            _finish_job(job, "done", result=out)
+            _emit_job_event("job_finished", job)
             await self._single_writer_commit(job, task_id=task_id, exit_code=0)
             await self._speak_safe(
                 notify_cb, f"Background {job.worker_kind} finished: {job.goal[:60]}"
             )
+        except asyncio.CancelledError as exc:
+            # Deliberately separate from `except Exception`: CancelledError is a
+            # BaseException in 3.8+, so the old handler never saw it and the job
+            # was left "running" forever with no finished_at.
+            _finish_job(job, "cancelled", error=str(exc) or "cancelled")
+            _emit_job_event("job_cancelled", job)
+            try:
+                await self._single_writer_commit(job, task_id=task_id, exit_code=1)
+            except Exception as commit_exc:  # noqa: BLE001 - must not mask cancellation
+                log.debug("commit for cancelled job %s failed: %s", job.job_id, commit_exc)
+            raise
         except Exception as exc:
-            job.error = str(exc)
-            job.status = "failed"
-            job.finished_at = time.time()
+            _finish_job(job, "failed", error=str(exc))
+            _emit_job_event("job_failed", job)
             await self._single_writer_commit(job, task_id=task_id, exit_code=1)
             await self._speak_safe(notify_cb, f"Background {job.worker_kind} hit an error: {exc}")
+        finally:
+            # This `finally` is the single guarantee that no job is left
+            # non-terminal. It covers the BaseException cases (SystemExit,
+            # KeyboardInterrupt) that a deliberate `except BaseException` would
+            # have to catch -- and the project forbids those, because a blanket
+            # handler around job execution would also swallow a real crash.
+            if job.status not in _TERMINAL_STATUSES:
+                _finish_job(job, "failed", error="worker exited without a terminal state")
+                _emit_job_event("job_failed", job)
+            events.reset_request_id(token)
         return job
 
     async def dispatch(
@@ -316,34 +398,83 @@ class AsyncSupervisor:
                     log.debug("Supervisor sync create_task skipped: %s", exc)
 
         def _bg_runner() -> None:
+            # Runs inside `events.wrap_thread_callable`, which the caller binds
+            # below: a bare thread starts with an empty context, so without the
+            # wrapper every event emitted here would lose the job's request id.
+            # The request id arrives via `wrap_thread_callable`'s context copy,
+            # not by binding here -- see the spawn site.
             job.status = "running"
+            _emit_job_event("job_started", job)
             try:
-                job.result = self._run_worker_sync(job.worker_kind, job.goal)
-                job.status = "done"
-                job.finished_at = time.time()
+                out = self._run_worker_sync(job.worker_kind, job.goal)
+                _finish_job(job, "done", result=out)
+                _emit_job_event("job_finished", job)
                 self._single_writer_commit_sync(job, task_id=task_id, exit_code=0)
                 if notify_cb is not None:
                     try:
                         notify_cb(f"Background {job.worker_kind} finished: {job.goal[:60]}")
                     except Exception as exc:
                         log.debug("Supervisor notify_cb failed: %s", exc)
+            except asyncio.CancelledError as exc:
+                _finish_job(job, "cancelled", error=str(exc) or "cancelled")
+                _emit_job_event("job_cancelled", job)
+                raise
             except Exception as exc:
-                job.error = str(exc)
-                job.status = "failed"
-                job.finished_at = time.time()
+                _finish_job(job, "failed", error=str(exc))
+                _emit_job_event("job_failed", job)
                 self._single_writer_commit_sync(job, task_id=task_id, exit_code=1)
+            finally:
+                # No request-id reset here: this thread never *set* one. It runs
+                # inside `wrap_thread_callable`'s copied context, which is
+                # discarded with the thread, so the binding cannot outlive it.
+                if job.status not in _TERMINAL_STATUSES:
+                    _finish_job(job, "failed", error="worker exited without a terminal state")
+                    _emit_job_event("job_failed", job)
 
-        t = threading.Thread(target=_bg_runner, name=f"celina-swarm-{job_id}", daemon=True)
+        # Bind the job id *here*, in the spawning context, then hand the wrapper
+        # a copy of that context. `wrap_thread_callable` snapshots at call time,
+        # so binding inside the child would be useless: the snapshot would
+        # already have been taken without it.
+        spawn_token = events.set_request_id(job_id)
+        try:
+            t = threading.Thread(
+                target=events.wrap_thread_callable(_bg_runner),
+                name=f"celina-swarm-{job_id}",
+                daemon=True,
+            )
+        finally:
+            events.reset_request_id(spawn_token)
         self._threads[job_id] = t
         t.start()
         return job
 
     def wait_threads(self, timeout: float = 15.0) -> list[SwarmJob]:
+        """Join the `/bg` worker threads and return every known job.
+
+        A worker that outlives the timeout is *not* left silently "running":
+        it is marked failed with an explicit reason. Before this, `wait_threads`
+        returned the job table untouched, so a hung worker or one killed by a
+        BaseException simply disappeared from the caller's view while still
+        claiming to be running.
+        """
         deadline = time.monotonic() + max(0.1, float(timeout))
-        for t in list(self._threads.values()):
+        for job_id, t in list(self._threads.items()):
             rem = max(0.0, deadline - time.monotonic())
             if rem > 0 and t.is_alive():
                 t.join(timeout=rem)
+            job = self._jobs.get(job_id)
+            if job is None:
+                continue
+            if t.is_alive():
+                if _finish_job(job, "failed", error=f"worker did not finish within {timeout}s"):
+                    _emit_job_event("job_failed", job, reason="join_timeout")
+            elif job.status not in _TERMINAL_STATUSES:
+                # Thread is gone but the job never reached a terminal state --
+                # a BaseException escaped before the finally could run, or the
+                # worker returned without recording. Either way the table must
+                # not keep claiming it is running.
+                if _finish_job(job, "failed", error="worker thread ended without a terminal state"):
+                    _emit_job_event("job_failed", job, reason="died_without_terminal_state")
         return list(self._jobs.values())
 
     def format_jobs(self) -> str:

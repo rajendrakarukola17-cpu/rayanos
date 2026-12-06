@@ -5,6 +5,7 @@ with returncode, stdout, stderr, and timeout status for every OS invocation.
 
 from __future__ import annotations
 
+import os
 import subprocess
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -27,6 +28,35 @@ class CommandResult:
         return (self.stdout or self.stderr).strip()
 
 
+def build_child_env(env: Mapping[str, str] | None = None) -> dict[str, str] | None:
+    """Build the environment for a child process, including the RY-06 request id.
+
+    A child process is a separate address space: it cannot read the parent's
+    `ContextVar`, so the only way to correlate it is an environment variable.
+    Doing that here -- the one helper every non-trivial spawn goes through --
+    means callers do not each have to remember.
+
+    Returns `None` when there is neither a request id nor an explicit env, so
+    the child inherits the parent environment exactly as before. That matters:
+    `env={...}` *replaces* rather than extends, so returning a near-empty dict
+    would strip PATH and break every command.
+    """
+    request_id = ""
+    try:
+        from . import events
+
+        request_id = events.current_request_id() or ""
+    except Exception:  # noqa: BLE001 - correlation must never break a command
+        request_id = ""
+
+    if env is None and not request_id:
+        return None
+    child = dict(os.environ) if env is None else dict(env)
+    if request_id:
+        child["CELINA_REQUEST_ID"] = request_id
+    return child
+
+
 def run_command(
     cmd: Sequence[str],
     *,
@@ -34,7 +64,11 @@ def run_command(
     env: Mapping[str, str] | None = None,
     cwd: str | None = None,
 ) -> CommandResult:
-    """Safely executes a command list without shell=True and returns CommandResult."""
+    """Safely executes a command list without shell=True and returns CommandResult.
+
+    The child receives `CELINA_REQUEST_ID` when a request id is bound, so the
+    work it does is attributable to the request that caused it.
+    """
     cmd_list = [str(c) for c in cmd]
     if not cmd_list:
         return CommandResult(returncode=2, stdout="", stderr="Empty command.", command=())
@@ -44,7 +78,7 @@ def run_command(
             capture_output=True,
             text=True,
             timeout=timeout,
-            env=dict(env) if env is not None else None,
+            env=build_child_env(env),
             cwd=cwd,
         )
         return CommandResult(

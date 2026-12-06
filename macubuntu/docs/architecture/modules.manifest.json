@@ -27,7 +27,7 @@
   "modules": {
     "celina_pkg": {
       "class": "core",
-      "inbound": 89
+      "inbound": 90
     },
     "celina_pkg.__main__": {
       "class": "optional",
