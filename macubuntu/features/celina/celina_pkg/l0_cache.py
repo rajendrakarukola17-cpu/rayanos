@@ -41,15 +41,75 @@ class L0Cache:
         messages: list[dict[str, Any]],
         gear: str = "fast",
         model: str = "",
+        conversation_id: str | None = None,
     ) -> str:
-        """Build a deterministic SHA-256 key from normalized messages, gear, and model."""
+        """Build a deterministic SHA-256 key from normalized messages, gear, and model.
+
+        `conversation_id` scopes a hit to one conversation. It is optional and
+        defaults to None, which reproduces the previous global behaviour --
+        callers are migrated deliberately rather than by changing what a cache
+        hit means under them.
+
+        Why the scope matters: the router builds `messages` as a *single* user
+        turn for the tier-1/tier-2 paths, so in practice this key is the prompt
+        text plus gear and model -- it does not vary with conversation history.
+        Without a conversation in the key, two different conversations that ask
+        the same question share one cached answer, and -- more visibly -- a
+        conversation that was just cleared is still answered from the cache
+        entry created before the clear.
+
+        Note `gear` and `model` are already part of the key. A finding that
+        claimed they were missing was checked and was wrong; only the
+        conversation scope was genuinely absent.
+        """
         parts: list[str] = [f"gear={gear}", f"model={model}"]
+        if conversation_id is not None:
+            parts.append(f"conversation={conversation_id}")
         for msg in messages:
             role = str(msg.get("role", "")).strip().lower()
             content = self._normalize_text(str(msg.get("content", "")))
             parts.append(f"{role}:{content}")
         raw = "\n".join(parts)
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+    def invalidate_conversation(self, conversation_id: str) -> int:
+        """Drop every cached entry scoped to `conversation_id`.
+
+        Keys are SHA-256 digests, so the conversation cannot be recovered from
+        them -- entries therefore carry their scope alongside the payload and
+        are matched on that. Returns the number of entries evicted.
+
+        This is what a "clear this chat" has to call. Scoping the key alone
+        only stops *future* collisions; without eviction, answers produced
+        before the clear keep being served after it.
+        """
+        scope = str(conversation_id)
+        with self._lock:
+            doomed = [
+                k
+                for k, (_expires, payload) in self._entries.items()
+                if payload.get("_conversation_id") == scope
+            ]
+            for k in doomed:
+                del self._entries[k]
+        return len(doomed)
+
+    def store(
+        self,
+        key: str,
+        payload: dict[str, Any],
+        conversation_id: str | None = None,
+    ) -> None:
+        """Store a deterministic response in the L0 cache."""
+        expires_at = time.monotonic() + self._ttl_seconds if self._ttl_seconds > 0 else float("inf")
+        stored = dict(payload)
+        if conversation_id is not None:
+            stored["_conversation_id"] = str(conversation_id)
+        with self._lock:
+            self._entries[key] = (expires_at, stored)
+            self._entries.move_to_end(key)
+            while len(self._entries) > self._max_entries:
+                self._entries.popitem(last=False)
 
     def lookup(self, key: str) -> dict[str, Any] | None:
         """Return cached response dict if present and unexpired, else None."""
@@ -66,16 +126,9 @@ class L0Cache:
                 return None
             self._entries.move_to_end(key)
             self._hits += 1
-            return dict(payload)
-
-    def store(self, key: str, payload: dict[str, Any]) -> None:
-        """Store a deterministic response in the L0 cache."""
-        expires_at = time.monotonic() + self._ttl_seconds if self._ttl_seconds > 0 else float("inf")
-        with self._lock:
-            self._entries[key] = (expires_at, dict(payload))
-            self._entries.move_to_end(key)
-            while len(self._entries) > self._max_entries:
-                self._entries.popitem(last=False)
+            # The scope marker is bookkeeping, not part of the response the
+            # caller asked for.
+            return {k: v for k, v in payload.items() if k != "_conversation_id"}
 
     def clear(self) -> None:
         with self._lock:

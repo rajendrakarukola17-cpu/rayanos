@@ -2216,7 +2216,17 @@ class CelinaRouter:
             # or a benchmark), synthesise one that is at least unique. The old
             # millisecond stamp collided under concurrency.
             req_id = f"req-{uuid.uuid4().hex[:16]}"
-        l0_key = _l0_mem_cache.make_key(messages=messages, gear=gear, model=str(config.LOCAL_MODEL))
+        # The L0 key is scoped to the conversation as well as the prompt. Without
+        # the scope, two conversations asking the same question share one cached
+        # answer, and a conversation that was just cleared is still answered from
+        # the entry created before the clear. See DESIGN_CLEAR_CHAT.md.
+        l0_conversation_id = self.conversation_id
+        l0_key = _l0_mem_cache.make_key(
+            messages=messages,
+            gear=gear,
+            model=str(config.LOCAL_MODEL),
+            conversation_id=l0_conversation_id,
+        )
         if not want_stream and not use_tools:
             t_l0 = time.perf_counter()
             cached = _l0_mem_cache.lookup(l0_key)
@@ -2255,7 +2265,7 @@ class CelinaRouter:
                 usage = llama_resp.get("usage", {})
                 result = {"message": {"role": "assistant", "content": content}, "raw": llama_resp}
                 if not want_stream and not use_tools and content:
-                    _l0_mem_cache.store(l0_key, result)
+                    _l0_mem_cache.store(l0_key, result, conversation_id=l0_conversation_id)
                 _llama_ms = (time.perf_counter() - t_llama) * 1000.0
                 _log_resolved(
                     resolved_at="L3",
