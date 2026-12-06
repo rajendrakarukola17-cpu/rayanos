@@ -62,14 +62,19 @@ Two properties of that tool are load-bearing and must stay true:
 - **It never edits the shipped unit.** It renders a copy under the destination
   directory. The repository keeps the literal placeholder, so the default-off
   guarantee is visible in the tree rather than hidden behind an install step.
-- **It refuses without an explicit UID.** There is no `os.getuid()` fallback in
-  the code. The tool's docstring claims one (`--uid`, else
-  `$CELINA_SESSION_UID`, else the invoking user's `os.getuid()`); that third
-  clause does not exist. **The code is right and the docstring is wrong**: a
-  fallback to the invoker's own UID is exactly the "compare callers against
-  themselves" failure this design removed from the daemon, and an installer that
-  silently chooses the UID defeats the point of making it explicit. Reported to
-  Agent 2; the docstring should be corrected, not the code.
+- **It refuses without an explicit UID.** The real UID comes from `--uid`, else
+  `$CELINA_SESSION_UID`, and from nowhere else; unset, empty, non-numeric or the
+  literal placeholder all raise `InstallRefused` (exit 2) before anything is
+  written. There is no `os.getuid()` fallback in code or docstring: a fallback
+  to the invoker's own UID is exactly the "compare callers against themselves"
+  failure this design removed from the daemon, and an installer that silently
+  chooses the UID defeats the point of making it explicit.
+
+  *History:* the first revision of this section reported the opposite — that the
+  docstring claimed a third `os.getuid()` fallback which the code lacked. That
+  was true of #140 when it was reviewed and is no longer true after merge; the
+  docstring now states the no-fallback rule explicitly. Recorded so the finding
+  is not re-raised against merged code.
 
 ### 2.2 The manual fallback (no installer tool present)
 
@@ -79,32 +84,35 @@ If the tool is unavailable on a host, the owner may still do steps 4–6 by hand
 own guards behave identically either way — see §3 — so a mistake is caught by
 the daemon, not by the editing method.
 
-### 2.3 Known incompatibility between #138 and #140 as they stand
+### 2.3 Was an incompatibility between #138 and #140; now a red `main`
 
-Tested, not reasoned about. #140's `render_unit()` validates the substituted text
-by taking everything after the first `--expected-uid` and requiring that first
-token to be digits. #138's unit has the placeholder *inside a comment block*,
-several lines before the `ExecStart`:
+Both PRs are merged, #140 at `11:36:54Z` and #138 at `11:37:11Z` — #140 first,
+#138 seventeen seconds later. **`main` is red because of that order**, and it is
+red in exactly the way this section used to predict.
 
-```
-# --expected-uid is REQUIRED and has no fallback: ...
-    --expected-uid SUBSTITUTE_SESSION_UID \
-```
+What the old text said, and what is now true:
 
-so after substitution the first token is `is`:
+| Claim when #138 was open | State on `main` at `f358166` |
+| --- | --- |
+| `render_unit()` takes the first token after the first `--expected-uid`, so #138's comment block yields `is` | **Fixed** — `_exec_start_value()` now skips `#` lines and joins `\` continuations, and reads only a real `ExecStart=`. It renders #138's shipped unit correctly. |
+| `test_repo_unit_has_no_placeholder_to_substitute` asserts the placeholder is **absent** from the shipped unit | **Still there, unchanged** — line 149, still commented *"placeholder arrives with PR #138"*. It is the one test in `test_broker_unit_install.py` that fails: `assert 'SUBSTITUTE_SESSION_UID' not in shipped`. The other 12 pass. |
 
-```
-InstallRefused: --expected-uid is not bound to a numeric UID ('is'); refusing
-```
+So the tool learned to read the merged unit and the test never learned the
+placeholder now exists. The test encodes #140's pre-merge assumption: *on current
+main the shipped unit carries no placeholder*. After #138 that assumption is
+false, and the assertion is the only thing that enforces it.
 
-**#140 refuses to install #138's unit.** Neither PR is wrong in isolation; they
-have not yet been tested together. Fix belongs in #140's `render_unit` — parse
-the `ExecStart` continuation lines, or search for the placeholder specifically -
-and #140's own test `test_repo_unit_has_no_placeholder_to_substitute` asserts
-`"SUBSTITUTE_SESSION_UID" not in shipped` with the comment *"placeholder arrives
-with PR #138"*, so that test must be updated in the same change. Reported for
-Agent 2; **not fixed here**, because `install_broker_unit.py` is not my file and
-#140 is not my PR.
+**Consequence:** `macubuntu/tests/test_broker_unit_install.py` is red on `main`,
+which fails the `macubuntu test suite` job and, through the same file, the
+`lint-and-security-tests` job of `.github/workflows/ci.yml`. Both were green on
+#140's own head (`15184e5`) and on #138's head (`b31a95d`), and red on the merge
+`f358166` — a semantic conflict no per-branch run could have seen.
+
+**The fix is not in this document's gift.** It belongs to whoever owns the
+installer now: the assertion should become "the shipped unit carries the
+placeholder, and `render_unit` binds it", which is what the two lines after it
+already test. **Not fixed here** — `tools/install_broker_unit.py` and its test
+belong to Agent 2's PR, and a doc-only change must not carry a test edit.
 
 The sequence, which is the unit's own header comment (§5 of the unit):
 
@@ -221,3 +229,8 @@ not depend on the UID check.
   not a genuinely different process identity.
 - The behaviour of `Restart=on-failure` with exit status 2 under a real user
   manager.
+- The §2.3 test failure was reproduced on Debian 12 / Python 3.11, not under the
+  CI runner's Python 3.12. The assertion is a plain `not in` on text and cannot
+  be interpreter-dependent, but the claim "this is what CI is tripping on" rests
+  on matching the failure to the only red test in that file, not on reading CI's
+  own traceback — the job log is not retrievable from this sandbox.
