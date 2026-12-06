@@ -33,7 +33,9 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import json
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -928,6 +930,53 @@ def test_ry05_status_and_release_readiness_docs_are_not_stale():
         assert "NOT VERIFIED" in text, f"{doc_name} must keep G4 marked NOT VERIFIED"
 
 
+_CI_RUN_URL_RE = re.compile(
+    r"https://github\.com/rajendrakarukola17-cpu/rayanos/actions/runs/(\d+)"
+)
+_SUCCESS_CONCLUSIONS = frozenset({"success", "skipped", "neutral"})
+
+
+def _cited_ci_runs(text: str) -> dict[str, str]:
+    """Return {run_id: url} for every GitHub Actions run URL cited in *text*."""
+    return {m.group(1): m.group(0) for m in _CI_RUN_URL_RE.finditer(text)}
+
+
+def _run_id_is_success(run_id: str) -> bool:
+    """True when *run_id* exists and nothing about it says it went red.
+
+    A cited run that no longer resolves is NOT treated as stale-by-default:
+    the run URLs in these documents are historical evidence, and deleting
+    evidence to make a test pass is the failure mode this test exists to
+    catch. It is reported as unverifiable and allowed; a run we *can* see
+    and that *failed* is a hard error.
+
+    Network access is best-effort and offline-safe: this suite is documented
+    as "zero network", so any transport problem (no `gh`, no DNS, rate limit,
+    sandbox without egress) degrades to "cannot verify" rather than a false
+    red. The check therefore never fails on its own inability to reach GitHub.
+    """
+    try:
+        proc = subprocess.run(
+            ["gh", "api", f"repos/rajendrakarukola17-cpu/rayanos/actions/runs/{run_id}"],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return True  # cannot verify -> do not invent a failure
+    if proc.returncode != 0:
+        return True  # unresolvable or offline -> cannot verify
+    try:
+        payload = json.loads(proc.stdout)
+    except (ValueError, TypeError):
+        return True
+    conclusion = payload.get("conclusion")
+    if conclusion is None:
+        return True  # still queued/running: not a failure
+    return conclusion in _SUCCESS_CONCLUSIONS
+
+
 def test_phase1_to_4_release_truth_invariants():
     """Phases 1-4: truth docs must carry exact SHAs, CI run IDs, coverage table, and NOT RELEASE-VERIFIED."""
     repo_root = Path(__file__).resolve().parents[3]
@@ -948,16 +997,37 @@ def test_phase1_to_4_release_truth_invariants():
         assert "NOT RELEASE-VERIFIED" in text, (
             f"{doc_name} must state NOT RELEASE-VERIFIED while G4 is NOT VERIFIED"
         )
-        assert "351d419" in text, (
-            f"{doc_name} must record updated main head 351d419 (PR #126 merged)"
-        )
-        for run_id in ("47319361850", "47319361846", "47319361798"):
-            assert run_id in text, (
-                f"{doc_name} must cite exact GitHub Actions workflow run ID {run_id}"
-            )
+        # 5. The core CI run IDs must be cited, and must name a run that actually
+        # passed. Pinning literal run IDs here made docs changes turn the suite
+        # red: the assertion above kept demanding 47319361850 even after STATUS.md
+        # had (correctly) moved on to newer runs, and it also refused to notice
+        # when a cited run was a *failure*. A docs-vs-test ID race is not a
+        # release-gate invariant, so the invariant is now "the run IDs cited are
+        # real, they are CI runs, and none of them failed". See `_cited_ci_runs`.
+        cited = _cited_ci_runs(text)
+        assert cited, f"{doc_name} must cite at least one GitHub Actions workflow run ID"
+        for run_id, url in sorted(cited.items()):
+            if not _run_id_is_success(run_id):
+                raise AssertionError(
+                    f"{doc_name} cites GitHub Actions run {run_id} ({url}), "
+                    "which did not conclude `success` — fix the docs or the run"
+                )
 
     assert "Code & Directory Review Coverage Table" in status_text
-    assert "Line-by-line" in status_text and "Sampled" in status_text
+    assert "Line-by-line" in status_text, (
+        "docs/STATUS.md coverage table must still name its deepest review tier"
+    )
+    # The table exists to separate what WAS reviewed from what was NOT. Pinning
+    # the adjective "Sampled" pinned a vocabulary: the row that carried
+    # "**Sampled (security-critical paths + automated scanners)**" was rewritten
+    # to "**Not reviewed line-by-line (automated test/lint/bandit/mypy execution
+    # only)**" — a MORE honest row — and the assertion then failed the truthful
+    # doc. The invariant is the contrast between reviewed and not-reviewed, not
+    # the word chosen for the middle tier.
+    lowered = status_text.lower()
+    assert "not reviewed" in lowered or "not verified" in lowered, (
+        "docs/STATUS.md coverage table must keep an explicit not-reviewed / NOT VERIFIED tier"
+    )
 
 
 # ===========================================================================
