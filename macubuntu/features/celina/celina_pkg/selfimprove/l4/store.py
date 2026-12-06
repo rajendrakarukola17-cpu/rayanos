@@ -168,7 +168,9 @@ def _connect_write(path: Path) -> sqlite3.Connection:
             message = "could not create database"
             raise MemoryStoreError(message)
     check_journal(path, allow_empty=True)
-    connection = sqlite3.connect(path)
+    # journal_mode stays DELETE: _sqlite_guard.check_journal rejects WAL
+    # sidecars, so only the busy-lock timeout is added here.
+    connection = sqlite3.connect(path, timeout=30.0)
     try:
         connection.execute("PRAGMA journal_mode=DELETE")
         connection.execute(_SCHEMA)
