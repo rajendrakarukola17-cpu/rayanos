@@ -210,3 +210,24 @@ class TestJsonFlag:
     def test_no_other_flag_has_a_triple_hyphen(self, monkeypatch, tmp_path):
         offenders = [a for a in self._argv(monkeypatch, tmp_path) if a.startswith("---")]
         assert offenders == [], f"malformed flags: {offenders}"
+
+
+def test_sensevoice_timeout_is_reported_as_model_unavailable(monkeypatch, tmp_path):
+    """A hung voice child is converted to a bounded, honest backend failure."""
+    import subprocess
+
+    binary = tmp_path / "sensevoice"
+    binary.write_text("#!/bin/sh\nexit 0\n")
+    binary.chmod(0o755)
+    model = tmp_path / "m.gguf"
+    model.write_bytes(b"x" * 16)
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            subprocess.TimeoutExpired(kwargs.get("timeout", 0), args[0])
+        ),
+    )
+
+    with pytest.raises(vb.ModelNotAvailable, match="timed out"):
+        vb.RealSenseVoiceBackend(model_path=model, binary=binary)._transcribe_binary(b"RIFFfake")

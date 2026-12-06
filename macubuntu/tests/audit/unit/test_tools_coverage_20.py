@@ -74,6 +74,9 @@ def test_search_in_files_empty_query(monkeypatch):
 def test_search_in_files_no_matches(monkeypatch):
     """CB: search_in_files with query no matches → 'No matches' message."""
     monkeypatch.setattr(tools.os, "walk", lambda top: iter([]))
+    # Force the bounded Python fallback; ripgrep would search the repository
+    # and find this test's query in its own source.
+    monkeypatch.setattr(tools.shutil, "which", lambda name: None)
     result = tools.search_in_files("nonexistent_pattern_xyz")
     assert "No matches" in result or "no matches" in result.lower()
 

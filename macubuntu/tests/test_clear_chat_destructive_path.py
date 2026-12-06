@@ -1,15 +1,13 @@
 """The "clear chat" button must never silently wipe every conversation.
 
-`MemoryDB.clear_history()` with no argument is a host-wide delete. That is a
-legitimate action, but it is not what a button labelled "clear this chat" means
--- and `island_ui._clear_chat()` used to call exactly that while setting the
-label to "Short-term conversation history cleared."
+`MemoryDB.clear_history()` requires a conversation ID. This prevents a button
+labelled "clear this chat" from ever widening into a host-wide delete.
 
 The damage was latent rather than visible: nothing called `start_conversation()`,
 so every turn on the machine lived in the single 'default' bucket and a global
 delete *looked* like a scoped one. The moment a second conversation existed, the
 button would destroy it. These tests pin the call site so that cannot come back,
-and pin the API contract that makes the two actions distinguishable.
+and pin the API contract that rejects an unscoped destructive operation.
 """
 
 from __future__ import annotations
@@ -47,14 +45,15 @@ class TestClearHistoryContract:
             "clearing conv-A destroyed conv-B — the scoped clear is not scoped"
         )
 
-    def test_unscoped_clear_is_still_available_as_the_explicit_opt_in(self, db: MemoryDB):
+    def test_unscoped_clear_is_rejected(self, db: MemoryDB):
         db.add_message("user", "hello from A", conversation_id="conv-A")
         db.add_message("user", "hello from B", conversation_id="conv-B")
 
-        db.clear_history()
+        with pytest.raises(TypeError):
+            db.clear_history()
 
-        assert db.get_recent_messages(conversation_id="conv-A") == []
-        assert db.get_recent_messages(conversation_id="conv-B") == []
+        assert len(db.get_recent_messages(conversation_id="conv-A")) == 1
+        assert len(db.get_recent_messages(conversation_id="conv-B")) == 1
 
     def test_return_value_distinguishes_cleared_from_empty(self, db: MemoryDB):
         db.add_message("user", "one", conversation_id="conv-A")

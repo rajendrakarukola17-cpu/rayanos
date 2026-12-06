@@ -256,11 +256,25 @@ class TestWiringInSource:
             "destructive prompt would delete"
         )
 
-    def test_reset_handles_a_missing_clear_all_history(self):
-        src = self._method_src("_reset_all_memory")
-        assert "clear_all_history" in src, "reset no longer prefers the dedicated method"
-        assert "clear_history(None)" in src, (
-            "reset has no fallback for builds without clear_all_history()"
+    def test_reset_uses_only_the_dedicated_global_method(self):
+        """Inspect Call nodes, not text — the docstring mentions clear_history()."""
+        src = _ISLAND_UI.read_text(encoding="utf-8")
+        tree = ast.parse(src)
+        method = next(
+            n for n in ast.walk(tree)
+            if isinstance(n, ast.FunctionDef) and n.name == "_reset_all_memory"
+        )
+        calls = [
+            n
+            for n in ast.walk(method)
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+        ]
+        attrs = [c.func.attr for c in calls]
+        assert "clear_all_history" in attrs, "reset must call the dedicated global method"
+        assert "clear_history" not in attrs, (
+            "reset must not reach the global delete through clear_history() -- "
+            "with a mandatory conversation_id that would silently target the "
+            "wrong scope or raise"
         )
 
     def test_handlers_exist(self):

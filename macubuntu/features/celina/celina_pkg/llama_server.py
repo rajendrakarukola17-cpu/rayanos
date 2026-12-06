@@ -566,6 +566,7 @@ class LlamaServer:
                 exc.code,
             )
             self._sleeping = False
+            self.state = STATE_READY
             return False
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             _LOG.debug("sleep request to %s failed: %s", self.base_url, exc)
@@ -573,10 +574,12 @@ class LlamaServer:
             # means the next chat() will try wake(), which is the correct move
             # when we do not know the server's state.
             self._sleeping = False
+            self.state = STATE_READY if self.running() else STATE_FAILED
             return False
 
         if not accepted:
             self._sleeping = False
+            self.state = STATE_READY
             return False
 
         # A 2xx means the request was accepted, not that the weights left RAM.
@@ -593,6 +596,7 @@ class LlamaServer:
                 self.base_url,
             )
             self._sleeping = False
+            self.state = STATE_READY
             return False
         self._sleeping = observed
         if not observed:
@@ -600,6 +604,9 @@ class LlamaServer:
                 "POST %s/sleep was accepted but /props still reports is_sleeping=false",
                 self.base_url,
             )
+            self.state = STATE_READY
+            return False
+        self.state = STATE_SLEEPING
         return observed
 
     @_serialized
@@ -635,14 +642,17 @@ class LlamaServer:
                             self.base_url,
                         )
                         self._sleeping = False
+                        self.state = STATE_FAILED if not self.running() else STATE_SLEEPING
                         return False
                     if observed is False:
                         self._sleeping = False
+                        self.state = STATE_READY
                         return True
                     _LOG.warning(
                         "POST %s/wake was accepted but /props still reports is_sleeping=true",
                         self.base_url,
                     )
+                    self.state = STATE_SLEEPING
                     return False
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             # Expected when the server is asleep or absent; the fallback below
@@ -666,11 +676,14 @@ class LlamaServer:
                     self.build_command(self.model_path)[0] if self.model_path else None,
                 )
                 self._sleeping = False
+                self.state = STATE_FAILED
                 return False
             self._sleeping = False
+            self.state = STATE_READY
             return True
 
         # No in-process fallback was attempted, so we cannot claim success.
+        self.state = STATE_SLEEPING if self._sleeping and self.running() else STATE_FAILED
         return False
 
     @_serialized
