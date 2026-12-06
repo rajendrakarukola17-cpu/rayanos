@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import asyncio
 import logging
 import math
 import os
@@ -21,7 +22,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from .. import approval, config, evidence, telemetry
+from .. import approval, config, events, evidence, telemetry
 from ..planner.scaffolding import LogicalScaffolder
 from ..planner.task_graph import TaskGraph
 from ..world_model import OSWorldModel
@@ -205,22 +206,51 @@ class AutonomyEngine:
 
     @telemetry.agent_span("autonomy_engine", self_attr="tracer", governance_tier="autonomy")
     def step(self, *, state: dict[str, Any] | None = None) -> str | None:
-        """Consume and process at most one runnable task. Returns task_id or None."""
+        """Consume and process at most one runnable task. Returns task_id or None.
+
+        The task id is bound as the RY-06 request id for the duration of the
+        task, so every event emitted while one task executes is correlatable to
+        it. Before this, `route_for_autonomy` was called with no request id in
+        context at all, so nothing downstream could be traced back to a task.
+        """
         task = self.graph.next_runnable(state=state)
         if task is None:
             return None
+        task_id = str(task["id"])
+        token = events.set_request_id(task_id)
+        self._emit_task_event("task_started", task_id)
         try:
-            self._execute_one(task, state=state)
-        except CircuitBreakerTripped as exc:
-            # P0-9: @reliable timeout (max_seconds) fires outside _execute_one's
-            # try/except — transition the task out of "running" so it never sticks.
-            task_id = str(task["id"])
-            log.exception("Autonomous task %s tripped circuit breaker", task_id)
-            self.graph.mark(task_id, "failed", error=str(exc))
-            self._emit_state(task_id, "failed")
-            return str(task["id"])
-        self.graph.advance_control_nodes(state=state)
-        return str(task["id"])
+            try:
+                self._execute_one(task, state=state)
+            except CircuitBreakerTripped as exc:
+                # P0-9: @reliable timeout (max_seconds) fires outside _execute_one's
+                # try/except — transition the task out of "running" so it never sticks.
+                log.exception("Autonomous task %s tripped circuit breaker", task_id)
+                self.graph.mark(task_id, "failed", error=str(exc))
+                self._emit_state(task_id, "failed")
+                self._emit_task_event("task_failed", task_id, error=str(exc))
+                return task_id
+            except asyncio.CancelledError:
+                # CancelledError is a BaseException in 3.8+, so it is caught
+                # explicitly rather than via a blanket BaseException handler --
+                # the project forbids those, and rightly: `except BaseException`
+                # around task execution would also swallow a genuine crash.
+                self._emit_task_event("task_cancelled", task_id)
+                raise
+            self.graph.advance_control_nodes(state=state)
+            self._emit_task_event("task_finished", task_id)
+            return task_id
+        finally:
+            events.reset_request_id(token)
+
+    def _emit_task_event(self, event_type: str, task_id: str, **extra: Any) -> None:
+        """Emit an autonomy task lifecycle event; never let telemetry fail a task."""
+        payload: dict[str, Any] = {"task_id": task_id}
+        payload.update(extra)
+        try:
+            events.emit(event_type, payload)
+        except Exception as exc:  # noqa: BLE001 - telemetry must not break the task
+            log.debug("autonomy event %s for task %s failed: %s", event_type, task_id, exc)
 
     def run_until_idle(self, *, max_steps: int = 100, state: dict[str, Any] | None = None) -> int:
         processed = 0

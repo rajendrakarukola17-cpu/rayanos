@@ -37,7 +37,7 @@ Ordered by inbound imports (how much of the package depends on them).
 
 | Module | Inbound |
 | --- | --- |
-| `celina_pkg` | 89 |
+| `celina_pkg` | 90 |
 | `celina_pkg.sqlite_utils` | 10 |
 | `celina_pkg.approval` | 9 |
 | `celina_pkg.connectors.base` | 7 |
