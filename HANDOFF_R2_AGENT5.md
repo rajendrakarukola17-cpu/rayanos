@@ -1,61 +1,57 @@
 # Round 2 Independent Verification — Agent 5 Handoff (`HANDOFF_R2_AGENT5.md`)
 
 - **Agent:** Agent 5 (`A5`, Independent Verifier & Release)
-- **Branch / PR:** `arena/8702795e-rayanos` · PR [`#122`](https://github.com/rajendrakarukola17-cpu/rayanos/pull/122)
+- **Branch:** `arena/8702795e-rayanos` *(prior PR [`#122`](https://github.com/rajendrakarukola17-cpu/rayanos/pull/122) merged at `717858f`)*
 - **Phase 1 Audit Baseline:** `792feb9fec32a4a153a4ec0779e62827f536a0ea` ([`docs/BASELINE_792FEB9.md`](docs/BASELINE_792FEB9.md))
-- **Prior `main` Checkpoint:** `f8c724bd8ba4e95b35bdd34e0e4510a340938ed1` (`f8c724b`)
-- **Current `origin/main` Re-Verified:** `351d41949b3656a4669685e1acf0df8adb093ef4` (`351d419`, PR `#126` merged)
+- **Prior `main` Checkpoints:** `f8c724b` → `351d419` → `27b9254` (PR `#134`, full 5,528-test double-run) → `ec2f001` (PRs `#135`+`#139`) → `bde26a5` (PR `#137` `D-03`+`D-05`)
+- **Current `origin/main` Re-Verified:** `bde26a5b257b157984565512a93b092166fbd1b8` (`bde26a5`, merge of PR `#137` `96ff9d8` — **D-04 did NOT land**, see `docs/STATUS.md §2D`)
 - **Overall Release Verdict:** **`NOT RELEASE-VERIFIED`**
-- **Date:** 2026-12-01
+- **Date:** 2026-12-06 (Post-Merge Rebase on `bde26a5` + #138 review-prompt on `b31a95d` + Combined @ `ac863c2`)
 
 ---
 
-## 1. Deliverables & Final Verification Pass Summary (Agent 5 Owned Files Only — Zero Product Code Edited)
+## 1. Post-Merge & Pre-Release Rerun Summary (Agent 5 Owned Files Only — Zero Product Code Edited)
 
-1. **PR `#128` (`9126e91`, Agent 3 — DRAFT) — Verdict: `Mypy & broker hardening PASS; 1-test fix needed before merge`:**
-   - Exact CI 7-file `mypy --strict --follow-imports=skip`: **FAIL** on `351d419` (`tools/__init__.py:314 [no-any-return]`) → **PASS (`Success: no issues found in 7 source files`)** on `9126e91`; `11/11` in `test_agent3_child_env_and_timeouts.py`; `celina-approval-broker.service` now has `SystemCallArchitectures=native`; `tools/unit_hardening_review.py --gate` passes (`CROSS_AGENT_PENDING == {}`).
-   - **NEW REGRESSION CAUGHT IN FULL PYTEST:** Emptying `CROSS_AGENT_PENDING` broke `macubuntu/tests/test_unit_hardening_review.py:227` (`TestCrossAgentRequestsStayVisible::test_exempted_gap_is_moved_not_deleted`), which hardcodes `celina-approval-broker.service` against the live dict.
-2. **PR `#127` (`0d6e224`, Agent 3 — DRAFT) — Verdict: `PASS (rebase onto #128)`:**
-   - `W-1` (per-call-site `WAYLAND_DISPLAY`), `W-2` (stderr only on failure), `W-3` (`LIMITATIONS.md` clipboard residual), and `mypy --strict` PASS (`16/16` tests pass). Conflicts with `#128` on `tools/__init__.py` & `test_agent3_child_env_and_timeouts.py` because both branch from `351d419`; clean vs `#122`.
-3. **PR `#123` (`c738c52`, Agent 2 — updated from `851461c`) — Verdict: `PASS (revert 1 formatting-only file vs #128; RY-03 NOT VERIFIED offline)`:**
-   - Reverted `telemetry.py`, `dispatch.py`, and `test_agent5_adversarial_verification.py` → **CLEAN** vs `#124` and `#122`.
-   - `D-06` (`macubuntu/uninstall.sh`) completed (`bash -n` OK; `celina-ebpf-sensor.service`, `macubuntu-ram-change.service`, `celina-npu@.service`, `ydotoold.service`, `rm -rf "/etc/macubuntu"`, D-Bus/Polkit cleanup); `D-01`/`D-02`/`H-01..03` & `43/43` targeted tests PASS.
-   - Independently verified real local HTTP server tests: HTTP `206` missing `Content-Range` (`download_models.py:450`) restarts cleanly (`['bytes=400-', None]`) and clean-FIN premature EOF preserves `.part` & resumes (`[None, 'bytes=700-']`).
-   - **Remaining merge hygiene:** Revert formatting-only diff on `macubuntu/tools/unit_hardening_review.py` to avoid conflicting with `#128`. `RY-03` remains `NOT VERIFIED` (offline).
-4. **PR `#124` (`bc7e473`, Agent 1 — unchanged since prior pass) — Verdict: `FAIL (1 remaining functional blocker + 1 ownership overlap)`:**
-   - `_drain_stderr` OOM & lifecycle fixes PASS (`ops-layer` `47360635542`, `Celina CI` `47360635519`, `Baseline` `47360635528`, `CodeQL` all PASS).
-   - **STILL OPEN:** `router.py:4748-4751` `@property def conversation_id` is still dead code inside `_agent4_available_ram_gb()` (`hasattr(CelinaRouter, "conversation_id") == False`) and `router.py:2619, 2620, 2637, 2638` omit `conversation_id=`; fails `test_r2_124_router_exposes_real_conversation_id_and_scopes_writes` in BOTH combined-merge runs. Also revert overlapping edit to `test_agent5_adversarial_verification.py`.
-5. **PR `#125` (`ea87904`, Agent 3 docs — updated from `9883b3f`) — Verdict: Design docs `PASS`; Phase 2 `NOT VERIFIED` (awaiting D6):**
-   - Pure docs (`HANDOFF_R2_AGENT3.md`, `GATE47_AGENT3_DESIGN.md`, `GATE47_AGENT3_HOST_VERIFICATION.md`); zero code changes (`6/6` hashes OK); clean vs `#128`/`#122`. Owner has not answered D6 yet.
-6. **Agent 4 (`D-03`, `D-04`, `D-05`, `test_voice_backend_select.py` isolation; `RY-06` retired/unspec'd):**
-   - Confirmed across repo, GitHub Issues/PRs `#121`–`#128`, and Linear (`RA-1`–`RA-7`) that `RY-06` has no written spec in repo or Linear, and `#124` already owns `main_brain.py`/`dispatch.py`. No Agent 4 PR opened yet for `D-03`, `D-04`, `D-05`, and `test_voice_backend_select.py:62, 94`.
-7. **Temporary Combined Merge Double-Run (`351d419 + #128 + #123 + #124 + #125 + #122`):**
-   - Executed TWICE in fresh non-root `/tmp/a5-final-pass` (deleted before commit) on Python `3.11.2` (`numpy==2.4.6` vs CI Python `3.12` `numpy==2.5.5`, `onnxruntime` omitted): **IDENTICAL results across Run #1 and Run #2 (0 flakiness)**.
-   - **ALL static & governance gates PASS** (`ruff check`/`format`/`S,B,ASYNC`, 7-file `mypy --strict`, `bandit -ll` 0 Medium/High, 6/6 `pip-audit` 0 CVEs, `verify_layer.sh`, `update_protected_hashes` 6/6, `classify_modules` 273, `check_tool_parity --strict` 106, `check_optional_imports --strict` 0, `check_silent_failures --strict` 0, `unit_hardening_review --gate`, `validate_codeowners`, `validate_configs` 3/3, `manifest_integrity`, `check_tool_pins_sync`, `check_version_consistency` `4.4.0`).
-   - **Acceptance suite (48 tests):** **47 passed, 1 failed, 0 xfailed** on both runs (every formerly `xfail`-gated `#124` & `#123` test executed strictly; ONLY failure is `#124` `CelinaRouter.conversation_id`).
-   - **Full `pytest tests/`:** ONLY **2 deterministic failures** (`#124` `test_r2_124_router_exposes_real_conversation_id_and_scopes_writes` + `#128` `test_unit_hardening_review.py:227`).
+1. **`origin/main` (`27b9254` → `bde26a5`) — ALL CORE CI WORKFLOWS GREEN (sandbox Python 3.11, `numpy==2.4.6`, no `onnxruntime`; authoritative CI Python 3.12):**
+   - **Merged since `351d419`:** `#121` (`cf33a0d`), `#123` (`eaf1296`), `#129` (`cd5293e`), `#122` (`717858f`), `#125` (`05898b1`), `#127` (`f168f02`), `#130` (`ba6bd28`), `#132` (`9ec4618`, supersedes `#124`), `#134` (`27b9254`), `#135` (`a78c074`), `#139` (`ec2f001`), and **`#137` (`bde26a5` — `D-03`+`D-05` only, 4 files; D-04 NOT included, §2D)**.
+   - **Full double-run on `origin/main @ 27b9254`** (fresh non-root `/tmp/a5-rerun`, deleted before commit; sandbox Python 3.11.2, `numpy==2.4.6` substituted for `numpy==2.5.5` and `onnxruntime` omitted; authoritative CI Python 3.12 `numpy==2.5.5`): **5,528 collected tests (sandbox Python 3.11, see note; authoritative CI 3.12), 0 failures on BOTH Run #1 and Run #2**; **48/48** Agent 5 acceptance tests PASS (`0 xfailed`, sandbox Python 3.11, same substitution; authoritative CI 3.12); ALL static/security/governance gates (`ruff`, 7-file `mypy --strict`, `bandit -ll`, 6/6 `pip-audit` 0 CVEs, `verify_layer.sh`, `unit_hardening_review --gate`, `6/6` protected hashes, `273` modules) **PASS on Run #1 & Run #2** (authoritative on CI 3.12).
+   - **Post-merge double-run on `origin/main @ ec2f001` (`#135` + `#139` — sandbox Python 3.11, `numpy==2.4.6`, no `onnxruntime`; authoritative CI 3.12):** **`97/97` targeted tests PASS** (sandbox Python 3.11, see note; authoritative CI 3.12) on both runs (`48` acceptance + `test_d02_root_helper.py` + `test_agent5_audit_fixes.py` + `test_unit_hardening_review.py` + `test_agent3_child_env_and_timeouts.py`); `D-02` (polkit-bound `/usr/local/libexec/macubuntu-remove-helper`, no direct fallback) is **CLOSED**, `.coderabbit.yaml` workflow failure is **FIXED**, and `unit_hardening_review --gate` is enforced in `celina-ci.yml`.
+   - **GitHub Actions on `ec2f001`:** `Celina CI` (`47558346421`), `ops-layer` (`47558346338`), `macubuntu Security, Reliability & Hardware CI` (`47558346339`), and `CodeQL Advanced` (`47558346283`) = **ALL `success`**! External third-party `Codacy Security Scan` (`47558346336`) fails fast on empty SARIF.
+   - **GitHub Actions on `bde26a5`:** `Celina CI` (`47560312911`), `ops-layer` (`47560312938`), `macubuntu Security` (`47560312919`), `CodeQL` (`47560312945`) = **ALL `success`**; `Codacy` (`47560312969`) fails fast on empty SARIF. `#137` 4-file merge verified (`backend.py` + `metadata.json` + 2 test files). **D-04 animation/caller-check did NOT land** — see `docs/STATUS.md §2D` (card renders on GNOME 46-49 without fade/timeout, unguarded D-Bus export still OPEN).
+2. **Residual Defects on `origin/main` (`bde26a5` → fixes in `#141` unmerged):**
+   - **`router.py:2642, 2643, 2660, 2661` — fixed in `#141` (`c2c87d0` @ `c2c87d0cb8027c05c96433e0c27f05246bf9d693`), unmerged — CLOSED only after merge verifying SHA** (still `OPEN` on `bde26a5`; 11-test `test_router_conversation_scoping.py` — sandbox Python 3.11, `numpy==2.4.6`, no `onnxruntime`; authoritative CI 3.12 — 11 passed on `c2c87d0`).
+   - **Missing root `LICENSE` still `OPEN`:** `ls LICENSE` → No such file on `bde26a5`; `git ls-tree bde26a5` has no `LICENSE`.
+   - **`RY-06` `PARTIAL` — fixed in `#141` (`c2c87d0`), pending thread-propagation:** `events.py:emit()` had no `request_id` on `bde26a5`; PR `#141` implements `ContextVar` `request_id` + `_stage()` `finally` one-completion-per-stage (14 tests, 36 contract, 5513→5527 — sandbox Python 3.11, see note; authoritative CI 3.12) — **PARTIAL pending Agent 4 thread-propagation test**.
+   - **`D-04` caller check still `OPEN` — degraded not broken on GNOME 46-49:** on GNOME 46-49 has no animation and no 45 s auto-dismiss (`easeAsync` + `timeout_add_seconds_once` need GNOME 50+; see `docs/STATUS.md` §2D) — degraded, not broken; unguarded D-Bus export still `OPEN`.
+3. **Independent Diff-First Audit + Full Review-Prompt on `b31a95d` + Combined `ac863c2`:**
+   - **PR `#138` @ `b31a95d` (`b31a95da0458a12d14ddf094153da96036c569f1`, DRAFT, Agent 3 — 30 tests — sandbox Python 3.11, `numpy==2.4.6`, no `onnxruntime`; authoritative CI 3.12 — not merge-ready until live-host verification):** Gate 4.7 connection-bound grants, UI `revoke-all`, mandatory `--expected-uid` (deny-only, `SUBSTITUTE_SESSION_UID` placeholder fail-closed) + *ui_ready* grace `set/clear`. Fails-before (`13 failed, 5 passed` on `27b9254`, sandbox Python 3.11, see note; authoritative CI 3.12) → **30 passed** on `b31a95d` (sandbox Python 3.11, see note; authoritative CI 3.12); `6/6` protected hashes OK; all 5 core CI jobs PASS. **Full review-prompt (prior PASS did NOT cover these):** 100-way double-execute **0/100 fails**, revoke-all race **PASS**, audit-failure **PASS**, `SUBSTITUTE_SESSION_UID` **fail-closed exit 2**, binding-ON **PASS**, 20 repeats **0/20 fails**, *ui_ready* **PASS** (wait early / wait denies / set/clear lifecycle / foreign 100 cannot spend — see `docs/STATUS.md §2C`). Combined `main`+`#136`+`#138`+`#140`+`#141`+`#142` @ `ac863c2` merges without conflict and same review **PASS** (see §2E). Live broker host E2E remains `NOT VERIFIED` (G4).
+   - **PR `#137` (`96ff9d8` → **`MERGED` @ `bde26a5`):** Fixed `D-03` + `D-05` (4 files, `12/12` PASS — sandbox Python 3.11, see note; authoritative CI 3.12); all 5 core CI jobs PASS and `bde26a5` re-ran all 4 core CI jobs PASS. **D-04 did NOT land** (on GNOME 46-49 has no animation and no 45 s auto-dismiss — degraded, not broken — see `STATUS.md §2D`).
+   - **PR `#136` (`03523c6`, DRAFT, Agent 3 — `PASS; docs-only`):** `AGENT3_TASK_REPORT_27b9254.md` + `macubuntu/GATE47_AGENT3_DESIGN.md` G1–G4 revision; all 5 core CI jobs PASS. Phase 2 broker client still awaits Owner Decision **D6**.
+   - **PR `#131` (`7404d3d`, DRAFT — `OBSOLETE / CLOSE`):** Its single remaining change (`celina-approval-broker.service` `SystemCallArchitectures=native`) already merged via PR `#135` (`a78c074`).
+   - **Merge matrix:** **0 conflicts** across ALL pairwise & combined octopus merges of `#135 + #137 + #138 + #136` (`113/113` combined targeted tests PASS — sandbox Python 3.11, `numpy==2.4.6`, no `onnxruntime`; authoritative CI 3.12) and `bde26a5`+`#136`+`#138`+`#140`+`#141`+`#142` @ `ac863c2` merges clean (`Automatic merge went well` — see `STATUS.md §2E`).
+4. **Items Still Open on `origin/main` (`bde26a5` — fixes in `#140`+`#141`+`#142` unmerged, combined @ `ac863c2`):**
+   - **`RY-06` `PARTIAL`:** request-ID correlation + one-completion-per-stage in `#141` (`c2c87d0`, sandbox Python 3.11, `numpy==2.4.6`, no `onnxruntime`; authoritative CI 3.12) — pending thread-propagation test.
+   - **`router.py:2642, 2643, 2660, 2661` — fixed in `#141` (`c2c87d0`), unmerged — CLOSED only after merge verifying SHA** (still `OPEN` on `bde26a5`).
+   - **`D-04` `OPEN` — degraded not broken:** on GNOME 46-49 has no animation and no 45 s auto-dismiss (`easeAsync` + `timeout_add_seconds_once` need GNOME 50+) — degraded, not broken (see `STATUS.md` §2D); unguarded D-Bus export still `OPEN` + `test_voice_backend_select.py` missing `onnxruntime` isolation.
+   - **`NEW-07` (`OPEN`):** still no root `LICENSE` file on `origin/main @ bde26a5`.
+   - **`RY-03`:** `models/pins.proposed.json` all `BLOCKED` offline (zero real HF SHA-256 hashes pinned; `models/RY03_PINNING_RUNBOOK.md` added by `#135`) — `check_pins_file.py` added in `#140` (`9e02c95`) to refuse guessed pins.
+   - **G4 (`G4-1`–`G4-8`):** still **`NOT VERIFIED`** (zero clean Ubuntu 26.04 VM or 8 GB hardware logs; `ac863c2` combined not live-verified).
 
 ---
 
 ## 2. Remaining Requests to Other Agents (Outside Agent 5 Write Scope — Per Rule R1)
 
-1. **Agent 3 (`#128` `9126e91` & `#127` `0d6e224`):**
-   - Fix `macubuntu/tests/test_unit_hardening_review.py:227` (`TestCrossAgentRequestsStayVisible::test_exempted_gap_is_moved_not_deleted`) in `#128` by patching `CROSS_AGENT_PENDING` with a fixture entry, then un-draft `#128`.
-   - Rebase `#127` (`0d6e224`) onto `#128` after `#128` merges.
-2. **Agent 1 (`#124` `bc7e473` — 1 blocker + 1 cleanup):**
-   - Move `@property def conversation_id(self) -> str:` out of `_agent4_available_ram_gb()` (`router.py:4748-4751`) onto `CelinaRouter`, pass `conversation_id=self.conversation_id` at `router.py:2619, 2620, 2637, 2638`, and test a real `CelinaRouter`.
-   - Revert overlapping edits to `macubuntu/tests/acceptance/test_agent5_adversarial_verification.py`.
-3. **Agent 2 (`#123` `c738c52` — 1-file conflict cleanup):**
-   - Revert formatting-only changes to `macubuntu/tools/unit_hardening_review.py` so `#123` merges cleanly alongside `#128`.
-4. **Agent 4 (new PR off `main` `351d419`):**
-   - Fix `D-03` (`apps/macubuntu-center/backend.py:228`), `D-04` (`celina-island@macubuntu.org/approvalCard.js:34-43, 91`), `D-05` (`celina-island@macubuntu.org/metadata.json:15`), and `tests/test_voice_backend_select.py:62, 94` (`onnxruntime` isolation). Do NOT edit `main_brain.py`/`dispatch.py` (`#124` owns those).
+1. **Agent 1 (`router.py` residual — fixed in `#141` `c2c87d0`, unmerged):** `router.py:2642, 2643, 2660, 2661` fixed in `#141` to `self.db.add_message(..., conversation_id=self.conversation_id)` (11-test `test_router_conversation_scoping.py` — sandbox Python 3.11, `numpy==2.4.6`, no `onnxruntime`; authoritative CI 3.12 — 11 passed on `c2c87d0`); will be `CLOSED` only after `c2c87d0` lands on `main` with verifying SHA.
+2. **Agent 4 (`RY-06` `PARTIAL` + `D-04` `OPEN` — degraded not broken + voice-test isolation):**
+   - **`RY-06` `PARTIAL`:** **request-ID correlation and guaranteed stage completion in pipeline events** — implemented in `#141` (`c2c87d0`: `ContextVar` `request_id`, `emit()` top-level, `_trace_pipeline` mint/bind/release, `_stage()` `finally`); **PARTIAL pending thread-propagation test** for `ContextVar` to worker threads (sandbox Python 3.11, `numpy==2.4.6`, no `onnxruntime`; authoritative CI 3.12).
+   - Fix **`D-04` `OPEN` — degraded not broken** (`celina-island@macubuntu.org/approvalCard.js:35-36, 93, 101, 125` — D-Bus caller UID validation + on GNOME 46-49 has no animation and no 45 s auto-dismiss (`easeAsync` + `timeout_add_seconds_once` need GNOME 50+) — see `docs/STATUS.md §2D`) and **`tests/test_voice_backend_select.py:59-67, 96-103`** (`onnxruntime` isolation).
+3. **Agent 3:** PR `#138` @ `b31a95d` (30 tests, *ui_ready* grace — review-prompt §§2C/2E — sandbox Python 3.11, `numpy==2.4.6`, no `onnxruntime`; authoritative CI 3.12 — not merge-ready until live-host verification) + PR `#136` (docs-only) remain draft; close obsolete draft PR `#131` (superseded by `#135`). PR `#137` already merged (`bde26a5`); **D-04 animation compatibility must be re-spun as a new PR (BLOCKED) — do NOT claim #137 closed D-04 — on GNOME 46-49 has no animation and no 45 s auto-dismiss — degraded, not broken (see `STATUS.md` §2D)**.
 
 ---
 
 ## 3. Owner Decisions Needed
 
 1. **`NEW-07`:** Commit canonical root `LICENSE` (`docs/LICENSE_DECISION.md`).
-2. **Decision D6 (`PR #125` `ea87904`):** Approve separate broker identity design before Agent 3 Phase 2.
-3. **Close superseded PR `#121` & stale GitHub Issue `#103`** (both still open).
-4. **Merge sequence once the 3 small PR fixes land:** `#128` → `#123` → `#124` → `#125` → `#127` (rebased) → Agent 4 PR → `#122`, then verify all Python 3.12 CI workflows pass on the merged `main` SHA.
-5. **Execute `RY-03`** on a networked host and **execute G4 (`G4-1`–`G4-8`)** on a clean 8 GB Ubuntu 26.04 LTS VM / hardware host (`NOT VERIFIED`).
+2. **Decision D6 (`PR #125` merged / `PR #136` `03523c6`):** Approve separate broker identity design before Agent 3 Phase 2.
+3. **Close obsolete draft PR `#131` & stale GitHub Issue `#103`**, and merge ready PRs `#137`, `#138`, `#136`.
+4. **Execute `RY-03`** on a networked host (per `models/RY03_PINNING_RUNBOOK.md`) and **execute G4 (`G4-1`–`G4-8`)** on a clean 8 GB Ubuntu 26.04 LTS VM / hardware host (`NOT VERIFIED`).
