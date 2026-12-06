@@ -3851,7 +3851,10 @@ class CelinaRouter:
 
         # ---- L0 deterministic fast path (<1ms, zero-token, zero-AI-RAM) ----
         _l0_started = time.perf_counter()
-        _l0_hit = l0_cache.check(clean)
+        # Scope the SQLite exact tier to the conversation being served. This
+        # lookup runs before any history read, so an unscoped key would let a
+        # new conversation be served the previous conversation's answer.
+        _l0_hit = l0_cache.check(clean, conversation_id=self.conversation_id)
         events.emit(
             "pipeline.stage",
             {

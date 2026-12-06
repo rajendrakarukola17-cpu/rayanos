@@ -9,7 +9,6 @@ import json
 import operator
 import os
 import re
-import sqlite3
 import threading
 import time
 from collections import OrderedDict
@@ -18,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from . import telemetry
+from .sqlite_utils import init_production_db
 
 
 class L0Cache:
@@ -231,11 +231,36 @@ def _default_l0_db() -> Path:
     return base / "celina" / "cache" / "l0_exact.db"
 
 
-def store_exact(prompt: str, response: str, *, db_path: Path | None = None) -> None:
+def exact_key(prompt: str, conversation_id: str | None = None) -> str:
+    """Key for the SQLite exact tier, scoped to a conversation.
+
+    The exact tier used to key on normalized prompt text alone, and the
+    production lookup runs *before* any history read, so the same prompt in a
+    new conversation was served the previous conversation's answer. Measured
+    before the fix: a row written while serving conv-A answered conv-B with
+    source ``L0:exact``.
+
+    ``conversation_id=None`` reproduces the old global key. A NUL separator is
+    used because it cannot occur in a conversation id or in normalized text, so
+    no (conversation, prompt) pair can collide with a different pair.
+    """
+    norm = " ".join(prompt.strip().lower().split())
+    if conversation_id is None:
+        return norm
+    return f"{conversation_id}\x00{norm}"
+
+
+def store_exact(
+    prompt: str,
+    response: str,
+    *,
+    conversation_id: str | None = None,
+    db_path: Path | None = None,
+) -> None:
     target = db_path or _default_l0_db()
     target.parent.mkdir(parents=True, exist_ok=True)
-    key = " ".join(prompt.strip().lower().split())
-    conn = sqlite3.connect(str(target))
+    key = exact_key(prompt, conversation_id)
+    conn = init_production_db(target)
     try:
         conn.execute(
             "CREATE TABLE IF NOT EXISTS l0_exact (key TEXT PRIMARY KEY, response TEXT NOT NULL)"
@@ -292,6 +317,7 @@ def _log_request(
 def check(
     user_input: str,
     *,
+    conversation_id: str | None = None,
     db_path: Path | None = None,
     telemetry_db_path: Path | None = None,
 ) -> Response | None:
@@ -315,8 +341,8 @@ def check(
     # (b) Exact-match SQLite cache (l0_exact)
     target = db_path or _default_l0_db()
     if target.exists():
-        norm_key = " ".join(text.strip().lower().split())
-        conn = sqlite3.connect(str(target))
+        norm_key = exact_key(text, conversation_id)
+        conn = init_production_db(target)
         try:
             conn.execute(
                 "CREATE TABLE IF NOT EXISTS l0_exact (key TEXT PRIMARY KEY, response TEXT NOT NULL)"

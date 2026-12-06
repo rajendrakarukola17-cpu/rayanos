@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from . import l0_cache, telemetry
+from .sqlite_utils import init_production_db
 
 try:  # numpy is the normal path; gear0 still imports without it
     import numpy as _np
@@ -452,7 +453,7 @@ def cache_store(text: str, response: str, *, db_path: Path | None = None) -> Non
     target.parent.mkdir(parents=True, exist_ok=True)
     vec = embed(text)
     blob = vec.astype("float32").tobytes() if _np is not None else json.dumps(list(vec)).encode()
-    conn = sqlite3.connect(str(target))
+    conn = init_production_db(target)
     try:
         _ensure_l1_table(conn)
         conn.execute(
@@ -498,7 +499,7 @@ def cache_lookup(
         telemetry.log_event("L1_miss", {"reason": "no_db"})
         return None
     query_vec = embed(text)
-    conn = sqlite3.connect(str(target))
+    conn = init_production_db(target)
     try:
         _ensure_l1_table(conn)
         rows = conn.execute(

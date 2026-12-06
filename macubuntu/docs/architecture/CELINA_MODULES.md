@@ -15,9 +15,9 @@ hard dependency of startup and no test notices.
 
 | Class | Count | Meaning |
 | --- | --- | --- |
-| core | 36 | reachable from a daemon entry point without
+| core | 37 | reachable from a daemon entry point without
  passing through an experimental module |
-| optional | 123 | only reachable from a feature entry point;
+| optional | 122 | only reachable from a feature entry point;
  safe to be absent |
 | experimental | 114 | default-off subsystem |
 
@@ -38,6 +38,7 @@ Ordered by inbound imports (how much of the package depends on them).
 | Module | Inbound |
 | --- | --- |
 | `celina_pkg` | 89 |
+| `celina_pkg.sqlite_utils` | 10 |
 | `celina_pkg.approval` | 9 |
 | `celina_pkg.connectors.base` | 7 |
 | `celina_pkg.model_integrity` | 5 |
@@ -201,7 +202,6 @@ Ordered by inbound imports (how much of the package depends on them).
 
 - `celina_pkg.approval_broker` (inbound 8)
 - `celina_pkg.schema_migrations` (inbound 8)
-- `celina_pkg.sqlite_utils` (inbound 8)
 - `celina_pkg.approval_transport` (inbound 6)
 - `celina_pkg.runtime.tier_policy` (inbound 5)
 - `celina_pkg.security` (inbound 5)

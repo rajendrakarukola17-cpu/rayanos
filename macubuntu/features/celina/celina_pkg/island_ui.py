@@ -1426,8 +1426,20 @@ class DynamicIsland(Gtk.Window):
         self._ensure_media_timer()
 
     def _clear_chat(self, _btn) -> None:
+        """Clear the conversation on screen -- not every conversation on the host.
+
+        This used to call `clear_history()` with no argument, which deletes
+        every conversation in the database, while telling the user only that
+        *this* chat had been cleared. It looked harmless only because nothing
+        called `start_conversation()`, so all turns lived in the one 'default'
+        bucket; the moment a second conversation exists it would destroy it.
+
+        `start_conversation()` also mints a fresh id, so the next turn starts
+        clean rather than appending to the conversation that was just emptied.
+        """
         if self._router is not None:
-            self._router.db.clear_history()
+            self._router.db.clear_history(self._router.conversation_id)
+            self._router.start_conversation()
         self.response_label.set_text("Short-term conversation history cleared.")
 
     def _show_why_receipt(self, _btn) -> None:
