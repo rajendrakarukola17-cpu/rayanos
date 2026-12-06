@@ -116,6 +116,64 @@ class TestUnscopedClearStaysExplicit:
         assert _total(db) == 0, "unscoped call still clears the lot"
 
 
+class TestClearAllHistory:
+    """T4: the separately-named global opt-in (`clear_all_history`)."""
+
+    def test_clear_all_history_removes_every_conversation(self, db, tmp_path, monkeypatch):
+        from celina_pkg import l0_cache as l0_module
+
+        # keep the test away from the real XDG cache db
+        monkeypatch.setattr(l0_module, "_default_l0_db", lambda: tmp_path / "nope.db")
+        _seed(db)
+        assert db.clear_all_history() == 3
+        assert _total(db) == 0
+
+    def test_clear_all_history_evicts_the_l0_exact_tier(self, db, tmp_path, monkeypatch):
+        """'Reset all memory' must also drop cached answers, scoped and legacy."""
+        import celina_pkg.l0_cache as l0
+        from celina_pkg import l0_cache as l0_module
+
+        exact_db = tmp_path / "l0_exact.db"
+        monkeypatch.setattr(l0_module, "_default_l0_db", lambda: exact_db)
+        l0.store_exact("what is my bank balance", "100", conversation_id="conv-A", db_path=exact_db)
+        l0.store_exact("what is my bank balance", "42", db_path=exact_db)
+
+        cache = l0.L0Cache()
+        monkeypatch.setattr(l0_module, "get_l0_cache", lambda: cache)
+        key = cache.make_key(
+            messages=[{"role": "user", "content": "what is my bank balance"}],
+            gear="fast",
+            model="m",
+            conversation_id="conv-A",
+        )
+        cache.store(key, {"message": {"content": "100"}}, conversation_id="conv-A")
+
+        _seed(db)
+        db.clear_all_history()
+
+        assert _total(db) == 0
+        assert cache.lookup(key) is None, "in-memory L0 entry survived the global clear"
+        assert l0.check("what is my bank balance", conversation_id="conv-A", db_path=exact_db) is None
+        assert l0.check("what is my bank balance", db_path=exact_db) is None
+
+    def test_scoped_clear_evicts_that_conversations_exact_rows_only(self, db, tmp_path, monkeypatch):
+        import celina_pkg.l0_cache as l0
+        from celina_pkg import l0_cache as l0_module
+
+        exact_db = tmp_path / "l0_exact.db"
+        monkeypatch.setattr(l0_module, "_default_l0_db", lambda: exact_db)
+        l0.store_exact("what is my bank balance", "100", conversation_id="conv-A", db_path=exact_db)
+        l0.store_exact("what is my bank balance", "999", conversation_id="conv-B", db_path=exact_db)
+
+        _seed(db)
+        db.clear_history("conv-A")
+
+        assert l0.check("what is my bank balance", conversation_id="conv-A", db_path=exact_db) is None, (
+            "the cleared conversation is still answered from the L0 exact tier"
+        )
+        assert l0.check("what is my bank balance", conversation_id="conv-B", db_path=exact_db).content == "999"
+
+
 class TestTheSqlHasAPredicate:
     """Source gates -- fail if the predicate is ever dropped again."""
 

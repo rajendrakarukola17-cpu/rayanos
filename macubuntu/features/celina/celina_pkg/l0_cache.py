@@ -72,27 +72,45 @@ class L0Cache:
         raw = "\n".join(parts)
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
-    def invalidate_conversation(self, conversation_id: str) -> int:
+    def invalidate_conversation(
+        self, conversation_id: str | None, *, db_path: Path | None = None
+    ) -> int:
         """Drop every cached entry scoped to `conversation_id`.
 
         Keys are SHA-256 digests, so the conversation cannot be recovered from
         them -- entries therefore carry their scope alongside the payload and
-        are matched on that. Returns the number of entries evicted.
+        are matched on that. `conversation_id=None` is the global opt-in: it
+        drops ALL in-memory entries. Returns the number of in-memory entries
+        evicted.
 
-        This is what a "clear this chat" has to call. Scoping the key alone
-        only stops *future* collisions; without eviction, answers produced
-        before the clear keep being served after it.
+        The SQLite exact tier (`l0_exact`) is evicted too, best-effort, in the
+        same call: scoped keys are `"{conv}\\x00{norm}"` (see `exact_key`), so a
+        scoped clear removes exactly that conversation's rows and a `None`
+        clear removes the whole table (including legacy unscoped keys). This
+        is what a "clear this chat" has to call -- scoping the key alone only
+        stops *future* collisions; without eviction, answers produced before
+        the clear keep being served after it.
+
+        `db_path` overrides the exact-tier database (tests); production uses
+        the default. SQLite eviction never raises: a missing or unreadable
+        cache db must not fail the memory clear that triggered it.
         """
-        scope = str(conversation_id)
+        scope = None if conversation_id is None else str(conversation_id)
         with self._lock:
-            doomed = [
-                k
-                for k, (_expires, payload) in self._entries.items()
-                if payload.get("_conversation_id") == scope
-            ]
-            for k in doomed:
-                del self._entries[k]
-        return len(doomed)
+            if scope is None:
+                evicted = len(self._entries)
+                self._entries.clear()
+            else:
+                doomed = [
+                    k
+                    for k, (_expires, payload) in self._entries.items()
+                    if payload.get("_conversation_id") == scope
+                ]
+                for k in doomed:
+                    del self._entries[k]
+                evicted = len(doomed)
+        _evict_exact_entries(scope, db_path)
+        return evicted
 
     def store(
         self,
@@ -229,6 +247,42 @@ def _safe_eval_math(expr: str) -> str | None:
 def _default_l0_db() -> Path:
     base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
     return base / "celina" / "cache" / "l0_exact.db"
+
+
+def _evict_exact_entries(conversation_id: str | None, db_path: Path | None = None) -> int:
+    """Delete rows from the SQLite exact tier (`l0_exact`).
+
+    Scoped rows have keys of the form `"{conversation_id}\\x00{norm}"` (see
+    `exact_key`); because `\\x00` sorts below every other character, all of one
+    conversation's keys lie in the range `[conv\\x00, conv\\x01)` -- an exact
+    prefix match with no LIKE-wildcard pitfalls (a conversation id containing
+    `%`/`_` is safe). `conversation_id=None` deletes the whole table (the
+    global opt-in, including legacy unscoped keys, which contain no `\\x00`).
+
+    Best-effort by contract: returns 0 when the db does not exist or cannot be
+    opened, and never raises -- cache eviction must not fail the caller.
+    """
+    target = db_path or _default_l0_db()
+    if not target.exists():
+        return 0
+    try:
+        conn = init_production_db(target)
+        try:
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS l0_exact (key TEXT PRIMARY KEY, response TEXT NOT NULL)"
+            )
+            if conversation_id is None:
+                cur = conn.execute("DELETE FROM l0_exact")
+            else:
+                lo = f"{conversation_id}\x00"
+                hi = f"{conversation_id}\x01"
+                cur = conn.execute("DELETE FROM l0_exact WHERE key >= ? AND key < ?", (lo, hi))
+            conn.commit()
+            return cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
+        finally:
+            conn.close()
+    except Exception:
+        return 0
 
 
 def exact_key(prompt: str, conversation_id: str | None = None) -> str:
