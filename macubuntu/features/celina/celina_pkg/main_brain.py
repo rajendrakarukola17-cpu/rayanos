@@ -290,8 +290,34 @@ class MainBrain:
             # permanently took the "nothing to reclaim" branch and refused to
             # load specialists that would have fitted.
             if woke:
-                self._loaded = True
-                self._slept_by_us = False
+                # NEW-08: the tier may have changed while the brain was
+                # asleep; a woken server that still serves the OLD model must
+                # be reloaded with the current tier's model, otherwise the
+                # next answer comes from weights the tier no longer selects.
+                server = self._transport()
+                served = None
+                get_served = getattr(server, "served_model", None)
+                if callable(get_served):
+                    try:
+                        served = get_served()
+                    except Exception:  # noqa: BLE001 - diagnosis only
+                        served = None
+                if served is not None and not llama_server._same_model(served, self.model_path):
+                    log.warning(
+                        "MainBrain: wake served stale model %r after tier change to %s; "
+                        "reloading %s",
+                        served,
+                        self.tier,
+                        self.model_path,
+                    )
+                    try:
+                        server.start_ready(self.model_path)
+                        woke = server.running()
+                    except Exception as exc:  # noqa: BLE001
+                        log.warning("main brain reload after tier change failed: %s", exc)
+                        woke = False
+                self._loaded = woke
+                self._slept_by_us = not woke
             else:
                 log.warning(
                     "main brain wake was not confirmed; leaving it marked asleep "
