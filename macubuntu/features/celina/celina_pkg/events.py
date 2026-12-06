@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+from collections.abc import Callable
+import functools
 import json
 import logging
 import math
@@ -50,6 +52,29 @@ def reset_request_id(token: contextvars.Token) -> None:
     """Undo `set_request_id`. Must run in a finally, or the id leaks into the
     next request served by the same thread."""
     _request_id.reset(token)
+
+
+def wrap_thread_callable(func: Callable[..., Any]) -> Callable[..., Any]:
+    """Bind the caller's context to `func`, for use as a thread/submit target.
+
+    `threading.Thread` and `ThreadPoolExecutor.submit` start the target in a
+    *fresh, empty* context. A ContextVar set in the request thread is therefore
+    invisible there -- `current_request_id()` returns None and any event the
+    child emits is unstamped. Copy the context at spawn time and run the target
+    inside it.
+
+    The copy is taken when this is *called*, which is the spawning thread, so
+    it captures that request's id and nothing else. Each child gets its own
+    copy; children cannot see each other's, and a later change in the parent
+    does not reach a child already running.
+    """
+    ctx = contextvars.copy_context()
+
+    @functools.wraps(func)
+    def _wrapped(*args: Any, **kwargs: Any) -> Any:
+        return ctx.run(func, *args, **kwargs)
+
+    return _wrapped
 
 
 _lock = threading.Lock()

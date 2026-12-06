@@ -913,7 +913,9 @@ class CelinaRouter:
             except Exception:
                 pass
 
-        threading.Thread(target=_ping, daemon=True).start()
+        # Copy the request context: the child starts in an empty one, so
+        # without this any event it emitted would be unstamped (RY-06).
+        threading.Thread(target=events.wrap_thread_callable(_ping), daemon=True).start()
         return True
 
     def get_last_receipt(self) -> str:
@@ -1554,9 +1556,14 @@ class CelinaRouter:
 
         with ThreadPoolExecutor(max_workers=len(candidates)) as executor:
             future_to_candidate = {}
+            # submit() runs the callable in a fresh context, so bind this
+            # request's context to it explicitly (RY-06). Each subtask gets its
+            # own copy: they must not share, or one provider's events would be
+            # stamped by another's.
+            _chat = events.wrap_thread_callable(self._call_provider_chat)
             for provider, api_key, model, subtask in candidates:
                 future = executor.submit(
-                    self._call_provider_chat,
+                    _chat,
                     provider,
                     api_key,
                     model,

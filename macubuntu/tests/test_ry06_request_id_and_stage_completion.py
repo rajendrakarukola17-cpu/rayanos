@@ -24,6 +24,7 @@ on a mock of it.
 from __future__ import annotations
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import sys
 import threading
 from pathlib import Path
@@ -347,3 +348,175 @@ class TestOneCompletionPerStage:
         ]
         dupes = {s for s in starts if starts.count(s) > 1}
         assert not dupes, f"stage(s) started more than once in one request: {dupes}"
+
+
+class TestRequestIdReachesWorkerThreads:
+    """A child thread starts in a fresh context; the id is lost unless copied.
+
+    `threading.Thread(target=...)` and `ThreadPoolExecutor.submit()` both run
+    the target in an *empty* context, not a copy of the spawner's. So a
+    ContextVar set in the request thread is invisible in the child --
+    `current_request_id()` returns None there and any event it emits is
+    unstamped. These tests pin that the fix actually crosses the boundary.
+    """
+
+    def test_without_copy_the_id_is_lost(self):
+        """The defect, stated directly. This is why the fix is needed."""
+        token = events.set_request_id("REQ-PARENT")
+        try:
+            seen: list[str | None] = []
+
+            def child():
+                seen.append(events.current_request_id())
+
+            t = threading.Thread(target=child)
+            t.start()
+            t.join(timeout=5)
+            assert seen == [None], (
+                "a plain Thread unexpectedly inherited the context; if Python "
+                "changes this, the wrap in events.py can be revisited"
+            )
+        finally:
+            events.reset_request_id(token)
+
+    def test_with_copy_a_plain_thread_sees_the_id(self):
+        token = events.set_request_id("REQ-PARENT")
+        try:
+            seen: list[str | None] = []
+
+            def child():
+                seen.append(events.current_request_id())
+
+            t = threading.Thread(target=events.wrap_thread_callable(child))
+            t.start()
+            t.join(timeout=5)
+            assert seen == ["REQ-PARENT"], (
+                f"the copied context did not survive into the thread: {seen}"
+            )
+        finally:
+            events.reset_request_id(token)
+
+    def test_with_copy_a_thread_pool_task_sees_the_id(self):
+        token = events.set_request_id("REQ-PARENT")
+        try:
+            with ThreadPoolExecutor(max_workers=2) as ex:
+                fut = ex.submit(events.wrap_thread_callable(events.current_request_id))
+                assert fut.result(timeout=5) == "REQ-PARENT", (
+                    "a ThreadPoolExecutor task did not inherit the context"
+                )
+        finally:
+            events.reset_request_id(token)
+
+    def test_events_emitted_in_a_worker_thread_carry_the_right_id(self):
+        """The actual requirement: events from the child are stamped."""
+        token = events.set_request_id("REQ-PARENT")
+        try:
+            with _Collector() as c:
+
+                def child():
+                    events.emit("test.worker", {"where": "thread"})
+
+                t = threading.Thread(target=events.wrap_thread_callable(child))
+                t.start()
+                t.join(timeout=5)
+                evs = c.drain()
+
+            mine = [e for e in evs if e["type"] == "test.worker"]
+            assert len(mine) == 1, f"expected 1 worker event, got {len(mine)}"
+            assert mine[0].get("request_id") == "REQ-PARENT", (
+                "an event emitted on a worker thread was not stamped with the "
+                f"request's id: {mine[0].get('request_id')!r}"
+            )
+        finally:
+            events.reset_request_id(token)
+
+    def test_events_from_a_pool_task_carry_the_right_id(self):
+        token = events.set_request_id("REQ-PARENT")
+        try:
+            with _Collector() as c:
+
+                def work(i):
+                    events.emit("test.pool", {"i": i})
+
+                with ThreadPoolExecutor(max_workers=4) as ex:
+                    futs = [ex.submit(events.wrap_thread_callable(work), i) for i in range(8)]
+                    for f in futs:
+                        f.result(timeout=10)
+                evs = c.drain()
+
+            mine = [e for e in evs if e["type"] == "test.pool"]
+            assert len(mine) == 8, f"expected 8 pool events, got {len(mine)}"
+            for e in mine:
+                assert e.get("request_id") == "REQ-PARENT", (
+                    f"pool event {e['payload']} was not stamped with the request id"
+                )
+        finally:
+            events.reset_request_id(token)
+
+    def test_concurrent_requests_do_not_share_worker_ids(self):
+        """Two requests, each with its own workers: no cross-stamping."""
+        with _Collector() as c:
+            errors: list[BaseException] = []
+
+            def request(rid):
+                try:
+                    token = events.set_request_id(rid)
+
+                    def child():
+                        events.emit("test.mixed", {"rid": rid})
+
+                    try:
+                        t = threading.Thread(target=events.wrap_thread_callable(child))
+                        t.start()
+                        t.join(timeout=5)
+                    finally:
+                        events.reset_request_id(token)
+                except BaseException as exc:  # noqa: BLE001
+                    errors.append(exc)
+
+            threads = [threading.Thread(target=request, args=(f"R{i}",)) for i in range(10)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(timeout=10)
+            evs = c.drain()
+
+        assert not errors, f"a concurrent request raised: {errors[0]!r}"
+        mine = [e for e in evs if e["type"] == "test.mixed"]
+        assert len(mine) == 10, f"expected 10 events, got {len(mine)}"
+        for e in mine:
+            assert e.get("request_id") == e["payload"]["rid"], (
+                "a worker event was stamped with another request's id"
+            )
+
+    def test_the_router_spawn_sites_copy_the_context(self):
+        """Source gate: both spawn points in router.py must wrap the target.
+
+        This is the part that rots. The helper works and is tested above; what
+        a future edit silently breaks is *using* it.
+        """
+        source = (CELINA_ROOT / "celina_pkg" / "router.py").read_text(encoding="utf-8")
+
+        threading_spawns = [line for line in source.splitlines() if "threading.Thread(" in line]
+        assert threading_spawns, "expected at least one threading.Thread spawn in router.py"
+
+        # Each spawn must reach for the wrapper within its call expression.
+        for i, line in enumerate(source.splitlines(), start=1):
+            if "threading.Thread(" not in line:
+                continue
+            # Collect the call, allowing the target= to be on a later line.
+            chunk, depth = [], 0
+            for follow in source.splitlines()[i - 1 :]:
+                chunk.append(follow)
+                depth += follow.count("(") - follow.count(")")
+                if depth <= 0:
+                    break
+            joined = "\n".join(chunk)
+            assert "wrap_thread_callable" in joined, (
+                f"router.py:{i} spawns a thread without copying the request "
+                f"context; events in it will be unstamped:\n{joined}"
+            )
+
+        assert "events.wrap_thread_callable" in source, (
+            "the thread pool in router.py does not copy the context"
+        )
