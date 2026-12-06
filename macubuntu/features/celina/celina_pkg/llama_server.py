@@ -19,27 +19,52 @@ from typing import Any
 
 _LOG = logging.getLogger(__name__)
 _LFS_POINTER = b"version https://git-lfs.github.com/spec/v1"
+_LFS_OID_PREFIX = "oid sha256:"
 
 
 def model_candidates(model_path: str, root: Path | None = None) -> list[Path]:
     """Find an absolute, configured or checkout-relative model path."""
-    path = Path(model_path)
+    path = Path(model_path).expanduser()
     if path.is_absolute():
         return [path]
     if root is not None:
-        return [root / path]
+        # Normalize symlinked, trailing-slash, and relative roots once. The
+        # caller may be running outside the checkout, so do not use the
+        # module's checkout root when an explicit root was supplied.
+        return [Path(root).expanduser().resolve() / path]
     checkout = Path(__file__).resolve().parents[4]
     candidates = [checkout / path, path]
     configured = os.environ.get("CELINA_MODELS_DIR")
     if configured and path.parts[:1] == ("models",):
-        candidates.insert(0, Path(configured).joinpath(*path.parts[1:]))
+        candidates.insert(0, Path(configured).expanduser().resolve().joinpath(*path.parts[1:]))
     return candidates
 
 
 def is_lfs_pointer(path: Path) -> bool:
-    """Identify a Git LFS pointer without reading the whole weights file."""
-    with path.open("rb") as stream:
-        return stream.read(len(_LFS_POINTER)) == _LFS_POINTER
+    """Identify a valid Git LFS pointer without reading a model-sized file.
+
+    Checking only the first magic bytes rejects a legitimate model that happens
+    to begin with the same text. A pointer must also contain a valid SHA-256
+    object line and a positive decimal size. CRLF line endings and additional
+    Git LFS fields are accepted.
+    """
+    try:
+        raw = path.read_bytes()[:4096]
+    except OSError:
+        return False
+    try:
+        lines = raw.decode("utf-8").splitlines()
+    except UnicodeDecodeError:
+        return False
+    if not lines or lines[0] != _LFS_POINTER.decode("ascii"):
+        return False
+    oid = next((line for line in lines[1:] if line.startswith(_LFS_OID_PREFIX)), None)
+    size = next((line for line in lines[1:] if line.startswith("size ")), None)
+    if oid is None or size is None:
+        return False
+    digest = oid[len(_LFS_OID_PREFIX) :]
+    size_text = size[5:].strip()
+    return len(digest) == 64 and all(c in "0123456789abcdefABCDEF" for c in digest) and size_text.isdigit() and int(size_text) >= 0
 
 
 # Ports this process has already handed out, so `free_port()` never returns

@@ -350,16 +350,6 @@ class MainBrain:
         return self.MODEL_RAM_GB[self.tier]
 
 
-# Git LFS "smudge" replaces a tracked file with a small text pointer when the
-# object was never fetched. `*.gguf` and `*.onnx` are both LFS-tracked in
-# `.gitattributes`, so a fresh clone without `git lfs pull` (or a `populate_models.sh`
-# that was never run) leaves these on disk, ~130 bytes each, and every size check
-# that only asks `> 0` treats them as real weights. The spec puts the version line
-# first, which is what this matches; a real GGUF starts with the `GGUF` magic.
-_LFS_POINTER_MAGIC = b"version https://git-lfs.github.com/spec/v1"
-_LFS_POINTER_PROBE = len(_LFS_POINTER_MAGIC)
-
-
 def _is_git_lfs_pointer(path: Path) -> bool:
     """True when `path` is a Git LFS pointer rather than the model itself.
 
@@ -369,11 +359,7 @@ def _is_git_lfs_pointer(path: Path) -> bool:
     error here would hide the difference between "LFS pointer" and "cannot read"
     that an operator needs to tell apart.
     """
-    try:
-        with path.open("rb") as handle:
-            return handle.read(_LFS_POINTER_PROBE) == _LFS_POINTER_MAGIC
-    except OSError:
-        return False
+    return llama_server.is_lfs_pointer(path)
 
 
 def _resolve_model(model_path: str) -> Path | None:

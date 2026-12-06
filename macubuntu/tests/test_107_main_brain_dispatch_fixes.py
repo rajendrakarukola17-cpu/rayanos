@@ -89,6 +89,32 @@ class TestRepoRoot:
         assert "OK" in out.stdout
 
 
+    def test_explicit_root_variants_resolve_the_same_model(self, tmp_path, monkeypatch):
+        model = tmp_path / "models" / "variant.gguf"
+        model.parent.mkdir()
+        model.write_bytes(b"GGUF" + b"\0" * 4096)
+        link = tmp_path / "model-link"
+        link.symlink_to(tmp_path, target_is_directory=True)
+        monkeypatch.chdir(tmp_path)
+
+        from celina_pkg import llama_server
+
+        for root in (Path("model-link"), Path(str(link) + "/"), link):
+            candidates = llama_server.model_candidates("models/variant.gguf", root=root)
+            assert candidates[0].resolve() == model.resolve()
+
+    def test_configured_root_variants_resolve_the_same_model(self, tmp_path, monkeypatch):
+        model = tmp_path / "configured" / "variant.gguf"
+        model.parent.mkdir()
+        model.write_bytes(b"GGUF" + b"\0" * 4096)
+        monkeypatch.setenv("CELINA_MODELS_DIR", str(model.parent) + "/")
+
+        from celina_pkg import llama_server
+
+        candidates = llama_server.model_candidates("models/variant.gguf")
+        assert candidates[0].resolve() == model.resolve()
+
+
 # -- 2. Git LFS pointers ------------------------------------------------------
 
 
@@ -103,6 +129,23 @@ class TestGitLfsPointer:
     def test_helper_accepts_real_weights(self, tmp_path):
         p = tmp_path / "real.gguf"
         p.write_bytes(b"GGUF" + b"\x00" * 4096)
+        assert main_brain._is_git_lfs_pointer(p) is False
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            LFS_POINTER.replace(b"\n", b"\r\n"),
+            LFS_POINTER + b"ext-foo bar\n",
+        ],
+    )
+    def test_helper_accepts_crlf_and_extra_pointer_fields(self, tmp_path, payload):
+        p = tmp_path / "pointer.gguf"
+        p.write_bytes(payload)
+        assert main_brain._is_git_lfs_pointer(p) is True
+
+    def test_helper_does_not_reject_magic_prefix_without_pointer_fields(self, tmp_path):
+        p = tmp_path / "coincidental.gguf"
+        p.write_bytes(b"version https://git-lfs.github.com/spec/v1\n" + b"GGUF" + b"\0" * 4096)
         assert main_brain._is_git_lfs_pointer(p) is False
 
     def test_helper_is_false_for_a_missing_file(self, tmp_path):
