@@ -20,6 +20,7 @@ evidence that matters.
 
 from __future__ import annotations
 
+import json
 import os
 import socket
 import sys
@@ -657,3 +658,281 @@ def test_guard_failed_ui_handshake_releases_the_single_ui_slot(live_daemon):
     # Only the live UI session is registered; the failed one was cleaned up.
     assert len(daemon.broker._sessions) == 1
     good.close()
+
+
+# ==========================================================================
+# Owner review items: the SUBSTITUTE_SESSION_UID flow, and the daemon's
+# session-binding default. Both are about the *deployment*, not the broker.
+# ==========================================================================
+def _parse_argv(extra: list[str]) -> list[str]:
+    return [
+        "--command-socket",
+        "/tmp/x-cmd.sock",
+        "--ui-socket",
+        "/tmp/x-ui.sock",
+        "--audit-log",
+        "/tmp/x-audit.jsonl",
+        *extra,
+    ]
+
+
+def _spawn_daemon_main(argv: list[str], env_extra: dict | None = None):
+    """Run the real `python -m celina_pkg.approval_broker_daemon`, in process.
+
+    Returns the exit status. A non-zero status with no daemon started is the
+    "refuses to start" evidence we want; the placeholder must never reach the
+    socket-binding code.
+    """
+    import subprocess
+
+    env = dict(os.environ)
+    env.pop("CELINA_BROKER_UI_SECRET", None)
+    if env_extra:
+        env.update(env_extra)
+    return subprocess.run(
+        [sys.executable, "-m", "celina_pkg.approval_broker_daemon", *argv],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        env=env,
+        cwd=str(Path(__file__).resolve().parents[1] / "features" / "celina"),
+    )
+
+
+def test_fix_placeholder_uid_stops_the_daemon(tmp_path):
+    """The unit ships `--expected-uid SUBSTITUTE_SESSION_UID`. Starting it
+    without substituting a real UID must fail, not fall back to anything."""
+    # The unit also needs the launcher secret; supply a valid one so the ONLY
+    # reason for refusal under test is the UID.
+    result = _spawn_daemon_main(
+        _parse_argv(["--expected-uid", "SUBSTITUTE_SESSION_UID"]),
+        {"CELINA_BROKER_UI_SECRET": SECRET},
+    )
+    assert result.returncode == 2, (result.returncode, result.stdout, result.stderr)
+    assert "invalid int value" in result.stderr
+    # It must not have bound a socket before rejecting the value.
+    assert not Path("/tmp/x-cmd.sock").exists()
+
+
+def test_fix_placeholder_uid_is_not_silently_zero(tmp_path):
+    """A placeholder must not degrade to UID 0 or to the caller's UID."""
+    for literal in ("SUBSTITUTE_SESSION_UID", "", "%h", "0x0", "1000.0"):
+        result = _spawn_daemon_main(
+            _parse_argv(["--expected-uid", literal]), {"CELINA_BROKER_UI_SECRET": SECRET}
+        )
+        assert result.returncode == 2, (literal, result.returncode)
+        assert "invalid int value" in result.stderr
+
+
+def test_fix_a_real_but_wrong_uid_starts_and_then_denies_every_peer(tmp_path):
+    """The documented failure mode once the placeholder IS substituted.
+
+    A numeric UID that is not the desktop session's is accepted by argparse -
+    it is a valid integer - so the guard is the peer check, not startup. Every
+    command connection is then closed before a single frame is answered, and
+    the rejection is audited. That is the fail-closed direction; this test is
+    what the operator doc points at.
+    """
+    audit = tmp_path / "audit.jsonl"
+    cmd_path = str(tmp_path / "cmd.sock")
+    ui_path = str(tmp_path / "ui.sock")
+    wrong = os.getuid() + 1
+    daemon = ApprovalBrokerDaemon(
+        command_socket=cmd_path,
+        ui_socket=ui_path,
+        audit_log=str(audit),
+        actions_module=None,
+        expected_uid=wrong,
+        decision_timeout=5.0,
+        ui_secret=SECRET,
+    )
+    threading.Thread(target=daemon.serve_forever, name="d", daemon=True).start()
+    _wait(cmd_path)
+    _wait(ui_path)
+    try:
+        peer = _connect(cmd_path)
+        with pytest.raises(Exception):  # noqa: B017 - EOF or truncated frame, both are "no answer"
+            send_message(peer, {"op": "health"})
+            read_message(peer)
+        peer.close()
+        deadline = time.monotonic() + 5.0
+        kinds = []
+        while time.monotonic() < deadline:
+            kinds = [json.loads(line)["kind"] for line in audit.read_text().splitlines() if line]
+            if "command_peer_rejected" in kinds:
+                break
+            time.sleep(0.02)
+        assert "command_peer_rejected" in kinds, kinds
+        assert not daemon.broker._grants and not daemon.broker._pending
+    finally:
+        daemon.close()
+        for p in (cmd_path, ui_path):
+            try:
+                os.unlink(p)
+            except OSError:
+                pass
+
+
+def test_fix_daemon_enables_session_binding_by_default():
+    """Item 2: the daemon path must require session binding.
+
+    Asserted on the DEFAULT, not on a value we passed in: passing
+    require_session_binding=True would prove nothing about production.
+    """
+    import inspect
+
+    sig = inspect.signature(ApprovalBrokerDaemon.__init__)
+    assert sig.parameters["require_session_binding"].default is True
+    # And the broker's own default stays False, because the in-process prototype
+    # relies on it; only the daemon may run a session-bound broker.
+    assert (
+        inspect.signature(ApprovalBroker.__init__).parameters["require_session_binding"].default
+        is False
+    )
+
+
+def test_fix_sessionless_execute_through_the_daemon_broker_is_denied(live_daemon):
+    """Item 2, behavioural: a sessionless execute on the daemon's own broker.
+
+    This calls the broker the daemon actually built, with no session, and shows
+    it denies. It is the daemon-path counterpart of
+    test_fix_sessionless_execute_is_denied.
+    """
+    daemon, _cmd_path, _ui_path, calls = live_daemon
+    broker = daemon.broker
+    assert broker._require_session_binding is True
+    session = broker._new_session(lambda: True)
+    card = broker.create_request("test_echo", {"target": "t"}, principal=f"uid:{os.getuid()}")
+    grant = broker.accept_ui_response(card.request_id, card.payload_hash, True, session=session)
+    assert grant is not None
+    outcome = broker.execute_checked(grant, card.canonical_bytes, principal=f"uid:{os.getuid()}")
+    assert outcome.dispatched is False
+    assert not calls.exists()
+
+
+def test_fix_one_hundred_threads_one_grant_exactly_one_dispatch():
+    """Item 3: 100 threads race to spend the same grant.
+
+    Exactly one may dispatch, and the adapter must be entered exactly once.
+    The counter below is incremented INSIDE the adapter, so a second entry would
+    be observed even if both threads returned a plausible outcome.
+    """
+    entries = []
+    barrier = threading.Barrier(100, timeout=30)
+
+    def execute(args):
+        entries.append(threading.get_ident())
+        return {"echo": args["target"]}
+
+    spec = {
+        "test_echo": ActionSpec(
+            lambda a: dict(a), lambda a: a["target"], lambda a: True, execute, "r", "s"
+        )
+    }
+    broker = ApprovalBroker(spec, ttl=30.0, require_session_binding=True)
+    session = broker._new_session(lambda: True)
+    card = broker.create_request("test_echo", {"target": "t"}, principal="uid:1000")
+    grant = broker.accept_ui_response(card.request_id, card.payload_hash, True, session=session)
+    assert grant is not None
+
+    outcomes = []
+    lock = threading.Lock()
+
+    def worker():
+        barrier.wait()
+        result = broker.execute_checked(
+            grant, card.canonical_bytes, principal="uid:1000", session=session
+        )
+        with lock:
+            outcomes.append(result.dispatched)
+
+    threads = [threading.Thread(target=worker, daemon=True) for _ in range(100)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30.0)
+
+    assert len(outcomes) == 100, f"only {len(outcomes)} threads finished"
+    assert sum(1 for d in outcomes if d is True) == 1, (
+        f"dispatched {sum(1 for d in outcomes if d is True)} times, expected exactly 1"
+    )
+    assert len(entries) == 1, f"adapter entered {len(entries)} times, expected exactly 1"
+    assert not broker._grants
+
+
+def test_guard_one_hundred_foreign_connections_cannot_spend_a_grant(tmp_path):
+    """100 command connections that did NOT request the grant, racing for it.
+
+    Each connection has its own session, so none of them is the session the
+    grant was minted for. The property proved here is that a grant cannot be
+    spent from a connection other than its own - NOT that the rightful owner
+    gets it afterwards. See the note below: a foreign attempt BURNS the grant,
+    so after this race the rightful owner is also denied. That is fail-closed,
+    and it is deliberate.
+    """
+    calls = tmp_path / "calls.txt"
+    mod = tmp_path / "actions_under_test.py"
+    mod.write_text(ACTIONS_MODULE.format(calls=str(calls)), encoding="utf-8")
+    cmd_path = str(tmp_path / "cmd.sock")
+    ui_path = str(tmp_path / "ui.sock")
+    daemon = ApprovalBrokerDaemon(
+        command_socket=cmd_path,
+        ui_socket=ui_path,
+        audit_log=str(tmp_path / "audit.jsonl"),
+        actions_module=str(mod),
+        expected_uid=os.getuid(),
+        decision_timeout=30.0,
+        ui_secret=SECRET,
+    )
+    threading.Thread(target=daemon.serve_forever, name="d", daemon=True).start()
+    _wait(cmd_path)
+    _wait(ui_path)
+    try:
+        cmd = _connect(cmd_path)
+        ui = _ui_login(ui_path)
+        resp = _request_via(cmd, ui)
+        assert resp["ok"] is True
+        grant, raw = resp["grant"], resp["canonical_bytes_b64"]
+
+        results = []
+        lock = threading.Lock()
+
+        def worker():
+            # Every thread opens its OWN command connection: a different
+            # session from the one that minted the grant.
+            sock = _connect(cmd_path)
+            try:
+                send_message(sock, {"op": "execute", "grant": grant, "canonical_bytes_b64": raw})
+                reply = read_message(sock)
+                with lock:
+                    results.append(reply.get("dispatched"))
+            finally:
+                sock.close()
+
+        threads = [threading.Thread(target=worker, daemon=True) for _ in range(100)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(30.0)
+
+        assert sum(1 for r in results if r is True) == 0, (
+            "a grant was spent from a connection that did not request it"
+        )
+        assert not calls.exists(), "an adapter ran for a foreign connection"
+
+        # A foreign attempt is not a no-op: it consumes the grant. That is the
+        # pre-existing "any denial burns the grant" invariant, and it means a
+        # deliberately denied execute costs the requester its approval and
+        # forces a fresh one. Fail-closed, and worth stating in the design.
+        send_message(cmd, {"op": "execute", "grant": grant, "canonical_bytes_b64": raw})
+        assert read_message(cmd) == {"ok": True, "dispatched": False}
+        assert not calls.exists()
+        cmd.close()
+        ui.close()
+    finally:
+        daemon.close()
+        for p in (cmd_path, ui_path):
+            try:
+                os.unlink(p)
+            except OSError:
+                pass
