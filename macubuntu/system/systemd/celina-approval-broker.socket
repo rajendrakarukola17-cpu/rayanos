@@ -1,0 +1,30 @@
+# Celina approval broker — socket activation (D6 / Wave-0 W0-03, 1.0 model)
+#
+# !!! DEFAULT-OFF, same as the service. Nothing installs or enables this
+# socket unit automatically. Enabling it is the same deliberate, reviewed,
+# per-host owner action described in celina-approval-broker.service. !!!
+#
+# systemd binds both AF_UNIX sockets (mode 0600, same-UID user manager)
+# and starts celina-approval-broker.service on first connection, passing
+# the sockets as fds in ListenStream order: command first, ui second —
+# approval_broker_daemon._bind_private_socket adopts them in that order.
+# Paths must match the service's ExecStart --command-socket/--ui-socket.
+#
+# SECURITY LIMITATION (W0-03): this is a SAME-UID deployment. It is not
+# a dedicated-user isolation boundary: any compromised process running
+# as this UID can attempt to talk to these sockets. The broker's
+# defences remain --expected-uid SO_PEERCRED binding, connection-bound
+# grants and revoke-all; a dedicated broker user is deferred to 1.1.
+
+[Unit]
+Description=Celina approval broker sockets (socket activation, default-off)
+Documentation=file:///usr/share/doc/celina/D6_BROKER_DEPLOYMENT.md
+
+[Socket]
+ListenStream=%h/.local/state/celina/approval-broker-cmd.sock
+ListenStream=%h/.local/state/celina/approval-broker-ui.sock
+SocketMode=0600
+Service=celina-approval-broker.service
+
+[Install]
+WantedBy=sockets.target

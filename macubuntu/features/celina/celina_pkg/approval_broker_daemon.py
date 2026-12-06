@@ -168,7 +168,24 @@ def _binding_alive(
     return requester.revoked is False and _both_alive(ui_conn, requester_conn)
 
 
-def _bind_private_socket(path: str) -> socket.socket:
+def _systemd_listen_fds(env: dict[str, str] | None = None) -> int:
+    """Number of socket-activation fds systemd passed us (0 = none)."""
+    env = os.environ if env is None else env
+    try:
+        return max(0, int(env.get("LISTEN_FDS", "0")))
+    except ValueError:
+        return 0
+
+
+def _bind_private_socket(path: str, systemd_fd_index: int | None = None) -> socket.socket:
+    # D6/W0-03 socket activation: when celina-approval-broker.socket has
+    # already bound the sockets, systemd hands them over as fds 3.. in
+    # ListenStream order (command first, ui second). Adopt the fd
+    # instead of binding; the path/mode are the .socket unit's doing.
+    if systemd_fd_index is not None and _systemd_listen_fds() > systemd_fd_index:
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM, fileno=3 + systemd_fd_index)
+        listener.settimeout(1.0)
+        return listener
     if os.path.exists(path) or os.path.islink(path):
         try:
             st = os.lstat(path)
