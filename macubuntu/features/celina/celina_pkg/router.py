@@ -27,6 +27,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
@@ -550,6 +551,33 @@ class CelinaRouter:
     def conversation_id(self) -> str:
         """The id of the conversation currently being served."""
         return getattr(self, "_conversation_id", "default")
+
+    @conversation_id.setter
+    def conversation_id(self, value: str) -> None:
+        """Point the router at an existing conversation.
+
+        Scoped reads and writes both go through `conversation_id`, so setting
+        it is what makes a turn belong to a conversation rather than to the
+        shared 'default' bucket. An empty or blank value is refused rather than
+        silently coerced: two conversations collapsing onto one id is the
+        failure this class exists to prevent.
+        """
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("conversation_id must be a non-empty string")
+        self._conversation_id = value
+
+    def start_conversation(self) -> str:
+        """Mint a fresh conversation id and make it current.
+
+        Before this existed nothing ever assigned `_conversation_id`, so every
+        session on the machine wrote to the same 'default' conversation: a new
+        chat was handed the previous one's turns, and `_has_conversation_history`
+        reported a fresh conversation as multi-turn. The default stays
+        'default' so existing single-conversation callers are unaffected; this
+        is the entry point for anything that actually offers "new chat".
+        """
+        self.conversation_id = uuid.uuid4().hex
+        return self.conversation_id
 
     def _finalize_reply(
         self,
@@ -2639,8 +2667,12 @@ class CelinaRouter:
         if ev_match is not None:
             ev_agent, ev_reply = ev_match
             if not effective_dry_run:
-                self.db.add_message("user", clean)
-                self.db.add_message("assistant", ev_reply)
+                # Scope the write to the conversation being served. Without
+                # this the row landed in the literal 'default' conversation,
+                # so the turn that produced it could not read it back on the
+                # next turn -- the write and the scoped read disagreed.
+                self.db.add_message("user", clean, conversation_id=self.conversation_id)
+                self.db.add_message("assistant", ev_reply, conversation_id=self.conversation_id)
             self.last_trace = TurnTrace(
                 prompt_preview=clean[:80],
                 gear="reflex",
@@ -2657,8 +2689,10 @@ class CelinaRouter:
         # ---- Gear 0a-2: Instant local intent match (0 tokens) ----
         fast_reply = tools.handle_fast_intent(clean, approval_cb=approval_cb)
         if fast_reply:
-            self.db.add_message("user", clean)
-            self.db.add_message("assistant", fast_reply)
+            # Same scoping as the everyday branch above: an unscoped write goes
+            # to 'default' regardless of which conversation is being served.
+            self.db.add_message("user", clean, conversation_id=self.conversation_id)
+            self.db.add_message("assistant", fast_reply, conversation_id=self.conversation_id)
             if tools._FRUSTRATION_RE.search(clean):
                 self.db.add_knowledge_triple("celina", "learned_correction", clean[:120])
             self.last_trace = TurnTrace(
