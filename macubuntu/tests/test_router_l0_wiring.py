@@ -43,6 +43,19 @@ def test_l0_fires_on_exact_cache(tmp_path: Path) -> None:
     assert src == "L0:exact"
 
 
+def test_l0_exact_is_scoped_per_conversation(tmp_path: Path) -> None:
+    """Same prompt in two conversations must not share one cached answer."""
+    cr_a = router.CelinaRouter()
+    cr_b = router.CelinaRouter()
+    cr_b.conversation_id = "conv-B"
+    l0_cache.store_exact("what is my bank balance", "100", conversation_id=cr_a.conversation_id)
+    l0_cache.store_exact("what is my bank balance", "999", conversation_id="conv-B")
+    reply_a, src_a = cr_a.ask("what is my bank balance", mode="local", dry_run=True)
+    reply_b, src_b = cr_b.ask("what is my bank balance", mode="local", dry_run=True)
+    assert (reply_a, src_a) == ("100", "L0:exact")
+    assert (reply_b, src_b) == ("999", "L0:exact"), "conv-B got conv-A's cached answer"
+
+
 def test_l0_fires_on_regex(monkeypatch: pytest.MonkeyPatch) -> None:
     cr = router.CelinaRouter()
     tier1_spy = MagicMock(side_effect=AssertionError("Model tier should not be called on L0 hit"))

@@ -618,10 +618,35 @@ class DynamicIsland(Gtk.Window):
         self.lang_btn.connect("clicked", self._cycle_lang)
         actions.pack_start(self.lang_btn, False, False, 0)
 
-        clear_btn = Gtk.Button(label="Clear")
+        # Three distinct operations, previously collapsed into one button.
+        # "New chat" destroys nothing; "Clear this chat" is scoped and
+        # confirmed; "Reset all" is the explicit global opt-in and says so.
+        new_chat_btn = Gtk.Button(label="New chat")
+        new_chat_btn.get_style_context().add_class("pill-btn")
+        new_chat_btn.set_tooltip_text(
+            "Start a fresh conversation. The current one is kept and can be "
+            "returned to -- nothing is deleted."
+        )
+        new_chat_btn.connect("clicked", self._new_chat)
+        actions.pack_end(new_chat_btn, False, False, 0)
+
+        clear_btn = Gtk.Button(label="Clear this chat")
         clear_btn.get_style_context().add_class("pill-btn")
+        clear_btn.set_tooltip_text(
+            "Delete this conversation's turns. Other conversations are not "
+            "touched. Compacted summaries of this chat may survive."
+        )
         clear_btn.connect("clicked", self._clear_chat)
         actions.pack_end(clear_btn, False, False, 0)
+
+        reset_btn = Gtk.Button(label="Reset all")
+        reset_btn.get_style_context().add_class("pill-btn")
+        reset_btn.set_tooltip_text(
+            "Delete EVERY conversation on this machine. Asks for confirmation "
+            "first. This cannot be undone."
+        )
+        reset_btn.connect("clicked", self._reset_all_memory)
+        actions.pack_end(reset_btn, False, False, 0)
 
         why_btn = Gtk.Button(label="ⓘ Why")
         why_btn.get_style_context().add_class("pill-btn")
@@ -1425,22 +1450,99 @@ class DynamicIsland(Gtk.Window):
         self.response_label.set_text(res)
         self._ensure_media_timer()
 
-    def _clear_chat(self, _btn) -> None:
-        """Clear the conversation on screen -- not every conversation on the host.
+    #: Shown after a scoped clear. Deliberately does NOT say "memory cleared":
+    #: compaction moves old turns into `episodes` (+ `memory_fts`), and those
+    #: survive this operation, so a summary of this chat can still be recalled.
+    #: See DESIGN_CLEAR_CHAT.md section 2.2.
+    _SCOPED_CLEAR_MSG = (
+        "This conversation's turns were deleted. Compacted summaries of this "
+        "chat, and knowledge learned from it, are kept."
+    )
+    _GLOBAL_CLEAR_MSG = (
+        "All conversations were deleted across every chat on this machine. "
+        "Summaries and learned knowledge are kept."
+    )
 
-        This used to call `clear_history()` with no argument, which deletes
-        every conversation in the database, while telling the user only that
-        *this* chat had been cleared. It looked harmless only because nothing
-        called `start_conversation()`, so all turns lived in the one 'default'
-        bucket; the moment a second conversation exists it would destroy it.
+    def _new_chat(self, _btn) -> None:
+        """Start a fresh conversation. Deletes nothing.
 
-        `start_conversation()` also mints a fresh id, so the next turn starts
-        clean rather than appending to the conversation that was just emptied.
+        This is the common intent and the only action here that is reversible:
+        the previous conversation stays in the database and can be returned to.
         """
         if self._router is not None:
-            self._router.db.clear_history(self._router.conversation_id)
             self._router.start_conversation()
-        self.response_label.set_text("Short-term conversation history cleared.")
+        self.response_label.set_text("New conversation started. Nothing was deleted.")
+
+    def _clear_chat(self, _btn) -> None:
+        """Delete THIS conversation's turns, after confirmation.
+
+        Scoped on purpose. Before the scoping fix this called `clear_history()`
+        with no argument, which deletes every conversation on the host while
+        telling the user only that this chat had been cleared.
+        """
+        if self._router is None:
+            return
+        conversation_id = self._router.conversation_id
+        if not self._confirm(
+            "Clear this conversation?",
+            "This deletes the turns in this conversation only. Other "
+            "conversations are not touched, and this cannot be undone.\n\n"
+            "Compacted summaries of this chat, and knowledge learned from it, "
+            "are kept.",
+        ):
+            self.response_label.set_text("Nothing was deleted.")
+            return
+        self._router.db.clear_history(conversation_id)
+        # A fresh id, so the next turn does not append to the conversation that
+        # was just emptied.
+        self._router.start_conversation()
+        self.response_label.set_text(self._SCOPED_CLEAR_MSG)
+
+    def _reset_all_memory(self, _btn) -> None:
+        """Delete every conversation on the machine, after an explicit confirm.
+
+        This is the global opt-in. It is a separate control with its own
+        confirmation because it is not what "clear my chat" means and must
+        never be reachable by accident.
+        """
+        if self._router is None:
+            return
+        if not self._confirm(
+            "Reset all memory?",
+            "This deletes EVERY conversation on this machine, not just the one "
+            "on screen. This cannot be undone.\n\n"
+            "Compacted summaries and knowledge learned from them are kept.",
+        ):
+            self.response_label.set_text("Nothing was deleted.")
+            return
+        db = self._router.db
+        clear_all = getattr(db, "clear_all_history", None)
+        if callable(clear_all):
+            clear_all()
+        else:
+            # No dedicated global method on this build; the unscoped form of
+            # clear_history() is the same operation.
+            db.clear_history(None)
+        self._router.start_conversation()
+        self.response_label.set_text(self._GLOBAL_CLEAR_MSG)
+
+    def _confirm(self, title: str, body: str) -> bool:
+        """Ask before a destructive action. Returns True only on explicit OK."""
+        dialog = Gtk.MessageDialog(
+            transient_for=self,
+            modal=True,
+            message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.OK_CANCEL,
+            text=title,
+        )
+        dialog.format_secondary_text(body)
+        # Cancel is the default: Enter on a destructive prompt must not delete.
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        try:
+            response = dialog.run()
+        finally:
+            dialog.destroy()
+        return response == Gtk.ResponseType.OK
 
     def _show_why_receipt(self, _btn) -> None:
         if self._router is None:

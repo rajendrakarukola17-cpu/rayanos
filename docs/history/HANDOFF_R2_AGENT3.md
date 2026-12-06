@@ -487,6 +487,75 @@ depend on #128 landing first; CI confirms the mypy step is `success` on #127.
 - Do **not** read "P1 fixed" as "CI green". Three jobs were red on `main`; one is
   fixed here, two are pre-existing and in files I do not own.
 
+## P1 follow-up — what `main` was actually red on, and what fixed it
+
+`main` moved three times while this was being chased: `351d419` → `05898b1`
+(#125 merged) → `9ec4618` (#132 merged). Recording the corrected sequence,
+because two of my earlier attributions were wrong.
+
+### Corrected: #128 was closed, not merged
+
+#128 was **closed as a duplicate** by the owner: the mypy fix landed via **#129**
+(`d44a87c`) using an annotated local rather than `dict(...)`. The instruction was
+to rebase **only the unit hardening** onto current main in a fresh PR. That is
+PR **#131**. The `TestMypyStrictGate` regression test from #128 was **not**
+carried over (it is not part of the unit-hardening ask); #129 has no test
+covering that gate either, so a regression there would again only show up as a
+red CI step. Flagged, not silently dropped.
+
+### What #131 fixes
+
+1. **`Celina CI` → `lint` → Ruff format check.** `main` @ `9ec4618` was red on a
+   single extra blank line at `tools/__init__.py:331` (three blank lines where
+   PEP 8 wants two), introduced with W-1 via the #132/#125 merge.
+   Reproduced at ruff 0.17.6 with the exact CI command: `1 file would be
+   reformatted, EXIT=1`. `ruff format --diff` showed the whole defect. After: 283
+   files already formatted, EXIT=0.
+2. **`SystemCallArchitectures=native`** on the approval broker unit — the #128
+   carry-over.
+
+### Corrected: #131's earlier failure at that step was not mine
+
+I first assumed the `Ruff format check` failure on #131 was caused by my change,
+spent time trying to reproduce it locally (where it passed), and could not read
+the log. **It was `main`'s defect present in the PR merge ref.** I only got the
+actual diff after bisecting the gate per commit: `05898b1` = success,
+`9ec4618` = failure. Less generalising, more bisecting.
+
+### Corrected: two findings I reported were already fixed by #132
+
+The B608 `telemetry` fix (literal SQL statements instead of an f-string) and the
+`llama_server` loopback justification restoration were both real, both fixed, and
+both then **superseded by #132**. They are no longer in #131 and the PR body says
+so. The B608 work did prove itself first: CI reported
+`Security: bandit Medium+ severity scan = success` on that head.
+
+### Verified in real CI on #131 (`5508349`)
+
+| check | `main` @ 9ec4618 | #131 |
+| --- | --- | --- |
+| `lint` | failure (Ruff format) | **pass** |
+| `macubuntu test suite` | failure (Pytest) | **pass** |
+| `lint-and-security-tests` | failure | **pass** |
+| Codacy Security Scan | failure (SARIF upload) | failure — same, pre-existing |
+
+Local full suite, isolated HOME/TMPDIR, both trees: 8 failed / 5430 passed on
+base **and** on the branch; failure-id diff **identical**.
+
+### One honest limitation, again
+
+`gh api .../logs` returns `EOF` for **every** job in this repo — Azure blob
+storage is unreachable from this sandbox. All CI conclusions above come from step
+conclusions and annotations, not log text. Where I could not verify, it says so.
+
+### R1 request outstanding
+
+`tools/unit_hardening_review.py` still lists `CROSS_AGENT_PENDING
+["celina-approval-broker.service"]`. The entry is now inert (it is keyed on the
+observed finding), but `test_exempted_gap_is_moved_not_deleted` pins it by unit
+name, so removing it fails another agent's test. **Request to the unit-review
+owner:** delete the entry or update that test. I tried and reverted.
+
 ## Merge policy (owner instruction)
 
 **PR #127 stays open until Agent 5 signs off.** It is a draft; I will not mark it
