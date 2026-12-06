@@ -8,9 +8,11 @@ into the shipped unit would be wrong on every other host.
 
 This installer-side step is the only place the placeholder is resolved:
 
-* the real UID comes from ``--uid``, else ``$CELINA_SESSION_UID``, else
-  the invoking user's ``os.getuid()`` — in that order;
-* if no usable numeric UID is available, or the unit text still
+* the real UID comes from ``--uid``, else ``$CELINA_SESSION_UID``.
+  There is deliberately NO implicit fallback (in particular, never an
+  ``os.getuid()`` guess): an installer running as the wrong user must
+  not silently bind the broker to that user's UID;
+* if the UID is unset or not usable, or the unit text still
   contains the placeholder after substitution, installation REFUSES
   (exit 2) and nothing is written or enabled;
 * with ``--enable`` it runs ``systemctl --user enable --now`` only
@@ -56,14 +58,48 @@ def resolve_uid(cli_uid: str | None, env: dict[str, str] | None = None) -> int:
     return int(raw)
 
 
+def _exec_start_value(text: str) -> str | None:
+    """Return the --expected-uid value from the real ExecStart line only.
+
+    Comment lines (starting with '#') and other directives are ignored:
+    the unit's own header mentions --expected-uid in prose, and reading
+    that first occurrence once made this installer refuse the very unit
+    it exists to install. Backslash line-continuations are joined so a
+    wrapped ExecStart is read as one logical line.
+    """
+    logical: list[str] = []
+    buf = ""
+    for raw in text.splitlines():
+        buf = f"{buf} {raw.strip()}" if buf else raw.strip()
+        if buf.endswith("\\"):
+            buf = buf[:-1].rstrip()
+            continue
+        logical.append(buf)
+        buf = ""
+    if buf:
+        logical.append(buf)
+    for line in logical:
+        if line.startswith("#") or not line.startswith("ExecStart="):
+            continue
+        tokens = line.split()
+        for i, tok in enumerate(tokens):
+            if tok == "--expected-uid":
+                return tokens[i + 1] if i + 1 < len(tokens) else ""
+    return None
+
+
 def render_unit(source_text: str, uid: int) -> str:
     """Substitute the placeholder; refuse if anything unbound remains."""
     rendered = source_text.replace(PLACEHOLDER, str(uid))
     if PLACEHOLDER in rendered:
         raise InstallRefused("placeholder survived substitution; refusing")
     if "--expected-uid" in rendered:
-        tail = rendered.split("--expected-uid", 1)[1].split()
-        value = tail[0].rstrip("\\") if tail else ""
+        value = _exec_start_value(rendered)
+        if value is None:
+            raise InstallRefused(
+                "no ExecStart line carries --expected-uid; refusing to "
+                "install a broker unit whose session binding is unverifiable"
+            )
         if not value.isdigit():
             raise InstallRefused(
                 f"--expected-uid is not bound to a numeric UID ({value!r}); refusing"

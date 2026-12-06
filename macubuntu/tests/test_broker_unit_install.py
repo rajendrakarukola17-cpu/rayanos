@@ -148,3 +148,66 @@ def test_repo_unit_has_no_placeholder_to_substitute():
     )
     assert "SUBSTITUTE_SESSION_UID" not in shipped  # placeholder arrives with PR #138
     assert m.render_unit(shipped, 1000) == shipped
+
+
+# --- Regression: PR #138's real unit text ---------------------------------
+# Verbatim copy of celina-approval-broker.service from PR #138 (whose
+# header comment mentions --expected-uid in prose at "# --expected-uid is
+# REQUIRED ...", long before the real argument on the wrapped ExecStart
+# line). render_unit once split on that first comment occurrence, read
+# "is", and refused to install the very unit this tool exists for.
+
+REAL_138_UNIT = "# Celina approval broker — SEPARATE PROCESS TRUST BOUNDARY (GATE47, WP2)\n#\n# !!! DEFAULT-OFF. NOTHING IN THIS REPOSITORY ENABLES, INSTALLS OR STARTS THIS UNIT. !!!\n# The installer does not reference it. Enabling it is a deliberate, reviewed,\n# per-host action by the owner:\n#\n#   1. Install Celina per its normal flow (this unit is not part of it).\n#   2. Create the launcher environment file, mode 0600, owner-only:\n#        install -m 0600 /dev/null ~/.config/celina/approval-broker.env\n#        printf 'CELINA_BROKER_UI_SECRET=%s\\n' \"$(openssl rand -hex 32)\" \\\n#          > ~/.config/celina/approval-broker.env\n#   3. Decide which trusted actions (if any) this host may dispatch. The\n#      default ships with ZERO registered actions — every request denies.\n#      A reviewed actions module may be installed mode 0600 under\n#      ~/.config/celina/approval-broker-actions.py and wired below.\n#   4. Hand the same CELINA_BROKER_UI_SECRET to the trusted approval-UI\n#      process out of band (its own unit/drop-in), NEVER to the router.\n#   5. systemctl --user daemon-reload\n#      systemctl --user enable --now celina-approval-broker.service\n#\n# Zero actions registered by default = the broker authorizes NOTHING.\n# This unit is not production verification. Verify on the target host first\n# (peer-UID checks, socket modes, audit chain, UI shows full payloads).\n#\n# --expected-uid is REQUIRED and has no fallback: the daemon refuses to start\n# without it rather than compare every caller against its own UID (which would\n# authorize any same-UID process unconditionally). It must name the desktop\n# session UID this broker serves. The value below is a placeholder: substitute\n# the real UID when you review and wire this unit. Leaving it wrong is\n# fail-closed - every command peer is rejected.\n\n[Unit]\nDescription=Celina approval broker (separate-process trust boundary, default-off)\nDocumentation=file:///usr/share/doc/celina/GATE47_APPROVAL_SECURITY_DESIGN.md\nAfter=default.target\n\n[Service]\nType=simple\nEnvironment=PYTHONPATH=%h/.local/share/celina/app\n# Never root. Same UID as the desktop session is required by SO_PEERCRED checks.\nEnvironmentFile=-%h/.config/celina/approval-broker.env\nUMask=0077\n\n# No network at all: the broker speaks AF_UNIX only.\n# NOTE: systemd *user* managers reject several capability/namespace directives\n# (218/CAPABILITIES); this unit follows the shipped user-unit convention\n# (see stages/00-preflight & tests/test_audit_p0_p1_fixes.py). The daemon\n# itself only opens AF_UNIX sockets and its audit log; it loads the reviewed\n# actions module read-only. Verify the deployed unit on the host.\nPrivateNetwork=true\nRestrictAddressFamilies=AF_UNIX\nRestrictNamespaces=true\nNoNewPrivileges=true\nRestrictSUIDSGID=true\nRestrictRealtime=true\nLockPersonality=true\nMemoryDenyWriteExecute=true\n\n# ReadWritePaths limits state writes where the user manager permits it.\nReadWritePaths=%h/.local/state/celina\nProtectProc=invisible\nProtectClock=true\nProtectHostname=true\nProtectKernelTunables=true\nProtectKernelModules=true\nProtectKernelLogs=true\nProtectControlGroups=true\n\n# Core dumps can carry secrets.\nLimitCORE=0\n\n# ExecStart line is a placeholder until the owner explicitly opts in and wires\n# the reviewed actions module (or leaves --actions-module out for deny-all).\n# The Celina venv provides celina-approval-broker; substitute the actual path.\n# WITHOUT the launcher environment (CELINA_BROKER_UI_SECRET) this daemon exits\n# immediately with status 2 and authorizes nothing — that is the intended\n# default-off outcome.\nExecStart=%h/.local/share/celina/venv/bin/python -m celina_pkg.approval_broker_daemon \\\n    --command-socket %h/.local/state/celina/approval-broker-cmd.sock \\\n    --ui-socket %h/.local/state/celina/approval-broker-ui.sock \\\n    --audit-log %h/.local/state/celina/approval-audit.jsonl \\\n    --expected-uid SUBSTITUTE_SESSION_UID \\\n    --decision-timeout 60\nRestart=on-failure\nRestartSec=5\n\n# Deliberately NO [Install] section: `systemctl --user enable` refuses this\n# unit until the owner adds one (and reviews actions.module + env file).\n# Starting it by hand is always possible for testing; auto-start is not.\n"
+
+
+def test_render_138_real_unit_text():
+    m = _load()
+    rendered = m.render_unit(REAL_138_UNIT, 1000)
+    assert "SUBSTITUTE_SESSION_UID" not in rendered
+    assert "--expected-uid 1000" in rendered
+    assert m._exec_start_value(rendered) == "1000"
+
+
+def test_comment_mentioning_expected_uid_is_ignored():
+    m = _load()
+    unit = (
+        "# --expected-uid is REQUIRED and has no fallback\n"
+        "[Service]\n"
+        "ExecStart=/usr/bin/x \\\n"
+        "    --expected-uid SUBSTITUTE_SESSION_UID \\\n"
+        "    --decision-timeout 60\n"
+    )
+    rendered = m.render_unit(unit, 1002)
+    assert "--expected-uid 1002" in rendered
+    assert m._exec_start_value(rendered) == "1002"
+
+
+def test_only_comment_mentioning_expected_uid_refuses():
+    m = _load()
+    unit = "# --expected-uid is REQUIRED\n[Service]\nExecStart=/usr/bin/x --foo\n"
+    with pytest.raises(m.InstallRefused):
+        m.render_unit(unit, 1000)
+
+
+def test_install_138_unit_into_temp_dir():
+    m = _load()
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as td:
+        src = Path(td) / "src.service"
+        src.write_text(REAL_138_UNIT, encoding="utf-8")
+        dest = m.install(
+            source=src,
+            dest_dir=Path(td) / "dest",
+            uid=1003,
+            enable=False,
+            dry_run=False,
+        )
+        text = dest.read_text(encoding="utf-8")
+        exec_lines = [
+            ln
+            for ln in text.splitlines()
+            if "--expected-uid" in ln and not ln.lstrip().startswith("#")
+        ]
+        assert any("1003" in ln for ln in exec_lines), exec_lines
+        assert "SUBSTITUTE_SESSION_UID" not in text
