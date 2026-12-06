@@ -24,7 +24,12 @@ Separation of concerns
     (``ui_hello``); authentication failure closes the channel and is audited;
   * then receives ``approval_request`` cards with the complete canonical
     payload, and sends ``approval_decision {request_id, payload_hash, decision}``;
-  * only one UI connection may be active at a time; a second is refused.
+  * only one UI connection may be active at a time; a second is refused;
+  * ``revoke_all`` (op ``revoke_all``) is reachable here and ONLY here: it drops
+    every pending request and grant and revokes every session. The reply is
+    ``{"ok": audited, "revoked": true}`` - revocation is applied before the audit
+    write, so ``ok: false`` means "it happened, it is not recorded", never
+    "it did not happen". The command channel cannot call it.
 
 Authorisation rules
 -------------------
@@ -37,8 +42,13 @@ Authorisation rules
   distribution channel, e.g. inherited fd or a 0600 file).
 * Principal bound to every request/grant is ``uid:<peer uid>`` derived by the
   broker from SO_PEERCRED — never supplied by the caller.
-* One UI connection == one broker session; if the UI dies, its grants are
-  revoked and blocked requests deny.
+* Two sessions, both required: one per **command** connection and one per **UI**
+  connection. A grant is bound to the command connection that requested it and
+  dies when that connection closes; the UI session is revoked when the UI goes
+  away. Either death denies. A grant therefore cannot outlive its requester.
+* ``--expected-uid`` is REQUIRED. There is no ``os.getuid()`` fallback: a daemon
+  that cannot say which UID it serves refuses to start rather than compare
+  callers against itself.
 * Grants are one-use, argument-bound (SHA-256 over canonical bytes), principal
   and session bound, and expire (broker TTL). Replays deny.
 * Audit is append-only and hash-chained (see ``approval_audit.py``); if any
@@ -81,14 +91,27 @@ import sys
 import threading
 import time
 from dataclasses import dataclass
+from functools import partial
+from typing import Any
 
 from .approval_audit import ApprovalAudit
-from .approval_broker import ActionSpec, ApprovalBroker, ApprovalProtocolError, Grant
+from .approval_broker import (
+    ActionSpec,
+    ApprovalBroker,
+    ApprovalProtocolError,
+    Grant,
+    _ApprovalSession,
+)
 from .approval_transport import read_message, send_message
 
 log = logging.getLogger("celina.broker_daemon")
 
 _MAX_UI_HELLO_S = 5.0
+# Upper bound, in seconds, on how long a request waits for a trusted UI that is
+# still being accepted. It must stay far below the broker TTL: the pending entry
+# is stamped when the request is created, so a long wait here would expire the
+# very approval it is waiting for.
+_UI_READY_GRACE_S = 0.25
 _MAX_FRAME_BYTES = 1 << 20
 _SECRET_ENV = "CELINA_BROKER_UI_SECRET"
 
@@ -106,7 +129,7 @@ def _peer_uid(conn: socket.socket) -> int:
     return int(uid)
 
 
-def _ui_peer_alive(sock: socket.socket) -> bool:
+def _peer_alive(sock: socket.socket) -> bool:
     """Nonblocking same-direction probe used as the broker peer liveness check."""
     rdhup = getattr(select, "POLLRDHUP", None)
     if type(rdhup) is not int:
@@ -121,6 +144,28 @@ def _ui_peer_alive(sock: socket.socket) -> bool:
     except Exception:
         return False
     return not events and sock.fileno() == fd
+
+
+def _both_alive(ui_sock: socket.socket, cmd_sock: socket.socket) -> bool:
+    """Liveness of the two channels a grant depends on, in one probe.
+
+    A grant is bound to BOTH the UI session (which decided it) and the command
+    session (which asked for it). Passing a single composite probe keeps the
+    broker's one-session-per-grant invariant: the grant dies when either peer
+    goes away, whichever is observed first.
+    """
+    return _peer_alive(ui_sock) and _peer_alive(cmd_sock)
+
+
+def _binding_alive(
+    requester: "_ApprovalSession", ui_conn: socket.socket, requester_conn: socket.socket
+) -> bool:
+    """Liveness of the grant's composite binding.
+
+    The grant dies if the requester's session was revoked by any other path, or
+    if either peer has gone away.
+    """
+    return requester.revoked is False and _both_alive(ui_conn, requester_conn)
 
 
 def _bind_private_socket(path: str) -> socket.socket:
@@ -170,6 +215,11 @@ class _Waiter:
     event: threading.Event
     grant: Grant | None = None
     granted: bool = False
+    # Channel and session of the COMMAND connection that asked for this
+    # approval. The minted grant is bound to them, so the approval dies with
+    # the requester.
+    session: _ApprovalSession | None = None
+    conn: socket.socket | None = None
 
 
 class ApprovalBrokerDaemon:
@@ -185,10 +235,18 @@ class ApprovalBrokerDaemon:
         audit: ApprovalAudit | None = None,
         clock=time.monotonic,
         ui_secret: str | None = None,
+        require_session_binding: bool = True,
     ) -> None:
         self.command_socket = command_socket
         self.ui_socket = ui_socket
-        self.expected_uid = os.getuid() if expected_uid is None else int(expected_uid)
+        # Fail closed, no ambient fallback: a daemon that is told nothing about
+        # whose requests it may accept would otherwise compare each caller to
+        # itself, which authorizes every same-UID process unconditionally.
+        if expected_uid is None or type(expected_uid) is not int or expected_uid < 0:
+            raise DaemonError("--expected-uid is required (no os.getuid() fallback)")
+        if type(require_session_binding) is not bool:
+            raise DaemonError("require_session_binding must be a bool")
+        self.expected_uid = expected_uid
         self.decision_timeout = decision_timeout
         try:
             self.audit = audit if audit is not None else ApprovalAudit(audit_log)
@@ -196,7 +254,10 @@ class ApprovalBrokerDaemon:
             raise DaemonError(f"audit log unavailable: {exc}") from exc
         actions = _load_actions(actions_module)
         self.broker = ApprovalBroker(
-            actions, ttl=min(300.0, max(1.0, decision_timeout)), audit=self.audit
+            actions,
+            ttl=min(300.0, max(1.0, decision_timeout)),
+            audit=self.audit,
+            require_session_binding=require_session_binding,
         )
         self.command_listener = _bind_private_socket(command_socket)
         self.ui_listener = _bind_private_socket(ui_socket)
@@ -204,7 +265,15 @@ class ApprovalBrokerDaemon:
         if len(self._ui_secret) < 32:
             raise DaemonError("launcher-issued UI secret missing or shorter than 32 bytes")
         self._ui_conn: socket.socket | None = None
-        self._ui_session = None  # broker._ApprovalSession
+        self._ui_session: _ApprovalSession | None = None
+        # True while an accepted UI connection is still handshaking and is not
+        # yet usable. Keeps the one-UI-at-a-time rule without ever handing a
+        # half-initialised socket to a command thread.
+        self._ui_connecting = False
+        # Set once a UI has completed its handshake and cleared when it goes
+        # away, so a request that arrives while the trusted UI is still
+        # connecting can wait for it instead of losing a race it never ran.
+        self._ui_ready = threading.Event()
         self._ui_lock = threading.Lock()
         self._waiters: dict[str, _Waiter] = {}
         self._stop = threading.Event()
@@ -273,25 +342,33 @@ class ApprovalBrokerDaemon:
                 conn.close()
                 self.audit.append("ui_peer_rejected", uid=uid)
                 continue
+            # Claim the slot but do NOT publish the socket yet. `_ui_conn` must
+            # only ever reference a socket that has completed the handshake and
+            # carries a bounded timeout: a command thread sends approval cards
+            # through it, and read/send both refuse an unbounded socket.
             with self._ui_lock:
-                if self._ui_conn is not None:
+                if self._ui_conn is not None or self._ui_connecting:
                     # One trusted UI at a time; refuse the replacement, keep the original.
                     conn.close()
                     self.audit.append("ui_connection_refused", reason="already_active")
                     continue
-                self._ui_conn = conn
+                self._ui_connecting = True
             try:
-                self._ui_session = self.broker._new_session(lambda c=conn: _ui_peer_alive(c))
+                session = self.broker._new_session(partial(_peer_alive, conn))
             except Exception:
                 with self._ui_lock:
-                    self._ui_conn = None
+                    self._ui_connecting = False
                 conn.close()
                 continue
             threading.Thread(
-                target=self._ui_session_loop, args=(conn,), name="ui-session", daemon=True
+                target=self._ui_session_loop,
+                args=(conn, session),
+                name="ui-session",
+                daemon=True,
             ).start()
 
-    def _ui_session_loop(self, conn: socket.socket) -> None:
+    def _ui_session_loop(self, conn: socket.socket, session: _ApprovalSession) -> None:
+        published = False
         try:
             conn.settimeout(_MAX_UI_HELLO_S)
             hello = read_message(conn)
@@ -306,11 +383,34 @@ class ApprovalBrokerDaemon:
                 conn.close()
                 self._teardown_ui(conn)
                 return
-            conn.settimeout(None)
             _require_bounded_blocking_timeout(conn, self.decision_timeout)
+            with self._ui_lock:
+                self._ui_conn = conn
+                self._ui_session = session
+                self._ui_connecting = False
+                # Published: any command thread waiting in the grace wakes now
+                # instead of serving the rest of it.
+                self._ui_ready.set()
+            published = True
             self.audit.append("ui_connected")
             while not self._stop.is_set():
                 msg = read_message(conn)
+                if set(msg) == {"op"} and msg.get("op") == "revoke_all":
+                    # Trusted-UI panic path only. The command channel has no
+                    # case for this op, so a planner cannot reach it.
+                    audited = False
+                    try:
+                        audited = self.broker.revoke_all() is True
+                    except Exception:
+                        # Revocation is attempted first and must not be skipped;
+                        # report the unrecorded state rather than a clean success.
+                        self.audit.append("revoke_all_failed")
+                        audited = False
+                    self._send(
+                        conn,
+                        {"ok": audited, "revoked": True, "audited": audited},
+                    )
+                    continue
                 if (
                     set(msg) != {"op", "request_id", "payload_hash", "decision"}
                     or msg.get("op") != "approval_decision"
@@ -323,8 +423,26 @@ class ApprovalBrokerDaemon:
                 self._route_decision(msg["request_id"], msg["payload_hash"], msg["decision"])
         except Exception:
             # Timeout, EOF or protocol error: tear the session down and deny waiters.
-            self._teardown_ui(conn)
+            if published:
+                self._teardown_ui(conn)
+            else:
+                try:
+                    conn.close()
+                except OSError:
+                    pass
             return
+        finally:
+            if not published:
+                # Handshake failed or the loop never got that far. The claim on
+                # the single-UI slot MUST be released here or no trusted UI could
+                # ever connect again, and the unused session must not linger in
+                # the broker's registry.
+                with self._ui_lock:
+                    self._ui_connecting = False
+                try:
+                    self.broker.revoke_session(session)
+                except Exception:
+                    pass
 
     def _teardown_ui(self, conn: socket.socket) -> None:
         with self._ui_lock:
@@ -333,6 +451,10 @@ class ApprovalBrokerDaemon:
             self._ui_conn = None
             session = self._ui_session
             self._ui_session = None
+            # No UI is published any more: a later request must wait out its own
+            # grace rather than see a stale "ready" and skip straight to a
+            # denial.
+            self._ui_ready.clear()
         try:
             conn.close()
         except OSError:
@@ -353,20 +475,44 @@ class ApprovalBrokerDaemon:
         if type(request_id) is not str or type(payload_hash) is not str:
             self.audit.append("ui_garbage")
             return
-        session = self._ui_session
-        grant = self.broker.accept_ui_response(request_id, payload_hash, decision, session=session)
         with self._ui_lock:
-            waiter = self._waiters.pop(request_id, None)
-        if waiter is None:
-            # Decision arrived for an unknown/expired request: the broker has
-            # already consumed the pending entry fail-closed; no grant is returned.
+            waiter = self._waiters.get(request_id)
+            ui_conn = self._ui_conn
+            requester = waiter.session if waiter is not None else None
+            requester_conn = waiter.conn if waiter is not None else None
+        if waiter is None or ui_conn is None or requester is None or requester_conn is None:
+            self.audit.append("decision_ignored", request_id=request_id, reason="no_channel")
+            self.broker.accept_ui_response(request_id, payload_hash, False, session=requester)
             return
+        # The grant is bound to one session whose liveness covers BOTH parties:
+        # the requester (so an approval dies when the client disconnects) and the
+        # UI (so it dies when the trusted UI disconnects). Revoking either one,
+        # or losing either peer, kills the grant.
+        binding = self.broker._new_session(
+            partial(_binding_alive, requester, ui_conn, requester_conn),
+            delegate=requester,
+        )
+        grant = self.broker.accept_ui_response(request_id, payload_hash, decision, session=binding)
+        with self._ui_lock:
+            self._waiters.pop(request_id, None)
         waiter.grant = grant
         waiter.granted = True
         waiter.event.set()
 
     # -- command channel -----------------------------------------------------
     def _command_connection(self, conn: socket.socket, principal: str) -> None:
+        # One broker session per command connection. The grant minted for this
+        # connection is bound to it, so closing the connection revokes the grant
+        # even if the TTL has not expired.
+        session = None
+        try:
+            session = self.broker._new_session(partial(_peer_alive, conn))
+        except Exception:
+            try:
+                conn.close()
+            except OSError:
+                pass
+            return
         try:
             _require_bounded_blocking_timeout(conn, 30.0)
             while not self._stop.is_set():
@@ -382,9 +528,11 @@ class ApprovalBrokerDaemon:
                         },
                     )
                 elif op == "request":
-                    self._handle_request(conn, msg, principal)
+                    # The session is created but only bound to the grant: it
+                    # carries liveness of THIS connection, nothing else.
+                    self._handle_request(conn, msg, principal, session=session)
                 elif op == "execute":
-                    self._handle_execute(conn, msg, principal)
+                    self._handle_execute(conn, msg, principal, session=session)
                 else:
                     self._send(conn, {"ok": False, "error": "unsupported_operation"})
         except Exception:
@@ -393,8 +541,23 @@ class ApprovalBrokerDaemon:
             except OSError:
                 pass
             return
+        finally:
+            # Disconnect (clean or not): revoke the session, which drops every
+            # unspent grant minted for it. No audit is written for the revoke
+            # itself beyond revoke_session's own event.
+            try:
+                self.broker.revoke_session(session)
+            except Exception:
+                pass
 
-    def _handle_request(self, conn: socket.socket, msg: dict, principal: str) -> None:
+    def _handle_request(
+        self,
+        conn: socket.socket,
+        msg: dict[str, Any],
+        principal: str,
+        *,
+        session: _ApprovalSession | None = None,
+    ) -> None:
         tool = msg.get("tool")
         arguments = msg.get("arguments")
         try:
@@ -404,16 +567,33 @@ class ApprovalBrokerDaemon:
         except ApprovalProtocolError as exc:
             self._send(conn, {"ok": False, "error": str(exc)[:200]})
             return
+        # A request can legitimately arrive milliseconds before the trusted UI is
+        # accepted or finishes its handshake: the assistant is allowed to ask
+        # first. Give a UI that is on its way a bounded moment to become usable
+        # instead of denying on scheduling jitter. This can only turn a denial
+        # into a decision a human actually makes; with no UI at all it still ends
+        # in "approval_ui_unavailable".
+        if self._ui_conn is None:
+            self._ui_ready.wait(min(_UI_READY_GRACE_S, max(0.0, self.decision_timeout / 4)))
         ui = self._ui_conn
         if ui is None:
             # No trusted UI connected: burn the pending request, deny.
-            self.broker.accept_ui_response(card.request_id, card.payload_hash, False)
+            self.broker.accept_ui_response(
+                card.request_id, card.payload_hash, False, session=session
+            )
             self._send(conn, {"ok": False, "error": "approval_ui_unavailable"})
             return
-        waiter = _Waiter(threading.Event(), None)
+        waiter = _Waiter(threading.Event(), None, session=session, conn=conn)
+        # _teardown_ui() re-acquires _ui_lock, which is not reentrant: calling it
+        # from inside the block below deadlocks the command thread forever (a
+        # hang, so nothing dispatches, but the connection never answers). Record
+        # the intent here and perform it after the lock is released.
+        ui_broken = False
         with self._ui_lock:
             if self._ui_conn is None:
-                self.broker.accept_ui_response(card.request_id, card.payload_hash, False)
+                self.broker.accept_ui_response(
+                    card.request_id, card.payload_hash, False, session=session
+                )
                 self._send(conn, {"ok": False, "error": "approval_ui_unavailable"})
                 return
             self._waiters[card.request_id] = waiter
@@ -429,17 +609,23 @@ class ApprovalBrokerDaemon:
                 )
             except Exception:
                 self._waiters.pop(card.request_id, None)
-                self.broker.accept_ui_response(card.request_id, card.payload_hash, False)
-                self._teardown_ui(ui)
-                self._send(conn, {"ok": False, "error": "approval_ui_unavailable"})
-                return
+                self.broker.accept_ui_response(
+                    card.request_id, card.payload_hash, False, session=session
+                )
+                ui_broken = True
+        if ui_broken:
+            self._teardown_ui(ui)
+            self._send(conn, {"ok": False, "error": "approval_ui_unavailable"})
+            return
         answered = waiter.event.wait(self.decision_timeout)
         if not answered or not waiter.granted:
             with self._ui_lock:
                 self._waiters.pop(card.request_id, None)
             # Burn the pending entry if the decision has not consumed it yet; a
             # racing grant that loses the waiter is dropped rather than delivered.
-            self.broker.accept_ui_response(card.request_id, card.payload_hash, False)
+            self.broker.accept_ui_response(
+                card.request_id, card.payload_hash, False, session=session
+            )
             self._send(conn, {"ok": False, "error": "denied_or_timeout"})
             return
         if waiter.grant is None:
@@ -454,7 +640,14 @@ class ApprovalBrokerDaemon:
             },
         )
 
-    def _handle_execute(self, conn: socket.socket, msg: dict, principal: str) -> None:
+    def _handle_execute(
+        self,
+        conn: socket.socket,
+        msg: dict[str, Any],
+        principal: str,
+        *,
+        session: _ApprovalSession | None = None,
+    ) -> None:
         try:
             if set(msg) != {"op", "grant", "canonical_bytes_b64"}:
                 raise ApprovalProtocolError("unexpected execute fields")
@@ -462,7 +655,9 @@ class ApprovalBrokerDaemon:
             raw = base64.b64decode(msg["canonical_bytes_b64"], validate=True)
             if len(raw) > _MAX_FRAME_BYTES:
                 raise ApprovalProtocolError("payload too large")
-            outcome = self.broker.execute_checked(Grant(handle), raw, principal=principal)
+            outcome = self.broker.execute_checked(
+                Grant(handle), raw, principal=principal, session=session
+            )
         except (ApprovalProtocolError, binascii.Error, ValueError) as exc:
             self._send(conn, {"ok": False, "error": str(exc)[:200]})
             return
@@ -485,7 +680,12 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--ui-socket", required=True)
     p.add_argument("--audit-log", required=True)
     p.add_argument("--actions-module", default=None)
-    p.add_argument("--expected-uid", type=int, default=None)
+    p.add_argument(
+        "--expected-uid",
+        type=int,
+        required=True,
+        help="UID this daemon serves; REQUIRED (there is no os.getuid() fallback)",
+    )
     p.add_argument("--decision-timeout", type=float, default=60.0)
     return p.parse_args(argv)
 

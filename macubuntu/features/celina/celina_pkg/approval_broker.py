@@ -12,6 +12,7 @@ import hmac
 import json
 import math
 import secrets
+import sys
 import threading
 import time
 from collections.abc import Callable, Mapping
@@ -53,12 +54,21 @@ class DispatchOutcome:
 class _ApprovalSession:
     """In-process lifecycle state, not an authenticated or isolated identity."""
 
-    __slots__ = ("owner", "revoked", "peer_alive")
+    __slots__ = ("owner", "revoked", "peer_alive", "delegate")
 
-    def __init__(self, owner: ApprovalBroker, peer_alive: Callable[[], bool]) -> None:
+    def __init__(
+        self,
+        owner: ApprovalBroker,
+        peer_alive: Callable[[], bool],
+        delegate: _ApprovalSession | None = None,
+    ) -> None:
         self.owner = owner
         self.revoked = False
         self.peer_alive = peer_alive
+        # A composite binding may name the session whose holder is allowed to
+        # spend the grant. Without it a grant could only be spent by the exact
+        # session object that minted it, which the executor cannot present.
+        self.delegate = delegate
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,6 +159,23 @@ def canonical_payload(tool: str, arguments: dict, target: str, risk: str, scope:
     return raw
 
 
+def _log_audit_failure(operation: str) -> None:
+    """Durable second signal: the audit log is the component that failed.
+
+    The privileged state change has already been applied by the time this runs;
+    this only makes the *missing record* visible somewhere other than the log.
+    """
+    try:
+        print(  # noqa: T201 - deliberate operator-visible signal on stderr
+            f"celina-approval-broker: AUDIT WRITE FAILED during {operation}; "
+            "revocation applied but NOT recorded",
+            file=sys.stderr,
+            flush=True,
+        )
+    except Exception:
+        pass
+
+
 class ApprovalBroker:
     """Trusted-process state machine, with trusted UI and executor adapters.
 
@@ -163,9 +190,12 @@ class ApprovalBroker:
         clock: Callable[[], float] = time.monotonic,
         ttl: float = 60.0,
         audit: ApprovalAudit | None = None,
+        require_session_binding: bool = False,
     ) -> None:
         if not math.isfinite(ttl) or not 0 < ttl <= 300:
             raise ValueError("invalid broker timeout")
+        if type(require_session_binding) is not bool:
+            raise ValueError("require_session_binding must be a bool")
         if audit is not None and type(audit) is not ApprovalAudit:
             raise ValueError("audit must be an ApprovalAudit sink or None")
         if any(
@@ -186,9 +216,16 @@ class ApprovalBroker:
         self._clock = clock
         self._ttl = ttl
         self.audit = audit
+        # Deny-only hardening: when on, every grant must be bound to a live
+        # session that the executor also holds. It can only turn approvals into
+        # denials, never the reverse. Off keeps the legacy prototype semantics.
+        self._require_session_binding = require_session_binding
         self._lock = threading.Lock()
         self._pending: dict[str, tuple[ApprovalCard, float, str]] = {}
         self._grants: dict[str, tuple[bytes, float, str, _ApprovalSession | None]] = {}
+        # Live sessions, so revoke_all() can reach every one of them. Never
+        # exported; register/forget happen under self._lock.
+        self._sessions: set[_ApprovalSession] = set()
 
     def _audit(self, kind: str, **fields: Any) -> bool:
         """Append one audit event; return False on sink failure (caller fails closed)."""
@@ -200,17 +237,28 @@ class ApprovalBroker:
             return False
         return True
 
-    def _new_session(self, peer_alive: Callable[[], bool]) -> _ApprovalSession:
+    def _new_session(
+        self, peer_alive: Callable[[], bool], delegate: _ApprovalSession | None = None
+    ) -> _ApprovalSession:
         """Trusted channel only; probe must be nonblocking and not reenter broker."""
         if not callable(peer_alive):
             raise ValueError("invalid peer probe")
-        return _ApprovalSession(self, peer_alive)
+        if delegate is not None and (
+            type(delegate) is not _ApprovalSession or delegate.owner is not self
+        ):
+            raise ValueError("invalid delegated session")
+        session = _ApprovalSession(self, peer_alive, delegate)
+        with self._lock:
+            self._sessions.add(session)
+        return session
 
     def _session_live_locked(self, session: _ApprovalSession | None) -> bool:
         """Check peer health under broker lock, revoking on failure or uncertainty."""
         if session is None:
             # Unbound legacy prototype calls have no channel liveness guarantee.
-            return True
+            # A session-bound broker refuses them: nothing can be verified about
+            # the requestor, so the grant must not be spendable.
+            return not self._require_session_binding
         if session.revoked:
             return False
         try:
@@ -219,14 +267,54 @@ class ApprovalBroker:
         except Exception:
             pass
         session.revoked = True
+        self._sessions.discard(session)
         self._grants = {
             handle: entry for handle, entry in self._grants.items() if entry[3] is not session
         }
         return False
 
+    def _session_spendable_locked(
+        self, bound: _ApprovalSession | None, presented: _ApprovalSession | None
+    ) -> bool:
+        """A grant is spendable only by the party that was bound at mint time.
+
+        Deny-only: with session binding required, the minting session must be
+        live *and* the executor must present either that session or the one it
+        delegates to. Passing no session, or an unrelated one, denies. This
+        closes "the grant outlives the requester": once the bound session is
+        revoked, the grant is dead here even if a caller holds the handle.
+        """
+        if not self._session_live_locked(bound):
+            return False
+        if not self._require_session_binding:
+            return True
+        if presented is None:
+            return False
+        if presented is bound:
+            return True
+        if bound is None:
+            return False
+        return bound.delegate is presented
+
+    def _burn_locked(self, handle: str, bound: _ApprovalSession | None) -> bool:
+        """Consume a grant under the lock; False if someone else got it first."""
+        if self._grants.pop(handle, None) is None:
+            return False
+        self._retire_binding_locked(bound)
+        return True
+
+    def _retire_binding_locked(self, bound: _ApprovalSession | None) -> None:
+        """Forget a composite binding once its grant is spent or discarded."""
+        if bound is None or bound.delegate is None:
+            return
+        self._sessions.discard(bound)
+
     def _prune(self, now: float) -> None:
         self._pending = {k: v for k, v in self._pending.items() if now < v[1]}
-        self._grants = {k: v for k, v in self._grants.items() if now < v[1]}
+        expired = [k for k, v in self._grants.items() if not now < v[1]]
+        for handle in expired:
+            self._retire_binding_locked(self._grants[handle][3])
+            del self._grants[handle]
 
     def create_request(self, tool: str, arguments: dict, *, principal: str) -> ApprovalCard:
         # The trusted transport must derive principal from authenticated peer identity.
@@ -339,22 +427,71 @@ class ApprovalBroker:
             raise ValueError("invalid session identity")
         with self._lock:
             session.revoked = True
+            self._sessions.discard(session)
             self._grants = {
                 handle: entry for handle, entry in self._grants.items() if entry[3] is not session
             }
             self._audit("session_revoked")
 
-    def execute(self, grant: Grant | None, canonical_bytes: bytes, *, principal: str) -> Any:
+    def revoke_all(self) -> bool:
+        """Drop every pending request, every grant and revoke every session.
+
+        Trusted-UI panic path. Revocation takes priority over logging here: the
+        whole state is cleared *first*, under the lock, and the audit write is
+        attempted afterwards. If that write fails the revocation STILL stands -
+        the only thing lost is the record - and the failure is returned so the
+        caller can raise a durable second signal (the audit log is what broke).
+        Callers must not treat ``False`` as "nothing happened".
+
+        Limit, stated plainly: a grant already inside an adapter's ``execute``
+        cannot be recalled; the final recheck can only deny grants that have not
+        reached actuation.
+        """
+        with self._lock:
+            cleared = len(self._pending) + len(self._grants)
+            self._pending.clear()
+            self._grants.clear()
+            revoked = list(self._sessions)
+            for session in revoked:
+                session.revoked = True
+            self._sessions.clear()
+        audited = self._audit("revoke_all", cleared=cleared, sessions=len(revoked))
+        if not audited:
+            # Deliberately after the state clear: never leave authority alive
+            # because the log is unwritable.
+            _log_audit_failure("revoke_all")
+        return audited
+
+    def execute(
+        self,
+        grant: Grant | None,
+        canonical_bytes: bytes,
+        *,
+        principal: str,
+        session: _ApprovalSession | None = None,
+    ) -> Any:
         """Legacy prototype result: denial and a returned None are ambiguous."""
-        return self.execute_checked(grant, canonical_bytes, principal=principal).value
+        return self.execute_checked(
+            grant, canonical_bytes, principal=principal, session=session
+        ).value
 
     def execute_checked(
-        self, grant: Grant | None, canonical_bytes: bytes, *, principal: str
+        self,
+        grant: Grant | None,
+        canonical_bytes: bytes,
+        *,
+        principal: str,
+        session: _ApprovalSession | None = None,
     ) -> DispatchOutcome:
         """Consume once and report whether the registered adapter returned.
 
         The host must authenticate the principal. A raised adapter exception
         propagates, and must not be interpreted as proof of no side effect.
+
+        ``session`` is the executor's channel binding. When the broker requires
+        session binding, omitting it (or presenting a session other than the one
+        that minted the grant) denies; the grant cannot be spent detached from
+        the requestor's connection.
         """
         denied = DispatchOutcome(False)
         if (
@@ -362,20 +499,29 @@ class ApprovalBroker:
             or type(grant.handle) is not str
             or type(canonical_bytes) is not bytes
             or type(principal) is not str
+            or (
+                session is not None
+                and (type(session) is not _ApprovalSession or session.owner is not self)
+            )
         ):
             return denied
         with self._lock:
             now = self._clock()
             self._prune(now)
-            entry = self._grants.pop(grant.handle, None)
+            # Deliberately a lookup, not a pop: the grant must stay visible to
+            # revoke_all() until the decision to dispatch is final. Popping here
+            # would let a revoke_all() that lands during the unlocked recheck
+            # below miss this grant entirely, and execute would proceed.
+            entry = self._grants.get(grant.handle, None)
             if entry is None:
                 return denied
-            raw, deadline, approved_principal, session = entry
+            raw, deadline, approved_principal, bound_session = entry
             if (
                 principal != approved_principal
                 or not hmac.compare_digest(raw, canonical_bytes)
-                or not self._session_live_locked(session)
+                or not self._session_spendable_locked(bound_session, session)
             ):
+                self._burn_locked(grant.handle, bound_session)
                 self._audit(
                     "execute_denied",
                     tool=None,
@@ -388,20 +534,34 @@ class ApprovalBroker:
         try:
             current_target = action.target(_snapshot(payload["arguments"]))
             if type(current_target) is not str or current_target != payload["target"]:
+                with self._lock:
+                    self._burn_locked(grant.handle, bound_session)
                 self._audit("execute_denied", tool=payload.get("tool"), reason="target_changed")
                 return denied
             # Recheck display policy on a fresh copy; this is not a complete
             # execution policy or atomic host binding.
             if action.may_display(_snapshot(payload["arguments"])) is not True:
+                with self._lock:
+                    self._burn_locked(grant.handle, bound_session)
                 self._audit("execute_denied", tool=payload.get("tool"), reason="display_recheck")
                 return denied
             with self._lock:
-                if not self._session_live_locked(session) or not self._clock() < deadline:
+                # Final gate, still holding the lock and still owning the entry:
+                # consume the grant here so revoke_all() and a concurrent execute
+                # cannot both win.
+                if not self._burn_locked(grant.handle, bound_session):
+                    return denied
+                if (
+                    not self._session_spendable_locked(bound_session, session)
+                    or not self._clock() < deadline
+                ):
                     self._audit(
                         "execute_denied", tool=payload.get("tool"), reason="revoked_or_expired"
                     )
                     return denied
         except Exception:
+            with self._lock:
+                self._burn_locked(grant.handle, bound_session)
             self._audit("execute_denied", tool=payload.get("tool"), reason="recheck_error")
             return denied
         # Revocation or target identity can still change after the check and
