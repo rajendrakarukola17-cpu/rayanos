@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from . import config, embeddings
+from .sqlite_utils import init_production_db
 
 _log = logging.getLogger(__name__)
 
@@ -191,11 +192,13 @@ class MemoryDB:
         config.ensure_private_dir(self.db_path.parent)
         config.ensure_private_file(self.db_path)
         self._lock = threading.Lock()
-        self._conn = sqlite3.connect(str(self.db_path), timeout=5.0, check_same_thread=False)
-        self._conn.row_factory = sqlite3.Row
-        self._conn.execute("PRAGMA journal_mode=WAL;")
-        self._conn.execute("PRAGMA busy_timeout=5000;")
-        self._conn.execute("PRAGMA synchronous=NORMAL;")
+        # One shared connect helper (T3): WAL + synchronous=NORMAL +
+        # foreign_keys + the single busy-timeout knob (timeout=30s) all come
+        # from init_production_db -- re-issuing PRAGMA busy_timeout here would
+        # silently override connect(timeout=...) back down to 5000 ms.
+        self._conn = init_production_db(
+            self.db_path, timeout=30.0, check_same_thread=False, row_factory=sqlite3.Row
+        )
         self._conn.execute("PRAGMA temp_store=MEMORY;")
         self._conn.execute("PRAGMA mmap_size=33554432;")
         self._conn.execute("PRAGMA cache_size=-4000;")
@@ -773,6 +776,33 @@ class MemoryDB:
                     conversation_id,
                     exc,
                 )
+        return deleted
+
+    def clear_all_history(self) -> int:
+        """Delete EVERY conversation on this machine -- the separately-named
+        global opt-in.
+
+        "Clear this chat" is `clear_history(conversation_id)`; this method is
+        the only name that means "reset all local memory", so a UI button
+        labelled destructively ("Reset all memory" + confirm) can call it
+        explicitly instead of relying on a bare `clear_history()` call, which
+        historically wiped every conversation while the UI said it was only
+        clearing the current chat. New call sites should prefer this name (or
+        a scoped `clear_history(id)`); the no-argument `clear_history()` form
+        is kept for backwards compatibility with existing callers.
+
+        Like `clear_history(None)`, this does not touch `episodes` (no
+        `conversation_id` column there yet -- see DESIGN_CLEAR_CHAT.md), and
+        it evicts every conversation's L0 exact-cache entries via
+        `invalidate_conversation`.
+        """
+        deleted = self.clear_history(None)
+        try:
+            from .l0_cache import get_l0_cache
+
+            get_l0_cache().invalidate_conversation(None)  # None = all conversations
+        except Exception as exc:  # noqa: BLE001 - eviction must not undo the delete
+            _log.warning("clear_all_history: rows deleted but L0 eviction failed: %s", exc)
         return deleted
 
     def list_episodes(self, limit: int = 10, cloud_only: bool = False) -> list[dict[str, Any]]:
@@ -2349,16 +2379,24 @@ class CelinaMemory:
             except Exception:
                 self._ariadne = None
 
-        self._conn = sqlite3.connect(str(self.db_path), timeout=5.0, check_same_thread=False)
-        self._conn.row_factory = sqlite3.Row
+        # Same shared helper as MemoryDB (T3): timeout=30s is the single
+        # busy-lock knob; see MemoryDB.__init__ for why no busy_timeout PRAGMA.
+        self._conn = init_production_db(
+            self.db_path, timeout=30.0, check_same_thread=False, row_factory=sqlite3.Row
+        )
         self._enforce_stability_pragmas()
         self._init_hybrid_schema()
 
     def _enforce_stability_pragmas(self) -> None:
-        """Stability Guarantee #1: Always enforce WAL mode + 5000ms busy_timeout."""
+        """Stability Guarantee #1: Always enforce WAL mode + busy timeout.
+
+        The busy timeout itself is owned by ``connect(timeout=30)`` via
+        ``init_production_db``; this method must NOT re-issue
+        ``PRAGMA busy_timeout`` on our own connection, because the last write
+        wins and would downgrade 30000 ms back to 5000 ms.
+        """
         with self._lock:
             self._conn.execute("PRAGMA journal_mode=WAL;")
-            self._conn.execute("PRAGMA busy_timeout=5000;")
             self._conn.execute("PRAGMA synchronous=NORMAL;")
             self._conn.execute("PRAGMA foreign_keys=ON;")
             # Also enforce WAL/busy_timeout on Ariadne's internal SQLite connection if exposed

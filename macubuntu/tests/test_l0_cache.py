@@ -90,3 +90,67 @@ class TestL0CacheAcceptance(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestExactTierConversationScope:
+    """T2 regression: the SQLite exact tier keys on conversation_id when given."""
+
+    def test_same_prompt_two_conversations_two_entries(self, tmp_path):
+        import celina_pkg.l0_cache as l0
+
+        db = tmp_path / "l0.db"
+        l0.store_exact("what is my bank balance", "100", conversation_id="conv-A", db_path=db)
+        l0.store_exact("what is my bank balance", "999", conversation_id="conv-B", db_path=db)
+        assert l0.check("what is my bank balance", conversation_id="conv-A", db_path=db).content == "100"
+        assert l0.check("what is my bank balance", conversation_id="conv-B", db_path=db).content == "999"
+        # a third conversation sees no cross-conversation hit
+        assert l0.check("what is my bank balance", conversation_id="conv-C", db_path=db) is None
+        # unscoped lookup must NOT see scoped entries
+        assert l0.check("what is my bank balance", db_path=db) is None
+
+    def test_unscoped_store_still_works_for_legacy_callers(self, tmp_path):
+        import celina_pkg.l0_cache as l0
+
+        db = tmp_path / "l0.db"
+        l0.store_exact("what is my bank balance", "42", db_path=db)
+        assert l0.check("what is my bank balance", db_path=db).content == "42"
+
+
+class TestExactTierEviction:
+    """T4: clearing a conversation must evict its SQLite exact-tier rows too."""
+
+    def test_scoped_invalidate_evicts_only_that_conversations_exact_rows(self, tmp_path):
+        import celina_pkg.l0_cache as l0
+
+        db = tmp_path / "l0.db"
+        l0.store_exact("what is my bank balance", "100", conversation_id="conv-A", db_path=db)
+        l0.store_exact("what is my bank balance", "999", conversation_id="conv-B", db_path=db)
+        l0.store_exact("what is my bank balance", "42", db_path=db)  # legacy unscoped row
+
+        cache = l0.L0Cache()
+        cache.invalidate_conversation("conv-A", db_path=db)
+
+        assert l0.check("what is my bank balance", conversation_id="conv-A", db_path=db) is None
+        assert l0.check("what is my bank balance", conversation_id="conv-B", db_path=db).content == "999"
+        # the legacy unscoped row survives a scoped clear
+        assert l0.check("what is my bank balance", db_path=db).content == "42"
+
+    def test_global_invalidate_clears_the_whole_exact_tier(self, tmp_path):
+        import celina_pkg.l0_cache as l0
+
+        db = tmp_path / "l0.db"
+        l0.store_exact("what is my bank balance", "100", conversation_id="conv-A", db_path=db)
+        l0.store_exact("what is my bank balance", "42", db_path=db)
+
+        cache = l0.L0Cache()
+        cache.invalidate_conversation(None, db_path=db)
+
+        assert l0.check("what is my bank balance", conversation_id="conv-A", db_path=db) is None
+        assert l0.check("what is my bank balance", db_path=db) is None
+
+    def test_invalidate_on_missing_db_is_a_noop_not_an_error(self, tmp_path):
+        import celina_pkg.l0_cache as l0
+
+        cache = l0.L0Cache()
+        assert cache.invalidate_conversation("conv-A", db_path=tmp_path / "nope.db") == 0
+        assert cache.invalidate_conversation(None, db_path=tmp_path / "nope.db") == 0
