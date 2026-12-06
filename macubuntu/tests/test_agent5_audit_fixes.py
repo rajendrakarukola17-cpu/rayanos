@@ -210,6 +210,13 @@ def test_uninstall_script_service_names_and_cleanup():
         "/usr/share/polkit-1/rules.d/99-scx-loader.rules",
     ):
         assert path in txt, f"uninstall.sh missing cleanup for {path}"
+    # Privileged libexec helpers (updater + D-02 root removal helper):
+    # binaries must not outlive the uninstall that removed their actions.
+    for path in (
+        "/usr/local/libexec/macubuntu-updater-helper",
+        "/usr/local/libexec/macubuntu-remove-helper",
+    ):
+        assert path in txt, f"uninstall.sh missing cleanup for {path}"
 
 
 # ------------------------------------------------------------- H-01..03 ----
