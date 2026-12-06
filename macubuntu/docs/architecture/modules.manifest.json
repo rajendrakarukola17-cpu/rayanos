@@ -5,8 +5,8 @@
   "root": "features/celina/celina_pkg",
   "counts": {
     "total": 273,
-    "core": 36,
-    "optional": 123,
+    "core": 37,
+    "optional": 122,
     "experimental": 114
   },
   "core_roots": [
@@ -1050,8 +1050,8 @@
       "inbound": 0
     },
     "celina_pkg.sqlite_utils": {
-      "class": "optional",
-      "inbound": 8
+      "class": "core",
+      "inbound": 10
     },
     "celina_pkg.state_ops": {
       "class": "optional",

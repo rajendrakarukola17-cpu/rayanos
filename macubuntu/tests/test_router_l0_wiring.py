@@ -30,8 +30,14 @@ def test_l0_fires_on_math() -> None:
 
 
 def test_l0_fires_on_exact_cache(tmp_path: Path) -> None:
-    l0_cache.store_exact("what is the capital of france", "Paris")
+    # The exact tier is scoped to a conversation, so the row has to be written
+    # under the id the router will look it up with -- a brand-new router starts
+    # in a fresh conversation. Writing it unscoped here used to work only
+    # because the tier was global; that is the defect this scoping removes.
     cr = router.CelinaRouter()
+    l0_cache.store_exact(
+        "what is the capital of france", "Paris", conversation_id=cr.conversation_id
+    )
     reply, src = cr.ask("what is the capital of france", mode="local", dry_run=True)
     assert reply == "Paris"
     assert src == "L0:exact"

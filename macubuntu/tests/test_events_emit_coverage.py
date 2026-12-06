@@ -55,7 +55,9 @@ def stage(events_list, name, phase=None):
 
 def test_l0_hit_emits_pipeline_start_and_l0_and_complete(harness, monkeypatch):
     monkeypatch.setattr(
-        router.l0_cache, "check", lambda _: SimpleNamespace(content="four", source="L0_test")
+        router.l0_cache,
+        "check",
+        lambda *_a, **_kw: SimpleNamespace(content="four", source="L0_test"),
     )
     result, got = run_and_collect(harness, "two plus two")
     assert result == ("four", "L0_test")
@@ -69,7 +71,7 @@ def test_l0_hit_emits_pipeline_start_and_l0_and_complete(harness, monkeypatch):
 
 
 def test_l1_hit_emits_pipeline_start_and_l0miss_and_l1hit_and_complete(harness, monkeypatch):
-    monkeypatch.setattr(router.l0_cache, "check", lambda _: None)
+    monkeypatch.setattr(router.l0_cache, "check", lambda *_a, **_kw: None)
     monkeypatch.setattr(
         router._gear0, "cache_lookup", lambda _: SimpleNamespace(content="cached", latency_ms=0.5)
     )
@@ -88,7 +90,7 @@ def test_l1_hit_emits_pipeline_start_and_l0miss_and_l1hit_and_complete(harness, 
 
 
 def test_gear05_hit_emits_ordered_start_finish(harness, monkeypatch):
-    monkeypatch.setattr(router.l0_cache, "check", lambda _: None)
+    monkeypatch.setattr(router.l0_cache, "check", lambda *_a, **_kw: None)
     monkeypatch.setattr(
         harness, "_tier0_5_micro_classify", lambda *a, **kw: ("answer", None, "micro")
     )
@@ -103,7 +105,7 @@ def test_gear05_hit_emits_ordered_start_finish(harness, monkeypatch):
 
 
 def fake_escalation(harness, monkeypatch, specialist):
-    monkeypatch.setattr(router.l0_cache, "check", lambda _: None)
+    monkeypatch.setattr(router.l0_cache, "check", lambda *_a, **_kw: None)
     monkeypatch.setattr(harness, "_tier0_5_micro_classify", lambda *a, **kw: (None, None, None))
     monkeypatch.setattr(harness, "_tier1_available", lambda: True)
     monkeypatch.setenv("CELINA_ESCALATION", "main_brain_preempt")
@@ -158,7 +160,7 @@ def test_early_return_emits_completion(harness):
 
 
 def test_reflex_hit_reports_reflex_not_cache(harness, monkeypatch):
-    monkeypatch.setattr(router.l0_cache, "check", lambda _: None)
+    monkeypatch.setattr(router.l0_cache, "check", lambda *_a, **_kw: None)
     monkeypatch.setattr(harness, "_tier0_dispatch", lambda *a, **kw: ("reflex answer", "reflex"))
     result, got = run_and_collect(harness, "ordinary reflex query")
     assert result == ("reflex answer", "reflex")
@@ -169,7 +171,7 @@ def test_reflex_hit_reports_reflex_not_cache(harness, monkeypatch):
 
 
 def test_smollm_start_finish_after_micro_miss(harness, monkeypatch):
-    monkeypatch.setattr(router.l0_cache, "check", lambda _: None)
+    monkeypatch.setattr(router.l0_cache, "check", lambda *_a, **_kw: None)
     monkeypatch.setattr(harness, "_tier0_5_micro_classify", lambda *a, **kw: (None, None, None))
     monkeypatch.setattr(
         harness, "_tier0_5_smollm_generate", lambda *a, **kw: ("small answer", None, "small")
@@ -192,7 +194,7 @@ def test_orchestrator_emits_decision_and_finish(harness, monkeypatch):
     from celina_pkg import meta_orchestrator
 
     monkeypatch.setenv("CELINA_ESCALATION", "orchestrator")
-    monkeypatch.setattr(router.l0_cache, "check", lambda _: None)
+    monkeypatch.setattr(router.l0_cache, "check", lambda *_a, **_kw: None)
     monkeypatch.setattr(harness, "_tier0_5_micro_classify", lambda *a, **kw: (None, None, None))
     monkeypatch.setattr(harness, "_tier1_available", lambda: True)
     monkeypatch.setattr(harness, "_maybe_preempt_main_brain", lambda *a, **kw: (None, None))
@@ -220,7 +222,7 @@ def test_orchestrator_emits_decision_and_finish(harness, monkeypatch):
 
 
 def test_exception_emits_error_completion(harness, monkeypatch):
-    monkeypatch.setattr(router.l0_cache, "check", lambda _: None)
+    monkeypatch.setattr(router.l0_cache, "check", lambda *_a, **_kw: None)
 
     def fail(*a, **kw):
         raise RuntimeError("simulated")
