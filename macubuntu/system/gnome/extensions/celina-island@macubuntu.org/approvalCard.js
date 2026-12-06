@@ -28,10 +28,73 @@ const DBUS_IFACE = `
   </interface>
 </node>`;
 
+/**
+ * Animate `actor` towards `props` over `durationMs`, then call `onDone`.
+ *
+ * `actor.easeAsync()` is GNOME 50+ (Clutter 17). On 46-49 it does not exist,
+ * and the old code called it unguarded -- which threw inside
+ * RequestApproval(), so on 46-49 the card never animated *and* the code path
+ * that arms the auto-dismiss timer was never reached. That is why both symptoms
+ * shared one cause.
+ *
+ * `actor.ease()` exists on 46-51 and has the same start/end/duration shape, so
+ * it is used when present. `easeAsync` is preferred on 50+ because it reports
+ * completion; `ease()` reports none, so the completion callback is scheduled
+ * with a plain GLib timeout instead. If neither exists (headless or a future
+ * Clutter), the final values are applied immediately and `onDone` still runs --
+ * the card must always end up rendered, and must always end up destroyed.
+ */
+function _tween(actor, props, durationMs, onDone = null) {
+    let finished = false;
+    const finish = () => {
+        if (finished)
+            return;
+        finished = true;
+        if (onDone)
+            onDone();
+    };
+
+    if (typeof actor.easeAsync === 'function') {
+        actor.easeAsync(Object.assign({ duration: durationMs }, props))
+            .catch(() => {})
+            .finally(finish);
+        return;
+    }
+
+    if (typeof actor.ease === 'function') {
+        actor.ease(Object.assign({ duration: durationMs }, props));
+        GLib.timeout_add(GLib.PRIORITY_DEFAULT, durationMs + 20, () => {
+            finish();
+            return GLib.SOURCE_REMOVE;
+        });
+        return;
+    }
+
+    for (const [key, value] of Object.entries(props))
+        actor[key] = value;
+    finish();
+}
+
 export class CelinaApprovalController {
     constructor() {
         this._activeCard = null;
         this._timeoutId = 0;
+        // D-04 SEAM (Agent 2 / W0-02) — NOT fixed here, deliberately.
+        //
+        // This object is exported to the whole session bus. Any process running
+        // as any user on this session can call RequestApproval() and draw an
+        // approval card, and no caller identity is checked: there is no
+        // GetConnectionCredentials/UID validation anywhere in this file. A
+        // same-UID peer check would be the minimum; it is still not isolation.
+        //
+        // The sender check belongs with the broker/D-Bus security work, not
+        // with the 46-49 compatibility fix in this change. The seam is:
+        //   export   : this line (Gio.DBus.session, '/org/macubuntu/CelinaIsland')
+        //   interface: org.macubuntu.CelinaIsland
+        //   methods  : RequestApproval(request_id, title, summary, action_label)
+        //   signal   : ApprovalResolved(request_id, accepted)
+        //   handler  : RequestApproval() below — the place a verified sender UID
+        //              has to be enforced, before the card is ever drawn.
         this._dbus = Gio.DBusExportedObject.wrapJSObject(DBUS_IFACE, this);
         this._dbus.export(Gio.DBus.session, '/org/macubuntu/CelinaIsland');
     }
@@ -90,17 +153,23 @@ export class CelinaApprovalController {
         );
         this._activeCard = card;
 
-        card.easeAsync({
-            opacity: 255,
-            translation_y: 0,
-            duration: 220,
-            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-        }).catch(() => {});
+        _tween(card, { opacity: 255, translation_y: 0 }, 220);
 
-        // Auto-dismiss after 45s using GNOME 50 one-shot GLib timer
-        this._timeoutId = GLib.timeout_add_seconds_once(GLib.PRIORITY_DEFAULT, 45, () => {
+        // Auto-dismiss after 45s.
+        //
+        // `GLib.timeout_add_seconds_once` is GNOME 50+ (GLib 2.86+). On 46-49 it
+        // does not exist, so the timer never armed and a card with no decision
+        // stayed on screen forever -- the shell-version claim of 46+ was false
+        // for exactly the behaviour a user relies on.
+        //
+        // `GLib.timeout_add_seconds` is available on every supported release.
+        // The callback returns SOURCE_REMOVE so it behaves as a one-shot, and
+        // the id is cleared before resolving so _dismissCurrent() cannot try to
+        // remove an already-removed source.
+        this._timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 45, () => {
             this._timeoutId = 0;
             this._resolve(requestId, false);
+            return GLib.SOURCE_REMOVE;
         });
     }
 
@@ -122,12 +191,7 @@ export class CelinaApprovalController {
 
         const card = this._activeCard;
         this._activeCard = null;
-        card.easeAsync({
-            opacity: 0,
-            translation_y: -12,
-            duration: 160,
-            mode: Clutter.AnimationMode.EASE_IN_QUAD,
-        }).catch(() => {}).finally(() => {
+        _tween(card, { opacity: 0, translation_y: -12 }, 160, () => {
             Main.layoutManager.removeChrome(card);
             card.destroy();
         });
