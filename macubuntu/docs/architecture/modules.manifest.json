@@ -463,7 +463,7 @@
     },
     "celina_pkg.l0_cache": {
       "class": "core",
-      "inbound": 1
+      "inbound": 2
     },
     "celina_pkg.landlock_policy": {
       "class": "optional",

@@ -45,6 +45,7 @@ Ordered by inbound imports (how much of the package depends on them).
 | `celina_pkg.model_selector` | 4 |
 | `celina_pkg.world_model` | 3 |
 | `celina_pkg.harness` | 2 |
+| `celina_pkg.l0_cache` | 2 |
 | `celina_pkg.llama_server` | 2 |
 | `celina_pkg.memory` | 2 |
 | `celina_pkg.router` | 2 |
@@ -59,7 +60,6 @@ Ordered by inbound imports (how much of the package depends on them).
 | `celina_pkg.connectors.registry` | 1 |
 | `celina_pkg.connectors.slack` | 1 |
 | `celina_pkg.dbus_service` | 1 |
-| `celina_pkg.l0_cache` | 1 |
 | `celina_pkg.llm.llama_client` | 1 |
 | `celina_pkg.meta_orchestrator` | 1 |
 | `celina_pkg.narrative` | 1 |

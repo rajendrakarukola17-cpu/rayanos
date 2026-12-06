@@ -12,6 +12,7 @@
 
 import datetime
 import json
+import logging
 import math
 import os
 import re
@@ -22,6 +23,8 @@ from pathlib import Path
 from typing import Any
 
 from . import config, embeddings
+
+_log = logging.getLogger(__name__)
 
 # Functional KG predicates where a subject has a single current active truth
 # (older conflicting triples for the same (subject, predicate) are auto-demoted to confidence=0.2)
@@ -717,9 +720,60 @@ class MemoryDB:
             results.append({"role": r["role"], "content": r["content"], "time": ts})
         return results
 
-    def clear_history(self) -> None:
+    def clear_history(self, conversation_id: str | None = None) -> int:
+        """Delete conversation turns, scoped to one conversation when given.
+
+        Without `conversation_id` this deletes every conversation on the
+        machine -- that is the historical behaviour and it is kept as an
+        explicit opt-in, because "reset all local memory" is a legitimate
+        (if drastic) action and silently changing what it did would be its
+        own failure.
+
+        With a `conversation_id` only that conversation's rows are removed,
+        which is what "clear this chat" has to mean. Before this parameter
+        existed the method had no scope at all: `island_ui._clear_chat()`
+        called it while showing a message about the current chat, and it
+        wiped every conversation on the host. That only looked harmless
+        because `start_conversation()` had never been called, so everything
+        lived in the one 'default' bucket.
+
+        Returns the number of rows deleted so callers can tell "cleared 12
+        turns" from "there was nothing there" without a second query.
+
+        Note what this does NOT do: compaction moves turns into `episodes`,
+        and `episodes` has no `conversation_id` column, so a summary derived
+        from this conversation survives the clear and can still be recalled.
+        Scoping that is a schema migration, tracked in macubuntu/docs/
+        DESIGN_CLEAR_CHAT.md.
+        """
         with self._lock, self._conn:
-            self._conn.execute("DELETE FROM conversations")
+            if conversation_id is None:
+                cur = self._conn.execute("DELETE FROM conversations")
+            else:
+                cur = self._conn.execute(
+                    "DELETE FROM conversations WHERE conversation_id = ?",
+                    (str(conversation_id),),
+                )
+            deleted = cur.rowcount
+        if conversation_id is not None:
+            # Rows are gone, but the L0 response cache can still answer from an
+            # entry minted before the clear -- so evict that conversation's
+            # entries too, or "cleared" is only half true. Imported lazily to
+            # keep the memory layer free of a hard cache dependency at import.
+            try:
+                from .l0_cache import get_l0_cache
+
+                get_l0_cache().invalidate_conversation(str(conversation_id))
+            except Exception as exc:  # noqa: BLE001 - eviction must not undo the delete
+                # The rows are already gone; failing the clear now would report
+                # a failure the user cannot act on. But the cache entry may
+                # still be live, so say so instead of swallowing it.
+                _log.warning(
+                    "clear_history: rows deleted but L0 eviction failed for %s: %s",
+                    conversation_id,
+                    exc,
+                )
+        return deleted
 
     def list_episodes(self, limit: int = 10, cloud_only: bool = False) -> list[dict[str, Any]]:
         with self._lock:
