@@ -138,6 +138,8 @@ Automation **may** substitute this value, but only from a UID the owner states
 explicitly — `tools/install_broker_unit.py` (§2.1) does exactly that and refuses
 without `--uid` or `$CELINA_SESSION_UID`. What must never happen is a tool
 *choosing* the UID on the owner's behalf, from `os.getuid()` or anywhere else:
+
+**Current behavior (factual sync to `0f676a1`/`c46ed87`):** `--expected-uid` is `required=True` in `approval_broker_daemon.py` argparse and `DaemonError` if `None` (no fallback); every `ApprovalToken` grant is **connection-bound** via `SO_PEERCRED` UID check (`approval_broker_daemon.py` compares peer UID against `expected_uid` and closes mismatches); `revoke-all` is present as `revoke_all()` on the broker (and UI-reachable, not from command channel — see `test_gate47_session_binding_and_revoke_all.py` 30 tests); broker `availability` ( `_trusted_issuer_available()` ) remains **`False`** — no trusted issuer is wired in production, so Tier-2 actuation stays **fail-closed** pending Owner Decision **D6** (separate-identity broker client Phase 2). This matches `approval_broker.py` on `0f676a1`/`c46ed87` (verified `grep -n _trusted_issuer_available` → `return False`).
 knowing which UID is the trust boundary is a deployment decision, not a build
 step, so the value is supplied, never inferred.
 
