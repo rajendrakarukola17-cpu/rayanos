@@ -7,6 +7,9 @@ A full queue or filesystem error drops events rather than blocking inference.
 from __future__ import annotations
 
 import asyncio
+import contextvars
+from collections.abc import Callable
+import functools
 import json
 import logging
 import math
@@ -16,8 +19,64 @@ import queue as thread_queue
 import threading
 import time
 from typing import Any
+import uuid
 
 log = logging.getLogger(__name__)
+
+# The request currently being served by this thread/task. A ContextVar rather
+# than a module global: two concurrent ask() calls must not stamp each other's
+# events, and a global would interleave them. Events emitted outside any request
+# carry no id at all, so a consumer can tell "not part of a request" from
+# "part of request X" without guessing.
+_request_id: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "celina_event_request_id", default=None
+)
+
+
+def current_request_id() -> str | None:
+    """The request id this thread/task is emitting under, if any."""
+    return _request_id.get()
+
+
+def new_request_id() -> str:
+    """Mint an id for one request. Call it at the entry point, not per event."""
+    return uuid.uuid4().hex
+
+
+def set_request_id(request_id: str | None) -> contextvars.Token:
+    """Bind events emitted from here on to `request_id`. Return a reset token."""
+    return _request_id.set(request_id)
+
+
+def reset_request_id(token: contextvars.Token) -> None:
+    """Undo `set_request_id`. Must run in a finally, or the id leaks into the
+    next request served by the same thread."""
+    _request_id.reset(token)
+
+
+def wrap_thread_callable(func: Callable[..., Any]) -> Callable[..., Any]:
+    """Bind the caller's context to `func`, for use as a thread/submit target.
+
+    `threading.Thread` and `ThreadPoolExecutor.submit` start the target in a
+    *fresh, empty* context. A ContextVar set in the request thread is therefore
+    invisible there -- `current_request_id()` returns None and any event the
+    child emits is unstamped. Copy the context at spawn time and run the target
+    inside it.
+
+    The copy is taken when this is *called*, which is the spawning thread, so
+    it captures that request's id and nothing else. Each child gets its own
+    copy; children cannot see each other's, and a later change in the parent
+    does not reach a child already running.
+    """
+    ctx = contextvars.copy_context()
+
+    @functools.wraps(func)
+    def _wrapped(*args: Any, **kwargs: Any) -> Any:
+        return ctx.run(func, *args, **kwargs)
+
+    return _wrapped
+
+
 _lock = threading.Lock()
 _subscribers: dict[asyncio.Queue, asyncio.AbstractEventLoop] = {}
 _mirror_queue: thread_queue.Queue = thread_queue.Queue(maxsize=1000)
@@ -137,15 +196,22 @@ def _start_writer() -> None:
 
 
 def emit(event_type: str, payload: dict[str, Any]) -> None:
-    event = {"type": event_type, "payload": dict(payload), "timestamp": time.time()}
+    request_id = _request_id.get()
+    event: dict[str, Any] = {"type": event_type, "payload": dict(payload), "timestamp": time.time()}
+    if request_id is not None:
+        # Top-level, not inside payload: the payload is what tests and the
+        # dashboard shape-match on, and an extra key there would be a silent
+        # schema change for every existing consumer.
+        event["request_id"] = request_id
     with _lock:
         subscribers = tuple(_subscribers.items())
     for queue, loop in subscribers:
         try:
             # Keep the original in-process event shape for existing subscribers.
-            loop.call_soon_threadsafe(
-                _deliver, queue, {"type": event_type, "payload": dict(payload)}
-            )
+            delivered = {"type": event_type, "payload": dict(payload)}
+            if request_id is not None:
+                delivered["request_id"] = request_id
+            loop.call_soon_threadsafe(_deliver, queue, delivered)
         except RuntimeError:
             unsubscribe(queue)
     try:
