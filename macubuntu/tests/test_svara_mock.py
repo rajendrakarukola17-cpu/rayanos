@@ -178,6 +178,27 @@ class TestSpeakBinaryEnvScrubbing:
         unexpected = sorted(k for k in env if k not in vb._CHILD_ENV_KEYS and not k.startswith("LC_"))
         assert unexpected == [], f"unexpected vars in child env: {unexpected}"
 
+
+def test_svara_timeout_is_reported_as_model_unavailable(monkeypatch, tmp_path):
+    """A hung TTS child is bounded and reported without leaking a raw timeout."""
+    import subprocess
+
+    binary = tmp_path / "svara"
+    binary.write_text("#!/bin/sh\nexit 0\n")
+    binary.chmod(0o755)
+    model = tmp_path / "m.gguf"
+    model.write_bytes(b"x" * 16)
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            subprocess.TimeoutExpired(kwargs.get("timeout", 0), args[0])
+        ),
+    )
+
+    with pytest.raises(vb.ModelNotAvailable, match="timed out"):
+        vb.RealSvaraBackend(model_path=model, binary=binary)._speak_binary("hello<happy>")
+
     def test_matches_the_shared_scrubber(self, monkeypatch, tmp_path):
         from celina_pkg import landlock_policy
 

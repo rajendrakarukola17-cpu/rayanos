@@ -94,6 +94,32 @@ class TestLlamaServerAcceptance(unittest.TestCase):
 
             srv.unload()
 
+    def test_chat_forwards_keep_alive_into_http_payload(self) -> None:
+        """The value must reach /v1/chat/completions, including zero."""
+        from celina_pkg.llama_server import LlamaServer
+
+        srv = LlamaServer(model_path="worker.gguf", port=8089)
+        captured: dict[str, object] = {}
+        response = MagicMock()
+        response.status = 200
+        response.read.return_value = b'{"choices": [{"message": {"content": "ok"}}]}'
+        response.__enter__ = lambda s: s
+        response.__exit__ = MagicMock(return_value=False)
+
+        def _capture(req, *args, **kwargs):
+            captured["payload"] = json.loads(req.data.decode("utf-8"))
+            return response
+
+        with patch.object(srv, "is_asleep", return_value=False), patch(
+            "urllib.request.urlopen", side_effect=_capture
+        ):
+            self.assertEqual(
+                srv.chat([{"role": "user", "content": "ping"}], keep_alive=0)["choices"][0]["message"]["content"],
+                "ok",
+            )
+
+        self.assertEqual(captured["payload"]["keep_alive"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

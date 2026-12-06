@@ -167,6 +167,7 @@ _SKIP_SEARCH_DIRS = {
     ".config",
     ".ssh",
     ".gnupg",
+    "terminal_full_output",
 }
 
 _PROTECTED_PROCESSES = {
@@ -265,6 +266,9 @@ def _rg_sensitive_globs() -> list[str]:
         globs.extend(["--glob", f"!**/{fname}"])
     # Also exclude the env file explicitly
     globs.extend(["--glob", f"!{config.ENV_FILE}"])
+    # Diagnostic transcripts can contain user prompts and tool output; they
+    # are not useful search targets and can make no-match results misleading.
+    globs.extend(["--glob", "!**/terminal_full_output/**"])
     return globs
 
 
@@ -1641,19 +1645,33 @@ def list_running_apps() -> str:
     return "\n".join(lines) if lines else "No user processes found."
 
 
+def _resolve_search_base(directory: str) -> Path:
+    """Resolve a search root using Celina's configured home directory.
+
+    ``config.HOME`` can intentionally differ from the process ``HOME`` (for
+    example in the isolated test harness and managed profiles).  Expanding
+    ``~`` through ``Path.expanduser`` would then validate one directory while
+    searching another, so the application default must use the configured
+    root explicitly.
+    """
+    raw = str(directory)
+    if raw == "~":
+        return config.HOME.resolve()
+    return Path(raw).expanduser().resolve()
+
+
 def search_files(query: str, directory: str = "~", extension: str = "") -> str:
     """Ultra-fast file search inside $HOME (<50ms via fd-find/fd, with bounded os.walk fallback)."""
-    try:
-        base = Path(directory).expanduser().resolve()
-    except (OSError, RuntimeError, ValueError) as exc:
-        return f"Error: invalid path: {exc}"
-    if not _is_within_home(base) or not base.exists():
-        return "Error: Search directory must exist inside your home folder."
-
     needle = query.strip()
     ext = extension.strip().lstrip(".")
     if not needle and not ext:
         return "Please provide a filename query or extension."
+    try:
+        base = _resolve_search_base(directory)
+    except (OSError, RuntimeError, ValueError) as exc:
+        return f"Error: invalid path: {exc}"
+    if not _is_within_home(base) or not base.exists():
+        return "Error: Search directory must exist inside your home folder."
 
     # Prefer Rust fd-find (0 MB idle RAM, blazing fast)
     fd_bin = shutil.which("fdfind") or shutil.which("fd")
@@ -1691,12 +1709,15 @@ def search_files(query: str, directory: str = "~", extension: str = "") -> str:
 
 def search_in_files(text: str, directory: str = "~") -> str:
     """Fast content grep across text/code files inside $HOME (uses ripgrep when installed)."""
-    base = Path(directory).expanduser().resolve()
-    if not _is_within_home(base) or not base.exists():
-        return "Error: Search directory must exist inside your home folder."
     needle = text.strip()
     if not needle:
         return "Provide text to search for."
+    try:
+        base = _resolve_search_base(directory)
+    except (OSError, RuntimeError, ValueError) as exc:
+        return f"Error: invalid path: {exc}"
+    if not _is_within_home(base) or not base.exists():
+        return "Error: Search directory must exist inside your home folder."
 
     if shutil.which("rg"):
         cmd = [
@@ -1921,12 +1942,15 @@ def grep_code(pattern: str, path: str = "~", file_glob: str = "*.py") -> str:
     Uses ripgrep when available, bounded Python fallback. Capped at 50 matches.
     Respects hard_blocked_paths and never_exposed_paths.
     """
-    base = Path(path).expanduser().resolve()
-    if not _is_within_home(base) or not base.exists():
-        return "Error: Search directory must exist inside your home folder."
     needle = pattern.strip()
     if not needle:
         return "Provide a pattern to search for."
+    try:
+        base = _resolve_search_base(path)
+    except (OSError, RuntimeError, ValueError) as exc:
+        return f"Error: invalid path: {exc}"
+    if not _is_within_home(base) or not base.exists():
+        return "Error: Search directory must exist inside your home folder."
     try:
         if shutil.which("rg"):
             cmd = [

@@ -348,6 +348,7 @@ def dispatch(
     post_sleep_ram = available_ram_gb
     if main_brain.is_loaded():
         if not main_brain.sleep():
+            actions.append("sleep_failed")
             actions.append("insufficient_ram:main_brain_sleep_failed")
             return DispatchResult(
                 responded=False, reason=REASON_INSUFFICIENT_RAM, specialist=name, actions=actions

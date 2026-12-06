@@ -386,22 +386,33 @@ class RealSenseVoiceBackend(ASRBackend):
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=True) as tmp:
             tmp.write(audio_bytes)
             tmp.flush()
-            proc = subprocess.run(
-                # "--json", not "---json": the triple-hyphen form is not a flag
-                # FunASR recognises, so the binary would have emitted its default
-                # (non-JSON) output and json.loads() below would have failed on
-                # every real transcription.
-                [str(self.binary), "-m", str(self.model_path), "-f", tmp.name, "--json"],
-                capture_output=True,
-                text=True,
-                timeout=120,
-                env=_child_env(),
-            )
+            try:
+                proc = subprocess.run(
+                    # "--json", not "---json": the triple-hyphen form is not a flag
+                    # FunASR recognises, so the binary would have emitted its default
+                    # (non-JSON) output and json.loads() below would have failed on
+                    # every real transcription.
+                    [str(self.binary), "-m", str(self.model_path), "-f", tmp.name, "--json"],
+                    capture_output=True,
+                    text=True,
+                    timeout=120,
+                    env=_child_env(),
+                )
+            except subprocess.TimeoutExpired as exc:
+                # subprocess.run terminates and reaps the child before raising;
+                # convert that lifecycle failure into the backend's honest
+                # unavailable signal instead of leaking a raw timeout.
+                raise ModelNotAvailable("SenseVoice transcription timed out") from exc
+            except OSError as exc:
+                raise ModelNotAvailable(f"SenseVoice executable failed to start: {exc}") from exc
         if proc.returncode != 0:
             raise ModelNotAvailable(
                 f"SenseVoice binary failed (rc={proc.returncode}): {proc.stderr.strip()[:400]}"
             )
-        payload = json.loads(proc.stdout)
+        try:
+            payload = json.loads(proc.stdout)
+        except (TypeError, ValueError) as exc:
+            raise ModelNotAvailable("SenseVoice returned invalid JSON") from exc
         return {
             "text": str(payload.get("text", "")),
             "language": str(payload.get("language", "unknown")),
@@ -444,21 +455,26 @@ class RealSvaraBackend(TTSBackend):
 
         with tempfile.TemporaryDirectory() as tmpdir:
             out = Path(tmpdir) / "out.wav"
-            proc = subprocess.run(
-                [
-                    str(self.binary),
-                    "-m",
-                    str(self.model_path),
-                    "-t",
-                    _guard_flag_value(tagged_text),
-                    "-o",
-                    str(out),
-                ],
-                capture_output=True,
-                text=True,
-                timeout=180,
-                env=_child_env(),
-            )
+            try:
+                proc = subprocess.run(
+                    [
+                        str(self.binary),
+                        "-m",
+                        str(self.model_path),
+                        "-t",
+                        _guard_flag_value(tagged_text),
+                        "-o",
+                        str(out),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=180,
+                    env=_child_env(),
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise ModelNotAvailable("Svara-TTS synthesis timed out") from exc
+            except OSError as exc:
+                raise ModelNotAvailable(f"Svara-TTS executable failed to start: {exc}") from exc
             if proc.returncode != 0 or not out.exists():
                 raise ModelNotAvailable(
                     f"Svara-TTS failed (rc={proc.returncode}): {proc.stderr.strip()[:400]}"

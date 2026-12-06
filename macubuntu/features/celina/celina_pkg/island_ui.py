@@ -1428,11 +1428,10 @@ class DynamicIsland(Gtk.Window):
     def _clear_chat(self, _btn) -> None:
         """Clear the conversation on screen -- not every conversation on the host.
 
-        This used to call `clear_history()` with no argument, which deletes
-        every conversation in the database, while telling the user only that
-        *this* chat had been cleared. It looked harmless only because nothing
-        called `start_conversation()`, so all turns lived in the one 'default'
-        bucket; the moment a second conversation exists it would destroy it.
+        The memory API requires a conversation ID, so this path cannot widen
+        into a host-wide delete while telling the user only that *this* chat
+        had been cleared. The explicit scope is still important because old
+        data may contain multiple conversation buckets.
 
         `start_conversation()` also mints a fresh id, so the next turn starts
         clean rather than appending to the conversation that was just emptied.

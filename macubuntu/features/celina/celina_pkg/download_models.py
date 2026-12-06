@@ -13,12 +13,14 @@ HANDOFF_AGENT2.md (see "Substituted model URLs").
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import hashlib
 import os
 import shutil
 import sys
 import urllib.error
 import urllib.request
+import fcntl
 from pathlib import Path
 
 # filename -> (hf_repo, hf_path, pinned_sha256_or_None, approx_bytes)
@@ -313,6 +315,27 @@ class _RestartDownload(Exception):
 _LFS_POINTER_PREFIX = b"version https://git-lfs.github.com/spec/v1"
 
 
+@contextmanager
+def _download_lock(models_dir: Path):
+    """Serialize downloads targeting one model directory across processes.
+
+    The lock lives beside (rather than inside) ``models_dir`` so a fail-closed
+    invocation that creates the directory does not leave a visible artifact in
+    an otherwise empty models directory.  ``flock`` releases automatically if
+    a downloader is killed, so a crash cannot strand a permanent lock.
+    """
+    resolved = models_dir.resolve()
+    lock_name = f".{resolved.name}.{hashlib.sha256(str(resolved).encode()).hexdigest()[:16]}.download.lock"
+    lock_path = resolved.parent / lock_name
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with lock_path.open("a+") as lock_file:
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+
+
 def _check_format(filename: str, path: Path) -> str | None:
     """Return an error string if the file is not what its name claims.
 
@@ -364,7 +387,7 @@ def _write_sums(sums_path: Path, entries: dict[str, str]) -> None:
     os.replace(tmp, sums_path)
 
 
-def download_all(
+def _download_all_unlocked(
     models_dir: Path,
     *,
     verify_sha: bool = False,
@@ -616,6 +639,23 @@ def download_all(
     if recorded:
         _write_sums(sums_path, recorded)
     return 1 if failures else 0
+
+
+def download_all(
+    models_dir: Path,
+    *,
+    verify_sha: bool = False,
+    allow_unpinned: bool = False,
+    only: list[str] | None = None,
+) -> int:
+    """Download selected models while serializing concurrent callers."""
+    with _download_lock(models_dir):
+        return _download_all_unlocked(
+            models_dir,
+            verify_sha=verify_sha,
+            allow_unpinned=allow_unpinned,
+            only=only,
+        )
 
 
 def main(argv: list[str] | None = None) -> int:

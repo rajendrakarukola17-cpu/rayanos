@@ -193,6 +193,7 @@ class MemoryDB:
         self._lock = threading.Lock()
         self._conn = sqlite3.connect(str(self.db_path), timeout=5.0, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
+        self._conn.execute("PRAGMA foreign_keys = ON;")
         self._conn.execute("PRAGMA journal_mode=WAL;")
         self._conn.execute("PRAGMA busy_timeout=5000;")
         self._conn.execute("PRAGMA synchronous=NORMAL;")
@@ -617,8 +618,19 @@ class MemoryDB:
         role: str,
         content: str,
         cloud_safe: bool = True,
-        conversation_id: str = "default",
+        *,
+        conversation_id: str,
     ) -> None:
+        """Store one turn in an explicitly identified conversation.
+
+        A missing conversation scope must fail at the call boundary. Falling
+        back to the historical ``default`` bucket can mix turns from separate
+        sessions, which is a data-isolation failure rather than a convenience
+        default.
+        """
+        scope = str(conversation_id).strip()
+        if not scope:
+            raise ValueError("conversation_id must be a non-empty string")
         now = time.time()
         safe_flag = 1 if cloud_safe else 0
         new_episodes: list[tuple[str, str, bool]] = []
@@ -627,7 +639,7 @@ class MemoryDB:
                 "INSERT INTO conversations "
                 "(role, content, created_at, cloud_safe, conversation_id) "
                 "VALUES (?, ?, ?, ?, ?)",
-                (role, content, now, safe_flag, str(conversation_id)),
+                (role, content, now, safe_flag, scope),
             )
             total = int(self._conn.execute("SELECT COUNT(*) FROM conversations").fetchone()[0])
             if total > 200:
@@ -720,22 +732,12 @@ class MemoryDB:
             results.append({"role": r["role"], "content": r["content"], "time": ts})
         return results
 
-    def clear_history(self, conversation_id: str | None = None) -> int:
-        """Delete conversation turns, scoped to one conversation when given.
+    def clear_history(self, conversation_id: str) -> int:
+        """Delete turns from exactly one conversation.
 
-        Without `conversation_id` this deletes every conversation on the
-        machine -- that is the historical behaviour and it is kept as an
-        explicit opt-in, because "reset all local memory" is a legitimate
-        (if drastic) action and silently changing what it did would be its
-        own failure.
-
-        With a `conversation_id` only that conversation's rows are removed,
-        which is what "clear this chat" has to mean. Before this parameter
-        existed the method had no scope at all: `island_ui._clear_chat()`
-        called it while showing a message about the current chat, and it
-        wiped every conversation on the host. That only looked harmless
-        because `start_conversation()` had never been called, so everything
-        lived in the one 'default' bucket.
+        The scope is mandatory. A host-wide reset is intentionally not part
+        of this low-level API because a missing argument must never become a
+        global destructive operation.
 
         Returns the number of rows deleted so callers can tell "cleared 12
         turns" from "there was nothing there" without a second query.
@@ -746,33 +748,32 @@ class MemoryDB:
         Scoping that is a schema migration, tracked in macubuntu/docs/
         DESIGN_CLEAR_CHAT.md.
         """
+        scope = str(conversation_id).strip()
+        if not scope:
+            raise ValueError("conversation_id must be a non-empty string")
         with self._lock, self._conn:
-            if conversation_id is None:
-                cur = self._conn.execute("DELETE FROM conversations")
-            else:
-                cur = self._conn.execute(
-                    "DELETE FROM conversations WHERE conversation_id = ?",
-                    (str(conversation_id),),
-                )
+            cur = self._conn.execute(
+                "DELETE FROM conversations WHERE conversation_id = ?",
+                (scope,),
+            )
             deleted = cur.rowcount
-        if conversation_id is not None:
-            # Rows are gone, but the L0 response cache can still answer from an
-            # entry minted before the clear -- so evict that conversation's
-            # entries too, or "cleared" is only half true. Imported lazily to
-            # keep the memory layer free of a hard cache dependency at import.
-            try:
-                from .l0_cache import get_l0_cache
+        # Rows are gone, but the L0 response cache can still answer from an
+        # entry minted before the clear -- so evict that conversation's
+        # entries too, or "cleared" is only half true. Imported lazily to
+        # keep the memory layer free of a hard cache dependency at import.
+        try:
+            from .l0_cache import get_l0_cache
 
-                get_l0_cache().invalidate_conversation(str(conversation_id))
-            except Exception as exc:  # noqa: BLE001 - eviction must not undo the delete
-                # The rows are already gone; failing the clear now would report
-                # a failure the user cannot act on. But the cache entry may
-                # still be live, so say so instead of swallowing it.
-                _log.warning(
-                    "clear_history: rows deleted but L0 eviction failed for %s: %s",
-                    conversation_id,
-                    exc,
-                )
+            get_l0_cache().invalidate_conversation(scope)
+        except Exception as exc:  # noqa: BLE001 - eviction must not undo the delete
+            # The rows are already gone; failing the clear now would report
+            # a failure the user cannot act on. But the cache entry may
+            # still be live, so say so instead of swallowing it.
+            _log.warning(
+                "clear_history: rows deleted but L0 eviction failed for %s: %s",
+                scope,
+                exc,
+            )
         return deleted
 
     def list_episodes(self, limit: int = 10, cloud_only: bool = False) -> list[dict[str, Any]]:
