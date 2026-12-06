@@ -180,6 +180,14 @@ for rf in \
     /usr/share/polkit-1/rules.d/99-scx-loader.rules; do
     run sudo rm -f "$rf"
 done
+# Privileged helpers installed under /usr/local/libexec (updater +
+# D-02 root removal helper). Their polkit actions were removed above;
+# the binaries must not outlive the uninstall either.
+for rf in \
+    /usr/local/libexec/macubuntu-updater-helper \
+    /usr/local/libexec/macubuntu-remove-helper; do
+    run sudo rm -f "$rf"
+done
 run rm -f "$HOME/.local/share/dbus-1/services/org.macubuntu.Celina.service"
 # Remove macubuntu sysext if active
 if [[ "$DRY_RUN" != "1" ]] && command -v systemd-sysext >/dev/null 2>&1; then
