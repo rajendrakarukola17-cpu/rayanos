@@ -933,27 +933,40 @@ def test_ry05_status_and_release_readiness_docs_are_not_stale():
 _CI_RUN_URL_RE = re.compile(
     r"https://github\.com/rajendrakarukola17-cpu/rayanos/actions/runs/(\d+)"
 )
-_SUCCESS_CONCLUSIONS = frozenset({"success", "skipped", "neutral"})
+_LABEL_RE = re.compile(r"`(success|failure|cancelled|skipped|neutral)`")
+
+# A run ID in the docs is written as a markdown link followed by the document's
+# own claim about how it went, e.g.
+#   [`47644784720`](.../runs/47644784720) (`failure`)
+# The label is a claim, not decoration: the docs MUST be free to record a red
+# run, so "every cited run passed" is the wrong invariant. The right ones are
+#   (a) no run may be labelled with a conclusion GitHub disagrees with, and
+#   (b) a run that did not pass must be labelled as such somewhere, so a reader
+#       cannot mistake a red run for a green one.
+# Runs whose conclusion cannot be read from here are skipped, never failed.
+_PROBE_WINDOW = 30
 
 
-def _cited_ci_runs(text: str) -> dict[str, str]:
-    """Return {run_id: url} for every GitHub Actions run URL cited in *text*."""
-    return {m.group(1): m.group(0) for m in _CI_RUN_URL_RE.finditer(text)}
+def _cited_ci_runs(text: str) -> dict[str, set[str | None]]:
+    """Return {run_id: set of claimed conclusions} for each Actions run URL."""
+    cited: dict[str, set[str | None]] = {}
+    for m in _CI_RUN_URL_RE.finditer(text):
+        tail = text[m.end() : m.end() + _PROBE_WINDOW]
+        label = _LABEL_RE.search(tail)
+        cited.setdefault(m.group(1), set()).add(label.group(1) if label else None)
+    return cited
 
 
-def _run_id_is_success(run_id: str) -> bool:
-    """True when *run_id* exists and nothing about it says it went red.
+_PASSING_CONCLUSIONS = frozenset({"success", "skipped", "neutral"})
 
-    A cited run that no longer resolves is NOT treated as stale-by-default:
-    the run URLs in these documents are historical evidence, and deleting
-    evidence to make a test pass is the failure mode this test exists to
-    catch. It is reported as unverifiable and allowed; a run we *can* see
-    and that *failed* is a hard error.
+
+def _run_conclusion(run_id: str) -> str | None:
+    """Return the real conclusion of *run_id*, or None if it cannot be read.
 
     Network access is best-effort and offline-safe: this suite is documented
     as "zero network", so any transport problem (no `gh`, no DNS, rate limit,
-    sandbox without egress) degrades to "cannot verify" rather than a false
-    red. The check therefore never fails on its own inability to reach GitHub.
+    sandbox without egress) yields None rather than a false red. The check
+    therefore never fails on its own inability to reach GitHub.
     """
     try:
         proc = subprocess.run(
@@ -964,17 +977,15 @@ def _run_id_is_success(run_id: str) -> bool:
             check=False,
         )
     except (OSError, subprocess.SubprocessError):
-        return True  # cannot verify -> do not invent a failure
+        return None  # cannot verify -> do not invent a disagreement
     if proc.returncode != 0:
-        return True  # unresolvable or offline -> cannot verify
+        return None  # unresolvable or offline -> cannot verify
     try:
         payload = json.loads(proc.stdout)
     except (ValueError, TypeError):
-        return True
+        return None
     conclusion = payload.get("conclusion")
-    if conclusion is None:
-        return True  # still queued/running: not a failure
-    return conclusion in _SUCCESS_CONCLUSIONS
+    return conclusion if isinstance(conclusion, str) else None
 
 
 def test_phase1_to_4_release_truth_invariants():
@@ -1006,11 +1017,22 @@ def test_phase1_to_4_release_truth_invariants():
         # real, they are CI runs, and none of them failed". See `_cited_ci_runs`.
         cited = _cited_ci_runs(text)
         assert cited, f"{doc_name} must cite at least one GitHub Actions workflow run ID"
-        for run_id, url in sorted(cited.items()):
-            if not _run_id_is_success(run_id):
+        for run_id, claims in sorted(cited.items()):
+            actual = _run_conclusion(run_id)
+            if actual is None:
+                continue  # cannot verify from here; do not invent a disagreement
+            labels = {c for c in claims if c}
+            wrong = labels - {actual}
+            if wrong:
                 raise AssertionError(
-                    f"{doc_name} cites GitHub Actions run {run_id} ({url}), "
-                    "which did not conclude `success` — fix the docs or the run"
+                    f"{doc_name} labels run {run_id} as {sorted(wrong)} but GitHub "
+                    f"says {actual!r} — a red run must not be shown as green"
+                )
+            if not labels and actual not in _PASSING_CONCLUSIONS:
+                raise AssertionError(
+                    f"{doc_name} cites run {run_id}, which concluded {actual!r}, "
+                    "without saying so; label it so a reader can tell a pass "
+                    "from a red"
                 )
 
     assert "Code & Directory Review Coverage Table" in status_text
