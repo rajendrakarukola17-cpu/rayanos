@@ -83,11 +83,38 @@ def sample_row(ts: float) -> dict[str, object]:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--csv", required=True, help="output CSV path")
+    ap.add_argument(
+        "--csv", required=False, default=None, help="output CSV path (required unless --dry-run)"
+    )
     ap.add_argument(
         "--duration", type=float, default=90.0, help="sampling window around the switch (s)"
     )
+    ap.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="print the planned measurement and exit 0 without starting any "
+        "process, binding any port, or creating any file (zero side effects)",
+    )
     args = ap.parse_args()
+
+    if args.dry_run:
+        # Zero-side-effect rehearsal: no subprocess, no socket, no file.
+        print("[dry-run] would verify llama-server binary + sha256 (runbook step 0)")
+        print("[dry-run] would detect RAM tier via detect_ram_tier() and require 8GB")
+        print(
+            "[dry-run] would sample ts,mem_avail_mb,swap_used_mb,psi_some_avg10,llama_rss_kb every 1s"
+        )
+        print(
+            "[dry-run] would drive: Main Brain load -> sleep() -> specialist load on a free port -> unload() -> wake()"
+        )
+        print(f"[dry-run] would write CSV to: {args.csv or '<none specified>'}")
+        print(
+            "[dry-run] pass criteria: sleep frees >=70% llama RSS; 0 orphan llama-server PIDs; PSI some avg10 < 10; wake verified"
+        )
+        print("[dry-run] OK: no processes started, no ports bound, no files created")
+        return 0
+    if not args.csv:
+        ap.error("--csv is required unless --dry-run")
 
     from celina_pkg import llama_server, main_brain
 
