@@ -139,15 +139,30 @@ def test_main_dry_run_with_env_uid(source, tmp_path, monkeypatch, capsys):
     assert not (tmp_path / "x").exists()
 
 
-def test_repo_unit_has_no_placeholder_to_substitute():
-    """On current main the shipped unit carries no placeholder; the tool
-    must still render it unchanged apart from (absent) substitution."""
+def test_shipped_unit_placeholder_renders_from_execstart():
+    """Post-#138 the shipped unit DOES carry the placeholder, on the
+    ExecStart line; rendering binds it there and nowhere else."""
     m = _load()
     shipped = (MACUBUNTU / "system" / "systemd" / "celina-approval-broker.service").read_text(
         encoding="utf-8"
     )
-    assert "SUBSTITUTE_SESSION_UID" not in shipped  # placeholder arrives with PR #138
-    assert m.render_unit(shipped, 1000) == shipped
+    # The placeholder is in the shipped unit, on the ExecStart argument.
+    assert "SUBSTITUTE_SESSION_UID" in shipped
+    exec_lines = [ln for ln in shipped.splitlines() if ln.startswith("ExecStart=")]
+    assert exec_lines, "shipped unit must have an ExecStart line"
+    rendered = m.render_unit(shipped, 1000)
+    # Bound on the ExecStart line, placeholder gone everywhere.
+    assert "--expected-uid 1000" in rendered
+    assert "SUBSTITUTE_SESSION_UID" not in rendered
+    assert m._exec_start_value(rendered) == "1000"
+
+    # The header comment (which mentions --expected-uid in prose) is
+    # byte-for-byte unchanged by the render.
+    def comments(text: str) -> list[str]:
+        return [ln for ln in text.splitlines() if ln.lstrip().startswith("#")]
+
+    assert comments(rendered) == comments(shipped)
+    assert "# --expected-uid is REQUIRED" in rendered
 
 
 # --- Regression: PR #138's real unit text ---------------------------------
