@@ -11,6 +11,7 @@
 
 import argparse
 import ctypes
+import contextlib
 import contextvars
 import dataclasses
 import datetime
@@ -491,6 +492,59 @@ def _route_confidence_default() -> float:
 _pipeline_result = contextvars.ContextVar("celina_pipeline_result", default=None)
 
 
+@contextlib.contextmanager
+def _stage(stage: str, **fields: Any):
+    """Emit exactly one start and one finish for a pipeline stage.
+
+    Every stage used to be written by hand: `emit(start)`, call the backend,
+    `emit(finish)`. That pairing held only on the happy path. `_tier1_local_fast`
+    and friends catch their own exceptions, so in practice an exception is
+    turned into an error triple and the finish still runs -- but nothing
+    *guaranteed* it, and the four stages that had no start event at all (L0,
+    reflex, L1) could not report a failure differently from a miss.
+
+    With this, the finish is emitted from a `finally`: it runs whether the
+    body returns, raises, or is cancelled. `hit` and `resolved_at` are read
+    from the bound `outcome` dict, so a stage that raises is reported as
+    `ok=False` with the exception type rather than silently emitting nothing.
+    """
+    outcome: dict[str, Any] = {"hit": None, "resolved_at": None, "ok": True, "error": None}
+    started = time.perf_counter()
+    events.emit("pipeline.stage", {"stage": stage, "phase": "start", **fields})
+    try:
+        yield outcome
+    except Exception as exc:  # noqa: BLE001 - recorded, then re-raised
+        # Records the failure for the finish event, then re-raises: this must
+        # not swallow anything. The `finally` below covers the non-Exception
+        # paths (cancellation, KeyboardInterrupt) so they still emit a finish.
+        outcome["ok"] = False
+        outcome["error"] = type(exc).__name__
+        outcome["hit"] = False
+        raise
+    finally:
+        # `sys.exc_info()` is the only way to see a non-Exception escape
+        # (cancellation, KeyboardInterrupt) without an `except BaseException`,
+        # which this repo forbids. It is still populated inside `finally` while
+        # an exception is propagating, so a cancelled stage reports the failure
+        # instead of looking like a clean miss.
+        if outcome["ok"] and sys.exc_info()[0] is not None:
+            outcome["ok"] = False
+            outcome["error"] = sys.exc_info()[0].__name__
+            outcome["hit"] = False
+        payload: dict[str, Any] = {
+            "stage": stage,
+            "phase": "finish",
+            **fields,
+            "hit": bool(outcome["hit"]),
+            "ok": outcome["ok"],
+            "resolved_at": outcome["resolved_at"],
+            "latency_ms": (time.perf_counter() - started) * 1000,
+        }
+        if outcome["error"] is not None:
+            payload["error"] = outcome["error"]
+        events.emit("pipeline.stage", payload)
+
+
 def _trace_pipeline(ask):
     """Emit one start and one completion for every ask, including early returns."""
 
@@ -498,20 +552,35 @@ def _trace_pipeline(ask):
     def traced(self, text, *args, **kwargs):
         started = time.perf_counter()
         state: dict[str, Any] = {}
+        # One id per request, bound before the first event and released in the
+        # finally. Every event emitted beneath this point carries it, so a
+        # consumer can group a request's start, stages and completion without
+        # relying on wall-clock ordering -- which is what breaks under the
+        # concurrency this has to survive.
+        request_id = events.new_request_id()
+        request_token = events.set_request_id(request_id)
         token = _pipeline_result.set(state)
-        events.emit("pipeline.start", {"input_len": len(text.strip())})
+        # Exposed so a test or a caller can correlate the events it is about to
+        # cause with the reply it gets back.
+        self.last_request_id = request_id
+        events.emit("pipeline.start", {"input_len": len(text.strip()), "request_id": request_id})
         try:
             reply = ask(self, text, *args, **kwargs)
         except Exception:
             events.emit(
                 "pipeline.complete",
-                {"resolved_at": "error", "latency_ms": (time.perf_counter() - started) * 1000},
+                {
+                    "resolved_at": "error",
+                    "latency_ms": (time.perf_counter() - started) * 1000,
+                    "request_id": request_id,
+                },
             )
             raise
         else:
             payload = {
                 "resolved_at": reply[1],
                 "latency_ms": (time.perf_counter() - started) * 1000,
+                "request_id": request_id,
             }
             if "verified" in state:
                 payload["verified"] = state["verified"]
@@ -519,6 +588,7 @@ def _trace_pipeline(ask):
             return reply
         finally:
             _pipeline_result.reset(token)
+            events.reset_request_id(request_token)
 
     return traced
 
@@ -3816,29 +3886,19 @@ class CelinaRouter:
         if effective_tier in {None, 0.5}:
             # Step 1: Tier 0.5 micro-tier (intent classification → Gear 0 execution)
             # Always runs — this is the designed role (classifier, not answerer)
-            events.emit("pipeline.stage", {"stage": "L3", "phase": "start", "backend": "micro"})
-            _micro_started = time.perf_counter()
-            micro_reply, micro_err, micro_src = self._tier0_5_micro_classify(
-                clean,
-                effective_dry_run,
-                approval_cb,
-                status_cb,
-                consent_cb,
-                task_glow_cb,
-            )
-            events.emit(
-                "pipeline.stage",
-                {
-                    "stage": "L3",
-                    "phase": "finish",
-                    "backend": "micro",
-                    "hit": micro_reply is not None,
-                    "resolved_at": (micro_src or "tier0_5_micro")
-                    if micro_reply is not None
-                    else None,
-                    "latency_ms": (time.perf_counter() - _micro_started) * 1000,
-                },
-            )
+            with _stage("L3", backend="micro") as _micro_out:
+                micro_reply, micro_err, micro_src = self._tier0_5_micro_classify(
+                    clean,
+                    effective_dry_run,
+                    approval_cb,
+                    status_cb,
+                    consent_cb,
+                    task_glow_cb,
+                )
+                _micro_out["hit"] = micro_reply is not None
+                _micro_out["resolved_at"] = (
+                    (micro_src or "tier0_5_micro") if micro_reply is not None else None
+                )
             if micro_reply is not None:
                 self._synthesize_gear05_response(
                     micro_reply,
@@ -3921,27 +3981,18 @@ class CelinaRouter:
 
         if effective_tier in {None, 1}:
             # Try Tier 1 (local Ollama fast)
-            events.emit("pipeline.stage", {"stage": "tier1", "phase": "start"})
-            _tier1_started = time.perf_counter()
-            reply, err, src = self._tier1_local_fast(
-                clean,
-                effective_dry_run,
-                approval_cb,
-                status_cb,
-                consent_cb,
-                task_glow_cb,
-                stream_cb,
-            )
-            events.emit(
-                "pipeline.stage",
-                {
-                    "stage": "tier1",
-                    "phase": "finish",
-                    "hit": reply is not None,
-                    "resolved_at": src if reply is not None else None,
-                    "latency_ms": (time.perf_counter() - _tier1_started) * 1000,
-                },
-            )
+            with _stage("tier1") as _tier1_out:
+                reply, err, src = self._tier1_local_fast(
+                    clean,
+                    effective_dry_run,
+                    approval_cb,
+                    status_cb,
+                    consent_cb,
+                    task_glow_cb,
+                    stream_cb,
+                )
+                _tier1_out["hit"] = reply is not None
+                _tier1_out["resolved_at"] = src if reply is not None else None
             if reply is not None:
                 return self._finalize_reply(
                     reply, src or "tier1_local_fast", self.last_trace, callbacks
@@ -3951,27 +4002,18 @@ class CelinaRouter:
 
         if effective_tier in {None, 2}:
             # Try Tier 2 (local Ollama heavy)
-            events.emit("pipeline.stage", {"stage": "tier2", "phase": "start"})
-            _tier2_started = time.perf_counter()
-            reply, err, src = self._tier2_local_heavy(
-                clean,
-                effective_dry_run,
-                approval_cb,
-                status_cb,
-                consent_cb,
-                task_glow_cb,
-                stream_cb,
-            )
-            events.emit(
-                "pipeline.stage",
-                {
-                    "stage": "tier2",
-                    "phase": "finish",
-                    "hit": reply is not None,
-                    "resolved_at": src if reply is not None else None,
-                    "latency_ms": (time.perf_counter() - _tier2_started) * 1000,
-                },
-            )
+            with _stage("tier2") as _tier2_out:
+                reply, err, src = self._tier2_local_heavy(
+                    clean,
+                    effective_dry_run,
+                    approval_cb,
+                    status_cb,
+                    consent_cb,
+                    task_glow_cb,
+                    stream_cb,
+                )
+                _tier2_out["hit"] = reply is not None
+                _tier2_out["resolved_at"] = src if reply is not None else None
             if reply is not None:
                 return self._finalize_reply(
                     reply, src or "tier2_local_heavy", self.last_trace, callbacks
@@ -3981,27 +4023,18 @@ class CelinaRouter:
 
         if effective_tier in {None, 3}:
             # Try Tier 3 (cloud via provider_router)
-            events.emit("pipeline.stage", {"stage": "tier3", "phase": "start"})
-            _tier3_started = time.perf_counter()
-            reply, err, src = self._tier3_cloud(
-                clean,
-                effective_dry_run,
-                approval_cb,
-                status_cb,
-                consent_cb,
-                task_glow_cb,
-                stream_cb,
-            )
-            events.emit(
-                "pipeline.stage",
-                {
-                    "stage": "tier3",
-                    "phase": "finish",
-                    "hit": reply is not None,
-                    "resolved_at": src if reply is not None else None,
-                    "latency_ms": (time.perf_counter() - _tier3_started) * 1000,
-                },
-            )
+            with _stage("tier3") as _tier3_out:
+                reply, err, src = self._tier3_cloud(
+                    clean,
+                    effective_dry_run,
+                    approval_cb,
+                    status_cb,
+                    consent_cb,
+                    task_glow_cb,
+                    stream_cb,
+                )
+                _tier3_out["hit"] = reply is not None
+                _tier3_out["resolved_at"] = src if reply is not None else None
             if reply is not None:
                 return self._finalize_reply(reply, src or "tier3_cloud", self.last_trace, callbacks)
             if err and effective_tier == 3:

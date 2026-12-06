@@ -7,6 +7,7 @@ A full queue or filesystem error drops events rather than blocking inference.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import json
 import logging
 import math
@@ -16,8 +17,41 @@ import queue as thread_queue
 import threading
 import time
 from typing import Any
+import uuid
 
 log = logging.getLogger(__name__)
+
+# The request currently being served by this thread/task. A ContextVar rather
+# than a module global: two concurrent ask() calls must not stamp each other's
+# events, and a global would interleave them. Events emitted outside any request
+# carry no id at all, so a consumer can tell "not part of a request" from
+# "part of request X" without guessing.
+_request_id: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "celina_event_request_id", default=None
+)
+
+
+def current_request_id() -> str | None:
+    """The request id this thread/task is emitting under, if any."""
+    return _request_id.get()
+
+
+def new_request_id() -> str:
+    """Mint an id for one request. Call it at the entry point, not per event."""
+    return uuid.uuid4().hex
+
+
+def set_request_id(request_id: str | None) -> contextvars.Token:
+    """Bind events emitted from here on to `request_id`. Return a reset token."""
+    return _request_id.set(request_id)
+
+
+def reset_request_id(token: contextvars.Token) -> None:
+    """Undo `set_request_id`. Must run in a finally, or the id leaks into the
+    next request served by the same thread."""
+    _request_id.reset(token)
+
+
 _lock = threading.Lock()
 _subscribers: dict[asyncio.Queue, asyncio.AbstractEventLoop] = {}
 _mirror_queue: thread_queue.Queue = thread_queue.Queue(maxsize=1000)
@@ -137,15 +171,22 @@ def _start_writer() -> None:
 
 
 def emit(event_type: str, payload: dict[str, Any]) -> None:
-    event = {"type": event_type, "payload": dict(payload), "timestamp": time.time()}
+    request_id = _request_id.get()
+    event: dict[str, Any] = {"type": event_type, "payload": dict(payload), "timestamp": time.time()}
+    if request_id is not None:
+        # Top-level, not inside payload: the payload is what tests and the
+        # dashboard shape-match on, and an extra key there would be a silent
+        # schema change for every existing consumer.
+        event["request_id"] = request_id
     with _lock:
         subscribers = tuple(_subscribers.items())
     for queue, loop in subscribers:
         try:
             # Keep the original in-process event shape for existing subscribers.
-            loop.call_soon_threadsafe(
-                _deliver, queue, {"type": event_type, "payload": dict(payload)}
-            )
+            delivered = {"type": event_type, "payload": dict(payload)}
+            if request_id is not None:
+                delivered["request_id"] = request_id
+            loop.call_soon_threadsafe(_deliver, queue, delivered)
         except RuntimeError:
             unsubscribe(queue)
     try:
