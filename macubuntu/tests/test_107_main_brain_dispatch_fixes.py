@@ -233,6 +233,8 @@ def _dispatch_test_spec(tmp_path, spec, briefing, *, runner=None):
     model = tmp_path / spec["model_path"]
     model.parent.mkdir(parents=True, exist_ok=True)
     with model.open("wb") as file:
+        if model.suffix.lower() == ".onnx":
+            file.write(b"\x08")
         file.truncate(dispatch._min_model_bytes(str(model)) + 1)
 
     class Brain:
@@ -389,9 +391,21 @@ class TestOnnxRouting:
         root = tmp_path / "repo"
         (root / "models").mkdir(parents=True)
         with open(root / "models" / filename, "wb") as fh:
+            fh.write(b"\x08")  # protobuf field 1: ir_version
             fh.truncate(size_mb * 1024 * 1024)
         present, why = dispatch._model_exists(f"models/{filename}", root=root)
         assert present is True, f"{name} still unreachable: {why}"
+
+    def test_oversized_corrupt_onnx_is_rejected(self, tmp_path):
+        root = tmp_path / "repo"
+        (root / "models").mkdir(parents=True)
+        corrupt = root / "models" / "broken.onnx"
+        with corrupt.open("wb") as fh:
+            fh.write(b"not an ONNX protobuf")
+            fh.truncate(2 * 1024 * 1024)
+        present, why = dispatch._model_exists("models/broken.onnx", root=root)
+        assert present is False
+        assert why == "invalid_format(onnx)"
 
     def test_gguf_still_held_to_the_higher_floor(self, tmp_path):
         """Loosening ONNX must not loosen GGUF."""

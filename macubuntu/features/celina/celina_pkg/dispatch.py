@@ -150,6 +150,14 @@ def _resolve_model(model_path: str, *, root: Path | None = None) -> tuple[Path |
                 if size < floor:
                     why = f"too_small({size}B/{floor}B for {candidate.suffix or 'no suffix'})"
                     continue
+                if candidate.suffix.lower() == ".onnx":
+                    try:
+                        with candidate.open("rb") as fh:
+                            if fh.read(1) != b"\x08":
+                                why = "invalid_format(onnx)"
+                                continue
+                    except OSError:
+                        continue
                 return candidate.resolve(), "present"
         except OSError:
             continue
