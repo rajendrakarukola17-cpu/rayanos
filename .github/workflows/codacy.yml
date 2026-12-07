@@ -84,7 +84,7 @@ jobs:
           wget -q -O /tmp/codacy.sh https://raw.githubusercontent.com/codacy/codacy-analysis-cli/4.0.0/bin/codacy-analysis-cli.sh
           timeout 240 bash /tmp/codacy.sh analyze --tool bandit --verbose --format sarif --output /tmp/dbg.sarif --gh-code-scanning-compat --max-allowed-issues 2147483647 > /tmp/cli.log 2>&1
           echo "cli exit: $?"
-          tail -n 45 /tmp/cli.log | cut -c1-230 | while IFS= read -r line; do echo "::error::CLI: $line"; done
+          grep -inE "exception|error|caused by|failed|docker|denied|no such" /tmp/cli.log | head -35 | cut -c1-230 | while IFS= read -r line; do echo "::error::CLI: $line"; done
           echo "::error::DBG SARIF head: $(head -c 300 /tmp/dbg.sarif 2>&1 | tr '\n' ' ')"
 
       # Fail fast with a clear cause if any analysis produced nothing
