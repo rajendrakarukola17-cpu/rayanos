@@ -1,6 +1,6 @@
 # Branch cleanup — verified-merged branches (owner runs)
 
-These branches are verified merged via `gh pr list --state merged` (100 most recent merged PRs, all squash-merged; `git branch --merged` unreliable). Dependabot branches excluded (owner may keep 5). Current `arena/8702795e-rayanos` excluded (open PR #153, rebased on `a77caae`). Previously open `arena/24477946` (#155 `d13aeaa` merged), `arena/aec2c88e` (#156 `8726258` `0320e71` merged), `arena/873f7c55` (#158 `a77caae` `1b69d68` merged) are **now MERGED on `a77caae`** and added to delete list (owner may now delete).
+These branches are verified merged via `gh pr list --state merged` (100 most recent merged PRs, all squash-merged; `git branch --merged` unreliable). Dependabot branches excluded (owner may keep 5). Current `arena/8702795e-rayanos` excluded (open PR #153, rebased on `66eb457` — main already contains Wave 4 via #163). Previously open `arena/24477946` (#155 `d13aeaa` merged), `arena/aec2c88e` (#156 `8726258` `0320e71` merged), `arena/873f7c55` (#158 `a77caae` `1b69d68` merged) are **now MERGED on `a77caae`→`66eb457`** and added to delete list (owner may now delete; #163 already on `66eb457`).
 
 Owner: review each name, then run (total 56 branches — 53 prior + 3 now-merged `arena/24477946-rayanos` `arena/aec2c88e-rayanos` `arena/873f7c55-rayanos`):
 
