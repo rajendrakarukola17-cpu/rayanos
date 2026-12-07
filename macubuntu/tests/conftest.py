@@ -33,9 +33,10 @@ if str(CELINA_ROOT) not in sys.path:
     sys.path.insert(0, str(CELINA_ROOT))
 
 
-# Seams that keep production fail-closed until a trusted broker is wired. Tests
-# exercising internal tool logic opt into the legacy in-process behavior via an
-# autouse fixture; security-boundary tests opt out with @pytest.mark.fail_closed_boundary.
+# Seams that keep production fail-closed until a trusted broker is wired.
+# Production fail-closed is the DEFAULT under test. Tests exercising internal
+# tool logic that need the legacy in-process behavior opt in via
+# @pytest.mark.legacy_in_process; security-boundary tests stay fail-closed.
 _BROKER_EXECUTOR_SEAMS = (
     ("celina_pkg.automation", "_broker_owned_input_executor_available"),
     ("celina_pkg.computer_use", "_broker_owned_mission_executor_available"),
@@ -55,18 +56,48 @@ _BROKER_EXECUTOR_SEAMS = (
 def pytest_configure(config):
     config.addinivalue_line(
         "markers",
-        "fail_closed_boundary: keep the fail-closed broker/issuer seams unpatched in this test.",
+        "legacy_in_process: run this test with broker/issuer seams patched to the "
+        "legacy in-process (non-fail-closed) behavior. Default under test is "
+        "fail-closed; only opt-in legacy tests are patched.",
     )
 
 
 @pytest.fixture(autouse=True)
-def _test_broker_semantics(monkeypatch, request):
-    """Enable the legacy in-process issuer/dispatch for internal-logic tests.
+def _restore_broker_seam_state():
+    """Restore broker/issuer seam functions after every test.
 
-    Security-boundary tests marked with @pytest.mark.fail_closed_boundary keep
-    the production fail-closed behavior instead.
+    Some code paths under test (e.g. the self-improve eval worker's
+    simulated issuer) assign these seams directly instead of via
+    monkeypatch, which leaks the patched value into later tests.
+    Snapshot whatever is loaded before the test and restore it after,
+    so test order cannot change the fail-closed default. Defined
+    before _test_broker_semantics so its snapshot predates that
+    fixture's monkeypatching and its restore runs last.
     """
-    if request.node.get_closest_marker("fail_closed_boundary") is not None:
+    targets = [
+        ("celina_pkg.approval", "_trusted_issuer_available"),
+        ("celina_pkg.autonomy.mcp_loader", "_trusted_mcp_broker_available"),
+        *_BROKER_EXECUTOR_SEAMS,
+    ]
+    saved = {}
+    for module_name, attr in targets:
+        module = sys.modules.get(module_name)
+        if module is not None and hasattr(module, attr):
+            saved[(module, attr)] = getattr(module, attr)
+    yield
+    for (module, attr), value in saved.items():
+        setattr(module, attr, value)
+
+
+@pytest.fixture(autouse=True)
+def _test_broker_semantics(monkeypatch, request):
+    """Keep production fail-closed broker/issuer seams unpatched by default.
+
+    Tests marked @pytest.mark.legacy_in_process opt into the legacy
+    in-process issuer/dispatch behavior for internal-logic tests.
+    Security-boundary tests and all others run against real fail-closed seams.
+    """
+    if request.node.get_closest_marker("legacy_in_process") is None:
         return
     import importlib
 

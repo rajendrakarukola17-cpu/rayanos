@@ -104,6 +104,7 @@ class _FakeUnoMod:
     pass
 
 
+@pytest.mark.legacy_in_process
 def test_libreoffice_edit_metadata_approval_and_uno_operations(tmp_path: Path, monkeypatch):
     # Verify @tool metadata
     assert tools.libreoffice_edit.tool_name == "libreoffice_edit"
@@ -168,6 +169,7 @@ def test_libreoffice_edit_metadata_approval_and_uno_operations(tmp_path: Path, m
     assert "UNO exported" in out_pdf and fake_doc.exported_urls
 
 
+@pytest.mark.legacy_in_process
 def test_libreoffice_edit_falls_back_to_wayland_gui_when_uno_unavailable(tmp_path: Path, monkeypatch):
     doc_file = tmp_path / "budget.ods"
     doc_file.write_text("sheet", encoding="utf-8")

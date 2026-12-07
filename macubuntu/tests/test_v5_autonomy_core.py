@@ -14,6 +14,8 @@ Covers every v5 autonomous subsystem end-to-end:
 
 from __future__ import annotations
 
+import pytest
+
 import json
 import sys
 import xml.etree.ElementTree as ET
@@ -117,6 +119,7 @@ def test_tree_planner_bounds_control_flow_and_task_graph_lifecycle(tmp_path: Pat
         graph.close()
 
 
+@pytest.mark.legacy_in_process
 def test_autonomy_engine_observe_only_approval_checkpoint_and_evidence_tamper(tmp_path: Path, monkeypatch):
     graph = TaskGraph(tmp_path / "tasks.db")
     target_file = tmp_path / "notes.txt"
@@ -200,6 +203,7 @@ def test_autonomy_engine_observe_only_approval_checkpoint_and_evidence_tamper(tm
         graph.close()
 
 
+@pytest.mark.legacy_in_process
 def test_legato_gui_executor_and_retry_exhaustion(tmp_path: Path, monkeypatch):
     graph = TaskGraph(tmp_path / "tasks.db")
 

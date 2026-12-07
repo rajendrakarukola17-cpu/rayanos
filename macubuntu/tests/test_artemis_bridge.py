@@ -2,6 +2,7 @@
 Regression tests for Update 18: Google Artemis Bridge for Android automation.
 """
 
+import pytest
 import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -42,6 +43,7 @@ def test_artemis_run_task_not_available():
     assert "not installed" in result["error"].lower()
 
 
+@pytest.mark.legacy_in_process
 def test_artemis_mcp_call_falls_back_to_cli():
     """When MCP fails, should fall back to CLI."""
     bridge = artemis_bridge.ArtemisBridge(artemis_path="/fake/artemis")

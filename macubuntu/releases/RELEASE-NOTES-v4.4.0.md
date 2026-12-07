@@ -1,7 +1,7 @@
 # `macubuntu` `v4.4.0` — Release Notes (Feature-Frozen RC)
 
 **Target Platform:** Ubuntu 26.04 LTS (Wayland, GNOME 48–51, 8 GB+ RAM)  
-**Built-In AI Control Plane:** Celina v4.4 (`99` tools across 9 domains — `92` offline-capable, `7` opt-in web-gated)
+**Built-In AI Control Plane:** Celina v4.4 (`106` tools across 8 domains — `92` offline-capable, `7` opt-in web-gated)
 
 ---
 

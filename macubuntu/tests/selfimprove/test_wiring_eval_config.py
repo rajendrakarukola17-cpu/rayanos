@@ -90,6 +90,7 @@ def test_real_config_fixtures_and_degraded_checker(tmp_path: Path) -> None:
     assert not list(home.iterdir())
 
 
+@pytest.mark.legacy_in_process
 def test_active_callbacks_reflect_degraded_manifest_checker(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

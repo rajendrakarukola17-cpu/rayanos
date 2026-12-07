@@ -153,6 +153,7 @@ def test_sandboxing_loopback_and_n8n_web_comms_policies():
     assert "RestrictAddressFamilies=AF_INET AF_INET6" in n8n_unit
 
 
+@pytest.mark.legacy_in_process
 def test_mcp_loader_live_stdio_and_http_roundtrip(tmp_path: Path):
     # Minimal mock stdio JSON-RPC 2.0 MCP server in Python
     mock_srv_py = tmp_path / "mock_mcp_stdio.py"

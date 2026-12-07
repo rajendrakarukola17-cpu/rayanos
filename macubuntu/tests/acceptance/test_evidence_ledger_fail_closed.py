@@ -11,12 +11,9 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "features" / "celina"))
 
 from celina_pkg import evidence, config
 from celina_pkg.evidence import EvidenceIntegrityError

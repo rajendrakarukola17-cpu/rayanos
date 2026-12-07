@@ -130,6 +130,7 @@ def test_ios_ancs_hotplug_actionable_and_airpods_battery():
 # ---------------------------------------------------------------------------
 # 3. Bug 3: InputBroker single rate-limit slot per click (no double-counting)
 # ---------------------------------------------------------------------------
+@pytest.mark.legacy_in_process
 def test_click_position_consumes_single_rate_limit_slot():
     broker = automation.InputBroker(max_events=5, window_seconds=10.0)
     fake_portal = mock.MagicMock()
@@ -679,6 +680,7 @@ def test_compound_meeting_brief_app_intent_zero_llm_tokens(tmp_path):
         db.close()
 
 
+@pytest.mark.legacy_in_process
 def test_python_sandbox_self_verifying_and_system_audio_loopback(tmp_path, monkeypatch):
     from celina_pkg import router, tools, voice
 
@@ -714,6 +716,7 @@ def test_python_sandbox_self_verifying_and_system_audio_loopback(tmp_path, monke
     assert not fake_wav.exists()
 
 
+@pytest.mark.legacy_in_process
 def test_deeper_ubuntu_os_integration_systemd_vault_usb_mime(tmp_path):
     from celina_pkg import command_runner, os_events
 
@@ -782,6 +785,7 @@ def test_deeper_ubuntu_os_integration_systemd_vault_usb_mime(tmp_path):
     assert ["gio", "mime", "application/pdf", "firefox.desktop"] in calls
 
 
+@pytest.mark.legacy_in_process
 def test_complete_ios_continuity_usb_camera_weylus_ancs_and_88_tool_routing(monkeypatch):
     from celina_pkg import continuity, ios_ancs, tools
 
@@ -953,6 +957,7 @@ def test_semantic_tool_router_semantic_cache_and_hybrid_spotlight(tmp_path):
         embeddings.set_default_engine(None)
 
 
+@pytest.mark.legacy_in_process
 def test_v44_audit_edge_cases_lang_cache_uxplay_ocr_window_infer_target(tmp_path, monkeypatch):
     from celina_pkg import approval, automation, cache, continuity, embeddings
 

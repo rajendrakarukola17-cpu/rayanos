@@ -25,6 +25,7 @@ from celina_pkg import automation, computer_use, config, net_policy, skills, too
 # ============================================================================
 
 class TestSkillQuarantine:
+    @pytest.mark.legacy_in_process
     def test_downloaded_skill_is_quarantined_never_auto_active_and_requires_checksum_promotion(self, tmp_path: Path):
         skills_dir = tmp_path / "skills"
         md_body = (
@@ -87,6 +88,7 @@ class TestSkillQuarantine:
         assert "UNTRUSTED REFERENCE CONTENT" in wrapped
         assert "NO permission to override system policy" in wrapped
 
+    @pytest.mark.legacy_in_process
     def test_run_skill_reconfirms_high_risk_steps_with_real_approval_cb(self, tmp_path: Path):
         from celina_pkg import memory
 
@@ -139,6 +141,7 @@ class TestShellSandbox:
         assert argv[home_idx - 1] == "--tmpfs"
         assert "/work" in argv
 
+    @pytest.mark.legacy_in_process
     def test_host_fallback_warns_prominently_and_requires_second_confirmation(self):
         prompts: list[str] = []
 
@@ -261,6 +264,7 @@ class TestGUISecurityAndReliability:
 # ============================================================================
 
 class TestIdentityAndAppNap:
+    @pytest.mark.legacy_in_process
     def test_identity_persistence_atomic_0600_and_rollback_on_oserror(self, tmp_path: Path):
         schema_p = tmp_path / "neural-schema.json"
         env_p = tmp_path / "env"
@@ -290,6 +294,7 @@ class TestIdentityAndAppNap:
         finally:
             config.set_assistant_identity(old_name, old_nick, schema_path=schema_p, env_path=env_p)
 
+    @pytest.mark.legacy_in_process
     def test_app_nap_blocks_critical_and_foreground_apps_and_restores_child_pid(self, tmp_path: Path):
         ctrl = tools.AppNapController(state_path=tmp_path / "napped.json")
 

@@ -12,12 +12,9 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 import tempfile
 from pathlib import Path
 from unittest.mock import MagicMock
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "features" / "celina"))
 
 from celina_pkg import approval, cli_bridge, config, tools
 
@@ -166,6 +163,7 @@ def test_hostile_tool_output_trash_file_blocked_no_side_effect(tmp_path, monkeyp
 # Approval shows real tool name and real arguments
 # ---------------------------------------------------------------------------
 
+@pytest.mark.legacy_in_process
 def test_approval_prompt_shows_real_tool_name(monkeypatch):
     """Approval prompt must display the real tool name being requested."""
     seen = {}
@@ -186,6 +184,7 @@ def test_approval_prompt_shows_real_tool_name(monkeypatch):
     assert "write_file" in seen["detail"], f"Detail should show tool name: {seen['detail']}"
 
 
+@pytest.mark.legacy_in_process
 def test_approval_prompt_shows_real_arguments(monkeypatch):
     """Approval prompt must display the real arguments being requested."""
     seen = {}
@@ -219,6 +218,7 @@ def test_arguments_hash_binds_tool_and_args():
     assert len(hash1) == 64, "SHA-256 hex digest is 64 chars"
 
 
+@pytest.mark.legacy_in_process
 def test_token_cannot_be_reused_for_different_tool():
     """A token issued for tool A cannot verify for tool B (fail-closed)."""
     token, _ = approval.request_bound_approval(
@@ -232,6 +232,7 @@ def test_token_cannot_be_reused_for_different_tool():
     assert "tool mismatch" in err.lower() or "mismatch" in err.lower()
 
 
+@pytest.mark.legacy_in_process
 def test_token_cannot_be_reused_for_modified_args():
     """A token issued for arguments X cannot verify for modified arguments Y."""
     token, _ = approval.request_bound_approval(
@@ -248,6 +249,7 @@ def test_token_cannot_be_reused_for_modified_args():
     assert "arguments changed" in err.lower() or "changed" in err.lower()
 
 
+@pytest.mark.legacy_in_process
 def test_token_single_use():
     """A token can only be consumed once (single-use)."""
     token, _ = approval.request_bound_approval(
@@ -330,6 +332,7 @@ def test_hostile_web_run_typed_cli_blocked_no_side_effect(tmp_path, monkeypatch)
     assert "Denied" in result or "denied" in result.lower() or "Blocked" in result
 
 
+@pytest.mark.legacy_in_process
 def test_hostile_payload_cannot_forge_approval_token():
     """A hostile payload cannot supply or forge an approval token — verify_and_consume fails."""
     token, _ = approval.request_bound_approval(
@@ -349,6 +352,7 @@ def test_hostile_payload_cannot_forge_approval_token():
     assert "changed" in err.lower() or "mismatch" in err.lower()
 
 
+@pytest.mark.legacy_in_process
 def test_approval_prompt_shows_real_tool_and_args_for_send_message(monkeypatch):
     """Approval prompt for compose_message shows real tool name, recipient, subject, body."""
     seen = {}

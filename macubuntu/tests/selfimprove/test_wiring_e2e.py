@@ -179,6 +179,7 @@ def test_default_off_in_fresh_process_unset_or_zero(tmp_path: Path, master: str 
     assert not state.exists()
 
 
+@pytest.mark.legacy_in_process
 def test_l6_runtime_optimizer_promotion_rollback_and_replay(tmp_path: Path) -> None:
     """A genuine bound token promotes once despite reconstruction after rollback."""
     state = tmp_path / "state"
@@ -212,6 +213,7 @@ def test_l6_runtime_optimizer_promotion_rollback_and_replay(tmp_path: Path) -> N
     assert registry.active("main").version == 1
 
 
+@pytest.mark.legacy_in_process
 def test_l7_runtime_real_worktree_approval_and_replay(tmp_path: Path) -> None:
     """Protected paths invoke zero Git; clean review uses a bundle-bound token once."""
     root, repo = tmp_path / "state", tmp_path / "repo"

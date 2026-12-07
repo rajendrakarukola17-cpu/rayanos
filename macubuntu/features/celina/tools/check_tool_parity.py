@@ -39,6 +39,18 @@ from pathlib import Path
 
 CELINA_ROOT = Path(__file__).resolve().parent.parent
 TOOLS_PY = CELINA_ROOT / "celina_pkg" / "tools" / "__init__.py"
+# Since the monolith split, TOOL_SCHEMAS and the dispatch maps live in
+# celina_pkg/tools/router.py; the checker scans the whole tools package.
+TOOLS_PKG = CELINA_ROOT / "celina_pkg" / "tools"
+
+
+def _package_trees() -> list[ast.Module]:
+    trees: list[ast.Module] = []
+    for path in sorted(TOOLS_PKG.glob("*.py")):
+        trees.append(ast.parse(path.read_text(encoding="utf-8", errors="replace")))
+    return trees
+
+
 CAPS_JSON = CELINA_ROOT / "config" / "celina-capabilities.json"
 APPROVAL_PY = CELINA_ROOT / "celina_pkg" / "approval.py"
 
@@ -92,36 +104,36 @@ def _set_members(node: ast.AST) -> set[str]:
 
 def load_schemas() -> dict[str, dict[str, object]]:
     """{tool_name: full_schema_dict} from TOOL_SCHEMAS."""
-    tree = ast.parse(TOOLS_PY.read_text(encoding="utf-8", errors="replace"))
-    for node in tree.body:
-        if isinstance(node, (ast.Assign, ast.AnnAssign)):
-            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-            if not any(isinstance(t, ast.Name) and t.id == "TOOL_SCHEMAS" for t in targets):
-                continue
-            if not isinstance(node.value, ast.List):
-                return {}
-            out: dict[str, dict[str, object]] = {}
-            for item in node.value.elts:
-                if not isinstance(item, ast.Dict):
+    for tree in _package_trees():
+        for node in tree.body:
+            if isinstance(node, (ast.Assign, ast.AnnAssign)):
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                if not any(isinstance(t, ast.Name) and t.id == "TOOL_SCHEMAS" for t in targets):
                     continue
-                name = None
-                # OpenAI tool schema: {"type": "function", "function": {"name": ...}}
-                for k, v in zip(item.keys, item.values, strict=False):
-                    if (
-                        isinstance(k, ast.Constant)
-                        and k.value == "function"
-                        and isinstance(v, ast.Dict)
-                    ):
-                        for fk, fv in zip(v.keys, v.values, strict=False):
-                            if isinstance(fk, ast.Constant) and fk.value == "name":
-                                if isinstance(fv, ast.Constant) and isinstance(fv.value, str):
-                                    name = fv.value
-                    if isinstance(k, ast.Constant) and k.value == "name":
-                        if isinstance(v, ast.Constant) and isinstance(v.value, str):
-                            name = name or v.value
-                if name:
-                    out[name] = {"name": name}
-            return out
+                if not isinstance(node.value, ast.List):
+                    return {}
+                out: dict[str, dict[str, object]] = {}
+                for item in node.value.elts:
+                    if not isinstance(item, ast.Dict):
+                        continue
+                    name = None
+                    # OpenAI tool schema: {"type": "function", "function": {"name": ...}}
+                    for k, v in zip(item.keys, item.values, strict=False):
+                        if (
+                            isinstance(k, ast.Constant)
+                            and k.value == "function"
+                            and isinstance(v, ast.Dict)
+                        ):
+                            for fk, fv in zip(v.keys, v.values, strict=False):
+                                if isinstance(fk, ast.Constant) and fk.value == "name":
+                                    if isinstance(fv, ast.Constant) and isinstance(fv.value, str):
+                                        name = fv.value
+                        if isinstance(k, ast.Constant) and k.value == "name":
+                            if isinstance(v, ast.Constant) and isinstance(v.value, str):
+                                name = name or v.value
+                    if name:
+                        out[name] = {"name": name}
+                return out
     return {}
 
 
@@ -134,22 +146,23 @@ def load_handlers() -> set[str]:
     are function references).
     """
     found: set[str] = set()
-    tree = ast.parse(TOOLS_PY.read_text(encoding="utf-8", errors="replace"))
-    for node in tree.body:
-        if isinstance(node, (ast.Assign, ast.AnnAssign)):
-            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-            names = {t.id for t in targets if isinstance(t, ast.Name)}
-            if names & {"_AUTO_TOOL_MAP", "_APPROVAL_TOOL_MAP"}:
-                found.update(_dict_keys(node.value))
+    for tree in _package_trees():
+        for node in tree.body:
+            if isinstance(node, (ast.Assign, ast.AnnAssign)):
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                names = {t.id for t in targets if isinstance(t, ast.Name)}
+                if names & {"_AUTO_TOOL_MAP", "_APPROVAL_TOOL_MAP"}:
+                    found.update(_dict_keys(node.value))
 
     # `execute_tool` also dispatches a small hard-coded set that is not in either
     # map (`known_tool = ... or name in {"run_skill", "autonomous_gui_task"}`).
     # Collect string literals from set literals inside that function.
-    for node in ast.walk(tree):
-        if isinstance(node, ast.FunctionDef) and node.name == "execute_tool":
-            for sub in ast.walk(node):
-                if isinstance(sub, ast.Set):
-                    found.update(_set_members(sub))
+    for tree in _package_trees():
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FunctionDef) and node.name == "execute_tool":
+                for sub in ast.walk(node):
+                    if isinstance(sub, ast.Set):
+                        found.update(_set_members(sub))
     return found
 
 

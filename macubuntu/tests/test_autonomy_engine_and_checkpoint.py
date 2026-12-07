@@ -291,6 +291,7 @@ def test_checkpoint_corrupt_meta_json(tmp_path: Path):
 # ---------------------------------------------------------------------------
 # Test 6: AgentFuse Retry Cap
 # ---------------------------------------------------------------------------
+@pytest.mark.legacy_in_process
 def test_agentfuse_retry_cap_stops_at_max_attempts(tmp_path: Path, monkeypatch):
     """A repeatedly tripping AgentFuse stops at max_attempts — task becomes
     'blocked', not 'pending' forever (no infinite retry loop)."""
@@ -366,6 +367,7 @@ def test_agentfuse_retry_cap_stops_at_max_attempts(tmp_path: Path, monkeypatch):
 # ---------------------------------------------------------------------------
 # Test 7: Stuck-running prevention on @reliable timeout
 # ---------------------------------------------------------------------------
+@pytest.mark.legacy_in_process
 def test_no_stuck_running_on_timeout(tmp_path: Path, monkeypatch):
     """If @reliable times out (CircuitBreakerTripped), the task transitions
     out of 'running' — never stuck in tasks.db."""

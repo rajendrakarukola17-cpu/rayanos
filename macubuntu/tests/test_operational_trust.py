@@ -141,6 +141,7 @@ def test_celina_export_import_wal_safe_and_tamper_evident(tmp_path: Path):
         state_ops.import_state(evil_arc, dry_run=False, base_dir=tmp_path / "e_base", config_dir=tmp_path / "e_cfg")
 
 
+@pytest.mark.legacy_in_process
 def test_celina_undo_pre_execution_backups_and_atomic_rollback(tmp_path: Path, monkeypatch):
     fake_home = tmp_path / "home"
     fake_home.mkdir()
@@ -200,6 +201,7 @@ def test_celina_undo_pre_execution_backups_and_atomic_rollback(tmp_path: Path, m
     assert f_tamper.read_text(encoding="utf-8") == "edited-v2"
 
 
+@pytest.mark.legacy_in_process
 def test_project_astra_durable_step_checkpointing_and_interruption_recovery(tmp_path: Path, monkeypatch):
     ckpt_dir = tmp_path / "checkpoints"
     monkeypatch.setattr(config, "OPENROUTER_API_KEY", "")

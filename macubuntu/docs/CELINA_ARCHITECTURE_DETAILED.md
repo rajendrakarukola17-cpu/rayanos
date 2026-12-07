@@ -1,6 +1,6 @@
 # Celina AI OS (`macubuntu` v4.4.0 · Update 13) — Detailed Architecture Manual
 
-> **Verified Live Codebase Metrics:** **79 Python modules (`44,682 LOC`)** · **99 Tools** (`60 Auto` / `39 Confirm-Gated`) · **17 SQLite Tables** · **6 Everyday Gear-0 Agents (`80/80` Trainer)** · **27 Slash Commands** · **29 Systemd Units/Configs** · **GNOME Shell Extension + GTK3 Dynamic Island** · **223/223 Pytest Verified**
+> **Verified Live Codebase Metrics:** **79 Python modules (`44,682 LOC`)** · **106 Tools** (`64 Auto` / `42 Confirm-Gated`) · **17 SQLite Tables** · **6 Everyday Gear-0 Agents (`80/80` Trainer)** · **27 Slash Commands** · **29 Systemd Units/Configs** · **GNOME Shell Extension + GTK3 Dynamic Island** · **223/223 Pytest Verified**
 
 ---
 

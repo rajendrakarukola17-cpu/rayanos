@@ -12,12 +12,9 @@ regardless of sandbox availability.
 from __future__ import annotations
 
 import shutil
-import sys
 from unittest.mock import MagicMock, patch
 
 from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "features" / "celina"))
 
 from celina_pkg import landlock_policy, config, tools
 import pytest  # noqa: E402

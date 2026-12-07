@@ -16,6 +16,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "features" / "celina"))
 
 from celina_pkg.approval import ApprovalToken, RiskLevel
@@ -32,6 +34,7 @@ def _make_token():
     )
 
 
+@pytest.mark.legacy_in_process
 def test_verify_and_consume_atomic_exactly_one_succeeds():
     """N threads racing on verify_and_consume_atomic: exactly one succeeds."""
     token = _make_token()
@@ -61,6 +64,7 @@ def test_verify_and_consume_atomic_exactly_one_succeeds():
         assert "already consumed" in err.lower(), f"Unexpected error: {err}"
 
 
+@pytest.mark.legacy_in_process
 def test_verify_and_consume_atomic_threadpool_stress():
     """ThreadPoolExecutor stress test with 500 threads, exactly one success."""
     token = _make_token()
