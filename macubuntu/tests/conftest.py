@@ -33,9 +33,10 @@ if str(CELINA_ROOT) not in sys.path:
     sys.path.insert(0, str(CELINA_ROOT))
 
 
-# Seams that keep production fail-closed until a trusted broker is wired. Tests
-# exercising internal tool logic opt into the legacy in-process behavior via an
-# autouse fixture; security-boundary tests opt out with @pytest.mark.fail_closed_boundary.
+# Seams that keep production fail-closed until a trusted broker is wired.
+# Production fail-closed is the DEFAULT under test. Tests exercising internal
+# tool logic that need the legacy in-process behavior opt in via
+# @pytest.mark.legacy_in_process; security-boundary tests stay fail-closed.
 _BROKER_EXECUTOR_SEAMS = (
     ("celina_pkg.automation", "_broker_owned_input_executor_available"),
     ("celina_pkg.computer_use", "_broker_owned_mission_executor_available"),
@@ -55,18 +56,21 @@ _BROKER_EXECUTOR_SEAMS = (
 def pytest_configure(config):
     config.addinivalue_line(
         "markers",
-        "fail_closed_boundary: keep the fail-closed broker/issuer seams unpatched in this test.",
+        "legacy_in_process: run this test with broker/issuer seams patched to the "
+        "legacy in-process (non-fail-closed) behavior. Default under test is "
+        "fail-closed; only opt-in legacy tests are patched.",
     )
 
 
 @pytest.fixture(autouse=True)
 def _test_broker_semantics(monkeypatch, request):
-    """Enable the legacy in-process issuer/dispatch for internal-logic tests.
+    """Keep production fail-closed broker/issuer seams unpatched by default.
 
-    Security-boundary tests marked with @pytest.mark.fail_closed_boundary keep
-    the production fail-closed behavior instead.
+    Tests marked @pytest.mark.legacy_in_process opt into the legacy
+    in-process issuer/dispatch behavior for internal-logic tests.
+    Security-boundary tests and all others run against real fail-closed seams.
     """
-    if request.node.get_closest_marker("fail_closed_boundary") is not None:
+    if request.node.get_closest_marker("legacy_in_process") is None:
         return
     import importlib
 
