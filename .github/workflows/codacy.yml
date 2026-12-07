@@ -70,6 +70,23 @@ jobs:
           gh-code-scanning-compat: true
           max-allowed-issues: 2147483647
 
+
+      # TEMPORARY DEBUG (remove before merge): surface the CLI log via
+      # check annotations, the only channel readable without log access.
+      - name: TEMP debug Codacy CLI output
+        if: always()
+        run: |
+          set +e
+          ls -la results-*.sarif 2>&1 | head -5
+          for f in results-bandit.sarif results-shellcheck.sarif; do
+            echo "::error::SARIF $f head: $(head -c 300 "$f" 2>&1 | tr '\n' ' ')"
+          done
+          wget -q -O /tmp/codacy.sh https://raw.githubusercontent.com/codacy/codacy-analysis-cli/4.0.0/bin/codacy-analysis-cli.sh
+          timeout 240 bash /tmp/codacy.sh analyze --tool bandit --verbose --format sarif --output /tmp/dbg.sarif --gh-code-scanning-compat --max-allowed-issues 2147483647 > /tmp/cli.log 2>&1
+          echo "cli exit: $?"
+          tail -n 45 /tmp/cli.log | cut -c1-230 | while IFS= read -r line; do echo "::error::CLI: $line"; done
+          echo "::error::DBG SARIF head: $(head -c 300 /tmp/dbg.sarif 2>&1 | tr '\n' ' ')"
+
       # Fail fast with a clear cause if any analysis produced nothing
       # uploadable. This step must never be masked: an empty SARIF is a
       # real failure (no tools ran / analysis error), not a pass. It
