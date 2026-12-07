@@ -15,6 +15,8 @@ import logging
 from celina_pkg import automation, command_runner, config
 
 log = logging.getLogger("celina.tools")
+import os
+
 from celina_pkg.tools.process import (
     _broker_owned_system_executor_available,
     _system_executor_denied,
@@ -146,8 +148,6 @@ def _kick_browser_media_play_async() -> None:
         return
 
     def _worker() -> None:
-        import os as _os  # noqa: PLC0415  # imported inside worker to avoid top-level cost
-
         for delay in (2.2, 1.5, 1.8):
             time.sleep(delay)
             ok, msg = _mpris_dbus_control("play")

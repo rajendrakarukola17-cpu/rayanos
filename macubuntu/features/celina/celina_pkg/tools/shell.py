@@ -19,6 +19,8 @@ from celina_pkg import (
 from celina_pkg.tools.metadata import ApprovalCallback
 from celina_pkg.tools.safety import is_catastrophic_command
 from celina_pkg.tools.system import _celina_hardware
+import subprocess
+import sys
 
 
 _BWRAP_AVAILABLE: bool | None = None
@@ -31,24 +33,33 @@ def _can_use_bwrap() -> bool:
     global _BWRAP_AVAILABLE
     if _BWRAP_AVAILABLE is not None:
         return _BWRAP_AVAILABLE
+    if not shutil.which("bwrap"):
+        _BWRAP_AVAILABLE = False
+        return False
     try:
-        import subprocess as _sp
-
-        probe = _sp.run(
-            [
+        home_resolved = config.HOME.resolve()
+        probe = subprocess.run(  # noqa: S603  # shell=False; bwrap is allowlisted sandbox utility; validated via shutil.which
+            [  # noqa: S607  # Intentional: executable validated via shutil.which before subprocess call
                 "bwrap",
                 "--ro-bind",
                 "/",
                 "/",
                 "--tmpfs",
-                "/tmp",
-                "/tmp",
-                "--die-with-parent",
-                "--clearenv",
+                str(home_resolved),
+                "--tmpfs",
+                "/tmp",  # nosec B108 — bwrap sandbox tmpfs mount, not temp file creation  # noqa: S108  # Intentional: bwrap sandbox /tmp mount reference, not temp file creation
+                "--dev",
+                "/dev",
+                "--proc",
+                "/proc",
+                "--unshare-pid",
+                "--unshare-ipc",
+                "--unshare-uts",
+                "--unshare-net",
                 "true",
             ],
             capture_output=True,
-            timeout=5.0,
+            timeout=3,
         )
         _BWRAP_AVAILABLE = probe.returncode == 0
     except Exception:
@@ -312,54 +323,83 @@ def run_python_sandbox(
                 "--setenv",
                 "HOME",
                 "/tmp/work",  # nosec B108 — bwrap sandbox env var, not temp file creation  # noqa: S108  # Intentional: bwrap sandbox /tmp mount reference, not temp file creation
+                "--setenv",
+                "PYTHONDONTWRITEBYTECODE",
+                "1",
+                "--setenv",
+                "LANG",
+                "C.UTF-8",
+                sandbox_py,
+                "-I",
+                "/tmp/work/snippet.py",  # nosec B108 — bwrap sandbox script path, not temp file creation  # noqa: S108  # Intentional: bwrap sandbox /tmp mount reference, not temp file creation
             ]
-            res = command_runner.run_command(cmd + [sandbox_py, "snippet.py"], timeout=sec + 2.0)
-            out = (
-                (res.stdout or "")
-                + (
-                    f"\nSTDERR:\n{getattr(res, 'error', None) or res.stderr}"
-                    if getattr(res, "error", None) or res.stderr
-                    else ""
-                )
-            ).strip() or "(No output)"
-            if len(out) > 3000:
-                out = out[:3000] + "\n...[truncated]"
-            if res.timed_out:
-                return "Error: Sandboxed Python command timed out."
-            return f"[python sandbox] Exit code: {res.returncode}\n{out}"
-
-    # Fallback without bwrap: isolated python -I with no network
-    token, deny_err = approval.request_bound_approval(
-        "run_python_sandbox",
-        args,
-        approval_cb,
-        title=f"Approve Isolated Python Execution ({sec}s, no-net, no-bwrap)?",
-        target="python3 -I (no-net, no-bwrap)",
-    )
-    if deny_err:
-        return deny_err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
-    ok, err = approval.verify_and_consume(token, "run_python_sandbox", args)
-    if not ok:
-        return err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
-
-    with tempfile.TemporaryDirectory(prefix="celina_pysandbox_") as tmp_work:
-        work_path = Path(tmp_work).resolve()
-        script_file = work_path / "snippet.py"
-        script_file.write_text(src + "\n", encoding="utf-8")
-        sandbox_py = shutil.which("python3", path="/usr/bin:/bin") or "/usr/bin/python3"
-        res = command_runner.run_command(
-            [sandbox_py, "-I", "snippet.py"], cwd=str(work_path), timeout=sec + 2.0
+            res = command_runner.run_command(cmd, timeout=float(sec))
+    else:
+        # Unsandboxed fallback: two explicit confirmations (fail-closed by default,
+        # requires user to opt into UNSANDBOXED host execution).
+        first_args = {"command": src, "mode": "sandbox_unavailable_ack"}
+        t1, err1 = approval.request_bound_approval(
+            "run_python_sandbox",
+            first_args,
+            approval_cb,
+            title="WARNING: Bubblewrap Unavailable — Run UNSANDBOXED Python on Host?",
+            target="HOST PYTHON (UNSANDBOXED)",
+            extra_warning=(
+                "Bubblewrap (bwrap) is unavailable or blocked by OS AppArmor userns. "
+                "Continuing will run Python DIRECTLY ON YOUR HOST with full user permissions!"
+            ),
         )
-        out = (
-            (res.stdout or "")
-            + (
-                f"\nSTDERR:\n{getattr(res, 'error', None) or res.stderr}"
-                if getattr(res, "error", None) or res.stderr
-                else ""
+        if err1:
+            return f"Refused unsandboxed fallback: {err1}"
+        ok1, verr1 = approval.verify_and_consume(t1, "run_python_sandbox", first_args)
+        if not ok1:
+            return verr1  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
+
+        second_args = {"command": src, "mode": "unsandboxed_host_python"}
+        t2, err2 = approval.request_bound_approval(
+            "run_python_sandbox",
+            second_args,
+            approval_cb,
+            title="CONFIRM UNSANDBOXED HOST PYTHON EXECUTION",
+            target="HOST PYTHON (UNSANDBOXED)",
+            extra_warning="FINAL CONFIRMATION: This script runs UNSANDBOXED directly on your host OS.",
+        )
+        if err2:
+            return err2  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
+        ok2, verr2 = approval.verify_and_consume(t2, "run_python_sandbox", second_args)
+        if not ok2:
+            return verr2  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
+
+        with tempfile.TemporaryDirectory(prefix="celina_pysandbox_") as tmp_work:
+            script_file = Path(tmp_work) / "snippet.py"
+            script_file.write_text(src + "\n", encoding="utf-8")
+            clean_env = {
+                "PATH": "/usr/local/bin:/usr/bin:/bin",
+                "HOME": str(tmp_work),
+                "TMPDIR": str(tmp_work),
+                "PYTHONDONTWRITEBYTECODE": "1",
+                "LANG": "C.UTF-8",
+            }
+            res = command_runner.run_command(
+                [sys.executable, "-I", str(script_file)],
+                timeout=float(sec),
+                cwd=str(tmp_work),
+                env=clean_env,
             )
-        ).strip() or "(No output)"
-        if len(out) > 3000:
-            out = out[:3000] + "\n...[truncated]"
-        if res.timed_out:
-            return "Error: Sandboxed Python command timed out."
-        return f"[python sandbox] Exit code: {res.returncode}\n{out}"
+
+    if res.timed_out:
+        return f"Error: Python sandbox timed out after {sec}s."
+    combined = (
+        (res.stdout or "")
+        + (
+            f"\nSTDERR:\n{getattr(res, 'error', None) or res.stderr}"
+            if getattr(res, "error", None) or res.stderr
+            else ""
+        )
+    ).strip() or "(No output)"
+    if len(combined) > 3000:
+        combined = combined[:3000] + "\n...[truncated]"
+    tag = "bwrap-python" if bwrap_ok else "python-isolated"
+    if res.returncode != 0:
+        return f"Error: ({tag} exit={res.returncode})\n{combined}"
+    return f"[{tag}] Verified OK (exit=0):\n{combined}"

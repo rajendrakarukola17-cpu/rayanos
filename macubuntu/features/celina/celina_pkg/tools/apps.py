@@ -17,6 +17,7 @@ from urllib.parse import quote, urlparse
 
 import logging
 
+from celina_pkg.tools.safety import _PROTECTED_PROCESSES
 from celina_pkg import (
     api_actuators,
     automation,
@@ -48,6 +49,7 @@ import sys as _sys  # noqa: E402
 if _HW_PARENT not in _sys.path:
     _sys.path.insert(0, _HW_PARENT)
 from types import ModuleType  # noqa: E402
+import atexit
 
 _celina_hardware: ModuleType | None = None  # noqa: E402
 try:
@@ -817,8 +819,23 @@ def open_application(app_name: str) -> str:
                         ):
                             if launch_detached(["gtk-launch", entry.name]):
                                 return f"Launched {entry.stem}."
+                        if (
+                            fallback_match is None
+                            and len(key) >= 4
+                            and (f"\ngenericname={key}" in f"\n{txt}" or f";{key};" in txt)
+                        ):
+                            fallback_match = entry
                     except OSError:
                         continue
+        if fallback_match is not None and launch_detached(["gtk-launch", fallback_match.name]):
+            return f"Launched {fallback_match.stem}."
+
+    # 6. Seamless web fallback for popular services (so 'open spotify' works even before desktop install)
+    if key in WEB_APPS:
+        msg = open_url_safe(WEB_APPS[key])
+        if key in CURATED_INSTALLABLE_APPS:
+            return f"{msg} (Native app not installed yet — say 'install {key}' to install it.)"
+        return msg
 
     return f"Application '{app_name}' not found."
 

@@ -5,11 +5,14 @@ mirage vision triage, vision_ocr, vision_analyze, ghostdesk_click. All names
 are re-exported from ``celina_pkg.tools.__init__`` for backward compatibility.
 """
 
+from pathlib import Path
+import os
 from typing import Any
 
 from celina_pkg import (
     approval,
     config,
+    gear0_5_1_mirage,
 )
 from celina_pkg.tools.metadata import ApprovalCallback
 from celina_pkg.autonomy import mcp_loader
@@ -49,6 +52,8 @@ def _execute_mcp_perception_actuation(
     approval_cb: ApprovalCallback | None = None,
 ) -> str:
     """Routes the 5 Tier-2 `mcp_perception_actuation` tools through approval + MCPLoader."""
+    from ..autonomy import mcp_loader
+
     route = mcp_loader.MCP_TOOL_ROUTING[celina_tool_name]
     server = route["server"]
     transport = route["transport"]
@@ -93,40 +98,119 @@ def computer_type(
     submit: bool = False,
     approval_cb: ApprovalCallback | None = None,
 ) -> str:
-    args: dict[str, Any] = {
-        "text": str(text),
-        "selector": str(selector),
-        "submit": bool(submit),
-    }
+    args: dict[str, Any] = {"text": str(text), "submit": bool(submit)}
+    if selector:
+        args["selector"] = str(selector)
     return _execute_mcp_perception_actuation("computer_type", args, approval_cb=approval_cb)
 
 
 def _mirage_vision_triage(
-    image_path: str,
-    query: str,
-    approval_cb: ApprovalCallback | None = None,
-) -> str:
-    """Route an image through the Mirage vision pipeline (Gear-0a visual triage)."""
-    args: dict[str, Any] = {"image_path": str(image_path), "query": str(query)}
-    return _execute_mcp_perception_actuation("mirage_vision_triage", args, approval_cb=approval_cb)
+    image_path: Path,
+    *,
+    prompt: str | None = None,
+    lang: str = "en",
+    ram_tier: str = "16gb",
+) -> tuple[Any | None, Any | None]:
+    """Try 22 MB Mirage CPU vision triage first (fast, local, no GPU).
+    Returns (mirage_result_text, mirage_result_obj) or (None, None) if Mirage
+    is unavailable or signals escalation to a heavy VLM.
+    """
+    try:
+        from .. import config as _config
+
+        mirage = gear0_5_1_mirage.get_gear051_mirage()
+        tier = getattr(_config, "RAM_TIER", None) or ram_tier
+        result = mirage.perceive(image_path, lang=lang, ram_tier=tier)
+        if not result.ok:
+            return None, result
+        # Mirage succeeded without escalation — return compact record
+        return result.to_compact_llm_record(), result
+    except Exception:
+        return None, None
 
 
 def vision_ocr(
-    image_path: str,
+    region: str = "full",
+    language: str = "en",
     approval_cb: ApprovalCallback | None = None,
 ) -> str:
-    """OCR on an image via MCP perception tools."""
-    args: dict[str, Any] = {"image_path": str(image_path), "task": "ocr"}
+    # Gear 0.5.1: Try 22 MB Mirage CPU OCR first (fast, local, ~0 MB idle RAM)
+    try:
+        import tempfile
+
+        fd, tmp_path = tempfile.mkstemp(prefix="celina_vision_", suffix=".png")
+        os.close(fd)
+        try:
+            from ..automation import capture_screenshot
+
+            err = capture_screenshot(Path(tmp_path))
+            if err:
+                # Screenshot failed — fall through to MCP
+                pass
+            else:
+                mirage_record, mirage_result = _mirage_vision_triage(
+                    Path(tmp_path),
+                    lang=language,
+                    ram_tier="16gb",
+                )
+                if mirage_record is not None and mirage_result is not None:
+                    if not mirage_result.escalate_to_vlm:
+                        # Mirage OCR was sufficient — return compact record
+                        import json as _json
+
+                        return _json.dumps(mirage_record, ensure_ascii=False)
+                    # Mirage signals escalation — fall through to MCP/heavy VLM
+        finally:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+    except Exception:  # noqa: S110  # Intentional: catch-and-swallow for optional dependency; failure is non-fatal
+        # Mirage not available or any error — fall through to MCP
+        pass
+
+    args = {"region": str(region or "full"), "language": str(language or "en")}
     return _execute_mcp_perception_actuation("vision_ocr", args, approval_cb=approval_cb)
 
 
 def vision_analyze(
-    image_path: str,
-    query: str,
+    prompt: str,
+    region: str = "full",
     approval_cb: ApprovalCallback | None = None,
 ) -> str:
-    """Analyze an image via MCP perception tools."""
-    args: dict[str, Any] = {"image_path": str(image_path), "query": str(query), "task": "analyze"}
+    # Gear 0.5.1: Try 22 MB Mirage CPU vision triage first (fast, local, ~0 MB idle RAM)
+    try:
+        import tempfile
+
+        fd, tmp_path = tempfile.mkstemp(prefix="celina_vision_", suffix=".png")
+        os.close(fd)
+        try:
+            from ..automation import capture_screenshot
+
+            err = capture_screenshot(Path(tmp_path))
+            if err:
+                pass
+            else:
+                mirage_record, mirage_result = _mirage_vision_triage(
+                    Path(tmp_path),
+                    prompt=prompt,
+                    lang="en",
+                    ram_tier="16gb",
+                )
+                if mirage_record is not None and mirage_result is not None:
+                    if not mirage_result.escalate_to_vlm:
+                        import json as _json
+
+                        return _json.dumps(mirage_record, ensure_ascii=False)
+        finally:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+    except Exception:  # noqa: S110  # Intentional: catch-and-swallow for optional dependency; failure is non-fatal
+        pass
+
+    args = {"prompt": str(prompt), "region": str(region or "full")}
     return _execute_mcp_perception_actuation("vision_analyze", args, approval_cb=approval_cb)
 
 
@@ -134,10 +218,9 @@ def ghostdesk_click(
     selector: str,
     x: int | None = None,
     y: int | None = None,
-    button: str = "left",
     approval_cb: ApprovalCallback | None = None,
 ) -> str:
-    args: dict[str, Any] = {"selector": str(selector), "button": str(button or "left")}
+    args: dict[str, Any] = {"selector": str(selector)}
     if x is not None:
         args["x"] = int(x)
     if y is not None:

@@ -8,13 +8,21 @@ and trigger_iot_webhook. All names are re-exported from
 from typing import Any
 
 from celina_pkg import (
+    api_actuators,
     approval,
     automation,
     config,
     net_policy,
+    skills,
     state_ops,
 )
 from celina_pkg.tools.metadata import ApprovalCallback
+from pathlib import Path
+import json
+from celina_pkg.tools.process import (
+    _broker_owned_system_executor_available,
+    _system_executor_denied,
+)
 
 
 def transcribe_system_audio_tool(
@@ -49,8 +57,8 @@ def set_assistant_identity(name: str, nickname: str | None = None) -> str:
     and persists atomically across reboots. Honestly reports any disk persistence failure
     without falsely claiming 'Saved persistently'.
     """
-    if not approval._broker_owned_system_executor_available():
-        return approval._system_executor_denied()
+    if not _broker_owned_system_executor_available():
+        return _system_executor_denied()
     try:
         new_name, new_nick = config.set_assistant_identity(name=name, nickname=nickname)
     except config.PersistenceError as exc:
@@ -71,8 +79,8 @@ def save_workspace_snapshot(
     """Captures currently visible desktop apps + open documents into a named executable skill
     so saying 'Launch my <name> workspace' replays them deterministically in 0 LLM tokens!
     """
-    if not approval._broker_owned_system_executor_available():
-        return approval._system_executor_denied()
+    if not _broker_owned_system_executor_available():
+        return _system_executor_denied()
     snap_name = (name or "").strip()
     if not snap_name:
         return "Error: Provide a workspace snapshot name (e.g. 'Exam Prep' or 'Coding')."
@@ -96,53 +104,71 @@ def save_workspace_snapshot(
         if not app:
             continue
         app_names.append(app)
-        steps.append(
-            {
-                "tool": "open_application",
-                "args": {"app_name": app},
-                "description": f"Open {app}",
-            }
-        )
+        steps.append({"tool": "open_application", "args": {"app_name": app}})
         if doc:
-            steps.append(
-                {
-                    "tool": "read_file",
-                    "args": {"path": doc},
-                    "description": f"Open document {doc}",
-                }
-            )
+            steps.append({"tool": "open_document", "args": {"path": doc}})
 
-    return (
-        f"Workspace snapshot '{snap_name}' saved with {len(app_names)} app(s): "
-        + ", ".join(app_names)
-        + f"\nTriggers: {triggers or '(none)'}\n"
-        + f"Steps: {len(steps)} recorded actions."
+    if not steps:
+        return "Error: Could not extract any launchable apps for the snapshot."
+
+    trig_list = [t.strip() for t in triggers.split(",") if t.strip()]
+    for default_t in (
+        f"{snap_name.lower()} workspace",
+        f"launch {snap_name.lower()}",
+        f"restore {snap_name.lower()}",
+        snap_name.lower(),
+    ):
+        if default_t not in trig_list:
+            trig_list.append(default_t)
+
+    saved_msg = skills.learn_skill(
+        name=f"Workspace: {snap_name}",
+        steps=steps,
+        triggers=trig_list,
+        description=f"Saved desktop workspace snapshot ({', '.join(app_names)})",
     )
+    return f"Saved Workspace Snapshot '{snap_name}' ({len(app_names)} apps: {', '.join(app_names)}).\n{saved_msg}"
 
 
 def trigger_iot_webhook(
-    url: str,
+    webhook_url: str,
+    payload_json: str = "",
     method: str = "POST",
-    payload: str | None = None,
     approval_cb: ApprovalCallback | None = None,
+    allowlist_path: Path | None = None,
+    resolver: net_policy.ResolverFn | None = None,
 ) -> str:
-    """Trigger an IoT webhook with exact argument-bound approval and SSRF protection."""
-    if not approval._broker_owned_system_executor_available():
-        return approval._system_executor_denied()
+    """Triggers an explicitly allowlisted Home Assistant / Node-RED smart-home webhook (Tier 2).
+    Protected by centralized net_policy IoT allowlist (host/port/method/scheme + cloud-metadata
+    & Ollama blocks + no redirects) and exact argument-bound user approval.
+    """
+    raw_url = (webhook_url or "").strip()
+    http_method = (method or "POST").strip().upper()
+
+    body_data: dict[str, Any] | None = None
+    if payload_json.strip():
+        try:
+            loaded = json.loads(payload_json)
+            if isinstance(loaded, dict):
+                body_data = loaded
+            else:
+                return "Error: payload_json must be a JSON object."
+        except json.JSONDecodeError as exc:
+            return f"Error: Invalid payload_json: {exc}"
+
+    allowlist = net_policy.load_iot_allowlist(allowlist_path or config.IOT_ALLOWLIST_FILE)
     try:
-        net_policy.check_web_comms_allowed("trigger_iot_webhook", url=url)
-    except (net_policy.OfflineError, net_policy.URLPolicyError):
-        return "IoT webhook is disabled (web_comms enabled=false) or URL blocked by net_policy."
-    method = method.upper().strip()
-    if method not in {"GET", "POST", "PUT", "DELETE", "PATCH"}:
-        return f"Error: Unsupported HTTP method '{method}'."
-    args = {"url": url, "method": method, "payload": payload}
+        net_policy.validate_iot_url(raw_url, http_method, allowlist=allowlist, resolver=resolver)
+    except net_policy.URLPolicyError as exc:
+        return f"Blocked by IoT network policy: {exc}"
+
+    args = {"webhook_url": raw_url, "method": http_method, "payload": body_data}
     token, deny_err = approval.request_bound_approval(
         "trigger_iot_webhook",
         args,
         approval_cb,
-        title=f"Approve IoT Webhook {method} {url}?",
-        target=url,
+        title="Approve Allowlisted IoT / Smart Home Webhook?",
+        target=raw_url,
     )
     if deny_err:
         return deny_err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
@@ -150,10 +176,34 @@ def trigger_iot_webhook(
     if not ok:
         return err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
 
-    from celina_pkg.tools.web import fetch_webpage
-
-    if method == "GET":
-        return fetch_webpage(url)
-    # For non-GET methods, we can only log the intent (no HTTP client with body in this module)
-    state_ops.get_undo_journal().record_before_mutation("trigger_iot_webhook", url)
-    return f"IoT webhook {method} {url} queued (payload length: {len(payload or '')} bytes)."
+    try:
+        resp = net_policy.safe_request(
+            http_method,
+            raw_url,
+            policy="iot",
+            allow_redirects=False,
+            max_bytes=256_000,
+            timeout=(4.0, 8.0),
+            headers={"User-Agent": "Celina-IoT-Bridge/4.3"},
+            json_body=body_data if http_method != "GET" else None,
+            iot_allowlist=allowlist,
+            resolver=resolver,
+        )
+        msg = f"IoT webhook HTTP {resp.status_code}: {(resp.text or 'OK').strip()[:400]}"
+        api_actuators._record_api_evidence(
+            "trigger_iot_webhook",
+            {"url": raw_url, "method": http_method},
+            "ok",
+            msg,
+        )
+        return msg
+    except net_policy.URLPolicyError as exc:
+        return f"Blocked by IoT network policy: {exc}"
+    except Exception as exc:
+        api_actuators._record_api_evidence(
+            "trigger_iot_webhook",
+            {"url": raw_url, "method": http_method},
+            "error",
+            str(exc),
+        )
+        return f"IoT webhook error: {exc}"

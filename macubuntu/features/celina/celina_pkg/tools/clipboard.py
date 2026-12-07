@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import time
 
-from celina_pkg import config
+from celina_pkg import config, memory
 from celina_pkg.tools.process import (
     _broker_owned_system_executor_available,
     _clipboard_child_env,
@@ -66,8 +66,6 @@ def set_timer(seconds: int, message: str = "Timer finished!") -> str:
     if sec < 1 or sec > 86400 * 7:
         return "Timer duration must be between 1 second and 7 days."
     trigger_at = time.time() + sec
-    from celina_pkg import memory
-
     memory.get_db().add_reminder(message, trigger_at)
     due_str = datetime.datetime.fromtimestamp(trigger_at).strftime("%I:%M:%S %p")
     return f"Reminder set for {due_str}: {message}"

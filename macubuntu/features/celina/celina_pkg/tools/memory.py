@@ -10,6 +10,10 @@ from typing import Any
 
 from celina_pkg import approval, cache, documents, memory, mcp_client
 from celina_pkg.tools.metadata import ApprovalCallback
+from celina_pkg.tools.process import (
+    _broker_owned_system_executor_available,
+    _system_executor_denied,
+)
 
 
 def _cached_read_document(path: str, max_chars: int = 4000) -> str:
@@ -58,34 +62,53 @@ def mcp_call_tool(
 
 
 def remember_fact(key: str, value: str) -> str:
-    if not approval._broker_owned_system_executor_available():
-        return approval._system_executor_denied()
+    if not _broker_owned_system_executor_available():
+        return _system_executor_denied()
     memory.get_db().set_fact(key, value)
     return f"Saved to long-term memory: {key.strip()} = {value.strip()}"
 
 
 def link_knowledge(
-    subject: str,
-    predicate: str,
-    object_: str,
-    approval_cb: ApprovalCallback | None = None,
+    subject: str = "",
+    predicate: str = "",
+    obj: str = "",
+    query_entity: str = "",
 ) -> str:
-    """Store a knowledge-graph triple (subject --predicate--> object)."""
-    if not approval._broker_owned_system_executor_available():
-        return approval._system_executor_denied()
-    memory.get_db().add_knowledge_triple(subject, predicate, object_)
-    return f"Knowledge link saved: {subject} --[{predicate}]--> {object_}"
+    """Adds a Semantic Knowledge Graph triple (Subject -> Predicate -> Object) or queries 2-hop links."""
+    read_only_query = bool(
+        query_entity.strip() and not (subject.strip() and predicate.strip() and obj.strip())
+    )
+    if not read_only_query and not _broker_owned_system_executor_available():
+        return _system_executor_denied()
+    db = memory.get_db()
+    if read_only_query:
+        links = db.query_knowledge_graph(query_entity.strip(), hops=2, limit=12, cloud_only=False)
+        if not links:
+            return f"No Knowledge Graph links found for '{query_entity.strip()}'."
+        lines = [
+            f"- [hop {r['hop']}] {r['subject']} --[{r['predicate']}]--> {r['object']}"
+            for r in links
+        ]
+        return f"Knowledge Graph links for '{query_entity.strip()}':\n" + "\n".join(lines)
+
+    if not (subject.strip() and predicate.strip() and obj.strip()):
+        return "Error: Provide subject, predicate, and obj to add a link, or query_entity to inspect the graph."
+    res = db.add_knowledge_triple(subject, predicate, obj)
+    return f"Saved Knowledge Graph link: {res['subject']} --[{res['predicate']}]--> {res['object']}"
 
 
 def manage_goal(
+    action: str = "upsert",
     goal_id: str = "",
     title: str = "",
-    status: str | None = None,
+    status: str = "active",
     sub_tasks: list[str] | None = None,
-    deadline: str | None = None,
-    act: str = "upsert",
+    deadline: str = "",
 ) -> str:
-    """Create, list, or complete persistent goals."""
+    """Creates, updates, lists, or completes persistent multi-step goals across sessions."""
+    act = (action or "upsert").strip().lower()
+    if act != "list" and not _broker_owned_system_executor_available():
+        return _system_executor_denied()
     db = memory.get_db()
     if act == "list":
         goals = db.list_goals(status=status or "active", limit=10, cloud_only=False)

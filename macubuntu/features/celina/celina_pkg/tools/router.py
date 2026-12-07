@@ -64,6 +64,21 @@ from celina_pkg.tools.clipboard import (
     set_clipboard,
     set_timer,
 )
+import datetime
+import inspect
+import os
+import shutil
+import time
+from urllib.parse import quote
+
+from celina_pkg.tools.apps import (
+    CURATED_INSTALLABLE_APPS,
+    LOGIN_URLS,
+    MEDIA_PLATFORMS,
+    SITE_SEARCH_URLS,
+    WEB_APPS,
+    _PLAY_RESUME_ONLY_WORDS,
+)
 from celina_pkg.tools.files import (
     close_application,
     compose_message,

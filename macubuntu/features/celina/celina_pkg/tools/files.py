@@ -5,6 +5,7 @@ argument-bound approval. All names are re-exported from
 ``celina_pkg.tools.__init__`` for backward compatibility.
 """
 
+from typing import Any
 import ast as _ast
 import fnmatch
 import os
@@ -17,6 +18,7 @@ from celina_pkg import (
     command_runner,
     config,
     documents,
+    libreoffice_uno,
     state_ops,
 )
 from celina_pkg.tools.metadata import ApprovalCallback
@@ -34,6 +36,11 @@ from celina_pkg.tools.safety import (
     _rg_sensitive_globs,
 )
 from celina_pkg.tools.shell import _build_bwrap_command, _can_use_bwrap
+from urllib.parse import quote
+import re
+from celina_pkg.tools.apps import app_nap_controller, open_application
+from celina_pkg.tools.clipboard import set_clipboard
+from celina_pkg.tools.process import launch_detached
 
 _MAX_EDIT_FILE_BYTES = 50 * 1024 * 1024  # 50 MB cap to prevent OOM on multi-GB files
 
@@ -118,36 +125,48 @@ def search_in_files(text: str, directory: str = "~") -> str:
             "--no-heading",
             "--line-number",
             "--ignore-case",
+            "--fixed-strings",
+            "--max-count",
+            "3",
+            "--max-filesize",
+            "2M",
         ]
         cmd.extend(_rg_sensitive_globs())
-        cmd.extend(["--", needle, str(base)])
-        res = run_capture(cmd, timeout=10)
-        if not res:
-            return f"No matches for '{text}' in {base}."
-        return _filter_rg_output(res)
-    # Portable Python fallback
-    low_needle = needle.lower()
-    matches: list[str] = []
-    visited = 0
+        cmd.extend([needle, str(base)])
+        out = run_capture(cmd, timeout=6)
+        out = _filter_rg_output(out)
+        lines = [ln for ln in out.splitlines() if ln][:25]
+        return "\n".join(lines) if lines else f"No matches for '{needle}' in {base}."
+
+    # Bounded Python fallback
+    hits: list[str] = []
+    low_q = needle.lower()
     for root, dirs, files in os.walk(base):
-        visited += 1
-        if visited > 3000:
-            break
         dirs[:] = [d for d in dirs if d not in _SKIP_SEARCH_DIRS and not d.startswith(".")]
         for fname in files:
-            full = Path(root) / fname
-            if _is_sensitive_path(full):
+            fpath = Path(root) / fname
+            if _is_sensitive_path(fpath) or fpath.suffix.lower() in {
+                ".png",
+                ".jpg",
+                ".pdf",
+                ".zip",
+                ".onnx",
+            }:
                 continue
             try:
-                txt = full.read_text(encoding="utf-8", errors="ignore")
-            except (OSError, UnicodeError):
+                if fpath.stat().st_size > 512_000:
+                    continue
+                for idx, line in enumerate(
+                    fpath.read_text(encoding="utf-8", errors="ignore").splitlines(), 1
+                ):
+                    if low_q in line.lower():
+                        hits.append(f"{fpath}:{idx}: {line.strip()[:120]}")
+                        if len(hits) >= 25:
+                            return "\n".join(hits) + "\n...(capped at 25 matches)"
+                        break
+            except OSError:
                 continue
-            for i, line in enumerate(txt.splitlines(), 1):
-                if low_needle in line.lower():
-                    matches.append(f"{full}:{i}:{line[:120]}")
-                    if len(matches) >= 30:
-                        return "\n".join(matches) + "\n...(capped at 30 results)"
-    return "\n".join(matches) if matches else f"No matches for '{text}' in {base}."
+    return "\n".join(hits) if hits else f"No matches for '{needle}' in {base}."
 
 
 def read_file(path: str, max_chars: int = 3500) -> str:
@@ -195,6 +214,8 @@ def list_files(path: str, pattern: str = "*") -> str:
     if not base.is_dir():
         return f"Error: Not a directory: {base}"
     try:
+        import fnmatch
+
         entries: list[str] = []
         count = 0
         for child in sorted(base.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower())):
@@ -244,6 +265,8 @@ def read_function_signatures(file: str) -> str:
             f"{_MAX_EDIT_FILE_BYTES / 1024 / 1024:.0f} MB cap)."
         )
     try:
+        import ast as _ast
+
         src = target.read_text(encoding="utf-8", errors="replace")
         tree = _ast.parse(src)
         lines: list[str] = []
@@ -293,66 +316,92 @@ def read_lines(file: str, start: int = 1, end: int = 60) -> str:
         return (
             f"Error: File too large for bounded line read ({fsize / 1024 / 1024:.1f} MB > "
             f"{_MAX_EDIT_FILE_BYTES / 1024 / 1024:.0f} MB cap). "
+            "Use a line-range tool on a smaller segment."
         )
     try:
-        start = max(1, int(start))
-        end = max(start, min(120, int(end)))
-        lines = target.read_text(encoding="utf-8", errors="replace").splitlines()
-        selected = lines[start - 1 : end]
-        return "\n".join(f"{i + start - 1}:{line}" for i, line in enumerate(selected)) or "(empty)"
+        s = max(1, int(start))
+        e = max(s, min(int(end), s + 119))  # cap at 120 lines total
+        text = target.read_text(encoding="utf-8", errors="replace")
+        all_lines = text.splitlines()
+        total = len(all_lines)
+        if s > total:
+            return f"Error: start line {s} exceeds file length ({total} lines)."
+        selected = all_lines[s - 1 : e]
+        numbered = [f"{i + s:4d}  {line}" for i, line in enumerate(selected)]
+        truncated_note = ""
+        if e < total:
+            truncated_note = f"\n...[{total - e} more lines, use read_lines with higher start]"
+        return "\n".join(numbered) + truncated_note
     except Exception as exc:
         return f"Error reading lines: {exc}"
 
 
 def grep_code(pattern: str, path: str = "~", file_glob: str = "*.py") -> str:
-    """Grep for a code pattern inside Python files under $HOME (uses ripgrep)."""
+    """Grep for a code pattern inside text files under $HOME (ReAct explorer).
+
+    Uses ripgrep when available, bounded Python fallback. Capped at 50 matches.
+    Respects hard_blocked_paths and never_exposed_paths.
+    """
+    needle = pattern.strip()
+    if not needle:
+        return "Provide a pattern to search for."
     try:
         base = _resolve_search_base(path)
     except (OSError, RuntimeError, ValueError) as exc:
         return f"Error: invalid path: {exc}"
     if not _is_within_home(base) or not base.exists():
         return "Error: Search directory must exist inside your home folder."
-    if shutil.which("rg"):
-        cmd = [
-            "rg",
-            "--no-heading",
-            "--line-number",
-            "--type",
-            "py",
-            "--glob",
-            file_glob,
-            "--",
-            pattern,
-            str(base),
-        ]
-        res = run_capture(cmd, timeout=10)
-        if not res:
-            return f"No code matches for '{pattern}' in {base}."
-        return _filter_rg_output(res)
-    # Fallback: Python AST-based scan
-    matches: list[str] = []
-    count = 0
-    for root, dirs, files in os.walk(base):
-        if count >= 30:
-            break
-        dirs[:] = [d for d in dirs if d not in _SKIP_SEARCH_DIRS and not d.startswith(".")]
-        for fname in files:
-            if not fname.endswith(".py"):
-                continue
-            full = Path(root) / fname
-            if _is_sensitive_path(full):
-                continue
-            try:
-                txt = full.read_text(encoding="utf-8", errors="ignore")
-            except (OSError, UnicodeError):
-                continue
-            for i, line in enumerate(txt.splitlines(), 1):
-                if pattern in line:
-                    matches.append(f"{full}:{i}:{line[:120]}")
-                    count += 1
-                    if count >= 30:
-                        return "\n".join(matches) + "\n...(capped at 30 results)"
-    return "\n".join(matches) if matches else f"No code matches for '{pattern}' in {base}."
+    try:
+        if shutil.which("rg"):
+            cmd = [
+                "rg",
+                "--no-heading",
+                "--line-number",
+                "--max-count",
+                "50",
+                "--max-filesize",
+                "1M",
+                "--glob",
+                file_glob,
+            ]
+            cmd.extend(_rg_sensitive_globs())
+            cmd.extend([needle, str(base)])
+            out = run_capture(cmd, timeout=8)
+            out = _filter_rg_output(out)
+            lines = [ln for ln in out.splitlines() if ln][:50]
+            return "\n".join(lines) if lines else f"No matches for '{needle}' in {base}."
+        # Python fallback
+        import fnmatch as _fnmatch
+
+        low_q = needle.lower()
+        hits: list[str] = []
+        count = 0
+        for root, dirs, files in os.walk(base):
+            dirs[:] = [d for d in dirs if d not in _SKIP_SEARCH_DIRS and not d.startswith(".")]
+            for fname in files:
+                if not _fnmatch.fnmatch(fname, file_glob):
+                    continue
+                fpath = Path(root) / fname
+                if _is_sensitive_path(fpath):
+                    continue
+                try:
+                    if fpath.stat().st_size > 1_000_000:
+                        continue
+                    for idx, line in enumerate(
+                        fpath.read_text(encoding="utf-8", errors="ignore").splitlines(),
+                        1,
+                    ):
+                        if low_q in line.lower():
+                            hits.append(f"{fpath}:{idx}: {line.strip()[:140]}")
+                            count += 1
+                            if count >= 50:
+                                return "\n".join(hits) + "\n...(capped at 50 matches)"
+                                break
+                except OSError:
+                    continue
+        return "\n".join(hits) if hits else f"No matches for '{needle}' in {base}."
+    except Exception as exc:
+        return f"Error searching code: {exc}"
 
 
 def _validate_target_for_write(target: Path) -> str | None:
@@ -387,7 +436,6 @@ def _open_tmp_nosymlink(parent: Path, prefix: str) -> tuple[int, str]:
     Returns (fd, path).
     """
     import tempfile as _tempfile
-    import uuid as _uuid
 
     parent_str = str(parent)
     try:
@@ -402,6 +450,8 @@ def _open_tmp_nosymlink(parent: Path, prefix: str) -> tuple[int, str]:
             # Generate a unique temp name (relative to dir_fd).
             # O_CREAT|O_EXCL: atomically create, fail if already exists
             # (prevents symlink swap at the temp path between check and create).
+            import uuid as _uuid
+
             tmp_basename = f"{prefix}{_uuid.uuid4().hex}"
             fd = os.open(
                 tmp_basename,
@@ -454,16 +504,20 @@ def write_file(path: str, content: str, approval_cb: ApprovalCallback | None = N
     except (OSError, RuntimeError, ValueError) as exc:
         return f"Error: {exc}"
     if not _is_within_home(target):
-        return "Error: Write target must be inside your home directory."
-    if _is_sensitive_path(target):
-        return "Error: Cannot write to sensitive credential/key paths."
+        return "Error: write_file is restricted to paths inside your home directory."
+    if _is_sensitive_path(target) or target.name in {".bashrc", ".zshrc", ".profile"}:
+        return "Error: Writing sensitive credential or shell startup files is blocked."
 
-    args = {"path": str(target), "content_len": len(content or "")}
+    args = {
+        "path": str(target),
+        "content_len": len(content),
+        "sha256_prefix": approval.compute_arguments_hash("write_file", {"content": content})[:16],
+    }
     token, deny_err = approval.request_bound_approval(
         "write_file",
         args,
         approval_cb,
-        title="Write File?",
+        title="Approve File Write?",
         target=str(target),
     )
     if deny_err:
@@ -472,66 +526,87 @@ def write_file(path: str, content: str, approval_cb: ApprovalCallback | None = N
     if not ok:
         return err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
 
+    try:
+        if _workspace_write_target(path) != (target, workspace_root):
+            return "Error: write target or workspace changed during approval."
+    except (OSError, RuntimeError, ValueError) as exc:
+        return f"Error: {exc}"
     aid = state_ops.get_undo_journal().record_before_mutation("write_file", target)
     try:
+        if target.exists():
+            documents.backup_file(target)
         target.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp_name = _open_tmp_nosymlink(target.parent, ".celina_write_")
+        # TOCTOU defense: re-validate parent after mkdir (symlinked parent could
+        # have been swapped after our initial resolve()).
+        parent_err = _validate_target_for_write(target.parent)
+        if parent_err:
+            return parent_err
+        fd, tmp_path = _open_tmp_nosymlink(target.parent, prefix=f".{target.name}.")
         try:
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                fh.write(content or "")
-            os.replace(tmp_name, target)
-            state_ops.get_undo_journal().finalize_mutation(aid, succeeded=True)
-            return f"Wrote {len(content or '')} bytes to '{target}'."
+            with os.fdopen(fd, "w", encoding="utf-8") as tmp:
+                tmp.write(content)
+                tmp.flush()
+                os.fsync(tmp.fileno())
+            # TOCTOU defense: re-validate the target immediately before os.replace.
+            replace_err = _validate_target_for_write(target)
+            if replace_err:
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+                return replace_err
+            os.replace(tmp_path, target)
         except Exception:
             try:
-                os.unlink(tmp_name)
+                os.unlink(tmp_path)
             except OSError:
                 pass
             raise
+        state_ops.get_undo_journal().finalize_mutation(aid, succeeded=True, final_path=target)
+        return f"Wrote {len(content)} characters to {target}. [undo: {aid}]"
     except Exception as exc:
         state_ops.get_undo_journal().finalize_mutation(aid, succeeded=False)
-        return f"Error writing file: {exc}"
+        return f"Failed to write file: {exc}"
 
 
 def edit_file(
     path: str,
-    old_str: str,
-    new_str: str,
+    old_text: str,
+    new_text: str,
     approval_cb: ApprovalCallback | None = None,
 ) -> str:
-    """Replace exact `old_str` with `new_str` inside a file inside $HOME."""
+    """Surgically replaces text in an existing file inside ~ with automatic backup + bound approval."""
     try:
-        target, _workspace_root = _workspace_write_target(path)
+        target = Path(path).expanduser().resolve()
     except (OSError, RuntimeError, ValueError) as exc:
-        return f"Error: {exc}"
-    if not _is_within_home(target):
-        return "Error: Edit target must be inside your home directory."
-    if _is_sensitive_path(target):
-        return "Error: Cannot edit sensitive credential/key files."
-    if not target.is_file():
-        return f"Error: File not found: {target}"
+        return f"Error: invalid path: {exc}"
+    if not _is_within_home(target) or not target.is_file():
+        return f"Error: File not found inside home directory: {target}"
+    if _is_sensitive_path(target) or target.name in {".bashrc", ".zshrc", ".profile"}:
+        return "Error: Editing sensitive credential or shell startup files is blocked."
+
+    # Cap file size to prevent OOM on multi-GB files (P0 hardening, audit item 9).
     try:
         fsize = target.stat().st_size
     except OSError:
         return f"Error: Cannot stat file: {target}"
     if fsize > _MAX_EDIT_FILE_BYTES:
         return (
-            f"Error: File too large for edit ({fsize / 1024 / 1024:.1f} MB > "
+            f"Error: File too large for surgical edit ({fsize / 1024 / 1024:.1f} MB > "
             f"{_MAX_EDIT_FILE_BYTES / 1024 / 1024:.0f} MB cap). "
+            "Use read_lines for bounded reads or split the file first."
         )
-    try:
-        text = target.read_text(encoding="utf-8", errors="replace")
-    except Exception as exc:
-        return f"Error reading file for edit: {exc}"
-    if old_str not in text:
-        return "Error: old_str not found in file."
-    new_text = text.replace(old_str, new_str, 1)
-    args = {"path": str(target), "old_len": len(old_str), "new_len": len(new_str)}
+
+    orig = target.read_text(encoding="utf-8", errors="replace")
+    if old_text not in orig:
+        return f"Error: Target text not found in {target.name}."
+
+    args = {"path": str(target), "old_text": old_text, "new_text": new_text}
     token, deny_err = approval.request_bound_approval(
         "edit_file",
         args,
         approval_cb,
-        title="Edit File?",
+        title="Approve File Edit?",
         target=str(target),
     )
     if deny_err:
@@ -542,85 +617,128 @@ def edit_file(
 
     aid = state_ops.get_undo_journal().record_before_mutation("edit_file", target)
     try:
-        fd, tmp_name = _open_tmp_nosymlink(target.parent, ".celina_edit_")
+        bak = documents.backup_file(target)
+        updated = orig.replace(old_text, new_text, 1)
+        fd, tmp_path = _open_tmp_nosymlink(target.parent, prefix=f".{target.name}.")
         try:
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                fh.write(new_text)
-            os.replace(tmp_name, target)
-            state_ops.get_undo_journal().finalize_mutation(aid, succeeded=True)
-            return (
-                f"Edited '{target}': replaced {len(old_str)} byte(s) with {len(new_str)} byte(s)."
-            )
+            with os.fdopen(fd, "w", encoding="utf-8") as tmp:
+                tmp.write(updated)
+                tmp.flush()
+                os.fsync(tmp.fileno())
+            # TOCTOU defense: re-validate target right before os.replace
+            replace_err = _validate_target_for_write(target)
+            if replace_err:
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+                return replace_err
+            os.replace(tmp_path, target)
         except Exception:
             try:
-                os.unlink(tmp_name)
+                os.unlink(tmp_path)
             except OSError:
                 pass
             raise
+        state_ops.get_undo_journal().finalize_mutation(aid, succeeded=True, final_path=target)
+        return f"Edited {target.name} (backup saved: {bak.name if bak else 'none'}). [undo: {aid}]"
     except Exception as exc:
         state_ops.get_undo_journal().finalize_mutation(aid, succeeded=False)
-        return f"Error editing file: {exc}"
+        return f"Failed to edit file: {exc}"
 
 
 def libreoffice_edit(
     path: str,
-    operation: str,
-    sheet: str | None = None,
-    cell: str | None = None,
-    value: str | None = None,
+    action: str,
+    params: dict[str, Any] | None = None,
     approval_cb: ApprovalCallback | None = None,
 ) -> str:
-    """Edit Office documents via LibreOffice UNO with argument-bound approval."""
-    try:
-        target, _workspace_root = _workspace_write_target(path)
-    except (OSError, RuntimeError, ValueError) as exc:
-        return f"Error: {exc}"
-    if not _is_within_home(target):
-        return "Error: Edit target must be inside your home directory."
+    """Structured LibreOffice document editing via headless UNO bridge (localhost:2002),
+    with automatic fallback to `wayland_gui` GUI automation when UNO is unavailable.
+    Requires Tier-2 argument-bound approval and captures a SHA-256 UndoJournal snapshot.
+    """
+    target = Path(path).expanduser().resolve()
+    if not _is_within_home(target) or not target.is_file():
+        return f"Error: Document not found inside home directory: {target}"
     if _is_sensitive_path(target):
-        return "Error: Cannot edit sensitive credential/key files."
-    if not target.is_file():
-        return f"Error: File not found: {target}"
+        return "Error: Editing sensitive credential or protected files is blocked."
 
-    from .. import libreoffice_uno
-
-    return libreoffice_uno.edit_document(
-        str(target),
-        operation=operation,
-        sheet=sheet,
-        cell=cell,
-        value=value,
-        approval_cb=approval_cb,
+    pdict = dict(params or {})
+    args = {"path": str(target), "action": str(action), "params": pdict}
+    token, deny_err = approval.request_bound_approval(
+        "libreoffice_edit",
+        args,
+        approval_cb,
+        title=f"Approve LibreOffice Edit ({action})?",
+        target=str(target),
     )
+    if deny_err:
+        return deny_err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
+    ok, err = approval.verify_and_consume(token, "libreoffice_edit", args)
+    if not ok:
+        return err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
+
+    aid = state_ops.get_undo_journal().record_before_mutation("libreoffice_edit", target)
+    try:
+        out = libreoffice_uno.edit_document_via_uno(target, action, pdict)
+        state_ops.get_undo_journal().finalize_mutation(aid, succeeded=True, final_path=target)
+        return f"{out} [undo: {aid}]"
+    except libreoffice_uno.UnoUnavailableError as exc:
+        fb = libreoffice_uno.fallback_wayland_gui_edit(
+            target,
+            action,
+            pdict,
+            open_doc_fn=documents.open_document,
+            reason=str(exc),
+        )
+        state_ops.get_undo_journal().finalize_mutation(aid, succeeded=True, final_path=target)
+        return f"{fb} [undo: {aid}]"
+    except Exception as exc:
+        state_ops.get_undo_journal().finalize_mutation(aid, succeeded=False)
+        return f"Failed LibreOffice edit: {exc}"
 
 
-def move_file(
-    src: str,
-    dst: str,
-    approval_cb: ApprovalCallback | None = None,
-) -> str:
-    """Move a file inside $HOME with argument-bound approval and TOCTOU protection."""
+def move_file(src: str, dst: str, approval_cb: ApprovalCallback | None = None) -> str:
+    """Moves or renames a file/folder inside $HOME after argument-bound approval."""
+    # Issue #40: same unguarded resolve() as read_file, but on *two* arguments, so
+    # a NUL in either one escaped as an unhandled ValueError.
     if "\x00" in str(src) or "\x00" in str(dst):
         return "Error: Invalid path (contains a NUL byte)."
     try:
-        src_path = Path(src).expanduser().resolve()
-        dst_path = Path(dst).expanduser().resolve()
+        src_p = Path(src).expanduser().resolve()
+        dst_p = Path(dst).expanduser().resolve()
     except (OSError, RuntimeError, ValueError) as exc:
         return f"Error: Invalid path: {exc}"
-    if not _is_within_home(src_path) or not src_path.exists():
-        return f"Error: Source not found inside home directory: {src_path}"
-    if not _is_within_home(dst_path):
-        return "Error: Destination must be inside your home directory."
-    if _is_sensitive_path(src_path) or _is_sensitive_path(dst_path):
-        return "Error: Cannot move sensitive credential/key files."
+    if not (_is_within_home(src_p) and _is_within_home(dst_p)):
+        return "Error: Move/rename is restricted to paths inside your home directory."
+    if not src_p.exists():
+        return f"Error: Source not found: {src_p}"
+    if _is_sensitive_path(src_p) or _is_sensitive_path(dst_p):
+        return "Error: Sensitive paths cannot be moved."
+    # Collision detection: note if destination already exists (audit item 14).
+    # shutil.move would silently overwrite — including rename over an empty
+    # directory — which defeats collision prediction. We flag it in the
+    # approval args so the user sees it, but we do not hard-refuse (existing
+    # callers may rely on overwrite semantics).
+    dst_exists = dst_p.exists()
 
-    args = {"src": str(src_path), "dst": str(dst_path)}
+    # Detect cross-device move (copy+delete semantics). Undo restores by
+    # copying the backup back to the source, which works for both same-device
+    # (rename) and cross-device (copy) cases.
+    cross_device = _is_cross_device(src_p, dst_p)
+
+    args = {
+        "src": str(src_p),
+        "dst": str(dst_p),
+        "cross_device": cross_device,
+        "dst_exists": dst_exists,
+    }
     token, deny_err = approval.request_bound_approval(
         "move_file",
         args,
         approval_cb,
-        title="Move File?",
-        target=str(dst_path),
+        title="Approve Move / Rename?",
+        target=f"{src_p} -> {dst_p}",
     )
     if deny_err:
         return deny_err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
@@ -628,20 +746,25 @@ def move_file(
     if not ok:
         return err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
 
-    cross_device = _is_cross_device(src_path, dst_path)
-    aid = state_ops.get_undo_journal().record_before_mutation("move_file", src_path)
+    aid = state_ops.get_undo_journal().record_before_mutation("move_file", src_p, dst_path=dst_p)
     try:
-        if cross_device:
-            # Copy + delete for cross-device moves
-            shutil.copy2(str(src_path), str(dst_path))
-            src_path.unlink()
-        else:
-            src_path.replace(dst_path)
-        state_ops.get_undo_journal().finalize_mutation(aid, succeeded=True)
-        return f"Moved '{src_path.name}' to '{dst_path}'."
+        dst_p.parent.mkdir(parents=True, exist_ok=True)
+        # TOCTOU defense: re-validate destination parent after mkdir
+        parent_err = _validate_target_for_write(dst_p.parent)
+        if parent_err:
+            return parent_err
+        # Re-validate destination right before shutil.move
+        dst_err = _validate_target_for_write(dst_p)
+        if dst_err:
+            return dst_err
+        shutil.move(str(src_p), str(dst_p))
+        state_ops.get_undo_journal().finalize_mutation(aid, succeeded=True, final_path=dst_p)
+        suffix = " (cross-device copy+delete)" if cross_device else ""
+        collision = " [destination existed, overwritten]" if dst_exists else ""
+        return f"Moved '{src_p.name}' to '{dst_p}'.{suffix}{collision} [undo: {aid}]"
     except Exception as exc:
         state_ops.get_undo_journal().finalize_mutation(aid, succeeded=False)
-        return f"Error moving file: {exc}"
+        return f"Failed to move file: {exc}"
 
 
 def trash_file(path: str, approval_cb: ApprovalCallback | None = None) -> str:
@@ -690,7 +813,7 @@ def trash_file(path: str, approval_cb: ApprovalCallback | None = None) -> str:
 def close_application(app_name: str, approval_cb: ApprovalCallback | None = None) -> str:
     """Gracefully sends SIGTERM to a running user application after argument-bound approval."""
     proc = app_name.strip()
-    if not proc or proc.lower() in _PROTECTED_PROCESSES:
+    if not proc or proc.lower() in _PROTECTED_PROCESSES or app_nap_controller._is_protected(proc):
         return f"Blocked: '{app_name}' is a protected system process."
 
     args = {"app_name": proc}
@@ -742,12 +865,30 @@ def compose_message(
     if not ok:
         return err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
 
-    # Deliver via clipboard (no network, no external process)
-    if shutil.which("wl-copy"):
-        full = f"{subject}\n{text}".strip() if subject else text
-        try:
-            subprocess.run(["wl-copy"], input=full, text=True, timeout=3, check=False)  # noqa: S607  # wl-copy validated via shutil.which before execution
-            return f"Message composed for {ch}:{recipient or 'clipboard'} — copied to clipboard."
-        except Exception as exc:
-            return f"Error copying to clipboard: {exc}"
-    return f"Message composed for {ch}:{recipient} (wl-copy not available, message not delivered)."
+    if text and shutil.which("wl-copy"):
+        set_clipboard(text)
+
+    if ch == "whatsapp":
+        digits = re.sub(r"\D", "", recipient)
+        url = (
+            f"https://wa.me/{digits}?text={quote(text)}"
+            if digits
+            else f"https://web.whatsapp.com/send?text={quote(text)}"
+        )
+        launch_detached(["xdg-open", url])
+        return "Opened WhatsApp compose with your message ready (also copied to clipboard)."
+
+    if ch == "email":
+        url = f"mailto:{quote(recipient)}?subject={quote(subject)}&body={quote(text)}"
+        launch_detached(["xdg-open", url])
+        return f"Opened email composer to '{recipient}' with your draft ready."
+
+    if ch == "telegram":
+        handle = recipient.lstrip("@").strip()
+        url = f"https://t.me/{quote(handle)}" if handle else "https://web.telegram.org/"
+        launch_detached(["xdg-open", url])
+        return "Opened Telegram and copied your message to clipboard (press Ctrl+V to paste)."
+
+    if recipient:
+        open_application(recipient)
+    return "Message copied to Wayland clipboard (press Ctrl+V to paste and send)."
