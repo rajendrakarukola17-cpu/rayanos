@@ -7,7 +7,7 @@
 
 ## Why this file exists
 
-`celina_pkg` is 273 modules. Nothing said which of them the
+`celina_pkg` is 287 modules. Nothing said which of them the
 daemon actually needs. Without that, an experimental subsystem can become a
 hard dependency of startup and no test notices.
 
@@ -17,7 +17,7 @@ hard dependency of startup and no test notices.
 | --- | --- | --- |
 | core | 37 | reachable from a daemon entry point without
  passing through an experimental module |
-| optional | 122 | only reachable from a feature entry point;
+| optional | 136 | only reachable from a feature entry point;
  safe to be absent |
 | experimental | 114 | default-off subsystem |
 
@@ -37,7 +37,7 @@ Ordered by inbound imports (how much of the package depends on them).
 
 | Module | Inbound |
 | --- | --- |
-| `celina_pkg` | 90 |
+| `celina_pkg` | 103 |
 | `celina_pkg.sqlite_utils` | 11 |
 | `celina_pkg.approval` | 9 |
 | `celina_pkg.connectors.base` | 7 |
@@ -200,26 +200,41 @@ Ordered by inbound imports (how much of the package depends on them).
 
 <details><summary>expand</summary>
 
-- `celina_pkg.approval_broker` (inbound 8)
+- `celina_pkg.approval_broker` (inbound 9)
+- `celina_pkg.tools.metadata` (inbound 9)
+- `celina_pkg.tools.process` (inbound 9)
 - `celina_pkg.schema_migrations` (inbound 8)
 - `celina_pkg.approval_transport` (inbound 6)
 - `celina_pkg.runtime.tier_policy` (inbound 5)
 - `celina_pkg.security` (inbound 5)
+- `celina_pkg.tools.safety` (inbound 5)
 - `celina_pkg.evidence` (inbound 3)
+- `celina_pkg.tools.apps` (inbound 3)
+- `celina_pkg.tools.clipboard` (inbound 3)
+- `celina_pkg.tools.media` (inbound 3)
+- `celina_pkg.tools.system` (inbound 3)
 - `celina_pkg.approval_audit` (inbound 2)
+- `celina_pkg.automation` (inbound 2)
 - `celina_pkg.landlock_policy` (inbound 2)
 - `celina_pkg.main_brain` (inbound 2)
 - `celina_pkg.shortcuts.engine` (inbound 2)
+- `celina_pkg.tools.shell` (inbound 2)
 - `celina_pkg.approval_coordinator` (inbound 1)
-- `celina_pkg.automation` (inbound 1)
 - `celina_pkg.command_runner` (inbound 1)
 - `celina_pkg.download_models` (inbound 1)
 - `celina_pkg.ebpf_sensor` (inbound 1)
 - `celina_pkg.events` (inbound 1)
+- `celina_pkg.privacy` (inbound 1)
 - `celina_pkg.provider_profiles` (inbound 1)
 - `celina_pkg.specialist_registry` (inbound 1)
 - `celina_pkg.tail` (inbound 1)
 - `celina_pkg.telemetry` (inbound 1)
+- `celina_pkg.tools` (inbound 1)
+- `celina_pkg.tools.files` (inbound 1)
+- `celina_pkg.tools.identity` (inbound 1)
+- `celina_pkg.tools.memory` (inbound 1)
+- `celina_pkg.tools.router` (inbound 1)
+- `celina_pkg.tools.web` (inbound 1)
 - `celina_pkg.voice` (inbound 1)
 - `celina_pkg.web_scraper` (inbound 1)
 - `celina_pkg.__main__` (inbound 0)
@@ -293,7 +308,6 @@ Ordered by inbound imports (how much of the package depends on them).
 - `celina_pkg.policy` (inbound 0)
 - `celina_pkg.ponytail_skill` (inbound 0)
 - `celina_pkg.portal_input` (inbound 0)
-- `celina_pkg.privacy` (inbound 0)
 - `celina_pkg.prompts` (inbound 0)
 - `celina_pkg.provider_router` (inbound 0)
 - `celina_pkg.provider_transport` (inbound 0)
@@ -315,7 +329,7 @@ Ordered by inbound imports (how much of the package depends on them).
 - `celina_pkg.spotlight_index` (inbound 0)
 - `celina_pkg.state_ops` (inbound 0)
 - `celina_pkg.token_speed` (inbound 0)
-- `celina_pkg.tools` (inbound 0)
+- `celina_pkg.tools.vision` (inbound 0)
 - `celina_pkg.tools.visual_intelligence` (inbound 0)
 - `celina_pkg.tools.web_watch` (inbound 0)
 - `celina_pkg.turbo_mode` (inbound 0)

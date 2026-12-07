@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 import defusedxml.ElementTree as ET  # defusedxml: prevents XXE and other XML attacks on untrusted input (audit B314)
 
 from celina_pkg import config, net_policy
+from celina_pkg.tools.metadata import tool
 from celina_pkg import cache
 
 
@@ -210,6 +211,7 @@ def web_search(query: str) -> str:
         return f"Web search failed: {exc}"
 
 
+@tool(name="fetch_webpage", tier=1, domain="web_comms", opt_in=True)
 def fetch_webpage(url: str, resolver: net_policy.ResolverFn | None = None) -> str:
     """Fetches a public HTTPS webpage strictly via centralized net_policy (opt-in web_comms + anti-SSRF)."""
     net_policy.check_web_comms_allowed("fetch_webpage", url)
@@ -252,12 +254,14 @@ def fetch_webpage(url: str, resolver: net_policy.ResolverFn | None = None) -> st
         return f"Failed to fetch webpage: {exc}"
 
 
+@tool(name="fetch_url_text", tier=1, domain="web_comms", opt_in=True)
 def fetch_url_text(url: str, resolver: net_policy.ResolverFn | None = None) -> str:
     """Opt-in live-data tool: fetches cleaned plain text from a public HTTPS URL via net_policy."""
     net_policy.check_web_comms_allowed("fetch_url_text", url)
     return fetch_webpage(url, resolver=resolver)  # type: ignore[no-any-return]  # returns Any from external API; cast at call site
 
 
+@tool(name="get_weather", tier=1, domain="web_comms", opt_in=True)
 def get_weather(city: str, resolver: net_policy.ResolverFn | None = None) -> str:
     """Opt-in live-data tool: fetches live weather conditions for a city over HTTPS."""
     clean_city = (city or "").strip()
@@ -296,6 +300,7 @@ def get_weather(city: str, resolver: net_policy.ResolverFn | None = None) -> str
         return f"Weather lookup failed: {exc}"
 
 
+@tool(name="get_news_headlines", tier=1, domain="web_comms", opt_in=True)
 def get_news_headlines(topic: str = "world", resolver: net_policy.ResolverFn | None = None) -> str:
     """Opt-in live-data tool: fetches top recent news headlines for a topic over HTTPS RSS."""
     clean_topic = (topic or "world").strip() or "world"
@@ -357,6 +362,7 @@ _CITY_TIMEZONE_MAP: dict[str, str] = {
 }
 
 
+@tool(name="get_current_time_zone", tier=1, domain="web_comms", opt_in=True)
 def get_current_time_zone(city: str, resolver: net_policy.ResolverFn | None = None) -> str:
     """Opt-in live-data tool: fetches live current time & time zone details for a city/IANA zone."""
     clean_city = (city or "").strip()

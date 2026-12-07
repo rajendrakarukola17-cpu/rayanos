@@ -145,6 +145,10 @@ class AppNapController:
                 return None
             comm = stat_txt[lparen + 1 : rparen]
             fields = stat_txt[rparen + 2 :].split()
+            # Fail closed: a stat line too short to carry starttime(22) is
+            # malformed, so report "not verified" instead of returning a
+            # tuple with an empty start_time that callers would treat as a
+            # positive identification.
             if len(fields) <= 19:
                 return None
             start_time = fields[19]

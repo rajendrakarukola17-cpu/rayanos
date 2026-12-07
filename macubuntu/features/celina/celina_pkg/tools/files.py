@@ -21,7 +21,7 @@ from celina_pkg import (
     libreoffice_uno,
     state_ops,
 )
-from celina_pkg.tools.metadata import ApprovalCallback
+from celina_pkg.tools.metadata import ApprovalCallback, tool
 from celina_pkg.tools.process import run_capture
 from celina_pkg.tools.safety import (
     _CATASTROPHIC_SHELL_PATTERNS,
@@ -647,6 +647,7 @@ def edit_file(
         return f"Failed to edit file: {exc}"
 
 
+@tool(name="libreoffice_edit", tier=2, domain="files_office")
 def libreoffice_edit(
     path: str,
     action: str,

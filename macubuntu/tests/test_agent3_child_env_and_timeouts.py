@@ -164,14 +164,19 @@ class TestChildEnvScrubbing:
         import inspect
         import textwrap
 
-        tree = ast.parse(textwrap.dedent(inspect.getsource(tools)))
+        # Since the tools monolith split, the clipboard functions live in
+        # celina_pkg.tools.clipboard; scan that module's source.
+        import sys as _sys
+
+        _clipboard_mod = _sys.modules["celina_pkg.tools.clipboard"]
+        tree = ast.parse(textwrap.dedent(inspect.getsource(_clipboard_mod)))
         wanted = {"get_clipboard", "get_highlighted_text"}
         found: dict[str, bool] = {}
 
         for node in ast.walk(tree):
             if isinstance(node, ast.FunctionDef) and node.name in wanted:
                 body = ast.get_source_segment(
-                    textwrap.dedent(inspect.getsource(tools)), node
+                    textwrap.dedent(inspect.getsource(_clipboard_mod)), node
                 ) or ""
                 calls = [
                     c

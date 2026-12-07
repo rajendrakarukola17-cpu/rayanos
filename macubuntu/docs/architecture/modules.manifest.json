@@ -4,9 +4,9 @@
   "package": "celina_pkg",
   "root": "features/celina/celina_pkg",
   "counts": {
-    "total": 273,
+    "total": 287,
     "core": 37,
-    "optional": 122,
+    "optional": 136,
     "experimental": 114
   },
   "core_roots": [
@@ -27,7 +27,7 @@
   "modules": {
     "celina_pkg": {
       "class": "core",
-      "inbound": 90
+      "inbound": 103
     },
     "celina_pkg.__main__": {
       "class": "optional",
@@ -51,7 +51,7 @@
     },
     "celina_pkg.approval_broker": {
       "class": "optional",
-      "inbound": 8
+      "inbound": 9
     },
     "celina_pkg.approval_broker_daemon": {
       "class": "optional",
@@ -87,11 +87,11 @@
     },
     "celina_pkg.automation": {
       "class": "optional",
-      "inbound": 1
+      "inbound": 2
     },
     "celina_pkg.autonomy": {
       "class": "experimental",
-      "inbound": 4
+      "inbound": 5
     },
     "celina_pkg.autonomy.checkpoint": {
       "class": "experimental",
@@ -635,11 +635,11 @@
     },
     "celina_pkg.planner.task_graph": {
       "class": "experimental",
-      "inbound": 9
+      "inbound": 10
     },
     "celina_pkg.planner.tree_planner": {
       "class": "experimental",
-      "inbound": 5
+      "inbound": 6
     },
     "celina_pkg.plugins": {
       "class": "experimental",
@@ -679,7 +679,7 @@
     },
     "celina_pkg.privacy": {
       "class": "optional",
-      "inbound": 0
+      "inbound": 1
     },
     "celina_pkg.proactive": {
       "class": "experimental",
@@ -1079,11 +1079,67 @@
     },
     "celina_pkg.tools": {
       "class": "optional",
+      "inbound": 1
+    },
+    "celina_pkg.tools.apps": {
+      "class": "optional",
+      "inbound": 3
+    },
+    "celina_pkg.tools.clipboard": {
+      "class": "optional",
+      "inbound": 3
+    },
+    "celina_pkg.tools.files": {
+      "class": "optional",
+      "inbound": 1
+    },
+    "celina_pkg.tools.identity": {
+      "class": "optional",
+      "inbound": 1
+    },
+    "celina_pkg.tools.media": {
+      "class": "optional",
+      "inbound": 3
+    },
+    "celina_pkg.tools.memory": {
+      "class": "optional",
+      "inbound": 1
+    },
+    "celina_pkg.tools.metadata": {
+      "class": "optional",
+      "inbound": 9
+    },
+    "celina_pkg.tools.process": {
+      "class": "optional",
+      "inbound": 9
+    },
+    "celina_pkg.tools.router": {
+      "class": "optional",
+      "inbound": 1
+    },
+    "celina_pkg.tools.safety": {
+      "class": "optional",
+      "inbound": 5
+    },
+    "celina_pkg.tools.shell": {
+      "class": "optional",
+      "inbound": 2
+    },
+    "celina_pkg.tools.system": {
+      "class": "optional",
+      "inbound": 3
+    },
+    "celina_pkg.tools.vision": {
+      "class": "optional",
       "inbound": 0
     },
     "celina_pkg.tools.visual_intelligence": {
       "class": "optional",
       "inbound": 0
+    },
+    "celina_pkg.tools.web": {
+      "class": "optional",
+      "inbound": 1
     },
     "celina_pkg.tools.web_watch": {
       "class": "optional",
