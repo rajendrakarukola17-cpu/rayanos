@@ -41,6 +41,7 @@ jobs:
       actions: read # only required for a private repository by github/codeql-action/upload-sarif to get the Action run status
     name: Codacy Security Scan
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       # Checkout the repository to the GitHub Actions runner
       - name: Checkout code
@@ -71,23 +72,16 @@ jobs:
           max-allowed-issues: 2147483647
 
 
-      # TEMPORARY DEBUG (remove before merge): report SARIF counts via
-      # check annotations, the only channel readable without log access.
-      - name: TEMP debug SARIF counts
+      # TEMPORARY DEBUG (remove before merge): manual CLI run, log via annotations.
+      - name: TEMP debug manual CLI 7.9.25
         if: always()
         run: |
-          python3 - <<'PY'
-          import json
-          for path in ("results-bandit.sarif", "results-shellcheck.sarif"):
-              try:
-                  data = json.load(open(path, encoding="utf-8"))
-                  runs = data.get("runs") or []
-                  results = sum(len(r.get("results") or []) for r in runs)
-                  tools = [ (r.get("tool") or {}).get("driver", {}).get("name") for r in runs ]
-                  print(f"::error::SARIF {path}: runs={len(runs)} results={results} tools={tools}")
-              except Exception as exc:
-                  print(f"::error::SARIF {path}: unreadable: {exc}")
-          PY
+          set +e
+          wget -q -O /tmp/codacy.sh https://raw.githubusercontent.com/codacy/codacy-analysis-cli/7.9.25/bin/codacy-analysis-cli.sh
+          timeout 200 bash /tmp/codacy.sh analyze --tool bandit --verbose --format sarif --output /tmp/dbg.sarif --gh-code-scanning-compat --max-allowed-issues 2147483647 > /tmp/cli.log 2>&1
+          echo "::error::manual cli exit: $?"
+          grep -inE "exception|error|caused by|failed|docker|pull|timeout|timed out|running|analys" /tmp/cli.log | head -35 | cut -c1-230 | while IFS= read -r line; do echo "::error::CLI: $line"; done
+          echo "::error::DBG SARIF head: $(head -c 300 /tmp/dbg.sarif 2>&1 | tr '\n' ' ')"
 
       # Fail fast with a clear cause if any analysis produced nothing
       # uploadable. This step must never be masked: an empty SARIF is a
