@@ -171,7 +171,7 @@
     },
     "celina_pkg.command_runner": {
       "class": "optional",
-      "inbound": 0
+      "inbound": 1
     },
     "celina_pkg.computer_use": {
       "class": "optional",

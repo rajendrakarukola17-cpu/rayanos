@@ -23,6 +23,8 @@ import subprocess
 import time
 from typing import Any
 
+from .command_runner import build_child_env
+
 log = logging.getLogger("celina.edge0")
 
 # Memory targets (in bytes)
@@ -152,7 +154,12 @@ class Edge0Inference:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
-                env={**os.environ, "EDGE0_ACTIVE_RAM_GB": str(self.config.active_ram_target_gb)},
+                # build_child_env copies os.environ and stamps CELINA_REQUEST_ID
+                # when one is bound, so this server can be correlated back to the
+                # request that spawned it even after the parent has moved on.
+                env=build_child_env(
+                    {**os.environ, "EDGE0_ACTIVE_RAM_GB": str(self.config.active_ram_target_gb)}
+                ),
             )
             # Give the server a moment to start
             time.sleep(2.0)
