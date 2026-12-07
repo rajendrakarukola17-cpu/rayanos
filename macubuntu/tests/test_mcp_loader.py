@@ -27,6 +27,7 @@ class _DummyProc:
         self.stopped = True
 
 
+@pytest.mark.legacy_in_process
 def test_mcp_add_approval_isolation_revoke_kill_switch_and_remove(tmp_path: Path):
     cfg_file = tmp_path / "mcp-servers.json"
 
