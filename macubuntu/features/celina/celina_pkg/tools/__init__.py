@@ -63,63 +63,51 @@ from ..approval_broker import ApprovalProtocolError, canonical_payload
 
 log = logging.getLogger("celina.tools")
 
-TOOL_METADATA: dict[str, dict[str, Any]] = {}
-OPT_IN_TOOLS: frozenset[str] = frozenset(
-    {
-        "get_weather",
-        "get_news_headlines",
-        "get_current_time_zone",
-        "fetch_url_text",
-        "fetch_webpage",
-    }
+# --- Submodule imports (backward-compatible re-export hub) ---
+# Domain modules split from this monolith. Importing here makes all public
+# names available as ``celina_pkg.tools.<name>``, preserving the existing
+# public API surface.
+from celina_pkg.tools.clipboard import (  # noqa: E402
+    get_clipboard,
+    get_highlighted_text,
+    set_clipboard,
+    set_timer,
 )
-
-
-def tool(
-    *,
-    name: str,
-    tier: int = 1,
-    domain: str = "os_hardware",
-    opt_in: bool = False,
-) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-    """Declarative tool metadata decorator (tier, domain, opt_in)."""
-
-    def _decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
-        meta = {"name": name, "tier": int(tier), "domain": domain, "opt_in": bool(opt_in)}
-        TOOL_METADATA[name] = meta
-        # Set custom tool metadata attributes on the callable (runtime decoration pattern)
-        typed_fn: Any = fn
-        typed_fn._celina_tool_meta = meta
-        typed_fn.tool_name = name
-        typed_fn.tier = int(tier)
-        typed_fn.domain = domain
-        typed_fn.opt_in = bool(opt_in)
-        return fn
-
-    return _decorator
-
-
-# Register code_sandbox tool metadata (defined in code_sandbox.py, imported above)
-TOOL_METADATA["code_sandbox"] = {
-    "name": "code_sandbox",
-    "tier": 2,
-    "domain": "code_exec",
-    "opt_in": False,
-}
-
-# Make sibling celina_hardware package importable in both repo & installed layouts
-_HW_PARENT = str(Path(__file__).resolve().parent.parent.parent)
-if _HW_PARENT not in sys.path:
-    sys.path.insert(0, _HW_PARENT)
-from types import ModuleType
-
-_celina_hardware: ModuleType | None = None
-try:
-    import celina_hardware as _celina_hardware_mod
-
-    _celina_hardware = _celina_hardware_mod
-except Exception:
-    pass
+from celina_pkg.tools.metadata import (  # noqa: E402
+    OPT_IN_TOOLS,
+    TOOL_METADATA,
+    tool,
+)
+from celina_pkg.tools.process import (  # noqa: E402
+    _broker_owned_system_executor_available,
+    _clipboard_child_env,
+    _run_capture_env,
+    _system_executor_denied,
+    launch_detached,
+    run_capture,
+    send_notification,
+)
+from celina_pkg.tools.safety import (  # noqa: E402
+    _CATASTROPHIC_SHELL_PATTERNS,
+    _SENSITIVE_FILENAMES,
+    _SENSITIVE_PARTS,
+    _SKIP_SEARCH_DIRS,
+    _filter_rg_output,
+    _is_cross_device,
+    _is_sensitive_path,
+    _is_within_home,
+    _rg_sensitive_globs,
+    is_catastrophic_command,
+)
+from celina_pkg.tools.system import (  # noqa: E402
+    _celina_hardware,
+    _is_public_http_url,
+    get_hardware_capabilities,
+    get_system_stats,
+    route_app_audio,
+    set_brightness,
+    set_volume,
+)
 
 from typing import TypeAlias
 
@@ -128,481 +116,10 @@ StatusCallback: TypeAlias = Callable[[str], None]
 PrivacyConsentCallback: TypeAlias = privacy.PrivacyConsentCallback
 TaskGlowCallback: TypeAlias = Callable[[bool], None]
 
-# --- Safety Policies (driven by neural-schema.json + hard core floor) ---
-_SENSITIVE_PARTS = {
-    ".ssh",
-    ".gnupg",
-    ".aws",
-    ".kube",
-    ".netrc",
-    ".git-credentials",
-    "keyrings",
-    "Login Data",
-    "cookies.sqlite",
-    ".ai-env",
-} | set(config.PROTECTED_PATHS)
-
-_SENSITIVE_FILENAMES = frozenset(
-    {
-        ".ai-env",
-        "borg.env",
-        "env",
-        "id_rsa",
-        "id_ed25519",
-        ".netrc",
-        ".git-credentials",
-    }
-)
-
-_SKIP_SEARCH_DIRS = {
-    ".git",
-    ".cache",
-    "node_modules",
-    ".venv",
-    "venv",
-    "__pycache__",
-    ".local",
-    "snap",
-    ".mozilla",
-    ".config",
-    ".ssh",
-    ".gnupg",
-    "terminal_full_output",
-}
-
-_PROTECTED_PROCESSES = {
-    "systemd",
-    "gnome-shell",
-    "gnome-session",
-    "mutter",
-    "xwayland",
-    "dbus-daemon",
-    "pipewire",
-    "wireplumber",
-    "pulseaudio",
-    "ydotoold",
-    "ollama",
-    "celina",
-    "celly",
-    "celina-island",
-    "python3",
-    "init",
-    "sshd",
-    "networkmanager",
-}
-
-_CATASTROPHIC_SHELL_PATTERNS = [
-    re.compile(r"\brm\s+-[a-zA-Z]*r[a-zA-Z]*f[a-zA-Z]*\s+(/(\s|$)|~(\s|$)|/\*)"),
-    re.compile(r"\brm\s+-[a-zA-Z]*f[a-zA-Z]*r[a-zA-Z]*\s+(/(\s|$)|~(\s|$)|/\*)"),
-    re.compile(r"\bmkfs(\.[a-z0-9]+)?\b"),
-    re.compile(r"\bdd\s+if="),
-    re.compile(r":\(\)\s*\{"),
-    re.compile(r">\s*/dev/(sd[a-z]|nvme[0-9]|vd[a-z]|mmcblk)"),
-    re.compile(r"\bchmod\s+-R\s+777\s+/(\s|$)"),
-    re.compile(r"\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?(ba)?sh\b"),
-    re.compile(r"\bchown\s+-R\s+.*\s+/(\s|$)"),
-    re.compile(r"\bchmod\s+-R\s+[0-7]{3,4}\s+/(\s|$)"),
-    re.compile(r"\bshred\b"),
-    re.compile(r"\bformat\s+"),
-    re.compile(r">\s*/dev/(fd|hd|hd[a-z]|sd[a-z]|nvme[0-9]|vd[a-z]|mmcblk|ram)"),
-    re.compile(
-        r"\b(curl|wget|fetch|python|perl|ruby|php|node|deno|bun|go|rust|cargo|npm|pip|apt|dpkg|yum|dnf|pacman|apk|xbps|emerge|snap|flatpak|brew|port|pkg|choco|scoop|winget)\b[^|]*\|\s*(sudo\s+)?(ba)?sh\b"
-    ),
-    re.compile(r"\$\(.*rm.*\)"),
-    re.compile(r"\`.*rm.*\`"),
-]
-
-
-def _is_sensitive_path(path: Path) -> bool:
-    resolved = path.expanduser().resolve()
-    if resolved.name in _SENSITIVE_FILENAMES:
-        return True
-    if resolved == config.ENV_FILE.resolve():
-        return True
-    return any(part in _SENSITIVE_PARTS for part in resolved.parts)
-
-
-def _is_within_home(path: Path) -> bool:
-    try:
-        path.expanduser().resolve().relative_to(config.HOME.resolve())
-        return True
-    except ValueError:
-        return False
-
-
-def _is_cross_device(src: Path, dst: Path) -> bool:
-    """Return True if `src` and `dst` live on different filesystems.
-
-    Used by move_file to label cross-device moves (copy+delete semantics)
-    so callers and the undo journal know the mutation isn't a simple rename.
-    """
-    import os as _os
-
-    try:
-        src_st = _os.stat(src)
-        dst_parent = dst.parent if dst.exists() else dst
-        dst_st = _os.stat(dst_parent)
-        return src_st.st_dev != dst_st.st_dev
-    except OSError:
-        # If we can't stat, conservatively assume cross-device so the caller
-        # treats it as copy+delete rather than rename.
-        return True
-
-
-def _rg_sensitive_globs() -> list[str]:
-    """Build ripgrep --glob exclusion pairs for all sensitive paths/filenames.
-
-    Returns a flat list like ["--glob", "!.ssh/**", "--glob", "!**/id_rsa", ...]
-    so ripgrep never surfaces credential/key material even if the caller
-    forgets to pass custom globs.
-    """
-    globs: list[str] = []
-    for part in sorted(_SENSITIVE_PARTS):
-        if "/" in part:
-            globs.extend(["--glob", f"!{part}/**"])
-        else:
-            globs.extend(["--glob", f"!.{part}/**" if not part.startswith(".") else f"!{part}/**"])
-    for fname in sorted(_SENSITIVE_FILENAMES):
-        globs.extend(["--glob", f"!**/{fname}"])
-    # Also exclude the env file explicitly
-    globs.extend(["--glob", f"!{config.ENV_FILE}"])
-    # Diagnostic transcripts can contain user prompts and tool output; they
-    # are not useful search targets and can make no-match results misleading.
-    globs.extend(["--glob", "!**/terminal_full_output/**"])
-    return globs
-
-
-def _filter_rg_output(out: str) -> str:
-    """Filter ripgrep output lines whose file path matches a sensitive path."""
-    kept: list[str] = []
-    for ln in out.splitlines():
-        if not ln:
-            continue
-        # rg format: path:lineno:content  (path may contain colons on Windows, but not on Linux)
-        first_colon = ln.find(":")
-        if first_colon == -1:
-            kept.append(ln)
-            continue
-        fpath = Path(ln[:first_colon])
-        if _is_sensitive_path(fpath):
-            continue
-        kept.append(ln)
-    return "\n".join(kept)
-
-
-# Environment a `run_capture` child is allowed to see: exactly what the
-# commands need, nothing else. `landlock_policy.scrubbed_child_env()` is the
-# single definition of "safe child env" (#34) and must not be duplicated here;
-# it is protected, so additions travel through its `extra=` parameter.
-#
-# Nothing is granted module-wide. A variable reaches a child only if the call
-# site asks for it explicitly, which keeps the blast radius of each grant
-# visible at the point of use:
-#
-#   WAYLAND_DISPLAY  granted ONLY by the two `wl-paste` call sites
-#                    (get_clipboard, get_highlighted_text). `wl-paste` finds the
-#                    compositor socket via $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY and
-#                    exits 1 without it. `ps`, `rg`, `fd`, `uptime` and `free`
-#                    have no use for a display handle, and giving it to them was
-#                    ambient authority with no consumer.
-#
-# Deliberately NOT granted anywhere: DBUS_SESSION_BUS_ADDRESS, DISPLAY,
-# XAUTHORITY. No `run_capture` caller in this module needs D-Bus or X11
-# (verified by grep). Add one only with a caller that needs it and a test that
-# proves it.
-#
-# Call sites pass `extra_env=`; there is no module-level allowlist to widen.
-
-
-def _run_capture_env(extra_env: dict[str, str] | None = None) -> dict[str, str]:
-    """Minimal allowlisted environment for a `run_capture` child.
-
-    `extra_env` is the caller's reviewed addition — for example the clipboard
-    call sites pass `{"WAYLAND_DISPLAY": ...}`. Keys are restricted to the
-    caller's own explicit request; there is no global widening.
-
-    The `dict(...)` wrapper is not redundant. The `mypy --strict` gate in
-    `.github/workflows/ci.yml` runs with `--follow-imports=skip`, so it never
-    reads `landlock_policy` and types this call's result as `Any`; returning that
-    directly is a `no-any-return` violation (the breakage on `main` at 351d419,
-    fixed in #128). Building the dict makes the declared return type hold under
-    that flag without a `# type: ignore`, and keeps the import lazy.
-    """
-    from celina_pkg.landlock_policy import scrubbed_child_env
-
-    return dict(scrubbed_child_env(extra=dict(extra_env) if extra_env else None))
-
-
-def _clipboard_child_env() -> dict[str, str]:
-    """Extra environment a `wl-paste` child needs, and nothing more.
-
-    `wl-paste` resolves the compositor socket as
-    $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY. XDG_RUNTIME_DIR already survives the
-    shared scrubber; WAYLAND_DISPLAY does not, so the clipboard call sites —
-    and only they — request it.
-    """
-    display = os.environ.get("WAYLAND_DISPLAY")
-    return {"WAYLAND_DISPLAY": display} if display else {}
-
-
-def run_capture(
-    cmd: list[str], timeout: int = 5, *, extra_env: dict[str, str] | None = None
-) -> str:
-    """Safely executes an allowlisted command without shell=True.
-
-    The child receives a scrubbed environment: ambient API keys, tokens and
-    loader-injection variables (LD_PRELOAD, PYTHONPATH, ...) never reach it.
-    `extra_env` is the only way to add anything, and only for the variables
-    that specific call site needs (the clipboard sites request
-    WAYLAND_DISPLAY). See `_run_capture_env`.
-
-    Output contract (W-2): **stdout is the result; stderr is appended only when
-    the command failed** (``returncode != 0`` or the run raised).
-
-    Why not always append: two callers treat the returned text as a
-    line-oriented list of file paths — ``find_files`` (fd) and
-    ``grep_in_files`` (rg) both do ``for line in out.splitlines()``. A
-    successful command that warns on stderr (rg on an unreadable subdirectory
-    is the classic case) would inject a sentence where a path is expected, and
-    that line would be reported to the user as a matching file. Suppressing it
-    costs nothing, because a successful command's stderr is by definition not
-    a failure reason.
-
-    Why still append on failure: that stderr IS the reason, and dropping it was
-    the original A3-03 defect — a failed command reported only its partial
-    stdout. ``rg`` exiting 2 with matches on stdout and a permission error on
-    stderr must surface both, so the user can tell "no matches" from "could not
-    search everything".
-    """
-    if not cmd or not shutil.which(cmd[0]):
-        return f"Error: Required utility '{cmd[0]}' not found."
-    try:
-        res = subprocess.run(  # noqa: S603  # shell=False; cmd[0] validated via shutil.which before execution
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            env=_run_capture_env(extra_env),
-        )
-    except subprocess.TimeoutExpired:
-        return "Error: Command timed out."
-    except Exception as exc:
-        return f"Error: {exc}"
-
-    stdout = (res.stdout or "").strip()
-    stderr = (res.stderr or "").strip()
-    error = getattr(res, "error", None)
-    error = str(error).strip() if error else ""
-
-    failed = getattr(res, "returncode", 0) != 0
-    if not failed:
-        # Success: stdout is the answer. See the output contract above for why
-        # a successful command's stderr is deliberately not appended.
-        return stdout
-
-    # Failure: stdout may hold partial results worth keeping, and stderr holds
-    # the reason. Both are returned, stdout first to preserve the old ordering.
-    parts = [p for p in (stdout, error, stderr) if p]
-    return "\n".join(parts)
-
-
-def _broker_owned_system_executor_available() -> bool:
-    """No authenticated broker-owned system executor is wired here."""
-    return False
-
-
-def _system_executor_denied() -> str:
-    return "Denied: trusted broker-owned system executor is unavailable."
-
-
-def launch_detached(cmd: list[str]) -> bool:
-    """Launch only when a broker-owned executor is available."""
-    if not _broker_owned_system_executor_available():
-        return False
-    if not cmd or not shutil.which(cmd[0]):
-        return False
-    try:
-        subprocess.Popen(  # noqa: S603  # shell=False; cmd[0] validated via shutil.which before execution
-            cmd,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
-        return True
-    except Exception:
-        return False
-
-
-def send_notification(title: str, body: str) -> None:
-    if shutil.which("notify-send"):
-        launch_detached(["notify-send", "-a", config.get_assistant_name(), title, body])
-
 
 # ============================================================================
 # Tier 1: Auto-Execute OS, Fast Search, Apps, Web, Timer & Memory Tools
 # ============================================================================
-
-
-def get_system_stats() -> str:
-    """Returns uptime, RAM, ZRAM, battery, and top 5 CPU processes."""
-    uptime = run_capture(["uptime", "-p"])
-    mem = run_capture(["free", "-h"])
-    zram = run_capture(["zramctl", "--output", "NAME,DISKSIZE,DATA,COMPR,TOTAL"])
-    top_procs = run_capture(["ps", "-eo", "comm,%cpu,%mem", "--sort=-%cpu"])
-    top_lines = "\n".join(top_procs.splitlines()[:6])
-
-    battery = "Desktop / AC"
-    power_dir = Path("/sys/class/power_supply")
-    if power_dir.exists():
-        for bat in sorted(power_dir.glob("BAT*")):
-            cap = bat / "capacity"
-            status = bat / "status"
-            if cap.exists():
-                pct = cap.read_text(encoding="utf-8").strip()
-                st = status.read_text(encoding="utf-8").strip() if status.exists() else ""
-                battery = f"{pct}% ({st})" if st else f"{pct}%"
-                break
-
-    parity_line = ""
-    try:
-        parity_line = f"\nOS Parity: {os_events.get_os_parity_health()['summary']}"
-    except Exception:
-        parity_line = ""
-
-    return (
-        f"Uptime: {uptime}\nBattery: {battery}{parity_line}\n\n"
-        f"Memory:\n{mem}\n\nZRAM:\n{zram}\n\nTop Processes:\n{top_lines}"
-    )
-
-
-def _is_public_http_url(url: str) -> bool:
-    """Delegates strictly to centralized SSRF/DNS/IP net_policy."""
-    try:
-        net_policy.validate_public_url(url)
-        return True
-    except net_policy.URLPolicyError:
-        return False
-
-
-def get_hardware_capabilities() -> str:
-    """Returns live UPower, PipeWire, NetworkManager, BlueZ, Portal & Biometric capabilities."""
-    if _celina_hardware is None:
-        return "Hardware capability layer unavailable in this environment."
-    return json.dumps(_celina_hardware.get_hardware().describe_capabilities(), indent=2)
-
-
-def route_app_audio(app_name: str, output_device: str) -> str:
-    """Routes a specific app's live PipeWire audio stream to a chosen output sink (e.g. Bluetooth)."""
-    if not _broker_owned_system_executor_available():
-        return _system_executor_denied()
-    if _celina_hardware is None:
-        return "Error: Hardware audio routing adapter unavailable."
-    return _celina_hardware.get_hardware().routing.route_app_audio(app_name, output_device).message  # type: ignore[no-any-return]  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
-
-
-def set_volume(
-    level: int | None = None,
-    delta: int | None = None,
-    mute: bool | None = None,
-) -> str:
-    """Controls system audio volume/mute via celina_hardware PipeWire adapter with read-after-write verification."""
-    if (
-        level is not None or delta is not None or mute is not None
-    ) and not _broker_owned_system_executor_available():
-        return _system_executor_denied()
-    if _celina_hardware is not None:
-        hw = _celina_hardware.get_hardware()
-        if level is None and delta is None and mute is None:
-            st = hw.audio.get_state()
-            if st.status != _celina_hardware.CapabilityStatus.HEALTHY:
-                return f"Error: {st.detail or 'No supported audio mixer found.'}"
-            return f"Volume: {st.volume_percent}% ({'muted' if st.muted else 'unmuted'}) via {st.backend}."
-        res = hw.audio.set_volume(level=level, delta=delta, mute=mute)
-        return res.message  # type: ignore[no-any-return]  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
-
-    messages: list[str] = []
-    if mute is not None:
-        if shutil.which("wpctl"):
-            r = command_runner.run_command(
-                ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "1" if mute else "0"]
-            )
-            if not r.ok:
-                return f"Error: {getattr(r, 'error', None) or r.stderr}"
-            messages.append("Audio muted." if mute else "Audio unmuted.")
-        elif shutil.which("pactl"):
-            r = command_runner.run_command(
-                ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "1" if mute else "0"]
-            )
-            if not r.ok:
-                return f"Error: {getattr(r, 'error', None) or r.stderr}"
-            messages.append("Audio muted." if mute else "Audio unmuted.")
-        else:
-            return "Error: No supported audio mixer found (wpctl/pactl)."
-
-    if level is not None:
-        clamped = max(0, min(100, int(level)))
-        if shutil.which("wpctl"):
-            r = command_runner.run_command(
-                ["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{clamped}%"]
-            )
-            if not r.ok:
-                return f"Error: {getattr(r, 'error', None) or r.stderr}"
-            messages.append(f"Volume set to {clamped}%.")
-        elif shutil.which("pactl"):
-            r = command_runner.run_command(
-                ["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{clamped}%"]
-            )
-            if not r.ok:
-                return f"Error: {getattr(r, 'error', None) or r.stderr}"
-            messages.append(f"Volume set to {clamped}%.")
-        else:
-            return "Error: No supported audio mixer found."
-    elif delta is not None:
-        step = max(-50, min(50, int(delta)))
-        sign = "+" if step >= 0 else "-"
-        mag = abs(step)
-        if shutil.which("wpctl"):
-            r = command_runner.run_command(
-                ["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", f"{mag}%{sign}"]
-            )
-            if not r.ok:
-                return f"Error: {getattr(r, 'error', None) or r.stderr}"
-            messages.append(f"Volume adjusted by {sign}{mag}%.")
-        elif shutil.which("pactl"):
-            r = command_runner.run_command(
-                ["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{sign}{mag}%"]
-            )
-            if not r.ok:
-                return f"Error: {getattr(r, 'error', None) or r.stderr}"
-            messages.append(f"Volume adjusted by {sign}{mag}%.")
-        else:
-            return "Error: No supported audio mixer found."
-
-    return " ".join(messages) if messages else "Specify level (0-100), delta, or mute."
-
-
-def set_brightness(level: int) -> str:
-    """Sets screen brightness via celina_hardware with read-after-write verification."""
-    if not _broker_owned_system_executor_available():
-        return _system_executor_denied()
-    if _celina_hardware is not None:
-        return _celina_hardware.get_hardware().set_brightness(int(level)).message  # type: ignore[no-any-return]  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
-    if not shutil.which("brightnessctl"):
-        return "Error: brightnessctl is not installed."
-    clamped = max(5, min(100, int(level)))
-    res = command_runner.run_command(["brightnessctl", "set", f"{clamped}%"], timeout=5.0)
-    if not res.ok:
-        err_txt = (
-            getattr(res, "error", None)
-            or res.stderr
-            or res.stdout
-            or getattr(res, "error", None)
-            or res.stderr
-        )
-        if "Permission denied" in err_txt:
-            return "Error: Brightness permission denied. Reboot once so the 'video' group change takes effect."
-        return f"Error: Failed to set brightness ({err_txt})."
-    return f"Screen brightness set to {clamped}%."
 
 
 _MPRIS_METHOD_MAP: dict[str, str] = {
@@ -2002,58 +1519,6 @@ def grep_code(pattern: str, path: str = "~", file_glob: str = "*.py") -> str:
         return "\n".join(hits) if hits else f"No matches for '{needle}' in {base}."
     except Exception as exc:
         return f"Error searching code: {exc}"
-
-
-def get_clipboard() -> str:
-    if not _broker_owned_system_executor_available():
-        return _system_executor_denied()
-    if not shutil.which("wl-paste"):
-        return "Error: wl-clipboard (wl-paste) is not installed."
-    content = run_capture(["wl-paste", "--no-newline"], timeout=3, extra_env=_clipboard_child_env())
-    if not content:
-        return "Clipboard is empty."
-    return content[:1500] + ("...[truncated]" if len(content) > 1500 else "")
-
-
-def get_highlighted_text() -> str:
-    """Reads currently highlighted text from Wayland primary selection without Ctrl+C."""
-    if not _broker_owned_system_executor_available():
-        return _system_executor_denied()
-    if not shutil.which("wl-paste"):
-        return "Error: wl-clipboard (wl-paste) is not installed."
-    content = run_capture(
-        ["wl-paste", "--primary", "--no-newline"],
-        timeout=3,
-        extra_env=_clipboard_child_env(),
-    )
-    if not content:
-        # Graceful fallback: inform model if nothing is highlighted
-        return "No text is currently highlighted (primary selection is empty)."
-    return content[:2000] + ("...[truncated]" if len(content) > 2000 else "")
-
-
-def set_clipboard(text: str) -> str:
-    if not _broker_owned_system_executor_available():
-        return _system_executor_denied()
-    if not shutil.which("wl-copy"):
-        return "Error: wl-clipboard (wl-copy) is not installed."
-    try:
-        subprocess.run(["wl-copy"], input=text, text=True, timeout=3, check=False)  # noqa: S607  # wl-copy validated via shutil.which before execution
-        return "Copied text to clipboard."
-    except Exception as exc:
-        return f"Error copying to clipboard: {exc}"
-
-
-def set_timer(seconds: int, message: str = "Timer finished!") -> str:
-    if not _broker_owned_system_executor_available():
-        return _system_executor_denied()
-    sec = int(seconds)
-    if sec < 1 or sec > 86400 * 7:
-        return "Timer duration must be between 1 second and 7 days."
-    trigger_at = time.time() + sec
-    memory.get_db().add_reminder(message, trigger_at)
-    due_str = datetime.datetime.fromtimestamp(trigger_at).strftime("%I:%M:%S %p")
-    return f"Reminder set for {due_str}: {message}"
 
 
 class _DDGParser(HTMLParser):
