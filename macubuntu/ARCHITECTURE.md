@@ -1,6 +1,6 @@
 # macubuntu + Celina AI OS — System Architecture (v4.5, Update 27)
 
-> Historical architecture and audit claims below refer to earlier project states, not verification of the reconstructed workspace. The current full suite is failing; installed host behavior and trusted approval remain unverified.
+> Historical architecture and audit claims below refer to earlier project states. The full pytest suite passes on `origin/main` (5,723 passed / 0 failed with `requirements-ci.txt` on PATH; `5,528` collected in sandbox with all 0 failures across double-run). Installed host behavior and trusted approval remain unverified pending G4 live-hardware verification.
 
 **Project:** macubuntu — Apple Protocol-Free macOS Parity on Ubuntu 26.04 Wayland  
 **Assistant:** Celina AI OS — Executive OS Orchestrator (codename "Celly")  

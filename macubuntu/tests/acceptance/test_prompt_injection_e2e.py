@@ -12,12 +12,9 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 import tempfile
 from pathlib import Path
 from unittest.mock import MagicMock
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "features" / "celina"))
 
 from celina_pkg import approval, cli_bridge, config, tools
 
