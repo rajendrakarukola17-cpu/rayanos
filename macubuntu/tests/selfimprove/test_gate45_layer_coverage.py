@@ -58,6 +58,7 @@ def test_cleanup_never_follows_replaced_worktree_symlink(
     assert marker.read_text() == "unchanged"
 
 
+@pytest.mark.legacy_in_process
 def test_security_probe_helpers_in_process(tmp_path: Path) -> None:
     """Exercise component probes in-process, without claiming downstream refusal."""
     from celina_pkg import evidence, router  # noqa: PLC0415  # Explicit active test.

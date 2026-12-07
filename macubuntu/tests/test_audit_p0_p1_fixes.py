@@ -294,6 +294,7 @@ def test_hardware_release_gate_dry_run_and_v45_roadmap(tmp_path: Path):
     assert iso_ledger.anchor_path.parent != iso_ledger.ledger_path.parent
 
 
+@pytest.mark.legacy_in_process
 def test_deep_audit_12_fixes_regression(tmp_path: Path, monkeypatch):
     """Covers all 12 deep-audit security, concurrency, protocol, hardware, and shell fixes."""
     import os
@@ -657,6 +658,7 @@ def test_copy_and_write_root_file_preserve_0755_0644_under_umask_077(tmp_path: P
     assert "chmod 644 /etc/systemd/system/ollama.service" in celina_inst
 
 
+@pytest.mark.legacy_in_process
 def test_everyday_web_open_curated_install_and_wayland_edge_glow(monkeypatch):
     """Regression test for everyday usability fixes: web apps/URLs, search, approval-gated
     Flathub installs, native Wayland Edge Lighting D-Bus bridge, and auto-reconnecting top bar."""
@@ -775,6 +777,7 @@ def test_everyday_web_open_curated_install_and_wayland_edge_glow(monkeypatch):
         assert list(Path(td).iterdir()) == []
 
 
+@pytest.mark.legacy_in_process
 def test_six_everyday_agents_and_multi_agent_trainer(tmp_path: Path, monkeypatch):
     """Verifies all 6 Everyday Agents and honest broker-unavailable trainer readiness,
     browser-OCR perception, 3-stage full-home file locator, zero-LLM Keychain Auto-Login,
@@ -1233,6 +1236,7 @@ def test_update10_everyday_trainer_spawns_zero_autoplay_threads(monkeypatch):
     assert not any("autoplay-kick" in name for name in spawned)
 
 
+@pytest.mark.legacy_in_process
 def test_update11_dedup_wiring_remember_tier_bg_api_and_cleanup(tmp_path: Path, monkeypatch):
     """
     Update 11 safe deduplication & wiring regression:

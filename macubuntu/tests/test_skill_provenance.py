@@ -202,6 +202,7 @@ def test_heal_skill_trusted_updates_steps(tmp_db, clean_recorder):
 # ----------------------------------------------------------- replay gate ----
 
 
+@pytest.mark.legacy_in_process
 def test_run_skill_unknown_provenance_denied_before_executor(tmp_db):
     _seed_skill(tmp_db, "mystery")  # no declared provenance -> 'unknown'
     calls = []

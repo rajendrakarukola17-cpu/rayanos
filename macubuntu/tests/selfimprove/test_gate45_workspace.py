@@ -62,6 +62,7 @@ def test_approved_write_rejects_workspace_escapes(
     assert not (sibling / "outside.txt").exists()
 
 
+@pytest.mark.legacy_in_process
 def test_explicit_workspace_and_home_fallback_allow_safe_writes(
     home: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -95,6 +96,7 @@ def test_invalid_explicit_workspace_fails_closed(
     assert not (home / "test.txt").exists()
 
 
+@pytest.mark.legacy_in_process
 def test_approval_callback_cannot_swap_workspace_parent_to_symlink(
     home: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

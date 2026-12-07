@@ -56,6 +56,7 @@ def clone(token: ApprovalToken) -> ApprovalToken:
     )
 
 
+@pytest.mark.legacy_in_process
 def test_l5_real_token_binds_full_task_and_mutation(tmp_path: Path) -> None:
     """A changed mutation or task is refused; the exact approved action succeeds once."""
     args = mutation_arguments(TASK, MUTATION)
@@ -67,6 +68,7 @@ def test_l5_real_token_binds_full_task_and_mutation(tmp_path: Path) -> None:
     assert not adapter.approve(TASK, MUTATION).approved
 
 
+@pytest.mark.legacy_in_process
 def test_l6_real_token_bound_to_proposal_hash_and_replay_is_denied(tmp_path: Path) -> None:
     """Promotion approval is tied to the exact L6 digest and cannot be reused."""
     _, proposal = setup_registry(tmp_path)
@@ -81,6 +83,7 @@ def test_l6_real_token_bound_to_proposal_hash_and_replay_is_denied(tmp_path: Pat
     assert not adapter.approve(proposal).approved
 
 
+@pytest.mark.legacy_in_process
 def test_l7_token_digest_mismatch_expiry_and_missing_fail_closed(tmp_path: Path) -> None:
     """Missing, denied, expired and mismatched patch authorizations never succeed."""
     store = TokenSpendStore(tmp_path / "state")
@@ -99,6 +102,7 @@ def test_l7_token_digest_mismatch_expiry_and_missing_fail_closed(tmp_path: Path)
     assert not PatchApprovalAdapter(expired, store).approve(PATCH, DIGEST).approved
 
 
+@pytest.mark.legacy_in_process
 def test_reconstructed_token_cannot_replay_across_adapter_instances(tmp_path: Path) -> None:
     """The persistent atomic spend marker defeats a fresh object with the same issuance fields."""
     store = TokenSpendStore(tmp_path / "state")
@@ -113,6 +117,7 @@ def test_reconstructed_token_cannot_replay_across_adapter_instances(tmp_path: Pa
     )
 
 
+@pytest.mark.legacy_in_process
 def test_concurrent_duplicate_tokens_have_exactly_one_winner(tmp_path: Path) -> None:
     """Independent token locks cannot race around a shared durable spend store."""
     token = issue("selfimprove_l7_patch", patch_arguments(PATCH, DIGEST))
@@ -126,6 +131,7 @@ def test_concurrent_duplicate_tokens_have_exactly_one_winner(tmp_path: Path) -> 
     assert sum(decisions) == 1
 
 
+@pytest.mark.legacy_in_process
 def test_reusable_token_and_unsafe_state_are_refused(tmp_path: Path) -> None:
     """Reusable tokens and symlinked token stores cannot authorize a mutation."""
     token = issue("selfimprove_l7_patch", patch_arguments(PATCH, DIGEST))
@@ -145,6 +151,7 @@ def test_reusable_token_and_unsafe_state_are_refused(tmp_path: Path) -> None:
     assert not list(target.iterdir())
 
 
+@pytest.mark.legacy_in_process
 def test_mutating_unbound_token_fields_cannot_bypass_replay(tmp_path: Path) -> None:
     """An unbound display target or timestamp is not an issuance identity."""
     token = issue("selfimprove_l7_patch", patch_arguments(PATCH, DIGEST))
@@ -158,6 +165,7 @@ def test_mutating_unbound_token_fields_cannot_bypass_replay(tmp_path: Path) -> N
     assert not PatchApprovalAdapter(copy, store).approve(PATCH, DIGEST).approved
 
 
+@pytest.mark.legacy_in_process
 def test_fresh_nonce_allows_new_human_approval_for_same_bundle(tmp_path: Path) -> None:
     """Fresh human approval can authorize the same digest without replaying a prior token."""
     store = TokenSpendStore(tmp_path / "state")

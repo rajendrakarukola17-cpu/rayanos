@@ -65,6 +65,7 @@ def test_neither_audit_reader_nor_writer_follows_links(tmp_path, monkeypatch, li
 
 
 @pytest.mark.parametrize("choice", ["redact", "allow"])
+@pytest.mark.legacy_in_process
 def test_planner_cleans_goal_and_previous_tool_output(monkeypatch, tmp_path, choice):
     from celina_pkg import computer_use
 
