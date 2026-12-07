@@ -14,7 +14,6 @@ from celina_pkg import (
     config,
     net_policy,
     skills,
-    state_ops,
 )
 from celina_pkg.tools.metadata import ApprovalCallback
 from pathlib import Path

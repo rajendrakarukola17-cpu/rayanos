@@ -15,7 +15,6 @@ from celina_pkg import (
     gear0_5_1_mirage,
 )
 from celina_pkg.tools.metadata import ApprovalCallback
-from celina_pkg.autonomy import mcp_loader
 
 
 def submit_goal(

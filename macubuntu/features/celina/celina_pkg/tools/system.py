@@ -9,10 +9,9 @@ import json
 import shutil
 from pathlib import Path
 
-from celina_pkg import config, command_runner, net_policy, os_events
+from celina_pkg import command_runner, net_policy, os_events
 from celina_pkg.tools.process import (
     _broker_owned_system_executor_available,
-    _run_capture_env,
     _system_executor_denied,
     run_capture,
 )

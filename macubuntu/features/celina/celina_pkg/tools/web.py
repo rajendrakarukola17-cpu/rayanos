@@ -6,16 +6,13 @@ and time zone lookup. All names are re-exported from
 """
 
 import datetime
-import re
 from html.parser import HTMLParser
-from pathlib import Path
-from typing import Any
 from urllib.parse import parse_qs, quote, unquote, urlparse
 from zoneinfo import ZoneInfo
 
 import defusedxml.ElementTree as ET  # defusedxml: prevents XXE and other XML attacks on untrusted input (audit B314)
 
-from celina_pkg import config, net_policy
+from celina_pkg import net_policy
 from celina_pkg.tools.metadata import tool
 from celina_pkg import cache
 

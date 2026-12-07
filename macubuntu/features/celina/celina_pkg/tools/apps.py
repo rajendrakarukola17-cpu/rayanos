@@ -31,12 +31,10 @@ from celina_pkg.tools.metadata import ApprovalCallback
 log = logging.getLogger("celina.tools")
 from celina_pkg.tools.media import (
     _kick_browser_media_play_async,
-    _mpris_dbus_control,
     control_media,
 )
 from celina_pkg.tools.process import (
     _broker_owned_system_executor_available,
-    _run_capture_env,
     _system_executor_denied,
     launch_detached,
     run_capture,

@@ -237,6 +237,150 @@ for _mod in _DOMAIN_MODULES:
             globals()[_name] = getattr(_mod, _name)
 
 # Functions: re-create with this package's globals (see header note).
+__all__ = [
+    "_APP_NAP_EXCLUDED",
+    "_broker_owned_system_executor_available",
+    "_BROWSER_UA",
+    "_CATASTROPHIC_SHELL_PATTERNS",
+    "_celina_hardware",
+    "_check_apt_package",
+    "_clipboard_child_env",
+    "_coerce_and_filter_tool_args",
+    "_domain_for_tool",
+    "_execute_mcp_perception_actuation",
+    "_filter_rg_output",
+    "_FRUSTRATION_RE",
+    "_is_cross_device",
+    "_is_public_http_url",
+    "_is_sensitive_path",
+    "_is_within_home",
+    "_kick_browser_media_play_async",
+    "_lexical_rank_tools",
+    "_MEDIA_NOISE_TAIL_RE",
+    "_mirage_vision_triage",
+    "_mpris_dbus_control",
+    "_MPRIS_METHOD_MAP",
+    "_PLAY_RESUME_ONLY_WORDS",
+    "_rg_sensitive_globs",
+    "_run_capture_env",
+    "_SAFE_APT_PKG_RE",
+    "_SAFE_DOMAIN_RE",
+    "_SAFE_FLATPAK_ID_RE",
+    "_search_flathub_app",
+    "_semantic_rank_tools",
+    "_SemanticToolIndex",
+    "_SENSITIVE_FILENAMES",
+    "_SENSITIVE_PARTS",
+    "_SKIP_SEARCH_DIRS",
+    "_system_executor_denied",
+    "_trigger_matches",
+    "_trusted_fast_intent_dispatch_available",
+    "_YT_RENDERER_ID_RE",
+    "_YT_VIDEO_ID_RE",
+    "Any",
+    "api_actuators",
+    "app_intents",
+    "app_nap_controller",
+    "approval",
+    "ApprovalCallback",
+    "ApprovalProtocolError",
+    "atexit",
+    "automation",
+    "build_tiered_tool_presentation",
+    "cache",
+    "calendar_bridge",
+    "Callable",
+    "canonical_payload",
+    "capabilities",
+    "code_sandbox",
+    "command_runner",
+    "computer_click",
+    "computer_type",
+    "computer_use",
+    "config",
+    "continuity",
+    "control_connectivity",
+    "control_media",
+    "CURATED_APPS",
+    "CURATED_INSTALLABLE_APPS",
+    "datetime",
+    "documents",
+    "ElementTree",
+    "ET",
+    "evidence",
+    "execute_tool",
+    "gear0_5_1_mirage",
+    "get_clipboard",
+    "get_contextual_tool_schemas",
+    "get_enabled_tool_schemas",
+    "get_hardware_capabilities",
+    "get_highlighted_text",
+    "get_media_title",
+    "get_system_stats",
+    "ghostdesk_click",
+    "guardrails",
+    "handle_fast_install_intent",
+    "handle_fast_intent",
+    "hashlib",
+    "HTMLParser",
+    "inspect",
+    "is_catastrophic_command",
+    "json",
+    "launch_detached",
+    "libreoffice_uno",
+    "list_running_apps",
+    "LOGIN_URLS",
+    "mcp_client",
+    "MEDIA_PLATFORMS",
+    "memory",
+    "net_policy",
+    "open_application",
+    "open_url_safe",
+    "OPT_IN_TOOLS",
+    "os",
+    "os_events",
+    "parse_qs",
+    "Path",
+    "ponytail_skill",
+    "quote",
+    "re",
+    "route_app_audio",
+    "run_capture",
+    "send_notification",
+    "set_brightness",
+    "set_clipboard",
+    "set_timer",
+    "set_volume",
+    "shutil",
+    "signal",
+    "SITE_SEARCH_URLS",
+    "skills",
+    "skilspector_tool",
+    "spotlight_index",
+    "state_ops",
+    "StatusCallback",
+    "submit_goal",
+    "subprocess",
+    "sys",
+    "TaskGlowCallback",
+    "tempfile",
+    "threading",
+    "time",
+    "toggle_app_nap",
+    "tool",
+    "TOOL_BULKHEAD",
+    "TOOL_CIRCUIT_BREAKER",
+    "TOOL_METADATA",
+    "TOOL_SCHEMAS",
+    "unquote",
+    "urlparse",
+    "vision_analyze",
+    "vision_ocr",
+    "WEB_APPS",
+    "writing_tools",
+    "ZoneInfo",
+]
+
 _recreated: dict[str, _types.FunctionType] = {}
 for _mod in _DOMAIN_MODULES:
     for _name, _obj in vars(_mod).items():
@@ -260,7 +404,7 @@ globals().update(_recreated)
 # resolve the same patchable names — e.g. AppNapController checks
 # _broker_owned_system_executor_available). Only plain classes are
 # re-created; anything with a custom metaclass keeps its original class.
-def _recreate_function(_obj):
+def _recreate_function(_obj: _types.FunctionType) -> _types.FunctionType:
     _nf = _types.FunctionType(
         _obj.__code__, globals(), _obj.__name__, _obj.__defaults__, _obj.__closure__
     )
@@ -286,12 +430,19 @@ for _mod in _DOMAIN_MODULES:
                 if isinstance(_v, _types.FunctionType):
                     _ns[_k] = _recreate_function(_v)
                 elif isinstance(_v, (classmethod, staticmethod)):
-                    _ns[_k] = type(_v)(_recreate_function(_v.__func__))
+                    if isinstance(_v.__func__, _types.FunctionType):
+                        _ns[_k] = type(_v)(_recreate_function(_v.__func__))
                 elif isinstance(_v, property):
                     _ns[_k] = property(
-                        _recreate_function(_v.fget) if _v.fget else None,
-                        _recreate_function(_v.fset) if _v.fset else None,
-                        _recreate_function(_v.fdel) if _v.fdel else None,
+                        _recreate_function(_v.fget)
+                        if isinstance(_v.fget, _types.FunctionType)
+                        else None,
+                        _recreate_function(_v.fset)
+                        if isinstance(_v.fset, _types.FunctionType)
+                        else None,
+                        _recreate_function(_v.fdel)
+                        if isinstance(_v.fdel, _types.FunctionType)
+                        else None,
                         _v.__doc__,
                     )
                 else:
@@ -306,7 +457,9 @@ for _mod in _DOMAIN_MODULES:
                     if "__class__" in _fn.__code__.co_freevars:
                         _cells = tuple(
                             _types.CellType(_new_cls) if _var == "__class__" else _cell
-                            for _var, _cell in zip(_fn.__code__.co_freevars, _fn.__closure__)
+                            for _var, _cell in zip(
+                                _fn.__code__.co_freevars, _fn.__closure__, strict=True
+                            )
                         )
                         _patched = _types.FunctionType(
                             _fn.__code__,
@@ -321,9 +474,10 @@ for _mod in _DOMAIN_MODULES:
                         _patched.__qualname__ = _fn.__qualname__
                         _patched.__doc__ = _fn.__doc__
                         _patched.__module__ = __name__
+                        _patched_obj: object = _patched
                         if isinstance(_v, (classmethod, staticmethod)):
-                            _patched = type(_v)(_patched)
-                        setattr(_new_cls, _k, _patched)
+                            _patched_obj = type(_v)(_patched)
+                        setattr(_new_cls, _k, _patched_obj)
             _recreated_classes[_name] = _new_cls
 globals().update(_recreated_classes)
 
@@ -334,7 +488,7 @@ for _name, _obj in list(globals().items()):
     if type(_obj) in _recreated_classes.values():
         try:
             _fresh = type(_obj)()
-        except Exception:
+        except Exception:  # noqa: S112  # Intentional: a class whose constructor needs arguments keeps its domain-module instance; rebinding is best-effort.
             continue
         if _fresh.__dict__ == _obj.__dict__:
             globals()[_name] = _fresh
@@ -342,6 +496,8 @@ del _recreated_classes
 
 # Dispatch maps must point at the re-created functions so that
 # ``tools._APPROVAL_TOOL_MAP["write_file"] is tools.write_file`` holds.
+_AUTO_TOOL_MAP: dict[str, Callable[..., Any]] = globals().get("_AUTO_TOOL_MAP", {})
+_APPROVAL_TOOL_MAP: dict[str, Callable[..., Any]] = globals().get("_APPROVAL_TOOL_MAP", {})
 for _map_name in ("_AUTO_TOOL_MAP", "_APPROVAL_TOOL_MAP"):
     _tool_map = globals().get(_map_name)
     if isinstance(_tool_map, dict):

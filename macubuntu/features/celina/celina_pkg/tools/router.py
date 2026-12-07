@@ -33,11 +33,9 @@ from celina_pkg import (
     evidence,
     gear0_5_1_mirage,
     guardrails,
-    memory,
     net_policy,
     os_events,
     ponytail_skill,
-    privacy,
     skills,
     skilspector_tool,
     spotlight_index,
@@ -139,9 +137,6 @@ from celina_pkg.tools.web import (
     web_search,
 )
 from celina_pkg.approval_broker import ApprovalProtocolError, canonical_payload
-from celina_pkg.autonomy import mcp_loader
-from celina_pkg.tools.process import run_capture
-from celina_pkg.tools.safety import is_catastrophic_command
 
 try:
     from .. import embeddings  # noqa: PLC0415

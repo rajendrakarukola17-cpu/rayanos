@@ -6,11 +6,8 @@ argument-bound approval. All names are re-exported from
 """
 
 from typing import Any
-import ast as _ast
-import fnmatch
 import os
 import shutil
-import subprocess
 from pathlib import Path
 
 from celina_pkg import (
@@ -24,10 +21,7 @@ from celina_pkg import (
 from celina_pkg.tools.metadata import ApprovalCallback, tool
 from celina_pkg.tools.process import run_capture
 from celina_pkg.tools.safety import (
-    _CATASTROPHIC_SHELL_PATTERNS,
     _PROTECTED_PROCESSES,
-    _SENSITIVE_FILENAMES,
-    _SENSITIVE_PARTS,
     _SKIP_SEARCH_DIRS,
     _filter_rg_output,
     _is_cross_device,
@@ -35,7 +29,6 @@ from celina_pkg.tools.safety import (
     _is_within_home,
     _rg_sensitive_globs,
 )
-from celina_pkg.tools.shell import _build_bwrap_command, _can_use_bwrap
 from urllib.parse import quote
 import re
 from celina_pkg.tools.apps import app_nap_controller, open_application

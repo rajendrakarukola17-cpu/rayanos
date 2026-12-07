@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import time
 
-from celina_pkg import config, memory
+from celina_pkg import memory
 from celina_pkg.tools.process import (
     _broker_owned_system_executor_available,
     _clipboard_child_env,

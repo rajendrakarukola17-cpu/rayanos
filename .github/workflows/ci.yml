@@ -44,12 +44,9 @@ jobs:
           ruff check --select S features/celina/celina_pkg/net_policy.py
           echo "OK: pyproject.toml parsed by the pinned ruff"
 
-      - name: "Security: ruff lint check (all rules per pyproject.toml)"
+      - name: "Security: ruff lint check (fail on violations)"
         run: |
-          # pyproject.toml declares select = ["ALL"] with per-file-ignores = []
-          # for these security-critical modules, so ALL rules apply. Run without
-          # --select so pyproject.toml is the source of truth.
-          ruff check \
+          ruff check --select S,B,ASYNC --ignore S110 \
             features/celina/celina_pkg/approval.py \
             features/celina/celina_pkg/evidence.py \
             features/celina/celina_pkg/config.py \

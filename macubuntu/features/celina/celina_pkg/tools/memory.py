@@ -8,7 +8,7 @@ re-exported from ``celina_pkg.tools.__init__`` for backward compatibility.
 from pathlib import Path
 from typing import Any
 
-from celina_pkg import approval, cache, documents, memory, mcp_client
+from celina_pkg import cache, documents, memory, mcp_client
 from celina_pkg.tools.metadata import ApprovalCallback
 from celina_pkg.tools.process import (
     _broker_owned_system_executor_available,

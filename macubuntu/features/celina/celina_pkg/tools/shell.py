@@ -8,7 +8,6 @@ run_shell_command, and run_python_sandbox. All names are re-exported from
 import os
 import shutil
 import tempfile
-import time
 from pathlib import Path
 
 from celina_pkg import (
@@ -18,7 +17,6 @@ from celina_pkg import (
 )
 from celina_pkg.tools.metadata import ApprovalCallback
 from celina_pkg.tools.safety import is_catastrophic_command
-from celina_pkg.tools.system import _celina_hardware
 import subprocess
 import sys
 

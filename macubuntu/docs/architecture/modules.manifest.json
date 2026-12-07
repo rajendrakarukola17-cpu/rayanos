@@ -1119,15 +1119,15 @@
     },
     "celina_pkg.tools.safety": {
       "class": "optional",
-      "inbound": 5
+      "inbound": 4
     },
     "celina_pkg.tools.shell": {
       "class": "optional",
-      "inbound": 2
+      "inbound": 1
     },
     "celina_pkg.tools.system": {
       "class": "optional",
-      "inbound": 3
+      "inbound": 2
     },
     "celina_pkg.tools.vision": {
       "class": "optional",

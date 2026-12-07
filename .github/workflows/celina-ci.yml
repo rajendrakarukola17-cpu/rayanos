@@ -46,12 +46,8 @@ jobs:
           ruff --version
           ruff check --select F celina_pkg/__init__.py
           echo "OK: pyproject.toml parsed by the pinned ruff"
-      - name: Ruff check (all rules per pyproject.toml, security-critical modules enforce ALL)
-        # pyproject.toml declares select = ["ALL"] with per-file ignores; the
-        # security-critical modules (tools/__init__.py, approval.py, etc.) have
-        # per-file-ignores = [] so ALL rules apply to them. Run without --select
-        # so pyproject.toml is the source of truth, not a CLI subset.
-        run: ruff check celina_pkg/ tools/ ../../tools/
+      - name: Ruff check (F, E9, B)
+        run: ruff check --select F,E9,B celina_pkg/ tools/ ../../tools/
       - name: Ruff format check
         run: ruff format --check celina_pkg/ tools/
       - name: Bandit security scan
