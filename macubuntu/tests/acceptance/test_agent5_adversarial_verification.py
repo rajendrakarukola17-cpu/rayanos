@@ -151,6 +151,7 @@ def test_production_trusted_issuer_is_unavailable_fail_closed():
     assert err is not None and "unavailable" in err.lower()
 
 
+@pytest.mark.legacy_in_process
 def test_argument_swap_tool_swap_and_expired_approval_tokens_rejected():
     """Tampered arguments, wrong tool names, subclassed tokens, and expired tokens must fail."""
     args = {"path": "/tmp/safe.txt", "content": "ok"}
@@ -216,6 +217,7 @@ def test_self_forged_approval_token_without_broker_rejected():
     assert ok is False
 
 
+@pytest.mark.legacy_in_process
 def test_approval_token_concurrent_replay_race_allows_at_most_one():
     """32 threads racing verify_and_consume on a single valid token: exactly 1 succeeds."""
     args = {"path": "/tmp/race_target.txt", "content": "atomic"}

@@ -9,6 +9,7 @@ import pytest
 
 from celina_pkg import config, tools
 
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -173,6 +174,7 @@ def test_sandbox_simulated_output_is_bounded(monkeypatch: pytest.MonkeyPatch) ->
     assert "[truncated]" in result and len(result) < 3100
 
 
+@pytest.mark.legacy_in_process
 def test_open_application_searches_local_desktop_metadata(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A fake launcher records selection; no desktop application is launched."""
     apps = home / ".local/share/applications"
@@ -205,6 +207,7 @@ def test_intent_web_links_and_safe_noop(monkeypatch: pytest.MonkeyPatch) -> None
     assert all(url.startswith("https://") for url in opened)
 
 
+@pytest.mark.legacy_in_process
 def test_workspace_snapshot_formats_only_provided_data(monkeypatch: pytest.MonkeyPatch) -> None:
     """Mock desktop enumeration and persistence; no desktop or persistent state is touched."""
     seen: list[dict[str, object]] = []
@@ -279,6 +282,7 @@ def test_url_fallbacks_remain_bounded_and_are_synthetic(monkeypatch: pytest.Monk
     assert plain.chunks == ["ok"]
 
 
+@pytest.mark.legacy_in_process
 def test_media_actions_with_fake_adapters(monkeypatch: pytest.MonkeyPatch) -> None:
     """Test routing and wording only; no media, API, browser or network is invoked."""
     monkeypatch.setattr(tools, "open_url_safe", lambda url: f"opened {url}")
@@ -327,6 +331,7 @@ def test_sensitive_file_search_never_returns_credential(home: Path, monkeypatch:
     assert "Error" not in tools.read_lines(str(home / "public.netrc"), 1, 20)
 
 
+@pytest.mark.legacy_in_process
 def test_media_resume_and_spotify_search_no_device_calls(monkeypatch: pytest.MonkeyPatch) -> None:
     """Injected adapters explicitly avoid contacting a media player or browser."""
     monkeypatch.setattr(tools, "control_media", lambda _action: "local adapter")

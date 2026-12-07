@@ -255,6 +255,91 @@ for _mod in _DOMAIN_MODULES:
             _recreated[_name] = _nf
 globals().update(_recreated)
 
+
+# Classes: re-create with this package's globals as well (their methods
+# resolve the same patchable names — e.g. AppNapController checks
+# _broker_owned_system_executor_available). Only plain classes are
+# re-created; anything with a custom metaclass keeps its original class.
+def _recreate_function(_obj):
+    _nf = _types.FunctionType(
+        _obj.__code__, globals(), _obj.__name__, _obj.__defaults__, _obj.__closure__
+    )
+    _nf.__kwdefaults__ = _obj.__kwdefaults__
+    _nf.__annotations__ = _obj.__annotations__
+    _nf.__dict__.update(_obj.__dict__)
+    _nf.__qualname__ = _obj.__qualname__
+    _nf.__doc__ = _obj.__doc__
+    _nf.__module__ = __name__
+    return _nf
+
+
+_recreated_classes: dict[str, type] = {}
+for _mod in _DOMAIN_MODULES:
+    for _name, _obj in vars(_mod).items():
+        if _name.startswith("__") or _name in _recreated_classes:
+            continue
+        if isinstance(_obj, type) and _obj.__module__ == _mod.__name__ and type(_obj) is type:
+            _ns: dict[str, object] = {}
+            for _k, _v in vars(_obj).items():
+                if _k in ("__dict__", "__weakref__"):
+                    continue
+                if isinstance(_v, _types.FunctionType):
+                    _ns[_k] = _recreate_function(_v)
+                elif isinstance(_v, (classmethod, staticmethod)):
+                    _ns[_k] = type(_v)(_recreate_function(_v.__func__))
+                elif isinstance(_v, property):
+                    _ns[_k] = property(
+                        _recreate_function(_v.fget) if _v.fget else None,
+                        _recreate_function(_v.fset) if _v.fset else None,
+                        _recreate_function(_v.fdel) if _v.fdel else None,
+                        _v.__doc__,
+                    )
+                else:
+                    _ns[_k] = _v
+            _new_cls = type(_name, _obj.__bases__, _ns)
+            # Zero-arg super() reads the __class__ closure cell, which
+            # still points at the original class; re-point it at the
+            # re-created class or super() raises TypeError.
+            for _k, _v in list(vars(_new_cls).items()):
+                _fn = getattr(_v, "__func__", _v)
+                if isinstance(_fn, _types.FunctionType) and _fn.__closure__:
+                    if "__class__" in _fn.__code__.co_freevars:
+                        _cells = tuple(
+                            _types.CellType(_new_cls) if _var == "__class__" else _cell
+                            for _var, _cell in zip(_fn.__code__.co_freevars, _fn.__closure__)
+                        )
+                        _patched = _types.FunctionType(
+                            _fn.__code__,
+                            globals(),
+                            _fn.__name__,
+                            _fn.__defaults__,
+                            _cells,
+                        )
+                        _patched.__kwdefaults__ = _fn.__kwdefaults__
+                        _patched.__annotations__ = _fn.__annotations__
+                        _patched.__dict__.update(_fn.__dict__)
+                        _patched.__qualname__ = _fn.__qualname__
+                        _patched.__doc__ = _fn.__doc__
+                        _patched.__module__ = __name__
+                        if isinstance(_v, (classmethod, staticmethod)):
+                            _patched = type(_v)(_patched)
+                        setattr(_new_cls, _k, _patched)
+            _recreated_classes[_name] = _new_cls
+globals().update(_recreated_classes)
+
+# Module-level instances of re-created classes (e.g. app_nap_controller):
+# rebind to the re-created class when a fresh instance is state-identical,
+# so their methods resolve this namespace too.
+for _name, _obj in list(globals().items()):
+    if type(_obj) in _recreated_classes.values():
+        try:
+            _fresh = type(_obj)()
+        except Exception:
+            continue
+        if _fresh.__dict__ == _obj.__dict__:
+            globals()[_name] = _fresh
+del _recreated_classes
+
 # Dispatch maps must point at the re-created functions so that
 # ``tools._APPROVAL_TOOL_MAP["write_file"] is tools.write_file`` holds.
 for _map_name in ("_AUTO_TOOL_MAP", "_APPROVAL_TOOL_MAP"):
