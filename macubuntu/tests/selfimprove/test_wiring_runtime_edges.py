@@ -192,6 +192,7 @@ def test_worker_rejects_loaded_target_mismatch(
         _runtime_eval._run(isolated)  # noqa: SLF001
 
 
+@pytest.mark.legacy_in_process
 def test_expired_wall_token_fails_closed(tmp_path: Path) -> None:
     """Wall-clock expiry is checked independently of monotonic expiry."""
     token, _ = request_bound_approval("selfimprove_l7_patch", {}, lambda _a, _b: True)
@@ -244,3 +245,4 @@ def test_cli_disabled_and_malformed_worker_response(
     env = {"SELFIMPROVE_ENABLED": "1", "SELFIMPROVE_EVAL_HARNESS": "1"}
     assert cli.main(["eval", "--state-dir", str(tmp_path / "state")], env=env) == DENIED
     assert "invalid worker response" in capsys.readouterr().err
+

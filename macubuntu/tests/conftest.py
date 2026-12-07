@@ -63,6 +63,33 @@ def pytest_configure(config):
 
 
 @pytest.fixture(autouse=True)
+def _restore_broker_seam_state():
+    """Restore broker/issuer seam functions after every test.
+
+    Some code paths under test (e.g. the self-improve eval worker's
+    simulated issuer) assign these seams directly instead of via
+    monkeypatch, which leaks the patched value into later tests.
+    Snapshot whatever is loaded before the test and restore it after,
+    so test order cannot change the fail-closed default. Defined
+    before _test_broker_semantics so its snapshot predates that
+    fixture's monkeypatching and its restore runs last.
+    """
+    targets = [
+        ("celina_pkg.approval", "_trusted_issuer_available"),
+        ("celina_pkg.autonomy.mcp_loader", "_trusted_mcp_broker_available"),
+        *_BROKER_EXECUTOR_SEAMS,
+    ]
+    saved = {}
+    for module_name, attr in targets:
+        module = sys.modules.get(module_name)
+        if module is not None and hasattr(module, attr):
+            saved[(module, attr)] = getattr(module, attr)
+    yield
+    for (module, attr), value in saved.items():
+        setattr(module, attr, value)
+
+
+@pytest.fixture(autouse=True)
 def _test_broker_semantics(monkeypatch, request):
     """Keep production fail-closed broker/issuer seams unpatched by default.
 

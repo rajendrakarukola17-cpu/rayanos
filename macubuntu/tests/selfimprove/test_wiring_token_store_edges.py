@@ -12,6 +12,8 @@ from celina_pkg.approval import request_bound_approval
 from celina_pkg.selfimprove.wiring import _token_store
 from celina_pkg.selfimprove.wiring._token_store import TokenSpendStore
 
+pytestmark = pytest.mark.legacy_in_process
+
 _TOOL = "selfimprove_l7_patch"
 _ARGS: dict[str, object] = {"proposal_id": "patch1", "bundle_hash": "a" * 64}
 
