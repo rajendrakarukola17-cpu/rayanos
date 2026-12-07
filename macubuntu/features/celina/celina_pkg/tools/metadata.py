@@ -6,7 +6,14 @@ Provides the `@tool` declarative decorator and the `TOOL_METADATA` /
 """
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, TypeAlias
+
+# Callback types shared by the tools package and its domain modules.
+# (Defined here, the dependency-free base module, so domain modules can
+# import them without a cycle through tools/__init__.)
+ApprovalCallback: TypeAlias = Callable[[str, str], bool]
+StatusCallback: TypeAlias = Callable[[str], None]
+TaskGlowCallback: TypeAlias = Callable[[bool], None]
 
 TOOL_METADATA: dict[str, dict[str, Any]] = {}
 OPT_IN_TOOLS: frozenset[str] = frozenset(

@@ -13,13 +13,13 @@ import subprocess
 from pathlib import Path
 
 from celina_pkg import (
-    ApprovalCallback,
     approval,
     command_runner,
     config,
     documents,
     state_ops,
 )
+from celina_pkg.tools.metadata import ApprovalCallback
 from celina_pkg.tools.process import run_capture
 from celina_pkg.tools.safety import (
     _CATASTROPHIC_SHELL_PATTERNS,
@@ -548,7 +548,9 @@ def edit_file(
                 fh.write(new_text)
             os.replace(tmp_name, target)
             state_ops.get_undo_journal().finalize_mutation(aid, succeeded=True)
-            return f"Edited '{target}': replaced {len(old_str)} byte(s) with {len(new_str)} byte(s)."
+            return (
+                f"Edited '{target}': replaced {len(old_str)} byte(s) with {len(new_str)} byte(s)."
+            )
         except Exception:
             try:
                 os.unlink(tmp_name)

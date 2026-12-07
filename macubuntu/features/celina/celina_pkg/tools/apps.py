@@ -15,15 +15,19 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlparse
 
+import logging
+
 from celina_pkg import (
     api_actuators,
     automation,
     command_runner,
     config,
-    log,
     memory,
     net_policy,
 )
+from celina_pkg.tools.metadata import ApprovalCallback
+
+log = logging.getLogger("celina.tools")
 from celina_pkg.tools.media import (
     _kick_browser_media_play_async,
     _mpris_dbus_control,

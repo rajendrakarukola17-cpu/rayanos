@@ -10,7 +10,11 @@ import subprocess
 import threading
 import time
 
-from celina_pkg import automation, command_runner, config, log
+import logging
+
+from celina_pkg import automation, command_runner, config
+
+log = logging.getLogger("celina.tools")
 from celina_pkg.tools.process import (
     _broker_owned_system_executor_available,
     _system_executor_denied,

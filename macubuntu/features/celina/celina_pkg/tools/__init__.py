@@ -170,10 +170,9 @@ from celina_pkg.tools.router import (  # noqa: E402
 
 from typing import TypeAlias
 
-ApprovalCallback: TypeAlias = Callable[[str, str], bool]
-StatusCallback: TypeAlias = Callable[[str], None]
+from celina_pkg.tools.metadata import ApprovalCallback, StatusCallback, TaskGlowCallback
+
 PrivacyConsentCallback: TypeAlias = privacy.PrivacyConsentCallback
-TaskGlowCallback: TypeAlias = Callable[[bool], None]
 
 
 def _resolve_search_base(directory: str) -> Path:
@@ -2133,10 +2132,3 @@ def compose_message(
     if recipient:
         open_application(recipient)
     return "Message copied to Wayland clipboard (press Ctrl+V to paste and send)."
-
-
-# ============================================================================
-# OpenAI / Ollama Function-Calling Schemas & Dispatcher
-# ============================================================================
-
-TOOL_SCHEMAS: list[dict[str, Any]] = [

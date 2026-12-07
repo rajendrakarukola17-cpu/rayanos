@@ -8,10 +8,10 @@ are re-exported from ``celina_pkg.tools.__init__`` for backward compatibility.
 from typing import Any
 
 from celina_pkg import (
-    ApprovalCallback,
     approval,
     config,
 )
+from celina_pkg.tools.metadata import ApprovalCallback
 from celina_pkg.autonomy import mcp_loader
 
 

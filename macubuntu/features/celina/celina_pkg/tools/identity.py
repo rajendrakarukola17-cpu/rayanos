@@ -8,13 +8,13 @@ and trigger_iot_webhook. All names are re-exported from
 from typing import Any
 
 from celina_pkg import (
-    ApprovalCallback,
     approval,
     automation,
     config,
     net_policy,
     state_ops,
 )
+from celina_pkg.tools.metadata import ApprovalCallback
 
 
 def transcribe_system_audio_tool(

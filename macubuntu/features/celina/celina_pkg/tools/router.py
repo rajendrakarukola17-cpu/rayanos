@@ -15,18 +15,113 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from collections.abc import Callable
+
 from celina_pkg import (
-    ApprovalCallback,
-    StatusCallback,
-    TaskGlowCallback,
+    app_intents,
     approval,
+    automation,
+    calendar_bridge,
     capabilities,
+    code_sandbox,
+    command_runner,
+    computer_use,
     config,
+    continuity,
+    documents,
+    embeddings,
     evidence,
+    gear0_5_1_mirage,
     guardrails,
     memory,
     net_policy,
+    os_events,
+    ponytail_skill,
     privacy,
+    skills,
+    skilspector_tool,
+    spotlight_index,
+    writing_tools,
+)
+from celina_pkg.tools.metadata import ApprovalCallback, StatusCallback, TaskGlowCallback
+from celina_pkg.privacy import PrivacyConsentCallback
+from celina_pkg.tools.apps import (
+    _FRUSTRATION_RE,
+    _SAFE_APT_PKG_RE,
+    _SAFE_FLATPAK_ID_RE,
+    _clean_media_query,
+    _get_preferred_music_platform,
+    _open_media_play,
+    control_connectivity,
+    list_running_apps,
+    open_application,
+    open_url_safe,
+    toggle_app_nap,
+)
+from celina_pkg.tools.clipboard import (
+    get_clipboard,
+    get_highlighted_text,
+    set_clipboard,
+    set_timer,
+)
+from celina_pkg.tools.files import (
+    close_application,
+    compose_message,
+    edit_file,
+    grep_code,
+    libreoffice_edit,
+    list_files,
+    move_file,
+    read_file,
+    read_function_signatures,
+    read_lines,
+    search_files,
+    search_in_files,
+    trash_file,
+    write_file,
+)
+from celina_pkg.tools.identity import (
+    save_workspace_snapshot,
+    set_assistant_identity,
+    transcribe_system_audio_tool,
+    trigger_iot_webhook,
+)
+from celina_pkg.tools.media import (
+    control_media,
+)
+from celina_pkg.tools.memory import (
+    _cached_read_document,
+    cache_status,
+    clear_cache,
+    link_knowledge,
+    manage_goal,
+    mcp_call_tool,
+    mcp_list_servers,
+    mcp_list_tools,
+    remember_fact,
+    search_memory,
+)
+from celina_pkg.tools.process import (
+    launch_detached,
+)
+from celina_pkg.tools.shell import (
+    run_python_sandbox,
+    run_shell_command,
+)
+from celina_pkg.tools.system import (
+    get_hardware_capabilities,
+    get_system_stats,
+    route_app_audio,
+    set_brightness,
+    set_volume,
+)
+from celina_pkg.tools.web import (
+    fetch_url_text,
+    fetch_webpage,
+    get_current_time_zone,
+    get_news_headlines,
+    get_weather,
+    web_search,
 )
 from celina_pkg.approval_broker import ApprovalProtocolError, canonical_payload
 from celina_pkg.autonomy import mcp_loader
@@ -1982,7 +2077,7 @@ def _execute_mcp_perception_actuation(
         approval_cb,
         title=f"Approve MCP {celina_tool_name} ({server})?",
         target=f"mcp://{server}/{route['remote_tool']} ({transport})",
-        extra_warning="External MCP server call G«ˆ Tier-2 approval required by policy.",
+        extra_warning="External MCP server call ‚Äî Tier-2 approval required by policy.",
     )
     if deny_err:
         return deny_err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
@@ -2042,7 +2137,7 @@ def _mirage_vision_triage(
         result = mirage.perceive(image_path, lang=lang, ram_tier=tier)
         if not result.ok:
             return None, result
-        # Mirage succeeded without escalation G«ˆ return compact record
+        # Mirage succeeded without escalation ‚Äî return compact record
         return result.to_compact_llm_record(), result
     except Exception:
         return None, None
@@ -2064,7 +2159,7 @@ def vision_ocr(
 
             err = capture_screenshot(Path(tmp_path))
             if err:
-                # Screenshot failed G«ˆ fall through to MCP
+                # Screenshot failed ‚Äî fall through to MCP
                 pass
             else:
                 mirage_record, mirage_result = _mirage_vision_triage(
@@ -2074,18 +2169,18 @@ def vision_ocr(
                 )
                 if mirage_record is not None and mirage_result is not None:
                     if not mirage_result.escalate_to_vlm:
-                        # Mirage OCR was sufficient G«ˆ return compact record
+                        # Mirage OCR was sufficient ‚Äî return compact record
                         import json as _json
 
                         return _json.dumps(mirage_record, ensure_ascii=False)
-                    # Mirage signals escalation G«ˆ fall through to MCP/heavy VLM
+                    # Mirage signals escalation ‚Äî fall through to MCP/heavy VLM
         finally:
             try:
                 os.unlink(tmp_path)
             except OSError:
                 pass
     except Exception:  # noqa: S110  # Intentional: catch-and-swallow for optional dependency; failure is non-fatal
-        # Mirage not available or any error G«ˆ fall through to MCP
+        # Mirage not available or any error ‚Äî fall through to MCP
         pass
 
     args = {"region": str(region or "full"), "language": str(language or "en")}
@@ -2453,7 +2548,7 @@ def get_contextual_tool_schemas(
     """Hybrid Domain + Lexical Tool Router (v4.3):
     1. Matches word-boundary domain triggers (EN / TE / HI) & active window hints across 8 focused domains.
     2. Runs a zero-dependency lexical fallback scorer over all 78 tool names/descriptions when phrasing
-       is unexpected so NO valid tool is silently pruned out, while keeping prompt tokens lean for 1.7BG«Ù4B models.
+       is unexpected so NO valid tool is silently pruned out, while keeping prompt tokens lean for 1.7B‚Äì4B models.
     Returns (pruned_schemas, active_domain_names).
     """
     all_enabled = get_enabled_tool_schemas()
@@ -2519,7 +2614,7 @@ def get_contextual_tool_schemas(
 
     pruned = [t for t in all_enabled if t["function"]["name"] in selected_tools]
 
-    # D3: Filter presentation by capability boundary G«ˆ never show tools
+    # D3: Filter presentation by capability boundary ‚Äî never show tools
     # the OS capability manifest says cannot run (fail-closed).
     presentable = []
     for t in pruned:
@@ -2935,18 +3030,18 @@ def handle_fast_intent(text: str, approval_cb: ApprovalCallback | None = None) -
         "current time",
         "time entha",
         "samayam entha",
-        "a¶Éa¶Ía¶´a¶Ï a¶ƒa¶Èa¶Ò",
-        "a¶+a¶´a¶ªa¶È a¶ƒa¶Èa¶Ò",
+        "‡∞ü‡±à‡∞Æ‡±ç ‡∞é‡∞Ç‡∞§",
+        "‡∞∏‡∞Æ‡∞Ø‡∞Ç ‡∞é‡∞Ç‡∞§",
         "samay kya hua",
         "time kya hua",
-        "aÒ+aÒ´aÒª aÒÚa—ÏaÒªaÒ+ aÒ¶a—¸aÒÂ",
-        "aÒÉaÒ+aÒÁaÒ´ aÒÚa—ÏaÒªaÒ+ aÒ¶a—Í",
+        "‡§∏‡§Æ‡§Ø ‡§ï‡•ç‡§Ø‡§æ ‡§π‡•Å‡§Ü",
+        "‡§ü‡§æ‡§á‡§Æ ‡§ï‡•ç‡§Ø‡§æ ‡§π‡•à",
     }:
         now_str = datetime.datetime.now().strftime("%I:%M %p")
         if any("\u0c00" <= c <= "\u0c7f" for c in text):
-            return f"a¶Áa¶¨a¶Ïa¶¨a¶¸a¶Ìa¶¸ a¶+a¶´a¶ªa¶È {now_str}."
+            return f"‡∞á‡∞™‡±ç‡∞™‡±Å‡∞°‡±Å ‡∞∏‡∞Æ‡∞Ø‡∞Ç {now_str}."
         if any("\u0900" <= c <= "\u097f" for c in text):
-            return f"aÒ‡aÒ°a—« aÒ+aÒ´aÒª {now_str} aÒ¶a—Ía—Ò"
+            return f"‡§Ö‡§≠‡•Ä ‡§∏‡§Æ‡§Ø {now_str} ‡§π‡•à‡•§"
         return f"It is currently {now_str}."
 
     # Preserve pure conversions/calculations while direct actuator paths are
@@ -2954,7 +3049,7 @@ def handle_fast_intent(text: str, approval_cb: ApprovalCallback | None = None) -
     if not _trusted_fast_intent_dispatch_available():
         conv = spotlight_index.convert_units(text)
         if conv:
-            return f"=Éˆ‰ {conv}"
+            return f"üîÑ {conv}"
         if (
             any(ch.isdigit() for ch in text)
             and any(op in text for op in "+-*/^")
@@ -2962,23 +3057,23 @@ def handle_fast_intent(text: str, approval_cb: ApprovalCallback | None = None) -
         ):
             calc = spotlight_index.safe_calculate(text)
             if calc is not None:
-                return f"=É∫´ {text.strip()} = {calc}"
+                return f"üßÆ {text.strip()} = {calc}"
         return None
 
     if low in {
         "unmute",
         "unmute audio",
         "unmute volume",
-        "a¶‡a¶øa¶ÏG«Óa¶´a¶Ïa¶ªa¶Èa¶Éa¶Ï",
-        "a¶‡a¶øa¶Ïa¶´a¶Ïa¶ªa¶Èa¶Éa¶Ï",
-        "aÒ‡aÒøaÒ´a—ÏaÒªa—ÈaÒÉ",
-        "aÒÂaÒ¶aÒ+aÒ£aÒ+ aÒ‹aÒ+aÒ¶a—È aÒÚaÒ¶a—Ô",
+        "‡∞Ö‡∞®‡±ç‚Äå‡∞Æ‡±ç‡∞Ø‡±Ç‡∞ü‡±ç",
+        "‡∞Ö‡∞®‡±ç‡∞Æ‡±ç‡∞Ø‡±Ç‡∞ü‡±ç",
+        "‡§Ö‡§®‡§Æ‡•ç‡§Ø‡•Ç‡§ü",
+        "‡§Ü‡§µ‡§æ‡§ú‡§º ‡§ö‡§æ‡§≤‡•Ç ‡§ï‡§∞‡•ã",
     }:
         return set_volume(mute=False)
-    if low in {"mute", "mute audio", "mute volume", "a¶´a¶Ïa¶ªa¶Èa¶Éa¶Ï", "aÒÂaÒ¶aÒ+aÒ£aÒ+ aÒºaÒÈaÒ™ aÒÚaÒ¶a—Ô", "aÒÂaÒ¶aÒ+aÒ£aÒ+ aÒºaÒÈaÒ™", "aÒ´a—ÏaÒªa—ÈaÒÉ"}:
+    if low in {"mute", "mute audio", "mute volume", "‡∞Æ‡±ç‡∞Ø‡±Ç‡∞ü‡±ç", "‡§Ü‡§µ‡§æ‡§ú‡§º ‡§¨‡§Ç‡§¶ ‡§ï‡§∞‡•ã", "‡§Ü‡§µ‡§æ‡§ú‡§º ‡§¨‡§Ç‡§¶", "‡§Æ‡•ç‡§Ø‡•Ç‡§ü"}:
         return set_volume(mute=True)
 
-    m_vol = re.fullmatch(r"(?:set\s+)?(?:volume|a¶¶a¶+a¶¶a¶Ïa¶ªa¶Èa¶´a¶Ï|aÒÂaÒ¶aÒ+aÒ£aÒ+|aÒ¶a—ÎaÒ¶a—ÏaÒªa—ÈaÒ´)(?:\s+to)?\s+(\d{1,3})%?", low)
+    m_vol = re.fullmatch(r"(?:set\s+)?(?:volume|‡∞µ‡∞æ‡∞≤‡±ç‡∞Ø‡±Ç‡∞Æ‡±ç|‡§Ü‡§µ‡§æ‡§ú‡§º|‡§µ‡•â‡§≤‡•ç‡§Ø‡•Ç‡§Æ)(?:\s+to)?\s+(\d{1,3})%?", low)
     if m_vol:
         return set_volume(level=int(m_vol.group(1)))
     if low in {
@@ -2986,9 +3081,9 @@ def handle_fast_intent(text: str, approval_cb: ApprovalCallback | None = None) -
         "louder",
         "increase volume",
         "volume penchu",
-        "a¶¶a¶+a¶¶a¶Ïa¶ªa¶Èa¶´a¶Ï a¶¨a¶Âa¶Èa¶‹a¶¸",
+        "‡∞µ‡∞æ‡∞≤‡±ç‡∞Ø‡±Ç‡∞Æ‡±ç ‡∞™‡±Ü‡∞Ç‡∞ö‡±Å",
         "awaz badhao",
-        "aÒÂaÒ¶aÒ+aÒ£aÒ+ aÒºaÒÛaÒ+aÒ+aÒÙ",
+        "‡§Ü‡§µ‡§æ‡§ú‡§º ‡§¨‡§¢‡§º‡§æ‡§ì",
     }:
         return set_volume(delta=10)
     if low in {
@@ -2996,13 +3091,13 @@ def handle_fast_intent(text: str, approval_cb: ApprovalCallback | None = None) -
         "quieter",
         "decrease volume",
         "volume tagginchu",
-        "a¶¶a¶+a¶¶a¶Ïa¶ªa¶Èa¶´a¶Ï a¶Òa¶˘a¶Ïa¶˘a¶+a¶Èa¶‹a¶¸",
+        "‡∞µ‡∞æ‡∞≤‡±ç‡∞Ø‡±Ç‡∞Æ‡±ç ‡∞§‡∞ó‡±ç‡∞ó‡∞ø‡∞Ç‡∞ö‡±Å",
         "awaz kam karo",
-        "aÒÂaÒ¶aÒ+aÒ£aÒ+ aÒÚaÒ´ aÒÚaÒ¶a—Ô",
+        "‡§Ü‡§µ‡§æ‡§ú‡§º ‡§ï‡§Æ ‡§ï‡§∞‡•ã",
     }:
         return set_volume(delta=-10)
 
-    m_bri = re.fullmatch(r"(?:set\s+)?(?:brightness|a¶ºa¶Ïa¶¶a¶Ía¶Éa¶ÏG«Óa¶øa¶Âa¶+a¶Ï|aÒºa—ÏaÒ¶aÒ+aÒÁaÒÉaÒøa—ÁaÒ+)(?:\s+to)?\s+(\d{1,3})%?", low)
+    m_bri = re.fullmatch(r"(?:set\s+)?(?:brightness|‡∞¨‡±ç‡∞∞‡±à‡∞ü‡±ç‚Äå‡∞®‡±Ü‡∞∏‡±ç|‡§¨‡•ç‡§∞‡§æ‡§á‡§ü‡§®‡•á‡§∏)(?:\s+to)?\s+(\d{1,3})%?", low)
     if m_bri:
         return set_brightness(int(m_bri.group(1)))
 
@@ -3012,15 +3107,15 @@ def handle_fast_intent(text: str, approval_cb: ApprovalCallback | None = None) -
         "toggle media",
         "play pause",
         "play/pause",
-        "a¶¨a¶+a¶É a¶Âa¶¨a¶¸",
-        "a¶¨a¶+a¶É a¶¨a¶Ïa¶¶a¶Á a¶‹a¶Áa¶ªa¶+",
-        "aÒ˘aÒ+aÒøaÒ+ aÒ¶a—ÔaÒÚa—Ô",
-        "aÒ˘aÒ+aÒøaÒ+ aÒ‹aÒ¶aÒ+aÒÙ",
+        "‡∞™‡∞æ‡∞ü ‡∞Ü‡∞™‡±Å",
+        "‡∞™‡∞æ‡∞ü ‡∞™‡±ç‡∞≤‡±á ‡∞ö‡±á‡∞Ø‡∞ø",
+        "‡§ó‡§æ‡§®‡§æ ‡§∞‡•ã‡§ï‡•ã",
+        "‡§ó‡§æ‡§®‡§æ ‡§ö‡§≤‡§æ‡§ì",
     }:
         return control_media("play-pause")
-    if low in {"next track", "skip song", "next song", "a¶Òa¶™a¶¸a¶¨a¶¶a¶+ a¶¨a¶+a¶É", "aÒ‡aÒ˘aÒ¶aÒ+ aÒ˘aÒ+aÒøaÒ+"}:
+    if low in {"next track", "skip song", "next song", "‡∞§‡∞¶‡±Å‡∞™‡∞∞‡∞ø ‡∞™‡∞æ‡∞ü", "‡§Ö‡§ó‡§≤‡§æ ‡§ó‡§æ‡§®‡§æ"}:
         return control_media("next")
-    if low in {"previous track", "prev track", "previous song", "a¶´a¶¸a¶øa¶¸a¶¨a¶Éa¶+ a¶¨a¶+a¶É", "aÒ¨aÒ+aÒ¢aÒ¶aÒ+ aÒ˘aÒ+aÒøaÒ+"}:
+    if low in {"previous track", "prev track", "previous song", "‡∞Æ‡±Å‡∞®‡±Å‡∞™‡∞ü‡∞ø ‡∞™‡∞æ‡∞ü", "‡§™‡§ø‡§õ‡§≤‡§æ ‡§ó‡§æ‡§®‡§æ"}:
         return control_media("previous")
     if low in {"what's playing", "whats playing", "media status"}:
         return control_media("status")
@@ -3050,8 +3145,8 @@ def handle_fast_intent(text: str, approval_cb: ApprovalCallback | None = None) -
         "todays schedule",
         "calendar events",
         "check my calendar",
-        "a¶øa¶+ a¶Úa¶Ïa¶ªa¶+a¶¶a¶Âa¶Èa¶Ìa¶¶a¶Ï",
-        "aÒ´a—ÁaÒ¶aÒ+ aÒÚa—ÍaÒ¶a—ÁaÒÈaÒÌaÒ¶",
+        "‡∞®‡∞æ ‡∞ï‡±ç‡∞Ø‡∞æ‡∞≤‡±Ü‡∞Ç‡∞°‡∞∞‡±ç",
+        "‡§Æ‡•á‡§∞‡§æ ‡§ï‡•à‡§≤‡•á‡§Ç‡§°‡§∞",
     }:
         return calendar_bridge.get_upcoming_events(days=7)  # type: ignore[no-any-return]  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
     if low in {
@@ -3182,19 +3277,19 @@ def handle_fast_intent(text: str, approval_cb: ApprovalCallback | None = None) -
         if site in LOGIN_URLS:
             opened = open_url_safe(LOGIN_URLS[site])
             return (
-                f"=Éˆ… {opened}\n"
-                f"G«Û Enter your credentials directly in your browser (Celina never reads or stores passwords for security)."
+                f"üîê {opened}\n"
+                f"‚Ä¢ Enter your credentials directly in your browser (Celina never reads or stores passwords for security)."
             )
         if site in WEB_APPS:
             opened = open_url_safe(WEB_APPS[site])
             return (
-                f"=Éˆ… {opened}\n"
-                f"G«Û Sign in directly in your browser (Celina never touches passwords for security)."
+                f"üîê {opened}\n"
+                f"‚Ä¢ Sign in directly in your browser (Celina never touches passwords for security)."
             )
         opened = open_application(f"{site} in web")
         return (
-            f"=Éˆ… {opened}\n"
-            f"G«Û Sign in directly in your browser (Celina never touches passwords for security)."
+            f"üîê {opened}\n"
+            f"‚Ä¢ Sign in directly in your browser (Celina never touches passwords for security)."
         )
 
     # Instant Universal App / Website Launch ("open <any app or website>", "open <anything> in web", "open https://...")
@@ -3226,7 +3321,7 @@ def handle_fast_intent(text: str, approval_cb: ApprovalCallback | None = None) -
 
     conv = spotlight_index.convert_units(text)
     if conv:
-        return f"=Éˆ‰ {conv}"
+        return f"üîÑ {conv}"
     if (
         any(ch.isdigit() for ch in text)
         and any(op in text for op in "+-*/^")
@@ -3234,7 +3329,7 @@ def handle_fast_intent(text: str, approval_cb: ApprovalCallback | None = None) -
     ):
         calc = spotlight_index.safe_calculate(text)
         if calc is not None:
-            return f"=É∫´ {text.strip()} = {calc}"
+            return f"üßÆ {text.strip()} = {calc}"
 
     return None
 
@@ -3345,7 +3440,7 @@ def handle_fast_install_intent(
                 source = "apt"
     elif match is None and dry_run:
         return (
-            f"=É∫¨ Dry-Run Simulation: Would dynamically search Flathub/APT for '{raw_name}', "
+            f"üß™ Dry-Run Simulation: Would dynamically search Flathub/APT for '{raw_name}', "
             f"ask approval, and install (or open https://flathub.org/apps/search?q={quote(raw_name)})."
         )
 
@@ -3355,7 +3450,7 @@ def handle_fast_install_intent(
         cmd_list = ["flatpak", "install", "-y", "--noninteractive", "flathub", app_id]
         cmd_str = " ".join(cmd_list)
         if dry_run:
-            return f"=É∫¨ Dry-Run Simulation: Would ask approval and run `{cmd_str}` to install {display_name}."
+            return f"üß™ Dry-Run Simulation: Would ask approval and run `{cmd_str}` to install {display_name}."
         if not shutil.which("flatpak"):
             url = f"https://flathub.org/apps/{app_id}"
             opened = open_url_safe(url)
@@ -3383,7 +3478,7 @@ def handle_fast_install_intent(
             status_cb(f"Installing {display_name} ({app_id}) from Flathub...")
         res = command_runner.run_command(cmd_list, timeout=300.0)
         if res.ok:
-            return f"G£‡ Installed {display_name} ({app_id}). Say 'open {raw_name}' anytime to launch it."
+            return f"‚úÖ Installed {display_name} ({app_id}). Say 'open {raw_name}' anytime to launch it."
         err_detail = (
             getattr(res, "error", None) or res.stderr or res.stdout or "unknown error"
         ).strip()[-400:]
@@ -3422,7 +3517,7 @@ def handle_fast_install_intent(
             status_cb(f"Installing '{apt_pkg}' via APT...")
         res = command_runner.run_command(cmd_list, timeout=300.0)
         if res.ok:
-            return f"G£‡ Installed '{apt_pkg}' via APT. Say 'open {raw_name}' or run `{apt_pkg}`."
+            return f"‚úÖ Installed '{apt_pkg}' via APT. Say 'open {raw_name}' or run `{apt_pkg}`."
         err_detail = (
             getattr(res, "error", None) or res.stderr or res.stdout or "unknown error"
         ).strip()[-400:]

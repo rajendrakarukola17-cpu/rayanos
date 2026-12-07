@@ -110,10 +110,7 @@ def _search_ddg_html(q: str) -> list[dict[str, str]]:
             )
             body = resp.text or ""
             low = body.lower()
-            if (
-                resp.status_code != 200
-                or "anomaly-modal" in low
-            ):
+            if resp.status_code != 200 or "anomaly-modal" in low:
                 continue
             parser = _DDGParser()
             parser.feed(body)
@@ -140,7 +137,11 @@ def _search_fallback_apis(q: str) -> list[dict[str, str]]:
         abstract = str(data.get("AbstractText") or "").strip()
         if abstract:
             results.append(
-                {"title": str(data.get("Heading") or q), "url": str(data.get("AbstractURL") or ""), "snippet": abstract}
+                {
+                    "title": str(data.get("Heading") or q),
+                    "url": str(data.get("AbstractURL") or ""),
+                    "snippet": abstract,
+                }
             )
         for topic in (data.get("RelatedTopics") or [])[:5]:
             if isinstance(topic, dict) and topic.get("Text"):

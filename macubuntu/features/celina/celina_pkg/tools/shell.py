@@ -12,11 +12,11 @@ import time
 from pathlib import Path
 
 from celina_pkg import (
-    ApprovalCallback,
     approval,
     command_runner,
     config,
 )
+from celina_pkg.tools.metadata import ApprovalCallback
 from celina_pkg.tools.safety import is_catastrophic_command
 from celina_pkg.tools.system import _celina_hardware
 
@@ -35,7 +35,18 @@ def _can_use_bwrap() -> bool:
         import subprocess as _sp
 
         probe = _sp.run(
-            ["bwrap", "--ro-bind", "/", "/", "--tmpfs", "/tmp", "/tmp", "--die-with-parent", "--clearenv", "true"],
+            [
+                "bwrap",
+                "--ro-bind",
+                "/",
+                "/",
+                "--tmpfs",
+                "/tmp",
+                "/tmp",
+                "--die-with-parent",
+                "--clearenv",
+                "true",
+            ],
             capture_output=True,
             timeout=5.0,
         )
@@ -326,9 +337,7 @@ def run_python_sandbox(
         target="python3 -I (no-net, no-bwrap)",
     )
     if deny_err:
-        return (
-            deny_err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
-        )
+        return deny_err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
     ok, err = approval.verify_and_consume(token, "run_python_sandbox", args)
     if not ok:
         return err  # imported fn returns str at runtime; mypy --follow-imports=skip sees Any
