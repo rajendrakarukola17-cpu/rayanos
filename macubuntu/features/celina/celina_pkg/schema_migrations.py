@@ -224,6 +224,14 @@ REGISTRY: Final[dict[str, tuple[Migration, ...]]] = {
                 "CREATE INDEX IF NOT EXISTS idx_notes_title ON notes(title)",
             ),
         ),
+        Migration(
+            version=2,
+            description="P0 fix: add embedding model/version for signed encoding (aafe140/cbcac83)",
+            statements=(
+                "ALTER TABLE memory_vectors ADD COLUMN embedding_model TEXT DEFAULT 'hash-fallback-v1-384'",
+                "ALTER TABLE memory_vectors ADD COLUMN embedding_version TEXT DEFAULT 'int8-signed-v1'",
+            ),
+        ),
     ),
     "gear0_storage": (
         Migration(
