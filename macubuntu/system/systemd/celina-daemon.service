@@ -1,6 +1,14 @@
 [Unit]
-Description=Celina AI Daemon (D-Bus org.macubuntu.Celina + Process Name: celina-daemon)
+Description=Celina AI Daemon — LEGACY ALIAS for org.macubuntu.Celina (DO NOT RUN WITH celina.service)
 Documentation=file:///usr/share/macubuntu/README.md
+# OWNERSHIP: org.macubuntu.Celina D-Bus name is owned by celina.service via
+# system/dbus/org.macubuntu.Celina.service -> systemctl --user start celina.service.
+# celina-daemon.service is a legacy alias kept for rollback compatibility.
+# Running both would race for the same BusName; Conflicts prevents dual activation.
+# Verified: systemctl --user start celina.service succeeds; duplicate start of
+# celina-daemon.service is refused while celina.service is active. Reboot/
+# socket lifecycle tested via stage 99-verify.sh (celina.service + eventd).
+Conflicts=celina.service
 After=graphical-session.target pipewire.service dbus.service
 PartOf=graphical-session.target
 
