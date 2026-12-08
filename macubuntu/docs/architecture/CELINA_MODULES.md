@@ -7,7 +7,7 @@
 
 ## Why this file exists
 
-`celina_pkg` is 287 modules. Nothing said which of them the
+`celina_pkg` is 289 modules. Nothing said which of them the
 daemon actually needs. Without that, an experimental subsystem can become a
 hard dependency of startup and no test notices.
 
@@ -17,7 +17,7 @@ hard dependency of startup and no test notices.
 | --- | --- | --- |
 | core | 37 | reachable from a daemon entry point without
  passing through an experimental module |
-| optional | 136 | only reachable from a feature entry point;
+| optional | 138 | only reachable from a feature entry point;
  safe to be absent |
 | experimental | 114 | default-off subsystem |
 
@@ -37,7 +37,7 @@ Ordered by inbound imports (how much of the package depends on them).
 
 | Module | Inbound |
 | --- | --- |
-| `celina_pkg` | 103 |
+| `celina_pkg` | 104 |
 | `celina_pkg.sqlite_utils` | 11 |
 | `celina_pkg.approval` | 9 |
 | `celina_pkg.connectors.base` | 7 |
@@ -238,6 +238,7 @@ Ordered by inbound imports (how much of the package depends on them).
 - `celina_pkg.voice` (inbound 1)
 - `celina_pkg.web_scraper` (inbound 1)
 - `celina_pkg.__main__` (inbound 0)
+- `celina_pkg.action_entrypoints` (inbound 0)
 - `celina_pkg.api_actuators` (inbound 0)
 - `celina_pkg.app_intents` (inbound 0)
 - `celina_pkg.approval_broker_daemon` (inbound 0)
@@ -254,6 +255,7 @@ Ordered by inbound imports (how much of the package depends on them).
 - `celina_pkg.calendar_bridge` (inbound 0)
 - `celina_pkg.capabilities` (inbound 0)
 - `celina_pkg.capability_bus` (inbound 0)
+- `celina_pkg.capability_status` (inbound 0)
 - `celina_pkg.code_sandbox` (inbound 0)
 - `celina_pkg.computer_use` (inbound 0)
 - `celina_pkg.context_compressor` (inbound 0)
