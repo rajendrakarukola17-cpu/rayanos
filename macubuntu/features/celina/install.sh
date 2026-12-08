@@ -126,22 +126,63 @@ fi
 
 # ------------------------------------------------------------------
 # 4. Install Celina package into app dir (not editable — repo-relative paths break on move)
+#     P0 Fix: stage complete versioned installation, verify, then switch + rollback
+#     - Old: cp -r over previous tree allows deleted files to persist, non-fail-fast publishes wrappers after copy error
+#     - New: stage to versioned dir, verify import, atomic switch, retain rollback, stop on failed copy
 # ------------------------------------------------------------------
 log "Installing Celina package into ${CELINA_APP}..."
 check_legacy_dispatcher || exit 1
-run mkdir -p "${CELINA_APP}"
-# Copy source tree (not symlink — editable installs break when the repo moves)
-run cp -r "${CELINA_DIR}/celina_pkg" "${CELINA_APP}/" || fail "Copy of celina_pkg failed"
-# Preserve an existing operator-edited registry on reinstall.
-if [[ ! -f "${CELINA_APP}/models/models.yaml" ]]; then
-    run mkdir -p "${CELINA_APP}/models"
-    run cp "${CELINA_DIR}/models/models.yaml" "${CELINA_APP}/models/models.yaml" || fail "Copy of model registry failed"
-fi
-run cp -r "${CELINA_DIR}/celina_hardware" "${CELINA_APP}/" || fail "Copy of celina_hardware failed"
-run cp -r "${CELINA_DIR}/config" "${CELINA_APP}/" || fail "Copy of config failed"
 
-# Verify the copy worked
-run env "PYTHONPATH=${CELINA_APP}" "${CELINA_VENV}/bin/python" -P -c "import celina_pkg.router; print('celina_pkg.router: OK')" || fail "Import verification failed"
+# Version for staged install (use file mtime or timestamp for rollback)
+CELINA_VERSION="$(cat "${CELINA_DIR}/../VERSION" 2>/dev/null || cat "${CELINA_DIR}/VERSION" 2>/dev/null || date +%Y%m%d%H%M%S)"
+STAGING_DIR="${HOME}/.local/share/celina/releases/${CELINA_VERSION}.$$"
+ROLLBACK_DIR="${HOME}/.local/share/celina/releases/rollback-$(date +%Y%m%d%H%M%S)"
+
+# In dry-run, just log
+if [ "$DRY_RUN" = true ]; then
+    log "[dry-run] would stage to ${STAGING_DIR}, verify, then switch to ${CELINA_APP} (rollback at ${ROLLBACK_DIR} if exists)"
+else
+    # Stage: clean staging dir, copy fresh (no deleted files persisting)
+    rm -rf "${STAGING_DIR}"
+    run mkdir -p "${STAGING_DIR}" || { fail "Failed to create staging dir ${STAGING_DIR}"; exit 1; }
+    run cp -r "${CELINA_DIR}/celina_pkg" "${STAGING_DIR}/" || { fail "Copy of celina_pkg to staging failed"; rm -rf "${STAGING_DIR}"; exit 1; }
+    # Preserve existing operator-edited registry on reinstall (check live app, not staging)
+    if [[ -f "${CELINA_APP}/models/models.yaml" ]]; then
+        run mkdir -p "${STAGING_DIR}/models"
+        run cp "${CELINA_APP}/models/models.yaml" "${STAGING_DIR}/models/models.yaml" || { fail "Preserve model registry failed"; rm -rf "${STAGING_DIR}"; exit 1; }
+    else
+        run mkdir -p "${STAGING_DIR}/models"
+        run cp "${CELINA_DIR}/models/models.yaml" "${STAGING_DIR}/models/models.yaml" || { fail "Copy of model registry to staging failed"; rm -rf "${STAGING_DIR}"; exit 1; }
+    fi
+    run cp -r "${CELINA_DIR}/celina_hardware" "${STAGING_DIR}/" || { fail "Copy of celina_hardware to staging failed"; rm -rf "${STAGING_DIR}"; exit 1; }
+    run cp -r "${CELINA_DIR}/config" "${STAGING_DIR}/" || { fail "Copy of config to staging failed"; rm -rf "${STAGING_DIR}"; exit 1; }
+
+    # Verify staged copy before switch (prevent publishing broken wrappers/units)
+    run env "PYTHONPATH=${STAGING_DIR}" "${CELINA_VENV}/bin/python" -P -c "import celina_pkg.router; print('celina_pkg.router staged: OK')" || { fail "Staged import verification failed — not switching"; rm -rf "${STAGING_DIR}"; exit 1; }
+
+    # Atomic switch: backup existing app for rollback, then move staging
+    if [[ -d "${CELINA_APP}" ]]; then
+        log "Backing up previous ${CELINA_APP} to ${ROLLBACK_DIR} for rollback"
+        run mkdir -p "$(dirname "${ROLLBACK_DIR}")"
+        # Use mv for atomic switch; keep rollback
+        if ! run mv "${CELINA_APP}" "${ROLLBACK_DIR}"; then
+            fail "Failed to backup previous app for rollback"
+            rm -rf "${STAGING_DIR}"
+            exit 1
+        fi
+        log "Previous version saved to ${ROLLBACK_DIR} — restore with: mv ${ROLLBACK_DIR} ${CELINA_APP}"
+    fi
+    if ! run mv "${STAGING_DIR}" "${CELINA_APP}"; then
+        fail "Atomic switch to ${CELINA_APP} failed"
+        # Attempt rollback
+        if [[ -d "${ROLLBACK_DIR}" ]]; then
+            run mv "${ROLLBACK_DIR}" "${CELINA_APP}" || true
+        fi
+        rm -rf "${STAGING_DIR}"
+        exit 1
+    fi
+    log "Staged ${CELINA_VERSION} verified and switched to ${CELINA_APP} (rollback at ${ROLLBACK_DIR})"
+fi
 
 # ------------------------------------------------------------------
 # 5. Create helper scripts (all use python -P to prevent cwd import hijacking)
