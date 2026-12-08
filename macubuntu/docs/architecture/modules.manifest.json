@@ -4,9 +4,9 @@
   "package": "celina_pkg",
   "root": "features/celina/celina_pkg",
   "counts": {
-    "total": 287,
+    "total": 289,
     "core": 37,
-    "optional": 136,
+    "optional": 138,
     "experimental": 114
   },
   "core_roots": [
@@ -27,9 +27,13 @@
   "modules": {
     "celina_pkg": {
       "class": "core",
-      "inbound": 103
+      "inbound": 104
     },
     "celina_pkg.__main__": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.action_entrypoints": {
       "class": "optional",
       "inbound": 0
     },
@@ -154,6 +158,10 @@
       "inbound": 0
     },
     "celina_pkg.capability_bus": {
+      "class": "optional",
+      "inbound": 0
+    },
+    "celina_pkg.capability_status": {
       "class": "optional",
       "inbound": 0
     },

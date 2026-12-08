@@ -283,7 +283,14 @@ def memory_store(content: str, metadata: dict[str, Any] | None = None) -> str:
         try:
             conn.execute(
                 "INSERT INTO memory_vectors (content_hash, content, embedding, metadata, embedding_model, embedding_version) VALUES (?, ?, ?, ?, ?, ?)",
-                (content_hash, content, embedding_blob, json.dumps(metadata or {}), model_id, encoding_version),
+                (
+                    content_hash,
+                    content,
+                    embedding_blob,
+                    json.dumps(metadata or {}),
+                    model_id,
+                    encoding_version,
+                ),
             )
         except sqlite3.OperationalError:
             # Old schema without new columns (pre-v2 DB) — insert without them, will be migrated on next _get_conn
@@ -435,7 +442,8 @@ def memory_summary() -> dict[str, Any]:
         # Check for legacy count
         try:
             legacy_count = conn.execute(
-                "SELECT COUNT(*) FROM memory_vectors WHERE embedding_version = ?", (ENCODING_LEGACY_UNSIGNED,)
+                "SELECT COUNT(*) FROM memory_vectors WHERE embedding_version = ?",
+                (ENCODING_LEGACY_UNSIGNED,),
             ).fetchone()[0]
         except sqlite3.OperationalError:
             legacy_count = 0

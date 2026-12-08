@@ -178,7 +178,10 @@ _CHECKPOINT_DB_FILES = [
     # Legacy locations (distinct stores, preserve correct consumers per P0 user decisions)
     # These are kept in distinct destinations, not merged; explicit DB-path overrides preserved
     (Path.home() / ".celina" / "storage" / "shared" / "context.db", "legacy_context.db"),
-    (Path.home() / ".celina" / "storage" / "shared" / "semantic_memory.db", "legacy_semantic_memory.db"),
+    (
+        Path.home() / ".celina" / "storage" / "shared" / "semantic_memory.db",
+        "legacy_semantic_memory.db",
+    ),
     (Path.home() / ".local" / "share" / "celina" / "memory.db", "canonical_memory.db"),
     (Path.home() / ".celina" / "storage" / "shared" / "memory.db", "legacy_memory_shared.db"),
 ]
