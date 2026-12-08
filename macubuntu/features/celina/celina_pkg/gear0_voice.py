@@ -26,6 +26,8 @@ except Exception:
     _HAS_PORCUPINE = False
 
 try:
+    import onnxruntime  # noqa: F401  # real dependency for Silero VAD / Kokoro
+
     _HAS_ONNX = True
 except Exception:
     _HAS_ONNX = False
@@ -135,7 +137,14 @@ class VADDetector:
 
 
 class STTEngine:
-    """Local speech-to-text via Whisper.cpp or Vosk."""
+    """Local speech-to-text via Python whisper (openai-whisper) or Vosk.
+
+    NOTE: This module uses the Python `whisper` package (openai-whisper),
+    not the whisper.cpp binary. The legacy `ggml-tiny.bin` filename is
+    retained for compatibility; the model is loaded via whisper.load_model
+    which expects a Whisper checkpoint, not a GGML file. whisper.cpp users
+    should use the `voice.py` faster-whisper subprocess path instead.
+    """
 
     def __init__(self, model_path: Path | None = None):
         self.model_path = model_path or Path.home() / ".celina" / "models"

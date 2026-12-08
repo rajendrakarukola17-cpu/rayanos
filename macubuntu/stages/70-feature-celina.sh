@@ -125,6 +125,29 @@ else
     echo "      ✅ XDG directories provisioned (0700 private)"
 fi
 
+# --- Celina installer must create venv BEFORE voice pipeline (venv order fix) ---
+# On first install there is no existing venv, so voice pip installs would skip
+# and still claim "configured". Ensure venv exists first; voice step then reports
+# honest readiness vs not-ready.
+if [[ "$DRY_RUN" == "1" ]]; then
+    echo "  [dry-run] would ensure Celina venv exists before voice pipeline"
+else
+    # Ensure base Celina install (venv + core deps) exists before optional voice
+    # The full install is still run at end; this early step only guarantees venv
+    # exists so voice pip install can succeed on first install.
+    CELINA_VENV_PIP_EARLY="$HOME/.local/share/celina/venv/bin/pip"
+    if [[ ! -x "$CELINA_VENV_PIP_EARLY" ]]; then
+        if [[ -n "${OLLAMA_MODEL:-}" && "${OLLAMA_MODEL}" != "auto" ]] || [[ -z "${OLLAMA_MODEL:-}" ]]; then
+            FINAL_OLLAMA_MODEL_EARLY="${OLLAMA_MODEL:-$CELINA_MODEL}"
+            if [[ "$FINAL_OLLAMA_MODEL_EARLY" == "auto" ]]; then FINAL_OLLAMA_MODEL_EARLY="$CELINA_MODEL"; fi
+        else
+            FINAL_OLLAMA_MODEL_EARLY="$CELINA_MODEL"
+        fi
+        echo "    ℹ️  Celina venv not present — creating venv first (before voice pipeline)..."
+        PYTHONPATH="$REPO_DIR/features/celina" bash "$REPO_DIR/features/celina/install.sh" || record_warn "Early venv creation failed — voice pipeline will report not-ready"
+    fi
+fi
+
 # --- Voice pipeline upgrade: Kokoro-82M TTS + parakeet-rs ASR + Silero VAD ---
 # Full-duplex local voice with conversational turn-taking & barge-in
 # (replaces batch Whisper + Piper TTS for Jarvis-like live partner feel)
@@ -137,28 +160,45 @@ if is_true "$ENABLE_VOICE_PIPELINE_UPGRADE"; then
     else
         VOICE_DIR="$HOME/.local/share/celina/voice"
         ensure_private_dir "$VOICE_DIR"
+        VOICE_READY=true
+        VOICE_REASONS=()
         # Install voice pipeline Python dependencies into Celina venv (never bare system pip3)
         CELINA_VENV_PIP="$HOME/.local/share/celina/venv/bin/pip"
         if [[ -x "$CELINA_VENV_PIP" ]]; then
-            pip_install "$CELINA_VENV_PIP" kokoro-onnx openwakeword parakeet-rs silero-vad onnxruntime || \
+            if ! pip_install "$CELINA_VENV_PIP" kokoro-onnx openwakeword parakeet-rs silero-vad onnxruntime; then
                 echo "      ⚠️  Some voice packages unavailable via pip — install manually"
+                VOICE_READY=false
+                VOICE_REASONS+=("pip install failed")
+            fi
         elif command -v pip3 >/dev/null 2>&1; then
             echo "      ⚠️  Celina venv not found — skipping system pip3 install (PEP 668 externally-managed-environment)"
+            VOICE_READY=false
+            VOICE_REASONS+=("venv missing (PEP 668)")
+        else
+            VOICE_READY=false
+            VOICE_REASONS+=("no pip available")
         fi
-        # Download Kokoro-82M model
+        # Check Kokoro-82M model
         if [[ ! -f "$VOICE_DIR/kokoro-v0_19.onnx" ]]; then
             echo "      ℹ️  Kokoro-82M model not found — download from https://github.com/thewh1tespider/kokoro-onnx"
             echo "      ℹ️  Place kokoro-v0_19.onnx + voices/ in $VOICE_DIR/"
+            VOICE_READY=false
+            VOICE_REASONS+=("Kokoro model missing")
         else
-            echo "      ✅ Kokoro-82M model already present"
+            echo "      ✅ Kokoro-82M model present"
         fi
-        echo "      ✅ Voice pipeline configured (Kokoro-82M TTS + parakeet-rs ASR + Silero VAD + OpenWakeWord)"
+        if [[ "$VOICE_READY" == true ]]; then
+            echo "      ✅ Voice pipeline configured (Kokoro-82M TTS + parakeet-rs ASR + Silero VAD + OpenWakeWord)"
+        else
+            echo "      ⚠️  Voice pipeline NOT READY: ${VOICE_REASONS[*]} — voice features disabled until resolved"
+            record_warn "Voice pipeline not ready: ${VOICE_REASONS[*]}"
+        fi
     fi
 else
     echo "    ℹ️  Voice pipeline upgrade skipped (ENABLE_VOICE_PIPELINE_UPGRADE=false)"
 fi
 
-# --- Ollama model pull: resolve OLLAMA_MODEL=auto to hardware-matched $CELINA_MODEL ---
+# --- Ollama model pull: single hardware-matched pull (deduplicated), report failure ---
 if [[ -z "${OLLAMA_MODEL:-}" || "${OLLAMA_MODEL}" == "auto" ]]; then
     FINAL_OLLAMA_MODEL="$CELINA_MODEL"
 else
@@ -170,32 +210,27 @@ if [[ "$DRY_RUN" == "1" ]]; then
 else
     if [[ -n "$FINAL_OLLAMA_MODEL" && "$FINAL_OLLAMA_MODEL" != "auto" ]]; then
         echo "  [real] ollama pull ${FINAL_OLLAMA_MODEL}"
-        ollama pull "${FINAL_OLLAMA_MODEL}" 2>/dev/null || true
-        # Record pulled digest for doctor.sh verification
-        DIGESTS_FILE="$HOME/.config/celina/model-digests.sha256"
-        ensure_private_dir "$HOME/.config/celina"
-        if command -v ollama >/dev/null 2>&1; then
-            DIGEST="$(ollama show "${FINAL_OLLAMA_MODEL}" 2>/dev/null | grep -i 'digest:' | awk '{print $2}' || true)"
-            if [[ -n "$DIGEST" ]]; then
-                echo "${DIGEST}  ${FINAL_OLLAMA_MODEL}" | write_user_file "$DIGESTS_FILE" 600
-                echo "      ✅ Recorded model digest to $DIGESTS_FILE (0600)"
+        if ! ollama pull "${FINAL_OLLAMA_MODEL}" 2>&1; then
+            record_warn "ollama pull $FINAL_OLLAMA_MODEL failed — Celina chat model not ready"
+            echo "      ⚠️  ollama pull failed for $FINAL_OLLAMA_MODEL — install manually: ollama pull $FINAL_OLLAMA_MODEL"
+        else
+            # Record pulled digest for doctor.sh verification
+            DIGESTS_FILE="$HOME/.config/celina/model-digests.sha256"
+            ensure_private_dir "$HOME/.config/celina"
+            if command -v ollama >/dev/null 2>&1; then
+                DIGEST="$(ollama show "${FINAL_OLLAMA_MODEL}" 2>/dev/null | grep -i 'digest:' | awk '{print $2}' || true)"
+                if [[ -n "$DIGEST" ]]; then
+                    echo "${DIGEST}  ${FINAL_OLLAMA_MODEL}" | write_user_file "$DIGESTS_FILE" 600
+                    echo "      ✅ Recorded model digest to $DIGESTS_FILE (0600)"
+                fi
             fi
         fi
     fi
 fi
 
-
+# --- Celina package install (staged, verified, atomic) ---
 if [[ "${DRY_RUN:-0}" == "1" ]]; then
-    if [[ -n "${OLLAMA_MODEL:-}" && "${OLLAMA_MODEL}" != "auto" ]]; then
-        echo "  [dry-run] ollama pull ${OLLAMA_MODEL} (would use hardware-matched: $CELINA_MODEL)"
-    fi
     PYTHONPATH="$REPO_DIR/features/celina" bash "$REPO_DIR/features/celina/install.sh" --dry-run
 else
-    # Use hardware-matched model unless user explicitly specified one
-    FINAL_OLLAMA_MODEL="${OLLAMA_MODEL:-$CELINA_MODEL}"
-    if [[ -n "$FINAL_OLLAMA_MODEL" && "$FINAL_OLLAMA_MODEL" != "auto" ]]; then
-        echo "  [real] ollama pull ${FINAL_OLLAMA_MODEL}"
-        ollama pull "${FINAL_OLLAMA_MODEL}" 2>/dev/null || true
-    fi
     PYTHONPATH="$REPO_DIR/features/celina" bash "$REPO_DIR/features/celina/install.sh"
 fi
