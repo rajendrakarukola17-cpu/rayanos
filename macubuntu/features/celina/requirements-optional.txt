@@ -34,7 +34,7 @@
 #                      with `pip install --only-binary=:all: fasttext` first.
 
 # Local embeddings (Model2Vec — lightweight, no PyTorch)
-model2vec==0.11.0
+model2vec==0.12.1
 
 # Audio capture (voice pipeline)
 # Compiles from sdist on Linux: PyPI ships Windows wheels only. That is fine --
