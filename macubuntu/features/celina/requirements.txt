@@ -43,4 +43,4 @@ onnxruntime==1.32.0
 jsonschema==4.26.0
 
 # Specialist model registry
-PyYAML==6.0.2
+PyYAML==6.0.4
